@@ -203,6 +203,7 @@ pub struct Renderer {
     pub gpu: std::sync::Arc<Gpu>,
     pub text: TextEngine,
     pub quality: Quality,
+    pub profile_override: Option<QualityProfile>,
     pub mipmaps: bool,
     pub msaa_override: Option<u32>,
     swash: SwashCache,
@@ -307,6 +308,11 @@ fn make_ui_pipeline(
 }
 
 impl Renderer {
+    pub fn profile(&self) -> QualityProfile {
+        self.profile_override
+            .unwrap_or_else(|| self.quality.profile())
+    }
+
     #[cfg(feature = "bundled-fonts")]
     pub fn new(gpu: std::sync::Arc<Gpu>) -> Result<Renderer> {
         Self::with_fonts(gpu, &crate::text::FontSet::bundled())
@@ -471,6 +477,7 @@ impl Renderer {
             gpu: gpu.clone(),
             text: TextEngine::with_fonts(false, fonts),
             quality: Quality::High,
+            profile_override: None,
             mipmaps: true,
             msaa_override: None,
             swash: SwashCache::new(),
@@ -528,7 +535,7 @@ impl Renderer {
     }
 
     fn upload_with_id(&mut self, id: TextureId, w: u32, h: u32, rgba: &[u8]) -> TextureId {
-        let mips = if self.mipmaps && self.quality.profile().mips && w > 1 && h > 1 {
+        let mips = if self.mipmaps && self.profile().mips && w > 1 && h > 1 {
             crate::mips::mip_count(w, h)
         } else {
             1
@@ -781,7 +788,7 @@ impl Renderer {
     }
 
     fn ensure_glass(&mut self, full: (u32, u32)) {
-        let div = self.quality.blur_divisor();
+        let div = self.profile().blur_divisor;
         if self
             .glass
             .as_ref()
@@ -870,7 +877,7 @@ impl Renderer {
     fn run_blur(&mut self, encoder: &mut wgpu::CommandEncoder) {
         let (w, h) = self.target.as_ref().unwrap().size;
         self.ensure_glass((w, h));
-        let passes = self.quality.blur_passes();
+        let passes = self.profile().blur_passes;
         let pipe = &self.blur_pipeline;
         let g = self.glass.as_ref().unwrap();
         let scene = &self.target.as_ref().unwrap().view;
@@ -902,9 +909,18 @@ impl Renderer {
 
     fn build_batches(&mut self, items: &[Item], instances: &mut Vec<Instance>) -> Vec<Batch> {
         let mut batches: Vec<Batch> = Vec::new();
+        let profile = self.profile();
         for it in items {
             match it {
                 Item::Quad(inst, tex) => {
+                    let is_shadow = inst.misc[2] == crate::scene::KIND_SHADOW;
+                    let is_glow = is_shadow && inst.misc[3] == crate::scene::GLOW_MARK;
+                    if (is_glow && !profile.glow)
+                        || (is_shadow && !is_glow && !profile.shadow)
+                        || (*tex == TextureId::GLASS && !profile.blur)
+                    {
+                        continue;
+                    }
                     let idx = instances.len() as u32;
                     instances.push(*inst);
                     match batches.last_mut() {
@@ -919,7 +935,11 @@ impl Renderer {
                     Some(Batch::Text(v)) => v.push(t.clone()),
                     _ => batches.push(Batch::Text(vec![t.clone()])),
                 },
-                Item::Snapshot => batches.push(Batch::Snapshot),
+                Item::Snapshot => {
+                    if profile.blur {
+                        batches.push(Batch::Snapshot);
+                    }
+                }
             }
         }
         batches
@@ -941,7 +961,7 @@ impl Renderer {
         let samples = if self.video.is_some() {
             1
         } else {
-            self.msaa_override.unwrap_or(self.quality.msaa_samples())
+            self.msaa_override.unwrap_or(self.profile().msaa_samples)
         };
         let samples = if samples > 1
             && !self

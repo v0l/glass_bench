@@ -113,6 +113,7 @@ pub(crate) const KIND_RING: f32 = 2.0;
 pub(crate) const KIND_IMAGE: f32 = 3.0;
 pub(crate) const KIND_SHINE: f32 = 4.0;
 pub(crate) const KIND_RADIAL: f32 = 5.0;
+pub(crate) const GLOW_MARK: f32 = 1.0;
 
 #[derive(Clone, Debug)]
 pub(crate) struct TextItem {
@@ -315,22 +316,32 @@ impl Painter {
     }
 
     pub fn shadow(&mut self, rect: Rect, radius: f32, blur: f32, color: Color, dx: f32, dy: f32) {
-        let t = self.xf();
+        self.shadow_marked(rect, radius, blur, color, (dx, dy), 0.0);
+    }
+
+    fn shadow_marked(
+        &mut self,
+        rect: Rect,
+        radius: f32,
+        blur: f32,
+        color: Color,
+        offset: (f32, f32),
+        mark: f32,
+    ) {
         let sigma = (blur * 0.5).max(0.01);
         self.quad(
-            rect.translate(dx, dy),
+            rect.translate(offset.0, offset.1),
             color,
             color,
             [0.0; 4],
             [0.0, 0.0],
-            [radius, sigma, KIND_SHADOW, 0.0],
+            [radius, sigma, KIND_SHADOW, mark],
             TextureId::WHITE,
         );
-        let _ = t;
     }
 
     pub fn glow(&mut self, rect: Rect, radius: f32, blur: f32, color: Color) {
-        self.shadow(rect, radius, blur, color, 0.0, 0.0);
+        self.shadow_marked(rect, radius, blur, color, (0.0, 0.0), GLOW_MARK);
     }
 
     pub fn ring(&mut self, rect: Rect, radius: f32, width: f32, color: Color) {

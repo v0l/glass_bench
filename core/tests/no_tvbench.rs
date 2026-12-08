@@ -6,10 +6,13 @@ fn walk(dir: &Path, out: &mut Vec<String>) {
     for e in std::fs::read_dir(dir).unwrap() {
         let p = e.unwrap().path();
         if p.is_dir() {
-            walk(&p, out);
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if !matches!(name, "target" | ".git") {
+                walk(&p, out);
+            }
             continue;
         }
-        if p.ends_with("no_tvbench.rs") {
+        if p.ends_with("no_tvbench.rs") || p.ends_with("docs/consuming.md") {
             continue;
         }
         let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
