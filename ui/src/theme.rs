@@ -149,6 +149,28 @@ pub struct HeroTokens {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ListTokens {
+    pub row_radius: f32,
+    pub cell_pad: f32,
+    pub cell_gap: f32,
+    pub zebra_alpha: f32,
+    pub selected_alpha: f32,
+    pub focus_glow: f32,
+    pub skeleton_alpha: f32,
+    pub skeleton_shine_alpha: f32,
+    pub bar_width: f32,
+    pub bar_inset: f32,
+    pub min_thumb: f32,
+    pub bar_alpha: f32,
+    pub bar_hold: f32,
+    pub bar_fade: f32,
+    pub fling_decay: f32,
+    pub fling_stop: f32,
+    pub glide_stiffness: f32,
+    pub glide_damping: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
     pub name: &'static str,
     pub paper: Color,
@@ -158,6 +180,7 @@ pub struct Theme {
     pub focus: FocusTokens,
     pub card: CardTokens,
     pub hero: HeroTokens,
+    pub list: ListTokens,
     pub radii: Radii,
     pub type_scale: TypeScale,
     pub spacing: Spacing,
@@ -274,6 +297,26 @@ impl Theme {
                 body_max_width: 820.0,
                 note_size: 24.0,
                 note_alpha: 0.7,
+            },
+            list: ListTokens {
+                row_radius: 8.0,
+                cell_pad: 14.0,
+                cell_gap: 10.0,
+                zebra_alpha: 0.035,
+                selected_alpha: 0.14,
+                focus_glow: 14.0,
+                skeleton_alpha: 0.07,
+                skeleton_shine_alpha: 0.1,
+                bar_width: 6.0,
+                bar_inset: 4.0,
+                min_thumb: 40.0,
+                bar_alpha: 0.45,
+                bar_hold: 1.2,
+                bar_fade: 0.4,
+                fling_decay: 3.0,
+                fling_stop: 30.0,
+                glide_stiffness: 320.0,
+                glide_damping: 36.0,
             },
             radii: Radii {
                 panel: 44.0,
