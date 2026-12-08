@@ -3,13 +3,15 @@ mod common;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use glass_bench::core::text_field::{Edit, TextField};
 use glass_bench::render::image_out::write_png;
 use glass_bench::ui::{
     ColumnWidth, ListMetrics, ListView, Overflow, ScrollState, Segment, SegmentWidth,
-    SegmentedConfig, SegmentedState, SliderSpec, SliderState, StepperState, ToastConfig, ToastSpec,
-    ToastStack, blur_ramp, button, column_rects, glass, layout_segments, layout_toasts, list_view,
-    measure_segments, measure_toasts, message, pill, segmented_control, skeleton_row, slider,
-    slider_layout, stepper, stepper_layout, tab_bar, toast, toast_stack,
+    SegmentedConfig, SegmentedState, SliderSpec, SliderState, StepperState, TextInputState,
+    ToastConfig, ToastSpec, ToastStack, blur_ramp, button, column_rects, glass, layout_segments,
+    layout_toasts, list_view, measure_segments, measure_toasts, message, pill, segmented_control,
+    skeleton_row, slider, slider_layout, stepper, stepper_layout, tab_bar, text_input,
+    text_input_layout, toast, toast_stack,
 };
 use glass_bench::{
     Color, FocusAnim, Gpu, Key, Painter, Rect, Renderer, Scale, Skin, TextStyle, Theme,
@@ -200,6 +202,53 @@ fn controls_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+fn input_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    p.gradient(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    let pad = (w * 0.06).min(64.0);
+    let mut selected = TextField::new(80).with_text("Living room lights");
+    selected.apply(Edit::SelectWord);
+    let mut composing = TextField::new(80).with_text("Notes: ");
+    composing.apply(Edit::Preedit {
+        text: "こんにちは".into(),
+        cursor: None,
+    });
+    let long =
+        TextField::new(200).with_text("A very long note that scrolls to keep the caret in view");
+    let secret = TextField::new(40).secret().with_text("hunter2");
+    let empty = TextField::new(40);
+    let fields = [
+        (&selected, 1.0, "Name"),
+        (&composing, 1.0, "Notes"),
+        (&long, 1.0, "Long"),
+        (&secret, 0.0, "Password"),
+        (&empty, 0.0, "Search"),
+    ];
+    let mut y = pad;
+    for (field, focus, placeholder) in fields {
+        let l = text_input_layout(&th, Rect::new(pad, y, w - pad * 2.0, 56.0));
+        let mut st = TextInputState::new(&th);
+        st.fit(
+            r,
+            &th.text_input,
+            &l,
+            &field.display(),
+            th.type_scale.medium,
+        );
+        text_input(&mut p, skin, r, &l, field, &st, focus, placeholder);
+        y += 80.0;
+    }
+    p
+}
+
 fn segmented_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32, overflow: Overflow) -> Painter {
     let th = skin.theme;
     let mut p = Painter::new(w, h);
@@ -348,6 +397,18 @@ fn main() {
     ];
     for (name, theme, w, h, row_h, loading) in stills {
         let p = list_scene(&Skin::new(theme), w, h, row_h, loading);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    for (name, theme, w, h) in [
+        ("input-cinema", Theme::cinema(), 1280.0, 800.0),
+        ("input-daylight", Theme::daylight(), 1280.0, 800.0),
+        ("input-phone", Theme::cinema(), 390.0, 844.0),
+    ] {
+        let p = input_scene(&Skin::new(theme), &mut r, w, h);
         r.render(&p).unwrap();
         let (pw, ph, rgba) = r.read_rgba().unwrap();
         let path = out.join(format!("{name}.png"));
