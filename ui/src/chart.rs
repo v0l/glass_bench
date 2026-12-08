@@ -220,15 +220,19 @@ pub fn chart_layout(theme: &Theme, kind: ChartKind, data: &ChartData, area: Rect
     };
     let label_w = widest.max(1.0);
     let mut x_labels: Vec<(usize, Rect)> = Vec::new();
-    for i in (0..n).filter(|i| i % stride == 0 && !data.label(*i).is_empty()) {
+    let candidates: Vec<usize> = (0..n)
+        .filter(|i| i % stride == 0 && !data.label(*i).is_empty())
+        .collect();
+    let last = candidates.last().copied();
+    for i in candidates {
         let x = (centers[i] - label_w * 0.5)
             .max(area.x)
             .min((area.right() - label_w).max(area.x));
         let r = Rect::new(x, plot.bottom() + t.gap, label_w.min(area.w), axis_h);
-        if x_labels
+        let collides = x_labels
             .last()
-            .is_none_or(|(_, prev)| r.x >= prev.right() + t.gap * 0.5)
-        {
+            .is_some_and(|(_, prev)| r.x < prev.right() + t.gap * 0.5);
+        if !(collides && Some(i) == last) {
             x_labels.push((i, r));
         }
     }

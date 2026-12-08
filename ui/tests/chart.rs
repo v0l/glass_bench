@@ -63,7 +63,7 @@ fn axis_is_safe_for_empty_flat_and_non_finite_data() {
 fn values_format_without_noise() {
     assert_eq!(format_value(3.0), "3");
     assert_eq!(format_value(2.5), "2.5");
-    assert_eq!(format_value(0.30000001), "0.3");
+    assert_eq!(format_value(0.1_f32 + 0.2_f32), "0.3");
     assert_eq!(format_value(-12.0), "-12");
 }
 
@@ -146,6 +146,32 @@ fn many_points_stay_inside_the_plot_and_in_order() {
 
 #[test]
 fn labels_thin_out_instead_of_overlapping() {
+    for th in themes() {
+        for kind in [ChartKind::Line, ChartKind::Bar] {
+            for n in [40usize, 120] {
+                let v = series(n);
+                let l: Vec<String> = (0..n).map(|i| format!("September 2026 {i}")).collect();
+                let refs: Vec<&str> = l.iter().map(|s| s.as_str()).collect();
+                let data = ChartData::new(&v, &refs);
+                let lay = chart_layout(&th, kind, &data, area(390.0));
+                assert!(!lay.x_labels.is_empty());
+                assert!(lay.x_labels.len() < n, "thinned n {n} {kind:?}");
+                for r in &lay.x_labels {
+                    assert!(inside(&r.1, &lay.bounds), "label in bounds n {n}");
+                }
+                for pair in lay.x_labels.windows(2) {
+                    assert!(
+                        pair[1].1.x >= pair[0].1.right() - 0.01,
+                        "labels overlap n {n} {kind:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn short_labels_thin_out_too() {
     for th in themes() {
         for kind in [ChartKind::Line, ChartKind::Bar] {
             for n in [5, 40, 120] {

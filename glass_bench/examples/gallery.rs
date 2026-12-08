@@ -235,6 +235,23 @@ fn chart_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+fn chart_dense_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    let pad = (w * 0.06).min(64.0);
+    let values: Vec<f32> = (0..120)
+        .map(|i| 40.0 + 25.0 * (i as f32 * 0.21).sin() + (i % 7) as f32 * 2.0)
+        .collect();
+    let names: Vec<String> = (0..120).map(|i| format!("Day {}", i + 1)).collect();
+    let labels: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+    let data = ChartData::new(&values, &labels);
+    let a = Rect::new(pad, pad, w - pad * 2.0, h - pad * 2.0);
+    let l = chart_layout(&th, ChartKind::Line, &data, a);
+    line_chart(&mut p, skin, &l, &data, Some(60), 1.0);
+    p
+}
+
 fn input_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
     let th = skin.theme;
     let mut p = Painter::new(w, h);
@@ -492,6 +509,17 @@ fn main() {
         ("chart-phone", Theme::cinema(), 390.0, 844.0),
     ] {
         let p = chart_scene(&Skin::new(theme), w, h);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    for (name, theme, w, h) in [
+        ("chart-dense-cinema", Theme::cinema(), 1280.0, 800.0),
+        ("chart-dense-phone", Theme::daylight(), 390.0, 844.0),
+    ] {
+        let p = chart_dense_scene(&Skin::new(theme), w, h);
         r.render(&p).unwrap();
         let (pw, ph, rgba) = r.read_rgba().unwrap();
         let path = out.join(format!("{name}.png"));
