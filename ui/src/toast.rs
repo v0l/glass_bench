@@ -1,0 +1,364 @@
+use glass_bench_core::Rect;
+use glass_bench_core::input::Command;
+use glass_bench_core::motion::{Spring, SpringConfig};
+use glass_bench_render::{Painter, Renderer, TextAlign, TextStyle};
+
+use crate::components::glass;
+use crate::theme::{Skin, Theme};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ToastConfig {
+    pub max_visible: usize,
+    pub duration: f32,
+    pub gap: f32,
+    pub stiffness: f32,
+    pub damping: f32,
+}
+
+impl Default for ToastConfig {
+    fn default() -> Self {
+        Self {
+            max_visible: 3,
+            duration: 4.0,
+            gap: 10.0,
+            stiffness: 260.0,
+            damping: 26.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ToastSpec {
+    pub text: String,
+    pub action: Option<String>,
+    pub duration: Option<f32>,
+}
+
+impl ToastSpec {
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            action: None,
+            duration: None,
+        }
+    }
+
+    pub fn action(mut self, label: impl Into<String>) -> Self {
+        self.action = Some(label.into());
+        self
+    }
+
+    pub fn duration(mut self, seconds: f32) -> Self {
+        self.duration = Some(seconds);
+        self
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToastEvent {
+    Dismissed(u64),
+    Action(u64),
+    Expired(u64),
+}
+
+#[derive(Clone, Debug)]
+struct Entry {
+    id: u64,
+    spec: ToastSpec,
+    remaining: f32,
+    leaving: bool,
+    slot: Spring,
+    shown: Spring,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ToastView {
+    pub id: u64,
+    pub text: String,
+    pub action: Option<String>,
+    pub slot: f32,
+    pub alpha: f32,
+    pub leaving: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct ToastStack {
+    cfg: ToastConfig,
+    reduced: bool,
+    next_id: u64,
+    queue: Vec<(u64, ToastSpec)>,
+    visible: Vec<Entry>,
+    events: Vec<ToastEvent>,
+}
+
+impl ToastStack {
+    pub fn new(theme: &Theme, cfg: ToastConfig) -> Self {
+        Self {
+            cfg,
+            reduced: theme.reduced_motion,
+            next_id: 1,
+            queue: Vec::new(),
+            visible: Vec::new(),
+            events: Vec::new(),
+        }
+    }
+
+    pub fn push(&mut self, spec: ToastSpec) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.queue.push((id, spec));
+        self.promote();
+        id
+    }
+
+    pub fn queued(&self) -> usize {
+        self.queue.len()
+    }
+
+    pub fn active(&self) -> usize {
+        self.visible.iter().filter(|e| !e.leaving).count()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.queue.is_empty() && self.visible.is_empty()
+    }
+
+    pub fn is_settled(&self) -> bool {
+        self.visible
+            .iter()
+            .all(|e| e.slot.is_settled() && e.shown.is_settled())
+    }
+
+    pub fn views(&self) -> Vec<ToastView> {
+        self.visible
+            .iter()
+            .map(|e| ToastView {
+                id: e.id,
+                text: e.spec.text.clone(),
+                action: e.spec.action.clone(),
+                slot: e.slot.value,
+                alpha: e.shown.value.clamp(0.0, 1.0),
+                leaving: e.leaving,
+            })
+            .collect()
+    }
+
+    pub fn dismiss(&mut self, id: u64) -> bool {
+        if let Some(pos) = self.queue.iter().position(|(q, _)| *q == id) {
+            self.queue.remove(pos);
+            return true;
+        }
+        let reduced = self.reduced;
+        let Some(e) = self.visible.iter_mut().find(|e| e.id == id && !e.leaving) else {
+            return false;
+        };
+        e.leaving = true;
+        e.shown.set_target(0.0);
+        if reduced {
+            e.shown.snap(0.0);
+        }
+        self.reflow();
+        true
+    }
+
+    pub fn dismiss_all(&mut self) {
+        self.queue.clear();
+        let ids: Vec<u64> = self.visible.iter().map(|e| e.id).collect();
+        for id in ids {
+            self.dismiss(id);
+        }
+    }
+
+    pub fn take_events(&mut self) -> Vec<ToastEvent> {
+        std::mem::take(&mut self.events)
+    }
+
+    pub fn step(&mut self, dt: f32) {
+        let mut expired = Vec::new();
+        for e in self.visible.iter_mut().filter(|e| !e.leaving) {
+            e.remaining -= dt;
+            if e.remaining <= 0.0 {
+                expired.push(e.id);
+            }
+        }
+        for id in expired {
+            self.dismiss(id);
+            self.events.push(ToastEvent::Expired(id));
+        }
+        for e in &mut self.visible {
+            if self.reduced {
+                let (s, a) = (e.slot.target, e.shown.target);
+                e.slot.snap(s);
+                e.shown.snap(a);
+            } else {
+                e.slot.step(dt);
+                e.shown.step(dt);
+            }
+        }
+        self.visible
+            .retain(|e| !(e.leaving && e.shown.value <= 0.001 && e.shown.target == 0.0));
+        self.promote();
+    }
+
+    pub fn pointer(&mut self, layout: &ToastLayout, cmd: &Command) -> Option<ToastEvent> {
+        let Command::Release { at } = cmd else {
+            return None;
+        };
+        let hit = layout
+            .items
+            .iter()
+            .rev()
+            .find(|i| i.rect.contains(at.x, at.y))?;
+        let id = hit.id;
+        let event = match hit.action {
+            Some(a) if a.contains(at.x, at.y) => ToastEvent::Action(id),
+            _ => ToastEvent::Dismissed(id),
+        };
+        self.dismiss(id);
+        self.events.push(event);
+        Some(event)
+    }
+
+    fn promote(&mut self) {
+        while self.active() < self.cfg.max_visible && !self.queue.is_empty() {
+            let (id, spec) = self.queue.remove(0);
+            let spring = SpringConfig {
+                stiffness: self.cfg.stiffness,
+                damping: self.cfg.damping,
+            };
+            let start = if self.reduced { 0.0 } else { -1.0 };
+            let mut e = Entry {
+                id,
+                remaining: spec.duration.unwrap_or(self.cfg.duration),
+                spec,
+                leaving: false,
+                slot: Spring::new(start, spring),
+                shown: Spring::new(if self.reduced { 1.0 } else { 0.0 }, spring),
+            };
+            e.shown.set_target(1.0);
+            self.visible.push(e);
+            self.reflow();
+        }
+    }
+
+    fn reflow(&mut self) {
+        for (k, e) in self
+            .visible
+            .iter_mut()
+            .rev()
+            .filter(|e| !e.leaving)
+            .enumerate()
+        {
+            let target = k as f32;
+            e.slot.set_target(target);
+            if self.reduced {
+                e.slot.snap(target);
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ToastItem {
+    pub id: u64,
+    pub rect: Rect,
+    pub action: Option<Rect>,
+    pub alpha: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ToastLayout {
+    pub items: Vec<ToastItem>,
+    pub height: f32,
+}
+
+pub fn toast_height(theme: &Theme) -> f32 {
+    let t = &theme.type_scale;
+    t.hint * t.line_height + theme.spacing.tab_pad * 1.6
+}
+
+pub fn measure_toasts(r: &mut Renderer, s: &Skin, views: &[ToastView]) -> Vec<(f32, f32)> {
+    let t = &s.theme.type_scale;
+    let style = TextStyle::new(t.hint, t.medium, s.txt(0.95)).lines(1);
+    let bold = TextStyle::new(t.hint, t.bold, s.theme.accent).lines(1);
+    views
+        .iter()
+        .map(|v| {
+            let text = r.measure_text(&v.text, &style.width(4000.0)).width.ceil();
+            let action = v
+                .action
+                .as_ref()
+                .map(|a| r.measure_text(a, &bold.width(4000.0)).width.ceil())
+                .unwrap_or(0.0);
+            (text, action)
+        })
+        .collect()
+}
+
+pub fn layout_toasts(
+    theme: &Theme,
+    cfg: &ToastConfig,
+    views: &[ToastView],
+    measures: &[(f32, f32)],
+    bounds: Rect,
+) -> ToastLayout {
+    let pad = theme.spacing.tab_pad;
+    let h = toast_height(theme);
+    let mut items = Vec::with_capacity(views.len());
+    for (v, (tw, aw)) in views.iter().zip(measures) {
+        let action_w = if v.action.is_some() {
+            aw + pad * 1.5
+        } else {
+            0.0
+        };
+        let w = (tw + pad * 2.0 + action_w).min(bounds.w);
+        let x = bounds.x + (bounds.w - w) * 0.5;
+        let base = bounds.bottom() - h - pad * 2.0;
+        let y = base - v.slot * (h + cfg.gap);
+        let rect = Rect::new(x, y, w, h);
+        let action = v
+            .action
+            .as_ref()
+            .map(|_| Rect::new(rect.right() - aw - pad * 1.5, y, aw + pad * 1.5, h));
+        items.push(ToastItem {
+            id: v.id,
+            rect,
+            action,
+            alpha: v.alpha,
+        });
+    }
+    ToastLayout { items, height: h }
+}
+
+pub fn toast_stack(p: &mut Painter, s: &Skin, views: &[ToastView], layout: &ToastLayout) {
+    let t = &s.theme.type_scale;
+    let pad = s.theme.spacing.tab_pad;
+    for (v, item) in views.iter().zip(&layout.items) {
+        let rect = item.rect;
+        p.push_alpha(item.alpha);
+        glass(p, s, rect, rect.h * 0.5, 0.35);
+        let ty = rect.y + (rect.h - t.hint * t.line_height) * 0.5;
+        let text_w = rect.w - pad * 2.0 - item.action.map(|a| a.w).unwrap_or(0.0);
+        p.text(
+            rect.x + pad,
+            ty,
+            &v.text,
+            TextStyle::new(t.hint, t.medium, s.txt(0.95))
+                .width(text_w.max(0.0) + 4.0)
+                .lines(1)
+                .align(TextAlign::Left),
+        );
+        if let (Some(label), Some(a)) = (&v.action, item.action) {
+            p.text(
+                a.x + pad * 0.5,
+                ty,
+                label,
+                TextStyle::new(t.hint, t.bold, s.theme.accent)
+                    .width(a.w)
+                    .lines(1)
+                    .align(TextAlign::Left),
+            );
+        }
+        p.pop_alpha();
+    }
+}

@@ -8,9 +8,10 @@ use glass_bench::render::image_out::write_png;
 use glass_bench::ui::{
     ColumnWidth, ListMetrics, ListView, Overflow, ScrollState, Segment, SegmentWidth,
     SegmentedConfig, SegmentedState, SliderSpec, SliderState, StepperState, TextInputState,
-    blur_ramp, button, column_rects, glass, layout_segments, list_view, measure_segments, message,
-    pill, segmented_control, skeleton_row, slider, slider_layout, stepper, stepper_layout, tab_bar,
-    text_input, text_input_layout, toast,
+    ToastConfig, ToastSpec, ToastStack, blur_ramp, button, column_rects, glass, layout_segments,
+    layout_toasts, list_view, measure_segments, measure_toasts, message, pill, segmented_control,
+    skeleton_row, slider, slider_layout, stepper, stepper_layout, tab_bar, text_input,
+    text_input_layout, toast, toast_stack,
 };
 use glass_bench::{
     Color, FocusAnim, Gpu, Key, Painter, Rect, Renderer, Scale, Skin, TextStyle, Theme,
@@ -303,6 +304,34 @@ fn segmented_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32, overflow: Over
     p
 }
 
+fn toast_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    p.gradient(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    p.snapshot_backdrop();
+    let cfg = ToastConfig::default();
+    let mut st = ToastStack::new(&th, cfg);
+    st.push(ToastSpec::new("Saved to library"));
+    st.push(ToastSpec::new("Upload failed").action("Retry"));
+    st.push(ToastSpec::new("Item removed").action("Undo"));
+    st.push(ToastSpec::new("Queued, shows when one expires"));
+    for _ in 0..120 {
+        st.step(1.0 / 60.0);
+    }
+    let views = st.views();
+    let m = measure_toasts(r, skin, &views);
+    let l = layout_toasts(&th, &cfg, &views, &m, Rect::new(0.0, 0.0, w, h));
+    toast_stack(&mut p, skin, &views, &l);
+    p
+}
+
 struct Window {
     skin: Skin,
 }
@@ -418,6 +447,19 @@ fn main() {
     ];
     for (name, theme, w, h, overflow) in segmented {
         let p = segmented_scene(&Skin::new(theme), &mut r, w, h, overflow);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    let toasts = [
+        ("toast-cinema", Theme::cinema(), 1280.0, 800.0),
+        ("toast-daylight", Theme::daylight(), 1280.0, 800.0),
+        ("toast-phone", Theme::cinema(), 390.0, 844.0),
+    ];
+    for (name, theme, w, h) in toasts {
+        let p = toast_scene(&Skin::new(theme), &mut r, w, h);
         r.render(&p).unwrap();
         let (pw, ph, rgba) = r.read_rgba().unwrap();
         let path = out.join(format!("{name}.png"));

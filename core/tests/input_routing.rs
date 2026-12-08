@@ -95,6 +95,26 @@ fn at(x: f32, y: f32) -> Point {
 }
 
 #[test]
+fn kiosk_reports_the_constructor_flag() {
+    assert!(Input::new(true).kiosk());
+    assert!(!Input::new(false).kiosk());
+}
+
+#[test]
+fn idle_secs_resets_on_pointer_activity_and_grows_with_ticks() {
+    let mut input = Input::new(false);
+    input.tick(2.0);
+    assert!((input.idle_secs() - 2.0).abs() < 1e-4);
+    input.handle(
+        Event::PointerMoved(at(5.0, 5.0)),
+        Context { text_field: false },
+    );
+    assert_eq!(input.idle_secs(), 0.0);
+    input.tick(0.5);
+    assert!((input.idle_secs() - 0.5).abs() < 1e-4);
+}
+
+#[test]
 fn moving_the_pointer_enters_pointer_mode_and_a_key_returns_to_focus_mode() {
     let mut rig = Rig::new(TextField::new(32));
     rig.focused = false;
