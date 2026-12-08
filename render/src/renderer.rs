@@ -11,6 +11,7 @@ pub const SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 pub trait VideoLayer {
     fn draw(&self, pass: &mut wgpu::RenderPass<'_>, width: f32, height: f32);
+    #[cfg(feature = "hdr")]
     fn draw_hdr(
         &self,
         _pass: &mut wgpu::RenderPass<'_>,
@@ -233,7 +234,9 @@ pub struct Renderer {
     pub stats: FrameStats,
     video: Option<std::sync::Arc<dyn VideoLayer + Send + Sync>>,
     hdr_peak: Option<f32>,
+    #[cfg(feature = "hdr")]
     hdr_video: Option<Target>,
+    #[cfg(feature = "hdr")]
     hdr_composer: Option<crate::tonemap::HdrComposer>,
 }
 
@@ -507,7 +510,9 @@ impl Renderer {
             stats: FrameStats::default(),
             video: None,
             hdr_peak: None,
+            #[cfg(feature = "hdr")]
             hdr_video: None,
+            #[cfg(feature = "hdr")]
             hdr_composer: None,
         };
         let white = r.upload_with_id(TextureId::WHITE, 1, 1, &[255, 255, 255, 255]);
@@ -672,6 +677,7 @@ impl Renderer {
         self.hdr_peak
     }
 
+    #[cfg(feature = "hdr")]
     fn ensure_hdr_video(&mut self, w: u32, h: u32) {
         if self.hdr_video.as_ref().is_some_and(|t| t.size == (w, h)) {
             return;
@@ -1047,9 +1053,13 @@ impl Renderer {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("frame"),
         });
+        #[cfg(feature = "hdr")]
         let hdr_path = self.hdr_peak.is_some()
             && self.video.is_some()
             && present.is_some_and(|(_, f)| f == crate::tonemap::HDR_OUTPUT_FORMAT);
+        #[cfg(not(feature = "hdr"))]
+        let hdr_path = false;
+        #[cfg(feature = "hdr")]
         if hdr_path {
             self.ensure_hdr_video(w, h);
             if self.hdr_composer.is_none() {
@@ -1067,7 +1077,14 @@ impl Renderer {
         let mut first = true;
         if let Some(video) = self.video.clone() {
             let target = if hdr_path {
-                self.hdr_video.as_ref().unwrap()
+                #[cfg(feature = "hdr")]
+                {
+                    self.hdr_video.as_ref().unwrap()
+                }
+                #[cfg(not(feature = "hdr"))]
+                {
+                    unreachable!()
+                }
             } else {
                 self.target.as_ref().unwrap()
             };
@@ -1088,6 +1105,7 @@ impl Renderer {
                 multiview_mask: None,
             });
             if hdr_path {
+                #[cfg(feature = "hdr")]
                 video.draw_hdr(
                     &mut pass,
                     w as f32,
@@ -1199,15 +1217,18 @@ impl Renderer {
 
         if let Some((view, format)) = present {
             if hdr_path {
-                let video = &self.hdr_video.as_ref().unwrap().view;
-                let ui = &self.target.as_ref().unwrap().view;
-                self.hdr_composer.as_ref().unwrap().compose(
-                    &self.gpu.device,
-                    &mut encoder,
-                    video,
-                    ui,
-                    view,
-                );
+                #[cfg(feature = "hdr")]
+                {
+                    let video = &self.hdr_video.as_ref().unwrap().view;
+                    let ui = &self.target.as_ref().unwrap().view;
+                    self.hdr_composer.as_ref().unwrap().compose(
+                        &self.gpu.device,
+                        &mut encoder,
+                        video,
+                        ui,
+                        view,
+                    );
+                }
             } else {
                 self.blit(&mut encoder, view, format);
             }

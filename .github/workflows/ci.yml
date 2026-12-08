@@ -20,6 +20,8 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --all-features -- --test-threads=1
+      - run: cargo check -p glass_bench_render --no-default-features
+      - run: cargo check -p glass_bench_render --no-default-features --features hdr
       - run: cargo doc --workspace --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings

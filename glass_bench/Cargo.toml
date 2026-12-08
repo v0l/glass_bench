@@ -16,6 +16,7 @@ workspace = true
 
 [features]
 bundled-fonts = ["glass_bench_render/bundled-fonts"]
+hdr = ["glass_bench_render/hdr"]
 dolby_vision = ["glass_bench_render/dolby_vision"]
 kit = ["glass_bench_render/kit"]
 serde = ["glass_bench_core/serde"]

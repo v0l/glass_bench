@@ -15,6 +15,7 @@ pub mod showcase;
 
 #[cfg(feature = "dolby_vision")]
 pub mod dovi;
+#[cfg(feature = "hdr")]
 pub mod tonemap;
 
 pub use glass_bench_core::geom::{Color, Rect};
