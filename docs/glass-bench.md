@@ -51,6 +51,10 @@ CI runs `cargo check` for the render crate with no features and with only `hdr`.
 
 A `Theme` holds name, paper, ink and accent colours, `GlassTokens`, `FocusTokens`, `Radii`, `TypeScale`, `Spacing`, `MotionPreset` and a high contrast flag. `Theme::cinema()` is the dark look the library was extracted with, `Theme::daylight()` is a light theme that proves the seam. `Theme::with_reduced_motion(true)` makes every `FocusAnim` spring a snap. No global state lives in the crates: high contrast, pointer mode and reduced motion are fields of `Theme` and `Skin`.
 
+## Lists
+
+`ListMetrics::new(count, row_h, gap, overscan)` gives `visible(offset, viewport)`, `row_rect`, `hit` and `max_offset`, so only the rows on screen are built. `ScrollState` owns offset and velocity: feed it `Command::Scroll` from the input crate with `apply`, call `fling` with a release velocity, `follow_focus` after a `FocusGrid` move and `step(dt)` each frame. Fling decays exponentially and stops at the ends, `scroll_to` glides on a spring, and reduced motion snaps both. The scroll bar alpha is `bar_alpha()`. `list_view` paints row backgrounds, focus, selection, the bar and a skeleton state, and calls your closure once per visible row with its rect and column cells. Tokens live in `Theme::list`.
+
 ## Tests
 
 Run with lavapipe and one test thread:

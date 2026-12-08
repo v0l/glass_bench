@@ -4,7 +4,7 @@ What a dense data app (about 1,100 entries, phone, tablet and TV) needs from gla
 
 | Need | State | Where it stands |
 |---|---|---|
-| Dense virtualised list or table row | missing | `list_rects` and `rail_rects` in `ui/src/components.rs` build a rect for every item, no visible window, no row component with columns |
+| Dense virtualised list or table row | done | `ui/src/list.rs`: `ListMetrics` visible range with overscan and hit test, `ScrollState` with wheel, touch, fling, glide, focus follow and a fading bar, `list_view` with a caller row painter, column layout and a skeleton state |
 | Slider | missing | nothing in `ui` or `core` |
 | Stepper | missing | nothing in `ui` or `core` |
 | Segmented control | missing | `tab_bar` is close but has no single select group with equal cells and a compact variant |

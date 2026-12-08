@@ -4,7 +4,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use glass_bench::render::image_out::write_png;
-use glass_bench::ui::{blur_ramp, button, glass, message, pill, skeleton_row, tab_bar, toast};
+use glass_bench::ui::{
+    ColumnWidth, ListMetrics, ListView, ScrollState, blur_ramp, button, column_rects, glass,
+    list_view, message, pill, skeleton_row, tab_bar, toast,
+};
 use glass_bench::{
     Color, FocusAnim, Gpu, Key, Painter, Rect, Renderer, Scale, Skin, TextStyle, Theme,
 };
@@ -86,6 +89,79 @@ fn gallery(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+fn list_scene(skin: &Skin, w: f32, h: f32, row_h: f32, loading: Option<f32>) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    p.gradient(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    let m = ListMetrics::new(1100, row_h, 2.0, 2);
+    let pad = (w * 0.04).min(48.0);
+    let area = Rect::new(pad, pad + row_h, w - pad * 2.0, h - pad * 2.0 - row_h);
+    let cols = if w < 600.0 {
+        vec![ColumnWidth::Fixed(66.0), ColumnWidth::Flex(1.0)]
+    } else {
+        vec![
+            ColumnWidth::Fixed(70.0),
+            ColumnWidth::Flex(2.0),
+            ColumnWidth::Flex(1.0),
+            ColumnWidth::Fixed(90.0),
+        ]
+    };
+    let mut scroll = ScrollState::new(&th);
+    scroll.set_extent(m.content_height(), area.h);
+    scroll.scroll_by(m.pitch() * 40.0);
+    let size = (row_h * 0.38).round();
+    let head = Rect::new(area.x, pad, area.w, row_h);
+    let hcells = column_rects(head, &cols, th.list.cell_pad, th.list.cell_gap);
+    let labels = ["No", "Device", "Room", "State"];
+    for (c, label) in hcells.iter().zip(labels) {
+        p.text(
+            c.x,
+            c.y + (row_h - size * th.type_scale.line_height) * 0.5,
+            label,
+            TextStyle::new(size, th.type_scale.bold, skin.paper(0.55)).width(c.w),
+        );
+    }
+    let view = ListView {
+        area,
+        metrics: m,
+        columns: &cols,
+        focus: Some((44, 1.0)),
+        selected: Some(42),
+        loading,
+    };
+    let rooms = ["Kitchen", "Hall", "Garage", "Study", "Attic"];
+    let states = ["On", "Off", "Idle"];
+    list_view(&mut p, skin, &view, &scroll, |p, row| {
+        let strings = [
+            format!("{:04}", row.index + 1),
+            format!("Sensor {}", row.index + 1),
+            rooms[row.index % rooms.len()].to_string(),
+            states[row.index % states.len()].to_string(),
+        ];
+        let ink = skin
+            .txt(0.5 + 0.5 * row.focus.max(row.selected as u8 as f32))
+            .mix(th.ink, row.focus);
+        for (c, text) in row.cells.iter().zip(strings.iter()) {
+            p.text(
+                c.x,
+                c.y + (row_h - size * th.type_scale.line_height) * 0.5,
+                text,
+                TextStyle::new(size, th.type_scale.medium, ink)
+                    .width(c.w)
+                    .lines(1),
+            );
+        }
+    });
+    p
+}
+
 struct Window {
     skin: Skin,
 }
@@ -122,6 +198,27 @@ fn main() {
         let (w, h, rgba) = r.read_rgba().unwrap();
         let path = out.join(format!("{}.png", theme.name));
         write_png(&path, w, h, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    let stills = [
+        ("list-cinema", Theme::cinema(), 960.0, 540.0, 34.0, None),
+        ("list-daylight", Theme::daylight(), 960.0, 540.0, 34.0, None),
+        (
+            "list-loading",
+            Theme::cinema(),
+            960.0,
+            540.0,
+            34.0,
+            Some(0.4),
+        ),
+        ("list-phone", Theme::cinema(), 390.0, 844.0, 54.0, None),
+    ];
+    for (name, theme, w, h, row_h, loading) in stills {
+        let p = list_scene(&Skin::new(theme), w, h, row_h, loading);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
         println!("{}", path.display());
     }
 }
