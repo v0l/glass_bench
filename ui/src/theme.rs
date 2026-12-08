@@ -227,6 +227,37 @@ pub struct SliderTokens {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChartTokens {
+    pub axis_scale: f32,
+    pub value_scale: f32,
+    pub axis_text_alpha: f32,
+    pub gap: f32,
+    pub target_ticks: usize,
+    pub min_plot_h: f32,
+    pub grid_w: f32,
+    pub grid_alpha: f32,
+    pub baseline_alpha: f32,
+    pub line_w: f32,
+    pub line_alpha: f32,
+    pub line_mix: f32,
+    pub point_d: f32,
+    pub point_alpha: f32,
+    pub focus_point_gain: f32,
+    pub guide_w: f32,
+    pub guide_alpha: f32,
+    pub ring_grow: f32,
+    pub ring_width: f32,
+    pub ring_alpha: f32,
+    pub glow_blur: f32,
+    pub glow_alpha: f32,
+    pub bar_gap_ratio: f32,
+    pub bar_max_w: f32,
+    pub min_bar_h: f32,
+    pub bar_radius: f32,
+    pub bar_alpha: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextInputTokens {
     pub min_height: f32,
     pub pad: f32,
@@ -256,6 +287,7 @@ pub struct Theme {
     pub segmented: SegmentedTokens,
     pub slider: SliderTokens,
     pub text_input: TextInputTokens,
+    pub chart: ChartTokens,
     pub radii: Radii,
     pub type_scale: TypeScale,
     pub spacing: Spacing,
@@ -459,6 +491,35 @@ impl Theme {
                 rest_alpha: 0.1,
                 glow_blur: 24.0,
             },
+            chart: ChartTokens {
+                axis_scale: 0.8,
+                value_scale: 1.0,
+                axis_text_alpha: 0.6,
+                gap: 10.0,
+                target_ticks: 4,
+                min_plot_h: 40.0,
+                grid_w: 1.0,
+                grid_alpha: 0.1,
+                baseline_alpha: 0.3,
+                line_w: 4.0,
+                line_alpha: 0.95,
+                line_mix: 0.25,
+                point_d: 12.0,
+                point_alpha: 0.96,
+                focus_point_gain: 1.6,
+                guide_w: 2.0,
+                guide_alpha: 0.25,
+                ring_grow: 6.0,
+                ring_width: 3.0,
+                ring_alpha: 0.92,
+                glow_blur: 24.0,
+                glow_alpha: 0.5,
+                bar_gap_ratio: 0.35,
+                bar_max_w: 72.0,
+                min_bar_h: 2.0,
+                bar_radius: 8.0,
+                bar_alpha: 0.7,
+            },
             radii: Radii {
                 panel: 44.0,
                 card: 20.0,
@@ -516,6 +577,10 @@ impl Theme {
         t.slider.track_h = 6.0;
         t.slider.thumb_d = 24.0;
         t.slider.fill_alpha = 0.85;
+        t.chart.line_w = 3.0;
+        t.chart.bar_radius = 4.0;
+        t.chart.bar_alpha = 0.85;
+        t.chart.grid_alpha = 0.14;
         t.text_input.radius = 12.0;
         t.text_input.selection_alpha = 0.5;
         t

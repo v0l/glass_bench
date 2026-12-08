@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use glass_bench::core::text_field::{Edit, TextField};
 use glass_bench::render::image_out::write_png;
+use glass_bench::ui::{ChartData, ChartKind, bar_chart, chart_layout, line_chart};
 use glass_bench::ui::{
     ColumnWidth, ListMetrics, ListView, Overflow, ScrollState, Segment, SegmentWidth,
     SegmentedConfig, SegmentedState, SliderSpec, SliderState, StepperState, TextInputState,
@@ -199,6 +200,38 @@ fn controls_scene(skin: &Skin, w: f32, h: f32) -> Painter {
         stepper(&mut p, skin, &l, &s, focus, label);
         y += 90.0;
     }
+    p
+}
+
+fn chart_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    p.gradient(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    let pad = (w * 0.06).min(64.0);
+    let half = (h - pad * 3.0) * 0.5;
+    let over_time = [
+        12.0, 18.0, 15.0, 27.0, 31.0, 26.0, 38.0, 44.0, 41.0, 52.0, 49.0, 60.0,
+    ];
+    let months = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let totals = [120.0, 85.0, 64.0, 32.0, 18.0];
+    let rooms = ["Kitchen", "Hall", "Garage", "Study", "Attic"];
+    let line = ChartData::new(&over_time, &months);
+    let bars = ChartData::new(&totals, &rooms);
+    let a = Rect::new(pad, pad, w - pad * 2.0, half);
+    let l = chart_layout(&th, ChartKind::Line, &line, a);
+    line_chart(&mut p, skin, &l, &line, Some(7), 1.0);
+    let a = Rect::new(pad, pad * 2.0 + half, w - pad * 2.0, half);
+    let l = chart_layout(&th, ChartKind::Bar, &bars, a);
+    bar_chart(&mut p, skin, &l, &bars, Some(1), 1.0);
     p
 }
 
@@ -447,6 +480,18 @@ fn main() {
     ];
     for (name, theme, w, h, overflow) in segmented {
         let p = segmented_scene(&Skin::new(theme), &mut r, w, h, overflow);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    for (name, theme, w, h) in [
+        ("chart-cinema", Theme::cinema(), 1280.0, 800.0),
+        ("chart-daylight", Theme::daylight(), 1280.0, 800.0),
+        ("chart-phone", Theme::cinema(), 390.0, 844.0),
+    ] {
+        let p = chart_scene(&Skin::new(theme), w, h);
         r.render(&p).unwrap();
         let (pw, ph, rgba) = r.read_rgba().unwrap();
         let path = out.join(format!("{name}.png"));
