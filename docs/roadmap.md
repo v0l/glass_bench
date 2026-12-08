@@ -1,0 +1,23 @@
+# Roadmap
+
+What a dense data app (about 1,100 entries, phone, tablet and TV) needs from glass_bench, checked against the code at the time of writing.
+
+| Need | State | Where it stands |
+|---|---|---|
+| Dense virtualised list or table row | missing | `list_rects` and `rail_rects` in `ui/src/components.rs` build a rect for every item, no visible window, no row component with columns |
+| Slider | missing | nothing in `ui` or `core` |
+| Stepper | missing | nothing in `ui` or `core` |
+| Segmented control | missing | `tab_bar` is close but has no single select group with equal cells and a compact variant |
+| Text input with IME on a phone | partial | `core::text_field::TextField` and `core::input::Ime` handle composition, selection and clipboard commands, and the tests in `core/tests/input_routing.rs` cover them with fakes. There is no drawn input component (caret, selection, preedit underline), no winit ime wiring helper and no soft keyboard hint |
+| Chart | missing | nothing in `ui` |
+| Toast stack | partial | `toast` draws one toast. There is no queue, stacking, timeout or dismissal |
+
+Each missing item has an issue in the tracker with its use case.
+
+## Other open items
+
+| Item | Notes |
+|---|---|
+| Quality flags | `blur`, `shadow` and `glow` are read by the renderer. `Renderer::profile_override` lets an app set them without a level |
+| HDR | `hdr` is a cargo feature on `glass_bench_render`, off by default, see [glass-bench.md](glass-bench.md) |
+| Publishing | `cargo publish --workspace --dry-run` passes with `publish = true` in a throwaway copy. The repo keeps `publish = false` until the owner decides |
