@@ -29,6 +29,30 @@ fn fit(t: &Theme, l: &TextInputLayout, f: &TextField, s: &mut TextInputState) {
 }
 
 #[test]
+fn the_caret_reaches_three_to_one_against_the_focused_fill_in_every_theme() {
+    fn lin(c: f32) -> f32 {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    fn lum(c: glass_bench_core::Color) -> f32 {
+        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    }
+    for t in [
+        Theme::cinema(),
+        Theme::daylight(),
+        Theme::cinema().with_high_contrast(true),
+    ] {
+        let a = lum(text_input_caret_color(&t));
+        let b = lum(text_input_focused_fill(&t));
+        let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+        assert!(ratio >= 3.0, "{} caret contrast {ratio:.2}", t.name);
+    }
+}
+
+#[test]
 fn caret_blinks_and_resets_on_typing() {
     let t = Theme::cinema();
     let mut s = TextInputState::new(&t);

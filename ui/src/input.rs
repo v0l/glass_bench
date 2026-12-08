@@ -1,5 +1,5 @@
-use glass_bench_core::Rect;
 use glass_bench_core::text_field::{Display, TextField};
+use glass_bench_core::{Color, Rect};
 use glass_bench_render::{Painter, Renderer, TextStyle};
 
 use crate::components::pill_focus;
@@ -191,6 +191,15 @@ pub fn text_input_index_at(
     field.index_from_display(best)
 }
 
+pub fn text_input_caret_color(theme: &Theme) -> Color {
+    theme.ink.alpha(1.0)
+}
+
+pub fn text_input_focused_fill(theme: &Theme) -> Color {
+    let f = theme.paper.alpha(1.0);
+    theme.ink.alpha(1.0).mix(f, theme.focus.fill)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn text_input(
     p: &mut Painter,
@@ -247,7 +256,7 @@ pub fn text_input(
         p.fill(
             g.caret,
             t.caret_width * 0.5,
-            th.accent.alpha(1.0).fade(f.max(0.6)),
+            text_input_caret_color(th).fade(f.max(0.6)),
         );
     }
     p.pop_clip();
