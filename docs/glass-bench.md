@@ -55,6 +55,10 @@ A `Theme` holds name, paper, ink and accent colours, `GlassTokens`, `FocusTokens
 
 `ListMetrics::new(count, row_h, gap, overscan)` gives `visible(offset, viewport)`, `row_rect`, `hit` and `max_offset`, so only the rows on screen are built. `ScrollState` owns offset and velocity: feed it `Command::Scroll` from the input crate with `apply`, call `fling` with a release velocity, `follow_focus` after a `FocusGrid` move and `step(dt)` each frame. Fling decays exponentially and stops at the ends, `scroll_to` glides on a spring, and reduced motion snaps both. The scroll bar alpha is `bar_alpha()`. `list_view` paints row backgrounds, focus, selection, the bar and a skeleton state, and calls your closure once per visible row with its rect and column cells. Tokens live in `Theme::list`.
 
+## Segmented control
+
+`Segment::new(label)` takes an optional `count` and `icon`. `measure_segments` reserves one count width from the widest count (at least three digits, `count_cap`), so changing a count never moves its neighbours. `layout_segments` places the cells for a `SegmentedConfig`: `SegmentWidth::Content` sizes cells by their label, `SegmentWidth::Equal` gives every cell the widest width. When the cells do not fit, `Overflow::Wrap` (the default) moves them to extra rows inside the width, and `Overflow::Scroll` keeps one row that scrolls sideways. The choice is a parameter. `SegmentedState` owns the selected index, the springs for selected and focus amounts and the scroll offset: `key` runs a `FocusGrid` row made with `segmented_row`, `pointer` takes `Press`, `Drag`, `Release` and `Scroll` commands (a press and drag highlight the segment under the pointer, release selects it), and `fit` keeps the selected and focused segments in view in scroll mode. `segmented_control` paints the track, a filled selected cell with a ring, and the shared pill focus on top, so selected and focused look different. Reduced motion snaps every spring. Tokens live in `Theme::segmented`.
+
 ## Tests
 
 Run with lavapipe and one test thread:

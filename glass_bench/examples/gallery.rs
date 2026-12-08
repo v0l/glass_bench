@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use glass_bench::render::image_out::write_png;
 use glass_bench::ui::{
-    ColumnWidth, ListMetrics, ListView, ScrollState, blur_ramp, button, column_rects, glass,
-    list_view, message, pill, skeleton_row, tab_bar, toast,
+    ColumnWidth, ListMetrics, ListView, Overflow, ScrollState, Segment, SegmentWidth,
+    SegmentedConfig, SegmentedState, blur_ramp, button, column_rects, glass, layout_segments,
+    list_view, measure_segments, message, pill, segmented_control, skeleton_row, tab_bar, toast,
 };
 use glass_bench::{
     Color, FocusAnim, Gpu, Key, Painter, Rect, Renderer, Scale, Skin, TextStyle, Theme,
@@ -162,6 +163,61 @@ fn list_scene(skin: &Skin, w: f32, h: f32, row_h: f32, loading: Option<f32>) -> 
     p
 }
 
+fn segmented_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32, overflow: Overflow) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    p.gradient(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    let pad = (w * 0.04).min(48.0);
+    let all = [
+        Segment::new("All").count(120),
+        Segment::new("Controls").count(34),
+        Segment::new("Sensors").count(8),
+        Segment::new("Down").count(2),
+        Segment::new("Offline").count(0),
+        Segment::new("Archived").count(1100),
+    ];
+    let few = [
+        Segment::new("List").icon("="),
+        Segment::new("Grid").icon("#"),
+        Segment::new("Map").icon("o"),
+    ];
+    let cfg = SegmentedConfig {
+        overflow,
+        ..Default::default()
+    };
+    let equal = SegmentedConfig {
+        width: SegmentWidth::Equal,
+        ..cfg
+    };
+    let mut y = pad;
+    for (segs, cfg, sel, focus) in [
+        (&all[..], cfg, 0, None),
+        (&all[..], cfg, 3, Some(2)),
+        (&few[..], equal, 1, None),
+    ] {
+        let m = measure_segments(r, skin, segs, &cfg);
+        let area = Rect::new(pad, y, w - pad * 2.0, 0.0);
+        let l = layout_segments(&th.segmented, &m, area, &cfg);
+        let mut st = SegmentedState::new(&th, segs.len(), sel);
+        st.sync_focus(focus);
+        st.fit(&l);
+        for _ in 0..120 {
+            st.step(1.0 / 60.0);
+        }
+        st.fit(&l);
+        segmented_control(&mut p, skin, segs, &l, &st);
+        y += l.track.h + pad * 0.6;
+    }
+    p
+}
+
 struct Window {
     skin: Skin,
 }
@@ -215,6 +271,44 @@ fn main() {
     ];
     for (name, theme, w, h, row_h, loading) in stills {
         let p = list_scene(&Skin::new(theme), w, h, row_h, loading);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    let segmented = [
+        (
+            "segmented-cinema",
+            Theme::cinema(),
+            1280.0,
+            800.0,
+            Overflow::Wrap,
+        ),
+        (
+            "segmented-daylight",
+            Theme::daylight(),
+            1280.0,
+            800.0,
+            Overflow::Wrap,
+        ),
+        (
+            "segmented-phone-wrap",
+            Theme::cinema(),
+            390.0,
+            844.0,
+            Overflow::Wrap,
+        ),
+        (
+            "segmented-phone-scroll",
+            Theme::cinema(),
+            390.0,
+            844.0,
+            Overflow::Scroll,
+        ),
+    ];
+    for (name, theme, w, h, overflow) in segmented {
+        let p = segmented_scene(&Skin::new(theme), &mut r, w, h, overflow);
         r.render(&p).unwrap();
         let (pw, ph, rgba) = r.read_rgba().unwrap();
         let path = out.join(format!("{name}.png"));

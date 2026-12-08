@@ -7,7 +7,7 @@ What a dense data app (about 1,100 entries, phone, tablet and TV) needs from gla
 | Dense virtualised list or table row | done | `ui/src/list.rs`: `ListMetrics` visible range with overscan and hit test, `ScrollState` with wheel, touch, fling, glide, focus follow and a fading bar, `list_view` with a caller row painter, column layout and a skeleton state |
 | Slider | missing | nothing in `ui` or `core` |
 | Stepper | missing | nothing in `ui` or `core` |
-| Segmented control | missing | `tab_bar` is close but has no single select group with equal cells and a compact variant |
+| Segmented control | done | `ui/src/segmented.rs`: equal or content widths, optional counts with reserved width and icons, wrap or scroll at narrow widths, selected look apart from focus, keyboard, pointer press, drag and release |
 | Text input with IME on a phone | partial | `core::text_field::TextField` and `core::input::Ime` handle composition, selection and clipboard commands, and the tests in `core/tests/input_routing.rs` cover them with fakes. There is no drawn input component (caret, selection, preedit underline), no winit ime wiring helper and no soft keyboard hint |
 | Chart | missing | nothing in `ui` |
 | Toast stack | partial | `toast` draws one toast. There is no queue, stacking, timeout or dismissal |

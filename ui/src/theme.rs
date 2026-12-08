@@ -171,6 +171,30 @@ pub struct ListTokens {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SegmentedTokens {
+    pub height: f32,
+    pub pad: f32,
+    pub gap: f32,
+    pub track_pad: f32,
+    pub row_gap: f32,
+    pub text_size: f32,
+    pub count_scale: f32,
+    pub icon_gap: f32,
+    pub count_gap: f32,
+    pub track_dark: f32,
+    pub selected_alpha: f32,
+    pub selected_ring_alpha: f32,
+    pub label_alpha: f32,
+    pub selected_label_alpha: f32,
+    pub count_alpha: f32,
+    pub focus_glow: f32,
+    pub select_stiffness: f32,
+    pub select_damping: f32,
+    pub scroll_stiffness: f32,
+    pub scroll_damping: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
     pub name: &'static str,
     pub paper: Color,
@@ -181,6 +205,7 @@ pub struct Theme {
     pub card: CardTokens,
     pub hero: HeroTokens,
     pub list: ListTokens,
+    pub segmented: SegmentedTokens,
     pub radii: Radii,
     pub type_scale: TypeScale,
     pub spacing: Spacing,
@@ -317,6 +342,28 @@ impl Theme {
                 fling_stop: 30.0,
                 glide_stiffness: 320.0,
                 glide_damping: 36.0,
+            },
+            segmented: SegmentedTokens {
+                height: 56.0,
+                pad: 24.0,
+                gap: 4.0,
+                track_pad: 4.0,
+                row_gap: 8.0,
+                text_size: 26.0,
+                count_scale: 0.8,
+                icon_gap: 10.0,
+                count_gap: 10.0,
+                track_dark: 0.35,
+                selected_alpha: 0.22,
+                selected_ring_alpha: 0.5,
+                label_alpha: 0.7,
+                selected_label_alpha: 0.98,
+                count_alpha: 0.5,
+                focus_glow: 16.0,
+                select_stiffness: 360.0,
+                select_damping: 34.0,
+                scroll_stiffness: 320.0,
+                scroll_damping: 36.0,
             },
             radii: Radii {
                 panel: 44.0,
