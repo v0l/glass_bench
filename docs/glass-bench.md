@@ -79,4 +79,6 @@ The suites: focus, motion, input routing and text field in core, the aa, mips, c
 
 `glass_bench/examples/gallery.rs` renders every component in both themes to PNG headless (`cargo run -p glass_bench --example gallery -- out`), and with `--window` opens a winit window. `hello.rs` is a window with a rail of cards. Tests never open a window.
 
+`glass_bench/examples/bench.rs` is the benchmark: scripted widgets, scrolling lists, tabs, every quality level, images and a load ramp that finds the sustained load. See [benchmark.md](benchmark.md).
+
 See [consuming.md](consuming.md) for using the crates from an app and [roadmap.md](roadmap.md) for what is missing.

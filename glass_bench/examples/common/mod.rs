@@ -11,6 +11,7 @@ use winit::window::{Window, WindowId};
 pub trait Demo {
     fn key(&mut self, key: Key);
     fn frame(&mut self, r: &mut Renderer, dt: f32, w: f32, h: f32) -> Painter;
+    fn after(&mut self, _r: &mut Renderer, _encode_ms: f32, _present_ms: f32, _total_ms: f32) {}
 }
 
 struct Live {
@@ -71,6 +72,7 @@ impl<D: Demo> ApplicationHandler for Runner<D> {
                 }
             }
             WindowEvent::RedrawRequested => {
+                let frame_start = Instant::now();
                 let dt = l.last.elapsed().as_secs_f32().min(0.1);
                 l.last = Instant::now();
                 let p = self.demo.frame(
@@ -79,6 +81,8 @@ impl<D: Demo> ApplicationHandler for Runner<D> {
                     l.config.width as f32,
                     l.config.height as f32,
                 );
+                let encode_start = Instant::now();
+                let mut present_ms = 0.0;
                 if let wgpu::CurrentSurfaceTexture::Success(f)
                 | wgpu::CurrentSurfaceTexture::Suboptimal(f) = l.surface.get_current_texture()
                 {
@@ -86,8 +90,14 @@ impl<D: Demo> ApplicationHandler for Runner<D> {
                     l.renderer
                         .render_to(&p, Some((&view, l.config.format)))
                         .unwrap();
+                    let present_start = Instant::now();
                     l.renderer.gpu.queue.present(f);
+                    present_ms = present_start.elapsed().as_secs_f32() * 1000.0;
                 }
+                let encode_ms = encode_start.elapsed().as_secs_f32() * 1000.0 - present_ms;
+                let total_ms = frame_start.elapsed().as_secs_f32() * 1000.0;
+                self.demo
+                    .after(&mut l.renderer, encode_ms, present_ms, total_ms);
                 l.window.request_redraw();
             }
             _ => {}
