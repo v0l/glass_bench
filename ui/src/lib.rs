@@ -2,10 +2,12 @@ pub mod card;
 pub mod components;
 pub mod list;
 pub mod segmented;
+pub mod slider;
 pub mod theme;
 
 pub use card::*;
 pub use components::*;
 pub use list::*;
 pub use segmented::*;
-pub use theme::{ListTokens, SegmentedTokens, Skin, Theme};
+pub use slider::*;
+pub use theme::{ListTokens, SegmentedTokens, Skin, SliderTokens, Theme};
