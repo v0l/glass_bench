@@ -1,6 +1,6 @@
 # glass_bench design
 
-`glass_bench` is a family of crates for a themeable wgpu UI: an instanced renderer, springs and tweens, a directional focus grid, pointer and key routing, and glass components driven by a `Theme`. It was extracted from an app in 2026 and has its own repository since. Nothing in it names an app, a provider or a media item. `core/tests/no_tvbench.rs` fails if a source file does.
+`glass_bench` is a family of crates for a themeable wgpu UI: an instanced renderer, springs and tweens, a directional focus grid, pointer and key routing, and glass components driven by a `Theme`. It was extracted from an app in 2026 and has its own repository since. Nothing in it names an app, a provider or a media item. A guard test in `core/tests` fails if a source file does.
 
 ## Crates and dependency direction
 
