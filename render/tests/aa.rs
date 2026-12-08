@@ -64,8 +64,14 @@ fn text_stems_are_not_hinted_to_whole_pixels() {
     let gpu = Arc::new(Gpu::headless().unwrap());
     let mut r = renderer(&gpu, true, 1);
     for (k, size) in [(1.0, 28.0), (1.5, 28.0), (2.0, 20.0)] {
-        let e =
-            glass_bench_render::aa::text_error_aligned(&mut r, k, size, "Connect to network to", 0.0, 0.0);
+        let e = glass_bench_render::aa::text_error_aligned(
+            &mut r,
+            k,
+            size,
+            "Connect to network to",
+            0.0,
+            0.0,
+        );
         eprintln!(
             "scale {k} size {size}: aligned edge {:.2} region {:.2}",
             e.aligned_edge_mae, e.aligned_region_mae
@@ -105,8 +111,14 @@ fn edge_anti_aliasing_does_not_depend_on_the_quality_level() {
             eprintln!("{q:?} {name}: edge {e:.2}");
             assert!(e <= max, "{q:?} {name} edge error {e:.2} above {max}");
         }
-        let t =
-            glass_bench_render::aa::text_error_aligned(&mut r, 1.0, 28.0, "Connect to network", 0.0, 0.0);
+        let t = glass_bench_render::aa::text_error_aligned(
+            &mut r,
+            1.0,
+            28.0,
+            "Connect to network",
+            0.0,
+            0.0,
+        );
         eprintln!("{q:?} text aligned edge {:.2}", t.aligned_edge_mae);
         assert!(t.aligned_edge_mae < TEXT_ALIGNED_EDGE_MAE_MAX);
     }
