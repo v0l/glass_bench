@@ -262,6 +262,14 @@ impl Input {
         self.pos
     }
 
+    pub fn kiosk(&self) -> bool {
+        self.kiosk
+    }
+
+    pub fn idle_secs(&self) -> f32 {
+        self.idle
+    }
+
     pub fn pointer_visible(&self) -> bool {
         self.pointer_present() && self.idle < HIDE_AFTER
     }

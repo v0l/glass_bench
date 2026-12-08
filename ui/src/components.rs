@@ -542,6 +542,12 @@ impl FocusAnim {
         }
     }
 
+    pub fn blur(&mut self) {
+        for sp in self.springs.values_mut() {
+            sp.set_target(0.0);
+        }
+    }
+
     pub fn moved_to(&mut self, f: Focus) {
         self.shine.insert((f.row, f.col), 0.0);
     }
