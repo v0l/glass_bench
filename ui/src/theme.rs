@@ -227,6 +227,22 @@ pub struct SliderTokens {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextInputTokens {
+    pub min_height: f32,
+    pub pad: f32,
+    pub radius: f32,
+    pub text_size: f32,
+    pub caret_width: f32,
+    pub caret_margin: f32,
+    pub blink_period: f32,
+    pub selection_alpha: f32,
+    pub placeholder_alpha: f32,
+    pub underline_height: f32,
+    pub rest_alpha: f32,
+    pub glow_blur: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
     pub name: &'static str,
     pub paper: Color,
@@ -239,6 +255,7 @@ pub struct Theme {
     pub list: ListTokens,
     pub segmented: SegmentedTokens,
     pub slider: SliderTokens,
+    pub text_input: TextInputTokens,
     pub radii: Radii,
     pub type_scale: TypeScale,
     pub spacing: Spacing,
@@ -428,6 +445,20 @@ impl Theme {
                 glyph_len: 18.0,
                 glyph_w: 3.0,
             },
+            text_input: TextInputTokens {
+                min_height: 48.0,
+                pad: 16.0,
+                radius: 24.0,
+                text_size: 24.0,
+                caret_width: 2.0,
+                caret_margin: 4.0,
+                blink_period: 1.06,
+                selection_alpha: 0.4,
+                placeholder_alpha: 0.4,
+                underline_height: 2.0,
+                rest_alpha: 0.1,
+                glow_blur: 24.0,
+            },
             radii: Radii {
                 panel: 44.0,
                 card: 20.0,
@@ -485,6 +516,8 @@ impl Theme {
         t.slider.track_h = 6.0;
         t.slider.thumb_d = 24.0;
         t.slider.fill_alpha = 0.85;
+        t.text_input.radius = 12.0;
+        t.text_input.selection_alpha = 0.5;
         t
     }
 
