@@ -171,6 +171,38 @@ pub struct ListTokens {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SliderTokens {
+    pub min_height: f32,
+    pub track_h: f32,
+    pub thumb_d: f32,
+    pub ring_grow: f32,
+    pub ring_width: f32,
+    pub ring_alpha: f32,
+    pub glow_blur: f32,
+    pub glow_alpha: f32,
+    pub track_alpha: f32,
+    pub fill_alpha: f32,
+    pub thumb_alpha: f32,
+    pub thumb_shadow_blur: f32,
+    pub thumb_shadow_alpha: f32,
+    pub label_w: f32,
+    pub label_size: f32,
+    pub gap: f32,
+    pub thumb_stiffness: f32,
+    pub thumb_damping: f32,
+    pub stepper_button: f32,
+    pub stepper_max_w: f32,
+    pub stepper_gap: f32,
+    pub stepper_rest_alpha: f32,
+    pub button_inset: f32,
+    pub button_alpha: f32,
+    pub pressed_alpha: f32,
+    pub disabled_alpha: f32,
+    pub glyph_len: f32,
+    pub glyph_w: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
     pub name: &'static str,
     pub paper: Color,
@@ -181,6 +213,7 @@ pub struct Theme {
     pub card: CardTokens,
     pub hero: HeroTokens,
     pub list: ListTokens,
+    pub slider: SliderTokens,
     pub radii: Radii,
     pub type_scale: TypeScale,
     pub spacing: Spacing,
@@ -318,6 +351,36 @@ impl Theme {
                 glide_stiffness: 320.0,
                 glide_damping: 36.0,
             },
+            slider: SliderTokens {
+                min_height: 44.0,
+                track_h: 8.0,
+                thumb_d: 28.0,
+                ring_grow: 6.0,
+                ring_width: 3.0,
+                ring_alpha: 0.92,
+                glow_blur: 24.0,
+                glow_alpha: 0.45,
+                track_alpha: 0.16,
+                fill_alpha: 0.7,
+                thumb_alpha: 0.96,
+                thumb_shadow_blur: 10.0,
+                thumb_shadow_alpha: 0.35,
+                label_w: 72.0,
+                label_size: 24.0,
+                gap: 12.0,
+                thumb_stiffness: 380.0,
+                thumb_damping: 26.0,
+                stepper_button: 48.0,
+                stepper_max_w: 260.0,
+                stepper_gap: 8.0,
+                stepper_rest_alpha: 0.1,
+                button_inset: 4.0,
+                button_alpha: 0.14,
+                pressed_alpha: 0.4,
+                disabled_alpha: 0.35,
+                glyph_len: 18.0,
+                glyph_w: 3.0,
+            },
             radii: Radii {
                 panel: 44.0,
                 card: 20.0,
@@ -372,6 +435,9 @@ impl Theme {
         t.card.dim = 0.12;
         t.hero.body_alpha = 0.85;
         t.spacing.tab_pad = 28.0;
+        t.slider.track_h = 6.0;
+        t.slider.thumb_d = 24.0;
+        t.slider.fill_alpha = 0.85;
         t
     }
 

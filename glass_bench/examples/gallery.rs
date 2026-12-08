@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use glass_bench::render::image_out::write_png;
 use glass_bench::ui::{
-    ColumnWidth, ListMetrics, ListView, ScrollState, blur_ramp, button, column_rects, glass,
-    list_view, message, pill, skeleton_row, tab_bar, toast,
+    ColumnWidth, ListMetrics, ListView, ScrollState, SliderSpec, SliderState, StepperState,
+    blur_ramp, button, column_rects, glass, list_view, message, pill, skeleton_row, slider,
+    slider_layout, stepper, stepper_layout, tab_bar, toast,
 };
 use glass_bench::{
     Color, FocusAnim, Gpu, Key, Painter, Rect, Renderer, Scale, Skin, TextStyle, Theme,
@@ -162,6 +163,41 @@ fn list_scene(skin: &Skin, w: f32, h: f32, row_h: f32, loading: Option<f32>) -> 
     p
 }
 
+fn controls_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    p.gradient(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    let pad = (w * 0.06).min(64.0);
+    let area = |y: f32| Rect::new(pad, y, w - pad * 2.0, 56.0);
+    let rows = [
+        (0.0, 0.0, 0.0, "0%"),
+        (40.0, 0.0, 1.0, "40%"),
+        (100.0, 0.0, 0.0, "100%"),
+    ];
+    let mut y = pad;
+    for (value, _, focus, label) in rows {
+        let l = slider_layout(&th.slider, area(y));
+        let s = SliderState::new(&th, SliderSpec::new(0.0, 100.0, 10.0), value);
+        slider(&mut p, skin, &l, &s, focus, label);
+        y += 90.0;
+    }
+    y += 20.0;
+    for (value, focus, label) in [(21.5, 1.0, "21.5"), (30.0, 0.0, "30.0")] {
+        let l = stepper_layout(&th.slider, area(y));
+        let s = StepperState::new(&th, SliderSpec::new(16.0, 30.0, 0.5), value);
+        stepper(&mut p, skin, &l, &s, focus, label);
+        y += 90.0;
+    }
+    p
+}
+
 struct Window {
     skin: Skin,
 }
@@ -198,6 +234,18 @@ fn main() {
         let (w, h, rgba) = r.read_rgba().unwrap();
         let path = out.join(format!("{}.png", theme.name));
         write_png(&path, w, h, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    for (name, theme, w, h) in [
+        ("controls-cinema", Theme::cinema(), 1280.0, 800.0),
+        ("controls-daylight", Theme::daylight(), 1280.0, 800.0),
+        ("controls-phone", Theme::cinema(), 390.0, 844.0),
+    ] {
+        let p = controls_scene(&Skin::new(theme), w, h);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
         println!("{}", path.display());
     }
     let stills = [

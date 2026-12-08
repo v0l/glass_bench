@@ -55,6 +55,10 @@ A `Theme` holds name, paper, ink and accent colours, `GlassTokens`, `FocusTokens
 
 `ListMetrics::new(count, row_h, gap, overscan)` gives `visible(offset, viewport)`, `row_rect`, `hit` and `max_offset`, so only the rows on screen are built. `ScrollState` owns offset and velocity: feed it `Command::Scroll` from the input crate with `apply`, call `fling` with a release velocity, `follow_focus` after a `FocusGrid` move and `step(dt)` each frame. Fling decays exponentially and stops at the ends, `scroll_to` glides on a spring, and reduced motion snaps both. The scroll bar alpha is `bar_alpha()`. `list_view` paints row backgrounds, focus, selection, the bar and a skeleton state, and calls your closure once per visible row with its rect and column cells. Tokens live in `Theme::list`.
 
+## Slider and stepper
+
+`SliderSpec::new(min, max, step)` snaps and clamps values on a step grid, with the max always reachable and no f32 drift on steps like 0.5. `slider_layout(&theme.slider, area)` gives a track, a thumb and a label box at least 44 px tall, and the focus ring never reaches the label. `SliderState::apply(&Command, &layout)` takes core input commands (press and drag on the track, wheel, left and right, Home and End) and returns `Some(value)` when the value changed. `hold(Key)`, `release()` and `step(dt)` repeat a held key with the delay and interval from `InputConfig`, and the interval halves every `motion::time::CROSSFADE` seconds for two tiers. The thumb follows a spring and snaps under reduced motion. `StepperState` and `stepper_layout` do the same for minus and plus buttons with a value between, repeating while a button is held. Tokens live in `Theme::slider`.
+
 ## Tests
 
 Run with lavapipe and one test thread:
