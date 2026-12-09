@@ -69,7 +69,8 @@ fn rrect_sd(p: vec2<f32>, rect: vec4<f32>, radius: f32) -> f32 {
 }
 
 fn hash(p: vec2<f32>) -> f32 {
-    return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
+    let h = dot(p, vec2<f32>(127.1, 311.7));
+    return fract(sin(h) * 43758.5453);
 }
 
 fn shade(v: VOut, kind: f32) -> vec4<f32> {
