@@ -110,6 +110,12 @@ impl Quality {
     }
 }
 
+static GPU_TIMESTAMPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn request_gpu_timestamps(on: bool) {
+    GPU_TIMESTAMPS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub struct Gpu {
     pub instance: wgpu::Instance,
     pub adapter: wgpu::Adapter,
@@ -137,7 +143,11 @@ impl Gpu {
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("glass_bench"),
             required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
-            required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
+            required_features: if GPU_TIMESTAMPS.load(std::sync::atomic::Ordering::Relaxed) {
+                adapter.features() & wgpu::Features::TIMESTAMP_QUERY
+            } else {
+                wgpu::Features::empty()
+            },
             ..Default::default()
         }))
         .context("no device")?;

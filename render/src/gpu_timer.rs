@@ -122,9 +122,18 @@ mod tests {
     #[test]
     fn merge_sums_equal_labels_in_first_seen_order() {
         let times = [
-            PassTime { label: "scene", ms: 1.0 },
-            PassTime { label: "blur", ms: 0.5 },
-            PassTime { label: "scene", ms: 2.0 },
+            PassTime {
+                label: "scene",
+                ms: 1.0,
+            },
+            PassTime {
+                label: "blur",
+                ms: 0.5,
+            },
+            PassTime {
+                label: "scene",
+                ms: 2.0,
+            },
         ];
         let m = merge(&times);
         assert_eq!(m.len(), 2);

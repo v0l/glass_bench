@@ -250,6 +250,21 @@ mod tests {
     }
 
     #[test]
+    fn pi_5_frame_times_keep_1080p_on_high_and_step_1440p_and_4k_down() {
+        let cases = [
+            (21.5, Quality::High),
+            (36.7, Quality::Low),
+            (78.7, Quality::Low),
+        ];
+        for (ms, expect) in cases {
+            let mut l = Ladder::new(Quality::High);
+            let mut t = 3.0;
+            run(&mut l, &mut t, 400, ms);
+            assert_eq!(l.level, expect, "{ms} ms");
+        }
+    }
+
+    #[test]
     fn pinned_levels_never_move() {
         let mut l = Ladder::new(Quality::High);
         l.pinned = true;
