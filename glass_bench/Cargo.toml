@@ -20,14 +20,17 @@ hdr = ["glass_bench_render/hdr"]
 dolby_vision = ["glass_bench_render/dolby_vision"]
 kit = ["glass_bench_render/kit"]
 serde = ["glass_bench_core/serde"]
+winit = ["dep:winit"]
 
 [dependencies]
+winit = { version = "0.30", optional = true }
 glass_bench_core = { version = "0.1.0", path = "../core" }
 glass_bench_render = { version = "0.1.0", path = "../render" }
 glass_bench_ui = { version = "0.1.0", path = "../ui" }
+anyhow = "1"
 
 [dev-dependencies]
-glass_bench = { path = ".", features = ["bundled-fonts", "kit"] }
+glass_bench = { path = ".", features = ["bundled-fonts", "kit", "winit"] }
 winit = "0.30"
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
 pollster = "0.4"
@@ -36,6 +39,10 @@ anyhow = "1"
 [[example]]
 name = "gallery"
 required-features = ["bundled-fonts", "kit"]
+
+[[example]]
+name = "bench"
+required-features = ["bundled-fonts"]
 
 [[example]]
 name = "hello"

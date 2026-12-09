@@ -3,8 +3,17 @@ mod common;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use glass_bench::core::text_field::{Edit, TextField};
 use glass_bench::render::image_out::write_png;
-use glass_bench::ui::{blur_ramp, button, glass, message, pill, skeleton_row, tab_bar, toast};
+use glass_bench::ui::{ChartData, ChartKind, bar_chart, chart_layout, line_chart};
+use glass_bench::ui::{
+    ColumnWidth, ListMetrics, ListView, Overflow, ScrollState, Segment, SegmentWidth,
+    SegmentedConfig, SegmentedState, SliderSpec, SliderState, StepperState, TextInputState,
+    ToastConfig, ToastSpec, ToastStack, blur_ramp, button, column_rects, glass, layout_segments,
+    layout_toasts, list_view, measure_segments, measure_toasts, message, pill, segmented_control,
+    skeleton_row, slider, slider_layout, stepper, stepper_layout, tab_bar, text_input,
+    text_input_layout, toast, toast_stack,
+};
 use glass_bench::{
     Color, FocusAnim, Gpu, Key, Painter, Rect, Renderer, Scale, Skin, TextStyle, Theme,
 };
@@ -86,6 +95,293 @@ fn gallery(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+fn list_scene(skin: &Skin, w: f32, h: f32, row_h: f32, loading: Option<f32>) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    p.gradient(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    let m = ListMetrics::new(1100, row_h, 2.0, 2);
+    let pad = (w * 0.04).min(48.0);
+    let area = Rect::new(pad, pad + row_h, w - pad * 2.0, h - pad * 2.0 - row_h);
+    let cols = if w < 600.0 {
+        vec![ColumnWidth::Fixed(66.0), ColumnWidth::Flex(1.0)]
+    } else {
+        vec![
+            ColumnWidth::Fixed(70.0),
+            ColumnWidth::Flex(2.0),
+            ColumnWidth::Flex(1.0),
+            ColumnWidth::Fixed(90.0),
+        ]
+    };
+    let mut scroll = ScrollState::new(&th);
+    scroll.set_extent(m.content_height(), area.h);
+    scroll.scroll_by(m.pitch() * 40.0);
+    let size = (row_h * 0.38).round();
+    let head = Rect::new(area.x, pad, area.w, row_h);
+    let hcells = column_rects(head, &cols, th.list.cell_pad, th.list.cell_gap);
+    let labels = ["No", "Device", "Room", "State"];
+    for (c, label) in hcells.iter().zip(labels) {
+        p.text(
+            c.x,
+            c.y + (row_h - size * th.type_scale.line_height) * 0.5,
+            label,
+            TextStyle::new(size, th.type_scale.bold, skin.paper(0.55)).width(c.w),
+        );
+    }
+    let view = ListView {
+        area,
+        metrics: m,
+        columns: &cols,
+        focus: Some((44, 1.0)),
+        selected: Some(42),
+        loading,
+    };
+    let rooms = ["Kitchen", "Hall", "Garage", "Study", "Attic"];
+    let states = ["On", "Off", "Idle"];
+    list_view(&mut p, skin, &view, &scroll, |p, row| {
+        let strings = [
+            format!("{:04}", row.index + 1),
+            format!("Sensor {}", row.index + 1),
+            rooms[row.index % rooms.len()].to_string(),
+            states[row.index % states.len()].to_string(),
+        ];
+        let ink = skin
+            .txt(0.5 + 0.5 * row.focus.max(row.selected as u8 as f32))
+            .mix(th.ink, row.focus);
+        for (c, text) in row.cells.iter().zip(strings.iter()) {
+            p.text(
+                c.x,
+                c.y + (row_h - size * th.type_scale.line_height) * 0.5,
+                text,
+                TextStyle::new(size, th.type_scale.medium, ink)
+                    .width(c.w)
+                    .lines(1),
+            );
+        }
+    });
+    p
+}
+
+fn controls_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    p.gradient(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    let pad = (w * 0.06).min(64.0);
+    let area = |y: f32| Rect::new(pad, y, w - pad * 2.0, 56.0);
+    let rows = [
+        (0.0, 0.0, 0.0, "0%"),
+        (40.0, 0.0, 1.0, "40%"),
+        (100.0, 0.0, 0.0, "100%"),
+    ];
+    let mut y = pad;
+    for (value, _, focus, label) in rows {
+        let l = slider_layout(&th.slider, area(y));
+        let s = SliderState::new(&th, SliderSpec::new(0.0, 100.0, 10.0), value);
+        slider(&mut p, skin, &l, &s, focus, label);
+        y += 90.0;
+    }
+    y += 20.0;
+    for (value, focus, label) in [(21.5, 1.0, "21.5"), (30.0, 0.0, "30.0")] {
+        let l = stepper_layout(&th.slider, area(y));
+        let s = StepperState::new(&th, SliderSpec::new(16.0, 30.0, 0.5), value);
+        stepper(&mut p, skin, &l, &s, focus, label);
+        y += 90.0;
+    }
+    p
+}
+
+fn chart_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    p.gradient(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    let pad = (w * 0.06).min(64.0);
+    let half = (h - pad * 3.0) * 0.5;
+    let over_time = [
+        12.0, 18.0, 15.0, 27.0, 31.0, 26.0, 38.0, 44.0, 41.0, 52.0, 49.0, 60.0,
+    ];
+    let months = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let totals = [120.0, 85.0, 64.0, 32.0, 18.0];
+    let rooms = ["Kitchen", "Hall", "Garage", "Study", "Attic"];
+    let line = ChartData::new(&over_time, &months);
+    let bars = ChartData::new(&totals, &rooms);
+    let a = Rect::new(pad, pad, w - pad * 2.0, half);
+    let l = chart_layout(&th, ChartKind::Line, &line, a);
+    line_chart(&mut p, skin, &l, &line, Some(7), 1.0);
+    let a = Rect::new(pad, pad * 2.0 + half, w - pad * 2.0, half);
+    let l = chart_layout(&th, ChartKind::Bar, &bars, a);
+    bar_chart(&mut p, skin, &l, &bars, Some(1), 1.0);
+    p
+}
+
+fn chart_dense_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    let pad = (w * 0.06).min(64.0);
+    let values: Vec<f32> = (0..120)
+        .map(|i| 40.0 + 25.0 * (i as f32 * 0.21).sin() + (i % 7) as f32 * 2.0)
+        .collect();
+    let names: Vec<String> = (0..120).map(|i| format!("Day {}", i + 1)).collect();
+    let labels: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+    let data = ChartData::new(&values, &labels);
+    let a = Rect::new(pad, pad, w - pad * 2.0, h - pad * 2.0);
+    let l = chart_layout(&th, ChartKind::Line, &data, a);
+    line_chart(&mut p, skin, &l, &data, Some(60), 1.0);
+    p
+}
+
+fn input_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    p.gradient(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    let pad = (w * 0.06).min(64.0);
+    let mut selected = TextField::new(80).with_text("Living room lights");
+    selected.apply(Edit::SelectWord);
+    let mut composing = TextField::new(80).with_text("Notes: ");
+    composing.apply(Edit::Preedit {
+        text: "こんにちは".into(),
+        cursor: None,
+    });
+    let long =
+        TextField::new(200).with_text("A very long note that scrolls to keep the caret in view");
+    let secret = TextField::new(40).secret().with_text("hunter2");
+    let empty = TextField::new(40);
+    let fields = [
+        (&selected, 1.0, "Name"),
+        (&composing, 1.0, "Notes"),
+        (&long, 1.0, "Long"),
+        (&secret, 0.0, "Password"),
+        (&empty, 0.0, "Search"),
+    ];
+    let mut y = pad;
+    for (field, focus, placeholder) in fields {
+        let l = text_input_layout(&th, Rect::new(pad, y, w - pad * 2.0, 56.0));
+        let mut st = TextInputState::new(&th);
+        st.fit(
+            r,
+            &th.text_input,
+            &l,
+            &field.display(),
+            th.type_scale.medium,
+        );
+        text_input(&mut p, skin, r, &l, field, &st, focus, placeholder);
+        y += 80.0;
+    }
+    p
+}
+
+fn segmented_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32, overflow: Overflow) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    p.gradient(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    let pad = (w * 0.04).min(48.0);
+    let all = [
+        Segment::new("All").count(120),
+        Segment::new("Controls").count(34),
+        Segment::new("Sensors").count(8),
+        Segment::new("Down").count(2),
+        Segment::new("Offline").count(0),
+        Segment::new("Archived").count(1100),
+    ];
+    let few = [
+        Segment::new("List").icon("="),
+        Segment::new("Grid").icon("#"),
+        Segment::new("Map").icon("o"),
+    ];
+    let cfg = SegmentedConfig {
+        overflow,
+        ..Default::default()
+    };
+    let equal = SegmentedConfig {
+        width: SegmentWidth::Equal,
+        ..cfg
+    };
+    let mut y = pad;
+    for (segs, cfg, sel, focus) in [
+        (&all[..], cfg, 0, None),
+        (&all[..], cfg, 3, Some(2)),
+        (&few[..], equal, 1, None),
+    ] {
+        let m = measure_segments(r, skin, segs, &cfg);
+        let area = Rect::new(pad, y, w - pad * 2.0, 0.0);
+        let l = layout_segments(&th.segmented, &m, area, &cfg);
+        let mut st = SegmentedState::new(&th, segs.len(), sel);
+        st.sync_focus(focus);
+        st.fit(&l);
+        for _ in 0..120 {
+            st.step(1.0 / 60.0);
+        }
+        st.fit(&l);
+        segmented_control(&mut p, skin, segs, &l, &st);
+        y += l.track.h + pad * 0.6;
+    }
+    p
+}
+
+fn toast_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    p.gradient(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    p.snapshot_backdrop();
+    let cfg = ToastConfig::default();
+    let mut st = ToastStack::new(&th, cfg);
+    st.push(ToastSpec::new("Saved to library"));
+    st.push(ToastSpec::new("Upload failed").action("Retry"));
+    st.push(ToastSpec::new("Item removed").action("Undo"));
+    st.push(ToastSpec::new("Queued, shows when one expires"));
+    for _ in 0..120 {
+        st.step(1.0 / 60.0);
+    }
+    let views = st.views();
+    let m = measure_toasts(r, skin, &views);
+    let l = layout_toasts(&th, &cfg, &views, &m, Rect::new(0.0, 0.0, w, h));
+    toast_stack(&mut p, skin, &views, &l);
+    p
+}
+
 struct Window {
     skin: Skin,
 }
@@ -122,6 +418,125 @@ fn main() {
         let (w, h, rgba) = r.read_rgba().unwrap();
         let path = out.join(format!("{}.png", theme.name));
         write_png(&path, w, h, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    for (name, theme, w, h) in [
+        ("controls-cinema", Theme::cinema(), 1280.0, 800.0),
+        ("controls-daylight", Theme::daylight(), 1280.0, 800.0),
+        ("controls-phone", Theme::cinema(), 390.0, 844.0),
+    ] {
+        let p = controls_scene(&Skin::new(theme), w, h);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    let stills = [
+        ("list-cinema", Theme::cinema(), 960.0, 540.0, 34.0, None),
+        ("list-daylight", Theme::daylight(), 960.0, 540.0, 34.0, None),
+        (
+            "list-loading",
+            Theme::cinema(),
+            960.0,
+            540.0,
+            34.0,
+            Some(0.4),
+        ),
+        ("list-phone", Theme::cinema(), 390.0, 844.0, 54.0, None),
+    ];
+    for (name, theme, w, h, row_h, loading) in stills {
+        let p = list_scene(&Skin::new(theme), w, h, row_h, loading);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    for (name, theme, w, h) in [
+        ("input-cinema", Theme::cinema(), 1280.0, 800.0),
+        ("input-daylight", Theme::daylight(), 1280.0, 800.0),
+        ("input-phone", Theme::cinema(), 390.0, 844.0),
+    ] {
+        let p = input_scene(&Skin::new(theme), &mut r, w, h);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    let segmented = [
+        (
+            "segmented-cinema",
+            Theme::cinema(),
+            1280.0,
+            800.0,
+            Overflow::Wrap,
+        ),
+        (
+            "segmented-daylight",
+            Theme::daylight(),
+            1280.0,
+            800.0,
+            Overflow::Wrap,
+        ),
+        (
+            "segmented-phone-wrap",
+            Theme::cinema(),
+            390.0,
+            844.0,
+            Overflow::Wrap,
+        ),
+        (
+            "segmented-phone-scroll",
+            Theme::cinema(),
+            390.0,
+            844.0,
+            Overflow::Scroll,
+        ),
+    ];
+    for (name, theme, w, h, overflow) in segmented {
+        let p = segmented_scene(&Skin::new(theme), &mut r, w, h, overflow);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    for (name, theme, w, h) in [
+        ("chart-cinema", Theme::cinema(), 1280.0, 800.0),
+        ("chart-daylight", Theme::daylight(), 1280.0, 800.0),
+        ("chart-phone", Theme::cinema(), 390.0, 844.0),
+    ] {
+        let p = chart_scene(&Skin::new(theme), w, h);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    for (name, theme, w, h) in [
+        ("chart-dense-cinema", Theme::cinema(), 1280.0, 800.0),
+        ("chart-dense-phone", Theme::daylight(), 390.0, 844.0),
+    ] {
+        let p = chart_dense_scene(&Skin::new(theme), w, h);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    let toasts = [
+        ("toast-cinema", Theme::cinema(), 1280.0, 800.0),
+        ("toast-daylight", Theme::daylight(), 1280.0, 800.0),
+        ("toast-phone", Theme::cinema(), 390.0, 844.0),
+    ];
+    for (name, theme, w, h) in toasts {
+        let p = toast_scene(&Skin::new(theme), &mut r, w, h);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
         println!("{}", path.display());
     }
 }

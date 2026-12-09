@@ -243,6 +243,24 @@ fn tab_bar_lays_tabs_left_to_right_with_the_theme_gap_and_no_overlap() {
 }
 
 #[test]
+fn blur_zeroes_every_focus_target_and_a_later_sync_restores_it() {
+    let mut grid = FocusGrid::new(vec![RowSpec::bar(3)]);
+    grid.set_focus(0, 1);
+    let mut anim = FocusAnim::new();
+    anim.sync(&grid, true);
+    assert_eq!(anim.amt(0, 1), 1.0);
+    anim.blur();
+    anim.step(10.0, false);
+    for c in 0..3 {
+        assert!(anim.amt(0, c).abs() < 1e-3, "{c}");
+    }
+    anim.sync(&grid, false);
+    anim.step(10.0, false);
+    assert!((anim.amt(0, 1) - 1.0).abs() < 1e-3);
+    assert!(anim.amt(0, 0).abs() < 1e-3);
+}
+
+#[test]
 fn tab_bar_paints_each_label_once_and_the_focused_tab_grows() {
     let mut r = renderer();
     let skin = Skin::new(Theme::cinema());
