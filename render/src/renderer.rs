@@ -168,6 +168,8 @@ impl Gpu {
 pub struct FrameStats {
     pub cpu_ms: f32,
     pub gpu_wait_ms: f32,
+    pub kind_mpx: [f32; 6],
+    pub kind_count: [u32; 6],
     pub quads: usize,
     pub texts: usize,
     pub draws: usize,
@@ -1052,6 +1054,12 @@ impl Renderer {
         let mut instances: Vec<Instance> = Vec::with_capacity(painter.items.len());
         let batches = self.build_batches(&painter.items, &mut instances);
         self.stats.quads = instances.len();
+        for inst in &instances {
+            let k = (inst.misc[2] as usize).min(5);
+            let pad = if k == 1 { inst.misc[1] * 3.0 + 2.0 } else { 1.5 };
+            self.stats.kind_mpx[k] += (inst.rect[2] + pad * 2.0) * (inst.rect[3] + pad * 2.0) / 1.0e6;
+            self.stats.kind_count[k] += 1;
+        }
         if instances.len() > self.instance_cap {
             self.instance_cap = instances.len().next_power_of_two();
             self.instance_buf = device.create_buffer(&wgpu::BufferDescriptor {

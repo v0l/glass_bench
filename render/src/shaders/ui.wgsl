@@ -65,6 +65,9 @@ fn rrect_sd(p: vec2<f32>, rect: vec4<f32>, radius: f32) -> f32 {
     let center = rect.xy + half;
     let r = min(radius, min(half.x, half.y));
     let q = abs(p - center) - half + vec2<f32>(r);
+    if (r <= 0.0 && max(q.x, q.y) <= 0.0) {
+        return max(q.x, q.y);
+    }
     return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
 
