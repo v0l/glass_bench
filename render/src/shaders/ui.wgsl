@@ -69,13 +69,10 @@ fn rrect_sd(p: vec2<f32>, rect: vec4<f32>, radius: f32) -> f32 {
 }
 
 fn hash(p: vec2<f32>) -> f32 {
-    let h = dot(p, vec2<f32>(127.1, 311.7));
-    return fract(sin(h) * 43758.5453);
+    return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
 }
 
-@fragment
-fn fs_main(v: VOut) -> @location(0) vec4<f32> {
-    let kind = v.misc.z;
+fn shade(v: VOut, kind: f32) -> vec4<f32> {
     let radius = v.misc.x;
     let param = v.misc.y;
     let d = rrect_sd(v.p, v.rect, radius);
@@ -126,3 +123,16 @@ fn fs_main(v: VOut) -> @location(0) vec4<f32> {
     let n = (hash(v.p) - 0.5) / 255.0;
     return vec4<f32>(color.rgb + vec3<f32>(n), a);
 }
+
+@fragment
+fn fs_fill(v: VOut) -> @location(0) vec4<f32> { return shade(v, KIND_FILL); }
+@fragment
+fn fs_shadow(v: VOut) -> @location(0) vec4<f32> { return shade(v, KIND_SHADOW); }
+@fragment
+fn fs_ring(v: VOut) -> @location(0) vec4<f32> { return shade(v, KIND_RING); }
+@fragment
+fn fs_image(v: VOut) -> @location(0) vec4<f32> { return shade(v, KIND_IMAGE); }
+@fragment
+fn fs_shine(v: VOut) -> @location(0) vec4<f32> { return shade(v, KIND_SHINE); }
+@fragment
+fn fs_radial(v: VOut) -> @location(0) vec4<f32> { return shade(v, KIND_RADIAL); }

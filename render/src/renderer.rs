@@ -196,6 +196,7 @@ struct Glass {
 enum Batch {
     Quads {
         tex: TextureId,
+        kind: usize,
         range: std::ops::Range<u32>,
     },
     Text(Vec<TextItem>),
@@ -213,7 +214,7 @@ pub struct Renderer {
     atlas: TextAtlas,
     viewport: Viewport,
     text_renderers: Vec<TextRenderer>,
-    ui_pipelines: HashMap<u32, wgpu::RenderPipeline>,
+    ui_pipelines: HashMap<u32, Vec<wgpu::RenderPipeline>>,
     ui_shader: wgpu::ShaderModule,
     ui_layout: wgpu::PipelineLayout,
     text_samples: u32,
@@ -274,11 +275,33 @@ const PREMUL_OVER: wgpu::BlendState = wgpu::BlendState {
     },
 };
 
+const FRAGMENT_ENTRIES: [&str; 6] = [
+    "fs_fill",
+    "fs_shadow",
+    "fs_ring",
+    "fs_image",
+    "fs_shine",
+    "fs_radial",
+];
+
+fn make_ui_pipelines(
+    device: &wgpu::Device,
+    shader: &wgpu::ShaderModule,
+    layout: &wgpu::PipelineLayout,
+    samples: u32,
+) -> Vec<wgpu::RenderPipeline> {
+    FRAGMENT_ENTRIES
+        .iter()
+        .map(|entry| make_ui_pipeline(device, shader, layout, samples, entry))
+        .collect()
+}
+
 fn make_ui_pipeline(
     device: &wgpu::Device,
     shader: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
     samples: u32,
+    fragment_entry: &str,
 ) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("ui"),
@@ -291,7 +314,7 @@ fn make_ui_pipeline(
         },
         fragment: Some(wgpu::FragmentState {
             module: shader,
-            entry_point: Some("fs_main"),
+            entry_point: Some(fragment_entry),
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {
                 format: SCENE_FORMAT,
@@ -372,7 +395,7 @@ impl Renderer {
             immediate_size: 0,
         });
         let mut ui_pipelines = HashMap::new();
-        ui_pipelines.insert(1, make_ui_pipeline(device, &shader, &layout, 1));
+        ui_pipelines.insert(1, make_ui_pipelines(device, &shader, &layout, 1));
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("linear"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -741,7 +764,7 @@ impl Renderer {
 
     fn ensure_msaa(&mut self, w: u32, h: u32, samples: u32) {
         if samples > 1 && !self.ui_pipelines.contains_key(&samples) {
-            let p = make_ui_pipeline(&self.gpu.device, &self.ui_shader, &self.ui_layout, samples);
+            let p = make_ui_pipelines(&self.gpu.device, &self.ui_shader, &self.ui_layout, samples);
             self.ui_pipelines.insert(samples, p);
         }
         if samples != self.text_samples {
@@ -937,10 +960,16 @@ impl Renderer {
                     }
                     let idx = instances.len() as u32;
                     instances.push(*inst);
+                    let kind = (inst.misc[2] as usize).min(FRAGMENT_ENTRIES.len() - 1);
                     match batches.last_mut() {
-                        Some(Batch::Quads { tex: t, range }) if *t == *tex => range.end = idx + 1,
+                        Some(Batch::Quads {
+                            tex: t,
+                            kind: k,
+                            range,
+                        }) if *t == *tex && *k == kind => range.end = idx + 1,
                         _ => batches.push(Batch::Quads {
                             tex: *tex,
+                            kind,
                             range: idx..idx + 1,
                         }),
                     }
@@ -1176,8 +1205,8 @@ impl Renderer {
             }
             let pass = open.as_mut().unwrap();
             match b {
-                Batch::Quads { tex, range } => {
-                    pass.set_pipeline(&self.ui_pipelines[&samples]);
+                Batch::Quads { tex, range, kind } => {
+                    pass.set_pipeline(&self.ui_pipelines[&samples][*kind]);
                     pass.set_bind_group(0, &self.globals_bind, &[]);
                     let bind = if *tex == TextureId::GLASS {
                         self.glass.as_ref().map(|g| &g.result_bind)
