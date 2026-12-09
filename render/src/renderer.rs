@@ -4,6 +4,7 @@ use anyhow::{Context, Result};
 use glyphon::{Cache, ColorMode, SwashCache, TextAtlas, TextRenderer, Viewport};
 use wgpu::util::DeviceExt;
 
+use crate::gpu_timer::{GpuTimer, PassTime};
 use crate::scene::{Instance, Item, Painter, TextItem, TextureId};
 use crate::text::TextEngine;
 
@@ -136,6 +137,7 @@ impl Gpu {
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("glass_bench"),
             required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+            required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
             ..Default::default()
         }))
         .context("no device")?;
@@ -232,6 +234,8 @@ pub struct Renderer {
     blit_shader: wgpu::ShaderModule,
     blur_pipeline_layout: wgpu::PipelineLayout,
     pub stats: FrameStats,
+    pub pass_times: Vec<PassTime>,
+    timer: Option<GpuTimer>,
     video: Option<std::sync::Arc<dyn VideoLayer + Send + Sync>>,
     hdr_peak: Option<f32>,
     #[cfg(feature = "hdr")]
@@ -508,6 +512,8 @@ impl Renderer {
             blit_shader: blur_shader,
             blur_pipeline_layout,
             stats: FrameStats::default(),
+            pass_times: Vec::new(),
+            timer: None,
             video: None,
             hdr_peak: None,
             #[cfg(feature = "hdr")]
@@ -829,6 +835,7 @@ impl Renderer {
         src: &wgpu::TextureView,
         dst: &wgpu::TextureView,
         params: [f32; 4],
+        label: &'static str,
     ) {
         let buf = self
             .gpu
@@ -871,7 +878,7 @@ impl Renderer {
                 },
             })],
             depth_stencil_attachment: None,
-            timestamp_writes: None,
+            timestamp_writes: self.timer.as_ref().and_then(|t| t.writes(label)),
             occlusion_query_set: None,
             multiview_mask: None,
         });
@@ -890,18 +897,18 @@ impl Renderer {
         let [half, quarter, eighth] = g.sizes;
         let px = |s: (u32, u32), k: f32| [k / s.0 as f32, k / s.1 as f32, 0.0, 0.0];
         let this: &Renderer = self;
-        this.blur_pass(encoder, pipe, scene, &g.full_half, px((w, h), 1.0));
-        this.blur_pass(encoder, pipe, &g.full_half, &g.quarter, px(half, 1.0));
-        this.blur_pass(encoder, pipe, &g.quarter, &g.eighth_a, px(quarter, 1.0));
+        this.blur_pass(encoder, pipe, scene, &g.full_half, px((w, h), 1.0), "blur_down_half");
+        this.blur_pass(encoder, pipe, &g.full_half, &g.quarter, px(half, 1.0), "blur_down_quarter");
+        this.blur_pass(encoder, pipe, &g.quarter, &g.eighth_a, px(quarter, 1.0), "blur_down_small");
         for _ in 0..passes {
             let mut hp = px(eighth, 1.0);
             hp[1] = 0.0;
             hp[2] = 1.0;
-            this.blur_pass(encoder, pipe, &g.eighth_a, &g.eighth_b, hp);
+            this.blur_pass(encoder, pipe, &g.eighth_a, &g.eighth_b, hp, "blur_h");
             let mut vp = px(eighth, 1.0);
             vp[0] = 0.0;
             vp[2] = 1.0;
-            this.blur_pass(encoder, pipe, &g.eighth_b, &g.eighth_a, vp);
+            this.blur_pass(encoder, pipe, &g.eighth_b, &g.eighth_a, vp, "blur_v");
         }
         this.blur_pass(
             encoder,
@@ -909,6 +916,7 @@ impl Renderer {
             &g.eighth_a,
             &g.eighth_b,
             [0.0, 0.0, 2.0, 0.0],
+            "blur_final",
         );
         self.stats.blur_passes += 3 + passes as usize * 2 + 1;
     }
@@ -984,6 +992,9 @@ impl Renderer {
         self.ensure_msaa(w, h, samples);
         self.text.begin_frame();
         self.stats = FrameStats::default();
+        if let Some(t) = &self.timer {
+            t.begin_frame();
+        }
         let queue = self.gpu.queue.clone();
         let device = self.gpu.device.clone();
         queue.write_buffer(
@@ -1100,7 +1111,7 @@ impl Renderer {
                     },
                 })],
                 depth_stencil_attachment: None,
-                timestamp_writes: None,
+                timestamp_writes: self.timer.as_ref().and_then(|t| t.writes("video")),
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
@@ -1156,7 +1167,7 @@ impl Renderer {
                             },
                         })],
                         depth_stencil_attachment: None,
-                        timestamp_writes: None,
+                        timestamp_writes: self.timer.as_ref().and_then(|t| t.writes("scene")),
                         occlusion_query_set: None,
                         multiview_mask: None,
                     })
@@ -1207,7 +1218,7 @@ impl Renderer {
                     },
                 })],
                 depth_stencil_attachment: None,
-                timestamp_writes: None,
+                timestamp_writes: self.timer.as_ref().and_then(|t| t.writes("clear")),
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
@@ -1233,7 +1244,13 @@ impl Renderer {
                 self.blit(&mut encoder, view, format);
             }
         }
+        if let Some(t) = &self.timer {
+            t.resolve(&mut encoder);
+        }
         queue.submit(Some(encoder.finish()));
+        if let Some(t) = &self.timer {
+            self.pass_times = t.read(&device);
+        }
         self.atlas.trim();
         self.stats.cpu_ms = started.elapsed().as_secs_f32() * 1000.0;
         Ok(())
@@ -1278,7 +1295,25 @@ impl Renderer {
         }
         let pipe = &self.blit_pipelines[&format];
         let src = &self.target.as_ref().unwrap().view;
-        self.blur_pass(encoder, pipe, src, view, [0.0, 0.0, 2.0, 0.0]);
+        self.blur_pass(encoder, pipe, src, view, [0.0, 0.0, 2.0, 0.0], "present_blit");
+    }
+
+    pub fn set_pass_profiling(&mut self, on: bool) {
+        let supported = self
+            .gpu
+            .device
+            .features()
+            .contains(wgpu::Features::TIMESTAMP_QUERY);
+        self.timer = if on && supported {
+            Some(GpuTimer::new(&self.gpu.device, &self.gpu.queue))
+        } else {
+            None
+        };
+        self.pass_times.clear();
+    }
+
+    pub fn pass_profiling(&self) -> bool {
+        self.timer.is_some()
     }
 
     pub fn wait_idle(&self) {
