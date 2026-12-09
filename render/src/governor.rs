@@ -7,6 +7,7 @@ const OK_RUN_INTERVALS: f64 = 120.0;
 const WARM_UP_INTERVALS: f64 = 120.0;
 const HOLD_INTERVALS: f64 = 30.0;
 const STEP_UP_INTERVALS: f64 = 3600.0;
+const MIN_RENDER_SCALE: f32 = 0.5;
 
 pub struct Ladder {
     pub level: Quality,
@@ -18,6 +19,8 @@ pub struct Ladder {
     ok_since: f64,
     pub stepped_down: u32,
     pub stepped_up: u32,
+    pub render_scale: f32,
+    late_ms_sum: f64,
     last_step: Option<f64>,
     now: f64,
 }
@@ -34,6 +37,8 @@ impl Ladder {
             ok_since: 0.0,
             stepped_down: 0,
             stepped_up: 0,
+            render_scale: 1.0,
+            late_ms_sum: 0.0,
             last_step: None,
             now: 0.0,
         }
@@ -71,12 +76,14 @@ impl Ladder {
         }
         if ms as f64 > self.interval * 1000.0 * LATE_NUM / LATE_DEN {
             self.late += 1;
+            self.late_ms_sum += ms as f64;
             self.ok_run = 0.0;
             self.ok_since = now;
         } else {
             self.ok_run += 1.0;
             if self.ok_run > OK_RUN_INTERVALS {
                 self.late = 0;
+                self.late_ms_sum = 0.0;
             }
         }
         if self.late >= LATE_BURST
@@ -84,7 +91,24 @@ impl Ladder {
         {
             self.level = q;
             self.late = 0;
+            self.late_ms_sum = 0.0;
             self.stepped_down += 1;
+            self.last_step = Some(now);
+            self.ok_since = now;
+        } else if self.late >= LATE_BURST && self.render_scale > MIN_RENDER_SCALE {
+            let mean_late = self.late_ms_sum / self.late as f64;
+            let fit = (self.interval * 1000.0 / mean_late).sqrt() as f32;
+            self.render_scale = (self.render_scale * fit).clamp(MIN_RENDER_SCALE, 1.0);
+            self.late = 0;
+            self.late_ms_sum = 0.0;
+            self.stepped_down += 1;
+            self.last_step = Some(now);
+            self.ok_since = now;
+        } else if now - self.ok_since >= STEP_UP_INTERVALS * self.interval
+            && self.render_scale < 1.0
+        {
+            self.render_scale = 1.0;
+            self.stepped_up += 1;
             self.last_step = Some(now);
             self.ok_since = now;
         } else if now - self.ok_since >= STEP_UP_INTERVALS * self.interval
@@ -262,6 +286,38 @@ mod tests {
             run(&mut l, &mut t, 400, ms);
             assert_eq!(l.level, expect, "{ms} ms");
         }
+    }
+
+    #[test]
+    fn once_the_levels_are_spent_the_render_scale_follows_the_measured_frame_time() {
+        let mut l = Ladder::new(Quality::Low);
+        let mut t = 3.0;
+        run(&mut l, &mut t, 20, 74.0);
+        assert_eq!(l.level, Quality::Low);
+        let want = (16.666_f32 / 74.0).sqrt();
+        assert!(
+            (l.render_scale - want.max(0.5)).abs() < 0.01,
+            "{}",
+            l.render_scale
+        );
+        assert!(l.render_scale < 1.0);
+        let scaled_ms = 74.0 * l.render_scale * l.render_scale;
+        run(&mut l, &mut t, 20, scaled_ms);
+        assert!(l.render_scale >= 0.5);
+        run(&mut l, &mut t, 3700, 8.0);
+        assert_eq!(l.render_scale, 1.0);
+    }
+
+    #[test]
+    fn the_scale_never_drops_below_half_and_a_fast_frame_keeps_full_scale() {
+        let mut l = Ladder::new(Quality::Low);
+        let mut t = 3.0;
+        run(&mut l, &mut t, 400, 300.0);
+        assert_eq!(l.render_scale, 0.5);
+        let mut f = Ladder::new(Quality::Low);
+        let mut t = 3.0;
+        run(&mut f, &mut t, 400, 12.0);
+        assert_eq!(f.render_scale, 1.0);
     }
 
     #[test]

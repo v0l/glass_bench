@@ -125,6 +125,22 @@ pub(crate) struct TextItem {
     pub clip: Rect,
 }
 
+impl TextItem {
+    pub(crate) fn scaled(&self, s: f32) -> TextItem {
+        let c = self.clip;
+        let big = 1.0e5;
+        let k = |v: f32| if v.abs() > big { v } else { v * s };
+        TextItem {
+            text: self.text.clone(),
+            style: self.style,
+            x: self.x * s,
+            y: self.y * s,
+            scale: self.scale * s,
+            clip: Rect::new(k(c.x), k(c.y), k(c.w), k(c.h)),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum Item {
     Quad(Instance, TextureId),

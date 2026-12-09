@@ -222,6 +222,7 @@ pub struct Renderer {
     pub profile_override: Option<QualityProfile>,
     pub mipmaps: bool,
     pub msaa_override: Option<u32>,
+    pub render_scale: f32,
     swash: SwashCache,
     atlas: TextAtlas,
     viewport: Viewport,
@@ -522,6 +523,7 @@ impl Renderer {
             profile_override: None,
             mipmaps: true,
             msaa_override: None,
+            render_scale: 1.0,
             swash: SwashCache::new(),
             atlas,
             viewport,
@@ -1012,7 +1014,20 @@ impl Renderer {
         let started = std::time::Instant::now();
         let w = painter.width.round().max(1.0) as u32;
         let h = painter.height.round().max(1.0) as u32;
-        self.ensure_target(w, h);
+        let scale = if self.video.is_some() {
+            1.0
+        } else {
+            self.render_scale.clamp(0.25, 1.0)
+        };
+        let (tw, th) = if scale >= 1.0 {
+            (w, h)
+        } else {
+            (
+                ((w as f32 * scale).round() as u32).max(1),
+                ((h as f32 * scale).round() as u32).max(1),
+            )
+        };
+        self.ensure_target(tw, th);
         let samples = if self.video.is_some() {
             1
         } else {
@@ -1030,7 +1045,7 @@ impl Renderer {
         } else {
             samples
         };
-        self.ensure_msaa(w, h, samples);
+        self.ensure_msaa(tw, th, samples);
         self.text.begin_frame();
         self.stats = FrameStats::default();
         if let Some(t) = &self.timer {
@@ -1041,13 +1056,13 @@ impl Renderer {
         queue.write_buffer(
             &self.globals_buf,
             0,
-            bytemuck::cast_slice(&[w as f32, h as f32, 1.0f32, 0.0f32]),
+            bytemuck::cast_slice(&[w as f32, h as f32, scale, 0.0f32]),
         );
         self.viewport.update(
             &queue,
             glyphon::Resolution {
-                width: w,
-                height: h,
+                width: tw,
+                height: th,
             },
         );
 
@@ -1093,6 +1108,13 @@ impl Renderer {
         for b in &batches {
             if let Batch::Text(items) = b {
                 self.stats.texts += items.len();
+                let scaled: Vec<TextItem>;
+                let items: &[TextItem] = if scale < 1.0 {
+                    scaled = items.iter().map(|t| t.scaled(scale)).collect();
+                    &scaled
+                } else {
+                    items
+                };
                 self.text
                     .prepare(
                         &mut self.text_renderers[ti],
