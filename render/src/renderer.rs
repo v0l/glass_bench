@@ -934,9 +934,30 @@ impl Renderer {
         let [half, quarter, eighth] = g.sizes;
         let px = |s: (u32, u32), k: f32| [k / s.0 as f32, k / s.1 as f32, 0.0, 0.0];
         let this: &Renderer = self;
-        this.blur_pass(encoder, pipe, scene, &g.full_half, px((w, h), 1.0), "blur_down_half");
-        this.blur_pass(encoder, pipe, &g.full_half, &g.quarter, px(half, 1.0), "blur_down_quarter");
-        this.blur_pass(encoder, pipe, &g.quarter, &g.eighth_a, px(quarter, 1.0), "blur_down_small");
+        this.blur_pass(
+            encoder,
+            pipe,
+            scene,
+            &g.full_half,
+            px((w, h), 1.0),
+            "blur_down_half",
+        );
+        this.blur_pass(
+            encoder,
+            pipe,
+            &g.full_half,
+            &g.quarter,
+            px(half, 1.0),
+            "blur_down_quarter",
+        );
+        this.blur_pass(
+            encoder,
+            pipe,
+            &g.quarter,
+            &g.eighth_a,
+            px(quarter, 1.0),
+            "blur_down_small",
+        );
         for _ in 0..passes {
             let mut hp = px(eighth, 1.0);
             hp[1] = 0.0;
@@ -1071,8 +1092,13 @@ impl Renderer {
         self.stats.quads = instances.len();
         for inst in &instances {
             let k = (inst.misc[2] as usize).min(5);
-            let pad = if k == 1 { inst.misc[1] * 3.0 + 2.0 } else { 1.5 };
-            self.stats.kind_mpx[k] += (inst.rect[2] + pad * 2.0) * (inst.rect[3] + pad * 2.0) / 1.0e6;
+            let pad = if k == 1 {
+                inst.misc[1] * 3.0 + 2.0
+            } else {
+                1.5
+            };
+            self.stats.kind_mpx[k] +=
+                (inst.rect[2] + pad * 2.0) * (inst.rect[3] + pad * 2.0) / 1.0e6;
             self.stats.kind_count[k] += 1;
         }
         if instances.len() > self.instance_cap {
@@ -1364,7 +1390,14 @@ impl Renderer {
         }
         let pipe = &self.blit_pipelines[&format];
         let src = &self.target.as_ref().unwrap().view;
-        self.blur_pass(encoder, pipe, src, view, [0.0, 0.0, 2.0, 0.0], "present_blit");
+        self.blur_pass(
+            encoder,
+            pipe,
+            src,
+            view,
+            [0.0, 0.0, 2.0, 0.0],
+            "present_blit",
+        );
     }
 
     pub fn set_pass_profiling(&mut self, on: bool) {

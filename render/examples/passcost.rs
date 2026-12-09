@@ -19,7 +19,11 @@ fn main() {
     let frames: usize = arg("--frames", "300").parse().unwrap();
     request_gpu_timestamps(true);
     let gpu = Arc::new(Gpu::headless().unwrap());
-    println!("adapter {} ({:?})", gpu.adapter_name(), gpu.adapter.get_info().backend);
+    println!(
+        "adapter {} ({:?})",
+        gpu.adapter_name(),
+        gpu.adapter.get_info().backend
+    );
     let mut r = Renderer::new(gpu.clone()).unwrap();
     r.set_pass_profiling(true);
     r.render_scale = scale;
