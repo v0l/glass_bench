@@ -7,6 +7,7 @@ use glass_bench_core::motion::{Spring, SpringConfig};
 use glass_bench_render::Painter;
 
 use crate::components::pill_focus;
+use crate::scroll_view::ScrollOffset;
 use crate::theme::{ListTokens, Skin, Theme};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -320,6 +321,16 @@ impl ScrollState {
     }
 }
 
+impl ScrollOffset for ScrollState {
+    fn offset(&self) -> f32 {
+        ScrollState::offset(self)
+    }
+
+    fn bar_alpha(&self) -> f32 {
+        ScrollState::bar_alpha(self)
+    }
+}
+
 pub struct ListView<'a> {
     pub area: Rect,
     pub metrics: ListMetrics,
@@ -341,7 +352,7 @@ pub fn list_view(
     p: &mut Painter,
     s: &Skin,
     view: &ListView,
-    scroll: &ScrollState,
+    scroll: &impl ScrollOffset,
     mut paint_row: impl FnMut(&mut Painter, &RowCtx),
 ) -> Range<usize> {
     let t = &s.theme.list;

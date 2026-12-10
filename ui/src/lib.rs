@@ -1,18 +1,22 @@
+pub mod back_pill;
 pub mod card;
 pub mod chart;
 pub mod components;
 pub mod input;
 pub mod list;
+pub mod scroll_view;
 pub mod segmented;
 pub mod slider;
 pub mod theme;
 pub mod toast;
 
+pub use back_pill::*;
 pub use card::*;
 pub use chart::*;
 pub use components::*;
 pub use input::*;
 pub use list::*;
+pub use scroll_view::*;
 pub use segmented::*;
 pub use slider::*;
 pub use theme::{
