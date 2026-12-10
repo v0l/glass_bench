@@ -1,3 +1,4 @@
+pub mod dialog;
 pub mod focus;
 pub mod geom;
 pub mod gestures;

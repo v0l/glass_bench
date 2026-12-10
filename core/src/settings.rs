@@ -146,13 +146,21 @@ pub struct Hit {
     pub trail: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layout {
     Columns,
     Stack,
 }
 
 pub const WIDE_DP: f32 = 840.0;
+
+pub fn layout_for_size(width: f32, height: f32) -> Layout {
+    if width >= WIDE_DP && width >= height {
+        Layout::Columns
+    } else {
+        Layout::Stack
+    }
+}
 
 pub fn layout_for(width_dp: f32) -> Layout {
     if width_dp >= WIDE_DP {
@@ -528,6 +536,13 @@ mod tests {
         assert_eq!(m.row("network/name").unwrap().summary(), "Den");
         assert!(!m.set("network/name", Value::Bool(true)));
         assert!(!m.set("audio/output/device", Value::Index(9)));
+    }
+
+    #[test]
+    fn a_portrait_screen_stacks_even_when_its_dp_width_is_large() {
+        assert_eq!(layout_for_size(1500.0, 3200.0), Layout::Stack);
+        assert_eq!(layout_for_size(1920.0, 1080.0), Layout::Columns);
+        assert_eq!(layout_for_size(700.0, 500.0), Layout::Stack);
     }
 
     #[test]

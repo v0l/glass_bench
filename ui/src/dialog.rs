@@ -1,0 +1,157 @@
+use glass_bench_core::Rect;
+use glass_bench_core::dialog::Dialog;
+use glass_bench_core::router::Hits;
+use glass_bench_render::{Painter, TextAlign, TextStyle};
+
+use crate::components::{glass, pill_focus};
+use crate::input::TextMeasure;
+use crate::theme::Skin;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PanelFrame {
+    pub outer: Rect,
+    pub inner: Rect,
+    pub title: Rect,
+    pub pad: f32,
+}
+
+pub fn panel_frame(area: Rect, width: f32, height: f32, title_h: f32) -> PanelFrame {
+    let w = width.min(area.w - 24.0).max(120.0);
+    let h = height.min(area.h - 24.0).max(80.0);
+    let outer = Rect::new(
+        area.x + (area.w - w) * 0.5,
+        area.y + (area.h - h) * 0.5,
+        w,
+        h,
+    );
+    let pad = (w * 0.05).clamp(16.0, 36.0);
+    PanelFrame {
+        outer,
+        inner: Rect::new(
+            outer.x + pad,
+            outer.y + pad + title_h,
+            outer.w - pad * 2.0,
+            outer.h - pad * 2.0 - title_h,
+        ),
+        title: Rect::new(outer.x + pad, outer.y + pad, outer.w - pad * 2.0, title_h),
+        pad,
+    }
+}
+
+pub fn scrim(p: &mut Painter, s: &Skin, area: Rect, amount: f32) {
+    p.fill(area, 0.0, s.ink(0.55 * amount.clamp(0.0, 1.0)));
+}
+
+pub fn panel(p: &mut Painter, s: &Skin, f: &PanelFrame, title: Option<&str>) {
+    let th = &s.theme;
+    glass(p, s, f.outer, th.radii.panel, 0.3);
+    if let Some(t) = title {
+        let size = th.type_scale.title * 0.7;
+        p.text(
+            f.title.x,
+            f.title.y + (f.title.h - size * th.type_scale.line_height) * 0.5,
+            t,
+            TextStyle::new(size, th.type_scale.bold, s.paper(0.96))
+                .width(f.title.w)
+                .lines(1),
+        );
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DialogLayout {
+    pub frame: PanelFrame,
+    pub body: Rect,
+    pub buttons: Vec<Rect>,
+    pub stacked: bool,
+}
+
+pub fn dialog_layout(m: &mut dyn TextMeasure, s: &Skin, d: &Dialog, area: Rect) -> DialogLayout {
+    let th = &s.theme;
+    let btn_h = th
+        .spacing
+        .button_height
+        .max(glass_bench_core::scale::MIN_TOUCH_DP);
+    let size = th.type_scale.button;
+    let gap = 16.0;
+    let widths: Vec<f32> = d
+        .buttons
+        .iter()
+        .map(|b| m.width(b, size, th.type_scale.bold) + th.spacing.button_pad * 2.0)
+        .collect();
+    let row_w: f32 = widths.iter().sum::<f32>() + gap * (widths.len().saturating_sub(1)) as f32;
+    let width = 640.0_f32.min(area.w - 24.0);
+    let stacked = row_w > width * 0.9 - 72.0;
+    let body_h = th.type_scale.hint * th.type_scale.line_height * 3.0;
+    let btn_block = if stacked {
+        (btn_h + gap) * d.buttons.len() as f32
+    } else {
+        btn_h
+    };
+    let title_h = th.type_scale.title * 0.7 * th.type_scale.line_height;
+    let height = title_h + body_h + btn_block + 120.0;
+    let frame = panel_frame(area, width, height, title_h);
+    let body = Rect::new(frame.inner.x, frame.inner.y + 8.0, frame.inner.w, body_h);
+    let mut buttons = Vec::new();
+    if stacked {
+        let mut y = body.bottom() + 20.0;
+        for _ in &d.buttons {
+            buttons.push(Rect::new(frame.inner.x, y, frame.inner.w, btn_h));
+            y += btn_h + gap;
+        }
+    } else {
+        let mut x = frame.inner.right() - row_w;
+        let y = frame.inner.bottom() - btn_h;
+        for w in &widths {
+            buttons.push(Rect::new(x, y, *w, btn_h));
+            x += w + gap;
+        }
+    }
+    DialogLayout {
+        frame,
+        body,
+        buttons,
+        stacked,
+    }
+}
+
+pub fn register_dialog(hits: &mut Hits, l: &DialogLayout) {
+    for (i, r) in l.buttons.iter().enumerate() {
+        hits.item(*r, None, 0, i);
+    }
+}
+
+pub fn dialog(p: &mut Painter, s: &Skin, d: &Dialog, l: &DialogLayout, focus: f32) {
+    let th = &s.theme;
+    scrim(p, s, Rect::new(-10000.0, -10000.0, 20000.0, 20000.0), 1.0);
+    panel(p, s, &l.frame, Some(&d.title));
+    p.text(
+        l.body.x,
+        l.body.y,
+        &d.body,
+        TextStyle::new(th.type_scale.hint, th.type_scale.regular, s.paper(0.8)).width(l.body.w),
+    );
+    for (i, r) in l.buttons.iter().enumerate() {
+        let f = if i == d.focus() { focus } else { 0.0 };
+        pill_focus(
+            p,
+            s,
+            *r,
+            r.h * 0.5,
+            f,
+            0.12,
+            th.focus.button_glow_blur * 0.4,
+        );
+        let ink = s.paper(0.95).mix(th.ink, if s.pointer { 0.0 } else { f });
+        let size = th.type_scale.button;
+        p.text(
+            r.x,
+            r.y + (r.h - size * th.type_scale.line_height) * 0.5,
+            &d.buttons[i],
+            TextStyle::new(size, th.type_scale.bold, ink)
+                .width(r.w)
+                .lines(1)
+                .align(TextAlign::Center),
+        );
+    }
+}

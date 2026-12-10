@@ -2,11 +2,13 @@ pub mod back_pill;
 pub mod card;
 pub mod chart;
 pub mod components;
+pub mod dialog;
 pub mod input;
 pub mod keyboard;
 pub mod list;
 pub mod scroll_view;
 pub mod segmented;
+pub mod settings_list;
 pub mod slider;
 pub mod theme;
 pub mod toast;
@@ -15,11 +17,13 @@ pub use back_pill::*;
 pub use card::*;
 pub use chart::*;
 pub use components::*;
+pub use dialog::*;
 pub use input::*;
 pub use keyboard::*;
 pub use list::*;
 pub use scroll_view::*;
 pub use segmented::*;
+pub use settings_list::*;
 pub use slider::*;
 pub use theme::{
     ChartTokens, ListTokens, SegmentedTokens, Skin, SliderTokens, TextInputTokens, Theme,
