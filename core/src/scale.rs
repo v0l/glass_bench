@@ -5,7 +5,26 @@ pub struct Scale {
     pub height_dp: f32,
 }
 
+pub const TOUCH_SLOP_DP: f32 = 8.0;
+pub const POINTER_SLOP_DP: f32 = 4.0;
+pub const MIN_TOUCH_DP: f32 = 44.0;
+pub const EDGE_SWIPE_DP: f32 = 24.0;
+pub const EDGE_SWIPE_TRAVEL_DP: f32 = 72.0;
+pub const DOUBLE_TAP_DP: f32 = 16.0;
+
 impl Scale {
+    pub fn touch_slop(&self) -> f32 {
+        self.px(TOUCH_SLOP_DP)
+    }
+
+    pub fn pointer_slop(&self) -> f32 {
+        self.px(POINTER_SLOP_DP)
+    }
+
+    pub fn min_touch(&self) -> f32 {
+        self.px(MIN_TOUCH_DP)
+    }
+
     pub fn fit(window_w: f32, window_h: f32, design_h: f32, min_w: f32) -> Scale {
         let window_w = window_w.max(1.0);
         let window_h = window_h.max(1.0);
@@ -47,6 +66,15 @@ mod tests {
         assert_eq!(k.width_dp, 1920.0);
         let hd = Scale::fit(1280.0, 720.0, DESIGN_H, MIN_W);
         assert!((hd.factor - 720.0 / 1080.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn touch_sizes_follow_the_scale() {
+        let hd = Scale::fit(1280.0, 720.0, DESIGN_H, MIN_W);
+        assert!((hd.touch_slop() - TOUCH_SLOP_DP * hd.factor).abs() < 1e-5);
+        assert!((hd.min_touch() - MIN_TOUCH_DP * hd.factor).abs() < 1e-5);
+        let k = Scale::fit(3840.0, 2160.0, DESIGN_H, MIN_W);
+        assert!(k.touch_slop() > hd.touch_slop());
     }
 
     #[test]

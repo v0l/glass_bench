@@ -1,0 +1,728 @@
+use crate::motion::{Spring, SpringConfig};
+
+const REST_PX: f32 = 0.05;
+const REST_PX_PER_S: f32 = 1.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Axis {
+    Vertical,
+    Horizontal,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScrollSource {
+    Wheel,
+    TouchDrag,
+    Keyboard,
+    Hover,
+}
+
+impl ScrollSource {
+    pub fn may_scroll(self) -> bool {
+        !matches!(self, ScrollSource::Hover)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FocusVia {
+    Key,
+    Tap,
+    Hover,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScrollKey {
+    Line(i32),
+    Page(i32),
+    Start,
+    End,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollTarget {
+    anchor: f32,
+}
+
+impl Default for ScrollTarget {
+    fn default() -> Self {
+        Self { anchor: 0.35 }
+    }
+}
+
+impl ScrollTarget {
+    pub fn new(anchor: f32) -> Self {
+        Self {
+            anchor: anchor.clamp(0.0, 1.0),
+        }
+    }
+
+    pub fn anchor(&self) -> f32 {
+        self.anchor
+    }
+
+    pub fn offset_for(&self, start: f32, size: f32, content: f32, viewport: f32) -> f32 {
+        let max = (content - viewport).max(0.0);
+        let wanted = start + size * 0.5 - self.anchor * viewport;
+        fit(wanted, start, size, viewport, max)
+    }
+
+    pub fn reveal_for(
+        &self,
+        current: f32,
+        start: f32,
+        size: f32,
+        content: f32,
+        viewport: f32,
+    ) -> f32 {
+        let max = (content - viewport).max(0.0);
+        let wanted = if start < current {
+            start
+        } else if start + size > current + viewport {
+            start + size - viewport
+        } else {
+            current
+        };
+        fit(wanted, start, size, viewport, max)
+    }
+}
+
+fn fit(wanted: f32, start: f32, size: f32, viewport: f32, max: f32) -> f32 {
+    let lo = (start + size - viewport).max(0.0);
+    let hi = start.min(max);
+    let v = if lo <= hi {
+        wanted.clamp(lo, hi)
+    } else {
+        start.clamp(0.0, max)
+    };
+    v.clamp(0.0, max)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollConfig {
+    pub target: ScrollTarget,
+    pub glide: SpringConfig,
+    pub fling: SpringConfig,
+    pub snap_back: SpringConfig,
+    pub overscroll: f32,
+    pub fling_min: f32,
+    pub velocity_window: f32,
+    pub reduced: bool,
+}
+
+impl Default for ScrollConfig {
+    fn default() -> Self {
+        Self {
+            target: ScrollTarget::default(),
+            glide: SpringConfig {
+                stiffness: 320.0,
+                damping: 36.0,
+            },
+            fling: SpringConfig {
+                stiffness: 36.0,
+                damping: 12.0,
+            },
+            snap_back: SpringConfig {
+                stiffness: 260.0,
+                damping: 32.0,
+            },
+            overscroll: 0.12,
+            fling_min: 0.4,
+            velocity_window: 0.1,
+            reduced: false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollSnapshot {
+    pub offset: f32,
+}
+
+#[derive(Clone, Debug)]
+pub struct Scroller {
+    cfg: ScrollConfig,
+    content: f32,
+    viewport: f32,
+    offset: f32,
+    glide: Option<Spring>,
+    dragging: bool,
+    pull: f32,
+    over: Spring,
+    samples: Vec<(f32, f32)>,
+    drag_total: f32,
+}
+
+impl Scroller {
+    pub fn new(cfg: ScrollConfig) -> Self {
+        Self {
+            cfg,
+            content: 0.0,
+            viewport: 0.0,
+            offset: 0.0,
+            glide: None,
+            dragging: false,
+            pull: 0.0,
+            over: Spring::new(0.0, cfg.snap_back),
+            samples: Vec::new(),
+            drag_total: 0.0,
+        }
+    }
+
+    pub fn config(&self) -> &ScrollConfig {
+        &self.cfg
+    }
+
+    pub fn set_reduced(&mut self, on: bool) {
+        self.cfg.reduced = on;
+        if on {
+            self.glide = None;
+            self.pull = 0.0;
+            self.over.snap(0.0);
+        }
+    }
+
+    pub fn set_extent(&mut self, content: f32, viewport: f32) {
+        self.content = content.max(0.0);
+        self.viewport = viewport.max(0.0);
+        let max = self.max();
+        self.offset = self.offset.clamp(0.0, max);
+        if let Some(g) = &mut self.glide {
+            g.target = g.target.clamp(0.0, max);
+        }
+    }
+
+    pub fn content(&self) -> f32 {
+        self.content
+    }
+
+    pub fn viewport(&self) -> f32 {
+        self.viewport
+    }
+
+    pub fn max(&self) -> f32 {
+        (self.content - self.viewport).max(0.0)
+    }
+
+    pub fn offset(&self) -> f32 {
+        self.offset
+    }
+
+    pub fn overscroll(&self) -> f32 {
+        self.over.value
+    }
+
+    pub fn display_offset(&self) -> f32 {
+        self.offset + self.over.value
+    }
+
+    pub fn target(&self) -> f32 {
+        self.glide.map(|g| g.target).unwrap_or(self.offset)
+    }
+
+    pub fn is_moving(&self) -> bool {
+        self.glide.is_some() || !self.over.is_settled() || self.dragging
+    }
+
+    pub fn is_dragging(&self) -> bool {
+        self.dragging
+    }
+
+    pub fn snapshot(&self) -> ScrollSnapshot {
+        ScrollSnapshot {
+            offset: self.target(),
+        }
+    }
+
+    pub fn restore(&mut self, s: ScrollSnapshot) {
+        self.glide = None;
+        self.pull = 0.0;
+        self.over.snap(0.0);
+        self.offset = s.offset.clamp(0.0, self.max());
+    }
+
+    pub fn scroll_by(&mut self, source: ScrollSource, delta: f32) -> bool {
+        if !source.may_scroll() || self.max() <= 0.0 {
+            return false;
+        }
+        self.glide = None;
+        let before = self.offset;
+        self.offset = (self.offset + delta).clamp(0.0, self.max());
+        self.offset != before
+    }
+
+    pub fn scroll_key(&mut self, key: ScrollKey, line: f32) -> bool {
+        let page = (self.viewport - line).max(line);
+        let base = self.target();
+        let to = match key {
+            ScrollKey::Line(n) => base + line * n as f32,
+            ScrollKey::Page(n) => base + page * n as f32,
+            ScrollKey::Start => 0.0,
+            ScrollKey::End => self.max(),
+        };
+        let to = to.clamp(0.0, self.max());
+        let moved = to != base;
+        self.scroll_to(to);
+        moved
+    }
+
+    pub fn scroll_to(&mut self, to: f32) {
+        let to = to.clamp(0.0, self.max());
+        if self.cfg.reduced {
+            self.glide = None;
+            self.offset = to;
+            return;
+        }
+        match &mut self.glide {
+            Some(g) => g.set_target(to),
+            None => {
+                if to == self.offset {
+                    return;
+                }
+                let mut g = Spring::new(self.offset, self.cfg.glide);
+                g.set_target(to);
+                self.glide = Some(g);
+            }
+        }
+    }
+
+    pub fn focus_item(&mut self, start: f32, size: f32, via: FocusVia) -> bool {
+        let to = match via {
+            FocusVia::Hover => return false,
+            FocusVia::Key => self
+                .cfg
+                .target
+                .offset_for(start, size, self.content, self.viewport),
+            FocusVia::Tap => {
+                self.cfg
+                    .target
+                    .reveal_for(self.target(), start, size, self.content, self.viewport)
+            }
+        };
+        let moved = to != self.target();
+        self.scroll_to(to);
+        moved
+    }
+
+    pub fn drag_start(&mut self) {
+        self.dragging = true;
+        self.glide = None;
+        self.samples.clear();
+        self.drag_total = 0.0;
+        self.pull = 0.0;
+        self.over.snap(0.0);
+    }
+
+    pub fn drag_move(&mut self, delta: f32, now: f32) {
+        if !self.dragging {
+            self.drag_start();
+        }
+        let max = self.max();
+        let cap = self.viewport * self.cfg.overscroll;
+        let allowed = !self.cfg.reduced && cap > 0.0 && max > 0.0;
+        let mut delta = delta;
+        if self.pull != 0.0 && delta * self.pull < 0.0 {
+            let next = self.pull + delta;
+            if next * self.pull > 0.0 {
+                self.pull = next;
+                delta = 0.0;
+            } else {
+                self.pull = 0.0;
+                delta = next;
+            }
+        }
+        let wanted = self.offset + delta;
+        self.offset = wanted.clamp(0.0, max);
+        if allowed {
+            self.pull += wanted - self.offset;
+        } else {
+            self.pull = 0.0;
+        }
+        self.over.snap(band(self.pull, cap));
+        self.drag_total += delta;
+        self.samples.push((now, self.offset + self.over.value));
+        self.samples
+            .retain(|s| now - s.0 <= self.cfg.velocity_window);
+    }
+
+    pub fn drag_end(&mut self, now: f32) {
+        if !self.dragging {
+            return;
+        }
+        self.dragging = false;
+        let v = self.release_velocity(now);
+        self.samples.clear();
+        if self.pull != 0.0 {
+            self.pull = 0.0;
+            self.over.velocity = 0.0;
+            self.over.set_target(0.0);
+            return;
+        }
+        if self.cfg.reduced || v.abs() < self.cfg.fling_min * self.viewport {
+            return;
+        }
+        let omega = self.cfg.fling.stiffness.sqrt();
+        let to = (self.offset + v / omega).clamp(0.0, self.max());
+        if to == self.offset {
+            return;
+        }
+        let mut g = Spring::new(self.offset, self.cfg.fling);
+        g.velocity = v;
+        g.set_target(to);
+        self.glide = Some(g);
+    }
+
+    fn release_velocity(&self, now: f32) -> f32 {
+        let recent: Vec<&(f32, f32)> = self
+            .samples
+            .iter()
+            .filter(|s| now - s.0 <= self.cfg.velocity_window)
+            .collect();
+        match (recent.first(), recent.last()) {
+            (Some(a), Some(b)) if b.0 > a.0 => (b.1 - a.1) / (b.0 - a.0),
+            _ => 0.0,
+        }
+    }
+
+    pub fn step(&mut self, dt: f32) {
+        let max = self.max();
+        if let Some(g) = &mut self.glide {
+            g.step(dt);
+            self.offset = g.value.clamp(0.0, max);
+            if g.is_settled()
+                || (g.value - g.target).abs() < REST_PX && g.velocity.abs() < REST_PX_PER_S
+                || (g.value != self.offset && g.target == self.offset)
+            {
+                self.offset = g.target.clamp(0.0, max);
+                self.glide = None;
+            }
+        }
+        if !self.dragging {
+            self.over.step(dt);
+        }
+    }
+
+    pub fn thumb(&self, track: f32, min_thumb: f32) -> Option<(f32, f32)> {
+        if self.content <= self.viewport || self.viewport <= 0.0 || track <= 0.0 {
+            return None;
+        }
+        let len = (track * self.viewport / self.content).clamp(min_thumb.min(track), track);
+        let frac = (self.offset / self.max()).clamp(0.0, 1.0);
+        Some(((track - len) * frac, len))
+    }
+}
+
+fn band(pull: f32, cap: f32) -> f32 {
+    if cap <= 0.0 || pull == 0.0 {
+        return 0.0;
+    }
+    let k = pull.abs() / cap;
+    pull.signum() * cap * (1.0 - 1.0 / (k * 0.55 + 1.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROW: f32 = 50.0;
+
+    fn scroller(rows: usize, viewport: f32) -> Scroller {
+        let mut s = Scroller::new(ScrollConfig::default());
+        s.set_extent(rows as f32 * ROW, viewport);
+        s
+    }
+
+    fn settle(s: &mut Scroller) {
+        for _ in 0..600 {
+            s.step(1.0 / 60.0);
+        }
+    }
+
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+    }
+
+    #[test]
+    fn focus_moves_land_on_the_anchor_table() {
+        let cases: [(usize, f32, f32); 6] = [
+            (0, 0.35, 0.0),
+            (3, 0.35, 150.0 + 25.0 - 0.35 * 400.0),
+            (10, 0.35, 500.0 + 25.0 - 140.0),
+            (10, 0.5, 500.0 + 25.0 - 200.0),
+            (19, 0.35, 600.0),
+            (19, 0.0, 600.0),
+        ];
+        for (row, anchor, want) in cases {
+            let mut s = Scroller::new(ScrollConfig {
+                target: ScrollTarget::new(anchor),
+                ..ScrollConfig::default()
+            });
+            s.set_extent(20.0 * ROW, 400.0);
+            s.focus_item(row as f32 * ROW, ROW, FocusVia::Key);
+            settle(&mut s);
+            assert!(
+                (s.offset() - want.max(0.0)).abs() < 0.01,
+                "row {row} anchor {anchor}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_same_rule_serves_both_axes() {
+        let t = ScrollTarget::new(0.4);
+        let a = t.offset_for(700.0, 120.0, 3000.0, 900.0);
+        let mut h = Scroller::new(ScrollConfig {
+            target: t,
+            ..ScrollConfig::default()
+        });
+        h.set_extent(3000.0, 900.0);
+        h.focus_item(700.0, 120.0, FocusVia::Key);
+        settle(&mut h);
+        assert!((h.offset() - a).abs() < 0.01);
+    }
+
+    #[test]
+    fn hover_never_scrolls_or_focuses() {
+        let mut s = scroller(40, 400.0);
+        s.scroll_by(ScrollSource::Wheel, 300.0);
+        let before = (s.offset(), s.target());
+        assert!(!s.scroll_by(ScrollSource::Hover, 120.0));
+        assert!(!s.focus_item(1800.0, ROW, FocusVia::Hover));
+        settle(&mut s);
+        assert_eq!((s.offset(), s.target()), before);
+    }
+
+    #[test]
+    fn a_tap_focus_only_reveals_a_partly_hidden_item() {
+        let mut s = scroller(40, 400.0);
+        s.scroll_by(ScrollSource::Wheel, 300.0);
+        assert!(!s.focus_item(400.0, ROW, FocusVia::Tap));
+        assert!(s.focus_item(680.0, ROW, FocusVia::Tap));
+        settle(&mut s);
+        assert_eq!(s.offset(), 330.0);
+    }
+
+    #[test]
+    fn a_focused_row_never_ends_at_the_bottom_edge_when_it_can_sit_higher() {
+        let mut s = scroller(40, 400.0);
+        s.focus_item(10.0 * ROW, ROW, FocusVia::Key);
+        settle(&mut s);
+        let top = 10.0 * ROW - s.offset();
+        assert!(top < 400.0 * 0.5);
+    }
+
+    #[test]
+    fn property_focused_item_stays_inside_and_offset_in_clamp() {
+        let mut rng = Rng(0x9e3779b97f4a7c15);
+        for case in 0..200 {
+            let rows = 1 + (rng.next() % 60) as usize;
+            let viewport = 100.0 + (rng.next() % 700) as f32;
+            let anchor = (rng.next() % 101) as f32 / 100.0;
+            let mut s = Scroller::new(ScrollConfig {
+                target: ScrollTarget::new(anchor),
+                ..ScrollConfig::default()
+            });
+            s.set_extent(rows as f32 * ROW, viewport.max(ROW));
+            let mut at = 0usize;
+            for _ in 0..40 {
+                match rng.next() % 4 {
+                    0 => at = at.saturating_sub(1),
+                    1 => at = (at + 1).min(rows - 1),
+                    2 => at = (at + 5).min(rows - 1),
+                    _ => at = at.saturating_sub(5),
+                }
+                let via = if rng.next() % 5 == 0 {
+                    FocusVia::Tap
+                } else {
+                    FocusVia::Key
+                };
+                s.focus_item(at as f32 * ROW, ROW, via);
+                if rng.next() % 3 == 0 {
+                    s.step(1.0 / 60.0 * (rng.next() % 5) as f32);
+                }
+                let t = s.target();
+                let top = at as f32 * ROW;
+                assert!(t >= 0.0 && t <= s.max() + 1e-3, "case {case}");
+                assert!(
+                    s.offset() >= 0.0 && s.offset() <= s.max() + 1e-3,
+                    "case {case}"
+                );
+                assert!(
+                    top >= t - 1e-3 && top + ROW <= t + s.viewport() + 1e-3,
+                    "case {case}"
+                );
+            }
+            settle(&mut s);
+            let top = at as f32 * ROW;
+            assert!(top >= s.offset() - 1e-3 && top + ROW <= s.offset() + s.viewport() + 1e-3);
+        }
+    }
+
+    #[test]
+    fn property_offset_stays_clamped_under_any_input() {
+        let mut rng = Rng(0xdeadbeefcafef00d);
+        for _ in 0..100 {
+            let mut s = scroller(
+                1 + (rng.next() % 50) as usize,
+                120.0 + (rng.next() % 500) as f32,
+            );
+            let mut now = 0.0;
+            for _ in 0..100 {
+                let d = (rng.next() % 400) as f32 - 200.0;
+                now += 0.008;
+                match rng.next() % 6 {
+                    0 => {
+                        s.scroll_by(ScrollSource::Wheel, d);
+                    }
+                    1 => s.drag_move(d, now),
+                    2 => s.drag_end(now),
+                    3 => {
+                        s.scroll_key(ScrollKey::Page(if d > 0.0 { 1 } else { -1 }), ROW);
+                    }
+                    4 => s.scroll_to(d * 10.0),
+                    _ => s.step(0.016),
+                }
+                assert!(s.offset() >= 0.0 && s.offset() <= s.max() + 1e-3);
+            }
+        }
+    }
+
+    #[test]
+    fn keys_scroll_by_lines_pages_and_ends() {
+        let mut s = scroller(40, 400.0);
+        assert!(s.scroll_key(ScrollKey::Line(1), ROW));
+        settle(&mut s);
+        assert_eq!(s.offset(), ROW);
+        s.scroll_key(ScrollKey::Page(1), ROW);
+        settle(&mut s);
+        assert_eq!(s.offset(), ROW + 350.0);
+        s.scroll_key(ScrollKey::End, ROW);
+        settle(&mut s);
+        assert_eq!(s.offset(), s.max());
+        assert!(!s.scroll_key(ScrollKey::End, ROW));
+        s.scroll_key(ScrollKey::Start, ROW);
+        settle(&mut s);
+        assert_eq!(s.offset(), 0.0);
+    }
+
+    #[test]
+    fn reduced_motion_jumps_without_a_glide() {
+        let mut s = Scroller::new(ScrollConfig {
+            reduced: true,
+            ..ScrollConfig::default()
+        });
+        s.set_extent(2000.0, 400.0);
+        s.focus_item(1200.0, ROW, FocusVia::Key);
+        assert!(!s.is_moving());
+        assert!(s.offset() > 0.0);
+        s.scroll_to(0.0);
+        s.drag_start();
+        s.drag_move(-100.0, 0.01);
+        assert_eq!(s.overscroll(), 0.0);
+    }
+
+    #[test]
+    fn restore_returns_to_the_saved_offset() {
+        let mut s = scroller(40, 400.0);
+        s.scroll_by(ScrollSource::Wheel, 640.0);
+        let snap = s.snapshot();
+        let mut t = scroller(40, 400.0);
+        t.restore(snap);
+        assert_eq!(t.offset(), 640.0);
+        let mut small = scroller(5, 400.0);
+        small.restore(snap);
+        assert_eq!(small.offset(), 0.0);
+    }
+
+    #[test]
+    fn a_drag_past_the_top_rubber_bands_and_springs_back() {
+        let mut s = scroller(40, 400.0);
+        s.drag_start();
+        s.drag_move(-60.0, 0.01);
+        assert!(s.overscroll() < 0.0);
+        assert!(s.overscroll().abs() <= 400.0 * 0.12);
+        s.drag_end(0.5);
+        settle(&mut s);
+        assert_eq!(s.overscroll(), 0.0);
+        assert_eq!(s.offset(), 0.0);
+    }
+
+    #[test]
+    fn a_fast_drag_release_coasts_and_stops_inside_the_clamp() {
+        let mut s = scroller(100, 400.0);
+        s.drag_start();
+        let mut now = 0.0;
+        for _ in 0..8 {
+            now += 0.016;
+            s.drag_move(40.0, now);
+        }
+        let at_release = s.offset();
+        s.drag_end(now);
+        assert!(s.is_moving());
+        let mut t = now;
+        while s.is_moving() && t < now + 10.0 {
+            s.step(1.0 / 60.0);
+            t += 1.0 / 60.0;
+            assert!(s.offset() <= s.max());
+        }
+        assert!(s.offset() > at_release + 50.0);
+        assert!(!s.is_moving());
+    }
+
+    #[test]
+    fn a_slow_release_does_not_coast() {
+        let mut s = scroller(100, 400.0);
+        s.drag_start();
+        s.drag_move(5.0, 0.0);
+        s.drag_move(5.0, 0.5);
+        s.drag_end(0.5);
+        assert!(!s.is_moving());
+        assert_eq!(s.offset(), 10.0);
+    }
+
+    #[test]
+    fn a_hold_before_release_kills_the_fling() {
+        let mut s = scroller(100, 400.0);
+        s.drag_start();
+        s.drag_move(40.0, 0.0);
+        s.drag_move(40.0, 0.016);
+        s.drag_end(0.6);
+        assert!(!s.is_moving());
+    }
+
+    #[test]
+    fn extent_changes_clamp_the_offset_and_the_glide() {
+        let mut s = scroller(40, 400.0);
+        s.scroll_to(1500.0);
+        s.set_extent(10.0 * ROW, 400.0);
+        settle(&mut s);
+        assert_eq!(s.offset(), 100.0);
+    }
+
+    #[test]
+    fn a_short_list_never_scrolls() {
+        let mut s = scroller(3, 400.0);
+        assert!(!s.scroll_by(ScrollSource::Wheel, 50.0));
+        s.drag_start();
+        s.drag_move(-50.0, 0.0);
+        assert_eq!(s.offset(), 0.0);
+    }
+
+    #[test]
+    fn thumb_tracks_the_offset() {
+        let mut s = scroller(40, 400.0);
+        let (y0, len) = s.thumb(400.0, 20.0).unwrap();
+        assert_eq!(y0, 0.0);
+        assert!((len - 80.0).abs() < 1e-3);
+        s.scroll_by(ScrollSource::Wheel, s.max());
+        let (y1, len1) = s.thumb(400.0, 20.0).unwrap();
+        assert!((y1 + len1 - 400.0).abs() < 1e-3);
+        assert!(scroller(3, 400.0).thumb(400.0, 20.0).is_none());
+    }
+}

@@ -78,7 +78,7 @@ pub mod spring_cfg {
     };
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpringConfig {
     pub stiffness: f32,
     pub damping: f32,
