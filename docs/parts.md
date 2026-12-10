@@ -1,0 +1,42 @@
+# Parts index
+
+Every public module of `glass_bench_core` and `glass_bench_ui`, one line each, with the gallery scene that shows it and the test files that cover it. `scripts/check-parts.sh` fails CI when a module is missing here, has no test, names an example or scene that does not exist, or when this table lists a module that is gone.
+
+A UI concern lives once in core or ui, with a test. An app screen composes these parts and does not copy them. See [app-guide.md](app-guide.md).
+
+Columns: module, crate, what it is, example file and scene function, test files (paths inside the crate, `self` for tests in the module itself).
+
+| module | crate | what it is | shown in | tests |
+|---|---|---|---|---|
+| `dialog` | core | confirm and choice dialog model with safe default focus | gallery.rs dialog_scene | self |
+| `focus` | core | directional focus grid with column memory, key repeat | gallery.rs scroll_scene | self |
+| `geom` | core | Rect and Color | gallery.rs gallery | self |
+| `gestures` | core | pointer classifier: hover, tap, drag, long press, wheel, edge swipe | gallery.rs scroll_scene | self |
+| `idle` | core | idle clock | gallery.rs gallery | self |
+| `input` | core | devices, events, commands, IME | gallery.rs input_scene | src/input_tests.rs tests/input_routing.rs |
+| `keyboard` | core | on screen keyboard model with key layouts | gallery.rs keyboard_scene | self |
+| `keymap` | core | per screen table of triggers to app actions, default Back | gallery.rs scroll_scene | self |
+| `motion` | core | springs, tweens, easing, reduced motion | gallery.rs gallery | self |
+| `nav` | core | screen stack, the one Back rule, focus and scroll restore | gallery.rs scroll_scene | self |
+| `router` | core | hit registry and routing of commands to the top layer | gallery.rs keyboard_scene | self |
+| `scale` | core | dp scale, touch slop, minimum touch target | gallery.rs gallery | self |
+| `scroll` | core | scroller, anchor rule, overscroll, inertia, snapshot | gallery.rs scroll_scene | self |
+| `settings` | core | settings rows, search, deep link paths | gallery.rs settings_scene | self |
+| `text_field` | core | text, caret, selection, IME, clipboard hooks | gallery.rs input_scene | src/text_field_tests.rs |
+| `text_focus` | core | one keyboard owner, keyboard requests | gallery.rs keyboard_scene | self |
+| `text_touch` | core | touch caret placement and long press selection | gallery.rs input_scene | self |
+| `transfer` | core | transfer function ids | gallery.rs gallery | self |
+| `back_pill` | ui | labelled Back pill, 44 dp target | gallery.rs scroll_scene | tests/scroll_nav.rs |
+| `card` | ui | card | hello.rs main | tests/components.rs |
+| `chart` | ui | line and bar charts | gallery.rs chart_scene | tests/chart.rs |
+| `components` | ui | glass panel, pill focus, tabs, button, message, skeleton, toast | gallery.rs gallery | tests/components.rs tests/adoption.rs |
+| `dialog` | ui | panel frame, scrim, dialog | gallery.rs dialog_scene | tests/dialog.rs |
+| `input` | ui | text input component and measure trait | gallery.rs input_scene | tests/text_input.rs |
+| `keyboard` | ui | key layout and painter | gallery.rs keyboard_scene | tests/keyboard.rs |
+| `list` | ui | virtualised list, columns, scroll state | gallery.rs list_scene | tests/list.rs |
+| `scroll_view` | ui | clipped scroll area, fades, bar, scroll controller | gallery.rs scroll_scene | tests/scroll_nav.rs |
+| `segmented` | ui | segmented control | gallery.rs segmented_scene | tests/segmented.rs |
+| `settings_list` | ui | settings list with category column or stack | gallery.rs settings_scene | tests/settings_list.rs |
+| `slider` | ui | slider and stepper | gallery.rs controls_scene | tests/slider.rs |
+| `theme` | ui | Theme, Skin, tokens | gallery.rs gallery | tests/themes.rs |
+| `toast` | ui | toast stack | gallery.rs toast_scene | tests/toast.rs |

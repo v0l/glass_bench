@@ -1,4 +1,6 @@
 mod common;
+#[path = "common/parts.rs"]
+mod parts;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -525,6 +527,24 @@ fn main() {
         let path = out.join(format!("{name}.png"));
         write_png(&path, pw, ph, &rgba).unwrap();
         println!("{}", path.display());
+    }
+    for (size, w, h) in parts::SIZES {
+        for theme in [Theme::cinema(), Theme::daylight()] {
+            let skin = Skin::new(theme);
+            let scenes = [
+                ("scroll", parts::scroll_scene(&mut r, &skin, w, h)),
+                ("settings", parts::settings_scene(&skin, w, h)),
+                ("keyboard", parts::keyboard_scene(&skin, w, h)),
+                ("dialog", parts::dialog_scene(&mut r, &skin, w, h)),
+            ];
+            for (name, p) in scenes {
+                r.render(&p).unwrap();
+                let (pw, ph, rgba) = r.read_rgba().unwrap();
+                let path = out.join(format!("parts-{name}-{}-{size}.png", theme.name));
+                write_png(&path, pw, ph, &rgba).unwrap();
+                println!("{}", path.display());
+            }
+        }
     }
     let toasts = [
         ("toast-cinema", Theme::cinema(), 1280.0, 800.0),

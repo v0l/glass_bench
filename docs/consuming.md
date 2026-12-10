@@ -59,6 +59,10 @@ glass_bench_fonts = { path = "/home/user/git/glass_bench/fonts" }
 
 Remove the file to go back to the pinned revision. Edits in the checkout then show up in the app build straight away.
 
+## Building screens
+
+See [app-guide.md](app-guide.md) for the parts an app screen composes (scroll, Back, key maps, router, keyboard, settings list, dialogs) and [parts.md](parts.md) for the index.
+
 ## From any other app
 
 ```toml

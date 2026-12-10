@@ -1,0 +1,163 @@
+use glass_bench::core::dialog::Dialog;
+use glass_bench::core::keyboard::Keyboard;
+use glass_bench::core::scroll::{Axis, ScrollSource};
+use glass_bench::core::settings::{Category, Row, SettingsModel};
+use glass_bench::render::{Painter, Renderer, TextStyle};
+use glass_bench::ui::{
+    ScrollController, ScrollViewStyle, SettingsView, back_pill, back_pill_layout, dialog,
+    dialog_layout, focus_key, keyboard, keyboard_layout, scroll_view,
+};
+use glass_bench::{Rect, Scale, Skin};
+
+pub const SIZES: [(&str, f32, f32); 4] = [
+    ("1280x720", 1280.0, 720.0),
+    ("1920x1080", 1920.0, 1080.0),
+    ("390x844", 390.0, 844.0),
+    ("412x900", 412.0, 900.0),
+];
+
+fn backdrop(p: &mut Painter, skin: &Skin, w: f32, h: f32) {
+    let th = skin.theme;
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    p.gradient(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+}
+
+pub fn scroll_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let sc = Scale::fit(w, h, 1080.0, 1500.0);
+    let (dw, dh) = (sc.dp(w), sc.dp(h));
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    p.push_scale_about(0.0, 0.0, sc.factor);
+    let pill = back_pill_layout(r, skin, &sc, 24.0, 24.0);
+    back_pill(&mut p, skin, &pill, 0.0);
+    let area = Rect::new(
+        24.0,
+        pill.hit.bottom() + 24.0,
+        dw - 48.0,
+        dh - pill.hit.bottom() - 48.0,
+    );
+    let row_h = 64.0;
+    let mut ctl = ScrollController::new(&th, Axis::Vertical);
+    ctl.set_extent(row_h * 120.0, area.h);
+    ctl.scroller_mut()
+        .scroll_by(ScrollSource::Wheel, row_h * 6.5);
+    scroll_view(
+        &mut p,
+        skin,
+        area,
+        &ctl,
+        ScrollViewStyle::default(),
+        |p, content| {
+            for i in 0..120 {
+                let rect = Rect::new(
+                    content.x,
+                    content.y + i as f32 * row_h,
+                    content.w,
+                    row_h - 6.0,
+                );
+                p.fill(
+                    rect,
+                    th.list.row_radius,
+                    skin.paper(if i == 8 { th.focus.fill } else { 0.08 }),
+                );
+                let ink = if i == 8 { th.ink } else { skin.paper(0.9) };
+                p.text(
+                    rect.x + 20.0,
+                    rect.y + (rect.h - 28.0 * th.type_scale.line_height) * 0.5,
+                    &format!("Row {}", i + 1),
+                    TextStyle::new(28.0, th.type_scale.medium, ink)
+                        .width(rect.w)
+                        .lines(1),
+                );
+            }
+        },
+    );
+    p.pop_transform();
+    p
+}
+
+pub fn settings_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let sc = Scale::fit(w, h, 1080.0, 1500.0);
+    let model = SettingsModel::new(vec![
+        Category::new(
+            "display",
+            "Display",
+            vec![
+                Row::toggle("night", "Night mode", true),
+                Row::choice("scale", "Text size", &["Small", "Medium", "Large"], 1),
+                Row::number("bright", "Brightness", 70.0, 0.0, 100.0, 10.0),
+                Row::link(
+                    "advanced",
+                    "Advanced",
+                    vec![Row::toggle("hdr", "HDR output", false)],
+                ),
+            ],
+        ),
+        Category::new(
+            "audio",
+            "Audio",
+            vec![
+                Row::choice("out", "Output", &["Speakers", "HDMI"], 0),
+                Row::action("test", "Play test tone"),
+            ],
+        ),
+        Category::new(
+            "network",
+            "Network",
+            vec![Row::text("name", "Device name", "Living room")],
+        ),
+    ]);
+    let mut v = SettingsView::new(&skin.theme, model);
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    p.push_scale_about(0.0, 0.0, sc.factor);
+    let area = Rect::new(32.0, 32.0, sc.dp(w) - 64.0, sc.dp(h) - 64.0);
+    v.open("display");
+    v.paint(&mut p, skin, area);
+    p.pop_transform();
+    p
+}
+
+pub fn keyboard_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    let mut kb = Keyboard::qwerty(false, "Search").with_text("living ro");
+    kb.focus_cell(2, 3);
+    let pad = (w * 0.04).min(48.0);
+    let area = Rect::new(pad, h * 0.3, w - pad * 2.0, h * 0.6);
+    let l = keyboard_layout(&kb, area, 96.0, 28.0);
+    keyboard(&mut p, skin, &kb, &l, focus_key(&kb, 1.0));
+    p.text(
+        pad,
+        h * 0.12,
+        &kb.shown(),
+        TextStyle::new(
+            skin.theme.type_scale.title,
+            skin.theme.type_scale.medium,
+            skin.paper(0.95),
+        ),
+    );
+    p
+}
+
+pub fn dialog_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    p.snapshot_backdrop();
+    let d = Dialog::confirm(
+        "Keep these settings?",
+        "The display reverts in 10 seconds unless you keep them.",
+        "Keep",
+        "Revert",
+    );
+    let l = dialog_layout(r, skin, &d, Rect::new(0.0, 0.0, w, h));
+    dialog(&mut p, skin, &d, &l, 1.0);
+    p
+}

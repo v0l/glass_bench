@@ -105,6 +105,7 @@ pub fn keyboard(
         pill_focus(p, s, k.rect, r, f, rest, th.focus.button_glow_blur * 0.3);
         let ink = s.paper(0.95).mix(th.ink, if s.pointer { 0.0 } else { f });
         let label = kb.label(cell);
+        let size = fit_label(size, k.rect.w, &label);
         p.text(
             k.rect.x,
             k.rect.y + (k.rect.h - size * th.type_scale.line_height) * 0.5,
@@ -115,6 +116,11 @@ pub fn keyboard(
                 .align(TextAlign::Center),
         );
     }
+}
+
+fn fit_label(size: f32, width: f32, label: &str) -> f32 {
+    let n = label.chars().count().max(1) as f32;
+    size.min(((width - 4.0) / (n * 0.62)).max(6.0))
 }
 
 pub fn focus_key(kb: &Keyboard, amount: f32) -> Option<(usize, f32)> {

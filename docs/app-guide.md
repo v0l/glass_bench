@@ -24,6 +24,33 @@ How an app builds a screen from glass_bench parts. Rule: scrolling, Back, key ha
 
 `core::text_focus::TextFocus` owns keyboard focus: one field at a time, the keyboard request follows focus, Back closes it first.
 
+## Keyboard and text routing
+
+`core::keyboard::Keyboard` is the on screen keyboard model: a `KeyLayout` (`qwerty`, `digits` or your own) over a column aligned `FocusGrid`, shift, secret fields with show and hide, done and back outcomes, tap by cell. `ui::keyboard_layout` lays keys out in any area (desktop and phone) and `keyboard` paints them. `core::text_touch::touch_edits` turns a tap into caret placement and a long press into word selection with a menu request.
+
+## Router
+
+`core::router` replaces the if let ladders over the open screen. Each screen or layer implements `Surface` (hits, focus_at, navigate, press, scroll, field). The app passes its layers top first. `hover`, `click`, `key`, `scroll`, `edit`, `submit`, `back` and `command` route to the top layer (a layer can refuse the pointer or be non modal), hover focuses with `FocusVia::Hover`, a click focuses with `FocusVia::Tap` then activates, and `back` closes the keyboard, asks the layer, pops the stack, then reports `Exit`. `Hits` is the registry painters fill each frame.
+
+## Settings list and dialogs
+
+`ui::SettingsView` draws a `SettingsModel`: categories in a left column when the area is wide and landscape, a stack of pages otherwise, search, deep links (`open("audio/output")`), toggles, choices, numbers, text and action rows, all on `ScrollController` and `NavStack`. The app reads `take_events()` and stores values. `ui::panel_frame`, `panel`, `scrim` and `dialog` are the one frame for panels and confirm dialogs; `core::dialog::Dialog` is the model.
+
+## Why apps wrote their own
+
+An audit of one app found a private copy of nearly every part. Reasons found and what changed here:
+
+| Part | Why a copy was written | Change |
+|---|---|---|
+| `ToastStack` | measuring needed a `Renderer` the screen code did not hold, and a single text line was simpler | `measure_toasts_with` takes any `TextMeasure`, `ToastStack::say` for the common case |
+| `ListMetrics` and `ScrollState` | no anchor rule, no hover rule, no touch drag, scroll offset tied to one state type | `list_view` takes any `ScrollOffset`, `ScrollController` has the anchor rule, drag and fling, `ListMetrics::row_top` and `ScrollController::follow_row` follow focus |
+| `text_input` | no hit target for the router, no touch caret path | `register_text_input` and `core::text_touch` |
+| `message` | fixed x, y and width, no centring, no way to fill an area | `message_in` fits an area and can centre |
+| `skeleton_row` | horizontal only, one fixed row count | `skeleton_column` fills a column of rows and honours reduced motion |
+| on screen keyboard | none in the library | `core::keyboard` and `ui::keyboard` |
+| settings, dialogs, Back, key maps | none in the library | `SettingsView`, `dialog`, `NavStack`, `KeyMap` |
+| segmented, slider | not known to exist | listed in `docs/parts.md` with a gallery scene each |
+
 ## Settings rows
 
 `core::settings::SettingsModel` holds categories and rows (toggle, choice, number, text, action, link) with search, deep link paths such as `audio/output`, and `layout_for` (columns on wide, stack on narrow). The app supplies rows and storage.

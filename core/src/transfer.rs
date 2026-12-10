@@ -6,3 +6,14 @@ pub enum Transfer {
     Pq,
     Hlg,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_three_transfers_are_distinct() {
+        assert_ne!(Transfer::Sdr, Transfer::Pq);
+        assert_ne!(Transfer::Pq, Transfer::Hlg);
+    }
+}
