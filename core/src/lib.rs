@@ -3,6 +3,7 @@ pub mod geom;
 pub mod gestures;
 pub mod idle;
 pub mod input;
+pub mod keyboard;
 pub mod keymap;
 pub mod motion;
 pub mod nav;
@@ -12,6 +13,7 @@ pub mod scroll;
 pub mod settings;
 pub mod text_field;
 pub mod text_focus;
+pub mod text_touch;
 pub mod transfer;
 
 pub use geom::{Color, Rect};
