@@ -6,6 +6,7 @@ pub mod input;
 pub mod keymap;
 pub mod motion;
 pub mod nav;
+pub mod router;
 pub mod scale;
 pub mod scroll;
 pub mod settings;

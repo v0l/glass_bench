@@ -82,6 +82,56 @@ impl From<PointerClick> for Trigger {
     }
 }
 
+impl From<crate::focus::Key> for Trigger {
+    fn from(k: crate::focus::Key) -> Self {
+        use crate::focus::Key;
+        Trigger::Key(match k {
+            Key::Up => KeyName::Up,
+            Key::Down => KeyName::Down,
+            Key::Left => KeyName::Left,
+            Key::Right => KeyName::Right,
+            Key::Select => KeyName::Enter,
+            Key::Back => KeyName::Escape,
+        })
+    }
+}
+
+pub fn logical_triggers(k: crate::focus::Key) -> [Trigger; 3] {
+    use crate::focus::Key;
+    match k {
+        Key::Up => [
+            Trigger::Key(KeyName::Up),
+            Trigger::Remote(RemoteButton::Up),
+            Trigger::Pad(PadButton::DpadUp),
+        ],
+        Key::Down => [
+            Trigger::Key(KeyName::Down),
+            Trigger::Remote(RemoteButton::Down),
+            Trigger::Pad(PadButton::DpadDown),
+        ],
+        Key::Left => [
+            Trigger::Key(KeyName::Left),
+            Trigger::Remote(RemoteButton::Left),
+            Trigger::Pad(PadButton::DpadLeft),
+        ],
+        Key::Right => [
+            Trigger::Key(KeyName::Right),
+            Trigger::Remote(RemoteButton::Right),
+            Trigger::Pad(PadButton::DpadRight),
+        ],
+        Key::Select => [
+            Trigger::Key(KeyName::Enter),
+            Trigger::Remote(RemoteButton::Ok),
+            Trigger::Pad(PadButton::South),
+        ],
+        Key::Back => [
+            Trigger::Key(KeyName::Escape),
+            Trigger::Remote(RemoteButton::Back),
+            Trigger::Pad(PadButton::East),
+        ],
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Mode {
     #[default]
@@ -184,6 +234,20 @@ impl<A: Copy> KeyMap<A> {
                     .iter()
                     .find(|b| b.trigger == trigger && b.mode == Mode::Any)
             })
+    }
+
+    pub fn dispatch_logical(&self, k: crate::focus::Key, mode: Mode, repeat: bool) -> Dispatch<A> {
+        for t in logical_triggers(k) {
+            match self.dispatch(t, mode, repeat) {
+                Dispatch::Action(a) => return Dispatch::Action(a),
+                Dispatch::Back | Dispatch::Unhandled => {}
+            }
+        }
+        if k == crate::focus::Key::Back && !repeat {
+            Dispatch::Back
+        } else {
+            Dispatch::Unhandled
+        }
     }
 
     pub fn dispatch(&self, trigger: impl Into<Trigger>, mode: Mode, repeat: bool) -> Dispatch<A> {
@@ -341,6 +405,33 @@ mod tests {
         assert_eq!(
             m.dispatch(KeyName::F11, Mode::Browse, false),
             Dispatch::Unhandled
+        );
+    }
+
+    #[test]
+    fn a_logical_key_finds_a_binding_made_for_any_device() {
+        use crate::focus::Key;
+        let m = map();
+        assert_eq!(
+            m.dispatch_logical(Key::Select, Mode::Browse, false),
+            Dispatch::Action(Act::Activate)
+        );
+        assert_eq!(
+            m.dispatch_logical(Key::Select, Mode::Typing, false),
+            Dispatch::Action(Act::Submit)
+        );
+        assert_eq!(
+            m.dispatch_logical(Key::Back, Mode::Browse, false),
+            Dispatch::Back
+        );
+        assert_eq!(
+            m.dispatch_logical(Key::Back, Mode::Browse, true),
+            Dispatch::Unhandled
+        );
+        let declared = map().bind(RemoteButton::Back, Mode::Any, Act::Cancel);
+        assert_eq!(
+            declared.dispatch_logical(Key::Back, Mode::Browse, false),
+            Dispatch::Action(Act::Cancel)
         );
     }
 
