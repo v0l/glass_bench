@@ -103,6 +103,10 @@ impl ToastStack {
         }
     }
 
+    pub fn say(&mut self, text: impl Into<String>) -> u64 {
+        self.push(ToastSpec::new(text))
+    }
+
     pub fn push(&mut self, spec: ToastSpec) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
@@ -275,6 +279,26 @@ pub struct ToastLayout {
 pub fn toast_height(theme: &Theme) -> f32 {
     let t = &theme.type_scale;
     t.hint * t.line_height + theme.spacing.tab_pad * 1.6
+}
+
+pub fn measure_toasts_with(
+    m: &mut dyn crate::input::TextMeasure,
+    s: &Skin,
+    views: &[ToastView],
+) -> Vec<(f32, f32)> {
+    let t = &s.theme.type_scale;
+    views
+        .iter()
+        .map(|v| {
+            let text = m.width(&v.text, t.hint, t.medium).ceil();
+            let action = v
+                .action
+                .as_ref()
+                .map(|a| m.width(a, t.hint, t.bold).ceil())
+                .unwrap_or(0.0);
+            (text, action)
+        })
+        .collect()
 }
 
 pub fn measure_toasts(r: &mut Renderer, s: &Skin, views: &[ToastView]) -> Vec<(f32, f32)> {

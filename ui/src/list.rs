@@ -40,6 +40,10 @@ impl ListMetrics {
         self.row_h + self.gap
     }
 
+    pub fn row_top(&self, index: usize) -> f32 {
+        index as f32 * self.pitch()
+    }
+
     pub fn content_height(&self) -> f32 {
         if self.count == 0 {
             return 0.0;

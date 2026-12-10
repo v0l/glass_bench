@@ -86,6 +86,10 @@ impl ScrollController {
         self.scroller.focus_item(start, size, via)
     }
 
+    pub fn follow_row(&mut self, top: f32, row_h: f32, via: FocusVia) -> bool {
+        self.focus_item(top, row_h, via)
+    }
+
     pub fn key(&mut self, key: ScrollKey, line: f32) -> bool {
         self.idle = 0.0;
         self.scroller.scroll_key(key, line)

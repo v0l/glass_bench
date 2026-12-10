@@ -381,6 +381,84 @@ pub fn message_fit(
     );
 }
 
+pub fn message_in(
+    p: &mut Painter,
+    s: &Skin,
+    area: Rect,
+    title: &str,
+    hint: &str,
+    centered: bool,
+) -> Rect {
+    let t = &s.theme.type_scale;
+    let align = if centered {
+        TextAlign::Center
+    } else {
+        TextAlign::Left
+    };
+    let title_h = t.title * t.line_height;
+    let hint_h = if hint.is_empty() {
+        0.0
+    } else {
+        t.hint * t.line_height + s.theme.spacing.message_gap
+    };
+    let lift = if centered { 0.5 } else { 0.0 };
+    let block = Rect::new(
+        area.x,
+        area.y + ((area.h - title_h - hint_h) * lift).max(0.0),
+        area.w,
+        title_h + hint_h,
+    );
+    p.text(
+        block.x,
+        block.y,
+        title,
+        TextStyle::new(t.title, t.bold, s.txt(0.9))
+            .width(block.w)
+            .lines(1)
+            .align(align),
+    );
+    if !hint.is_empty() {
+        p.text(
+            block.x,
+            block.y + title_h + s.theme.spacing.message_gap,
+            hint,
+            TextStyle::new(t.hint, t.regular, s.txt(0.62))
+                .width(block.w)
+                .lines(2)
+                .align(align),
+        );
+    }
+    block
+}
+
+pub fn skeleton_column(
+    p: &mut Painter,
+    s: &Skin,
+    area: Rect,
+    row_h: f32,
+    gap: f32,
+    t: f32,
+) -> usize {
+    let radius = s.theme.radii.skeleton;
+    let pitch = row_h + gap;
+    let n = if pitch > 0.0 {
+        ((area.h + gap) / pitch).floor() as usize
+    } else {
+        0
+    };
+    for i in 0..n {
+        let rect = Rect::new(area.x, area.y + i as f32 * pitch, area.w, row_h);
+        p.fill(rect, radius, s.paper(0.07));
+        if !s.theme.reduced_motion {
+            let sweep = ((t * 0.8 - i as f32 * 0.12).rem_euclid(2.0)) / 2.0;
+            p.push_clip(rect);
+            p.shine(rect, radius, sweep, s.paper(0.10));
+            p.pop_clip();
+        }
+    }
+    n
+}
+
 pub fn message(p: &mut Painter, s: &Skin, x: f32, y: f32, title: &str, hint: &str) {
     let t = &s.theme.type_scale;
     p.text(

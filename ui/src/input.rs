@@ -191,6 +191,10 @@ pub fn text_input_index_at(
     field.index_from_display(best)
 }
 
+pub fn register_text_input(hits: &mut glass_bench_core::router::Hits, layout: &TextInputLayout) {
+    hits.field(layout.bounds);
+}
+
 pub fn text_input_caret_color(theme: &Theme) -> Color {
     theme.ink.alpha(1.0)
 }
