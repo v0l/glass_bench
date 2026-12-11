@@ -20,10 +20,19 @@ pub fn glass(p: &mut Painter, s: &Skin, rect: Rect, radius: f32, dark: f32) {
         );
         return;
     }
-    p.blurred_backdrop(rect, radius, g.blur);
-    p.fill(rect, radius, s.ink(dark));
-    p.fill(rect, radius, s.paper(g.tint));
-    p.ring(rect, radius, g.ring_width, s.paper(g.ring_alpha));
+    crate::effects::paint_stack(
+        p,
+        &crate::look::glass_stack(&s.theme, dark),
+        rect,
+        radius,
+        1.0,
+        &crate::effects::Colors {
+            paper: s.theme.paper,
+            ink: s.theme.ink,
+            accent: s.theme.accent,
+        },
+        glass_bench_render::Quality::High,
+    );
 }
 
 pub fn panel_colors(s: &Skin) -> (Color, Color) {

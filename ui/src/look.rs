@@ -313,6 +313,45 @@ impl Look {
         self
     }
 
+    #[cfg(feature = "toml")]
+    pub fn from_toml(base: Look, text: &str) -> Result<Look, String> {
+        let doc: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+        let mut look = base;
+        for (surface, states) in &doc {
+            let surf =
+                Surface::parse(surface).ok_or_else(|| format!("unknown surface {surface}"))?;
+            let states = states
+                .as_table()
+                .ok_or_else(|| format!("{surface} must be a table of states"))?;
+            let mut style = SurfaceStyle::default();
+            for (state, body) in states {
+                let list = body
+                    .get("fx")
+                    .and_then(|v| v.as_array())
+                    .ok_or_else(|| format!("{surface}.{state} needs an fx array"))?;
+                let mut stack = Stack::new();
+                for item in list {
+                    let s = item
+                        .as_str()
+                        .ok_or_else(|| format!("{surface}.{state} fx entries are strings"))?;
+                    stack.push(parse_fx(s).map_err(|e| format!("{surface}.{state}: {e}"))?);
+                }
+                match state.as_str() {
+                    "rest" => style.rest = stack,
+                    "hover" => style.hover = Some(stack),
+                    "focus" => style.focus = Some(stack),
+                    "pointer_focus" => style.pointer_focus = Some(stack),
+                    "pressed" => style.pressed = Some(stack),
+                    "active" => style.active = Some(stack),
+                    "disabled" => style.disabled = Some(stack),
+                    other => return Err(format!("{surface}: unknown state {other}")),
+                }
+            }
+            look.set(surf, style);
+        }
+        Ok(look)
+    }
+
     pub fn from_text(base: Look, text: &str) -> Result<Look, String> {
         let mut look = base;
         let mut cur: Option<(Surface, String)> = None;
@@ -351,6 +390,7 @@ impl Look {
                 "focus" => entry.focus.get_or_insert_with(Stack::new),
                 "pointer_focus" => entry.pointer_focus.get_or_insert_with(Stack::new),
                 "pressed" => entry.pressed.get_or_insert_with(Stack::new),
+                "active" => entry.active.get_or_insert_with(Stack::new),
                 "disabled" => entry.disabled.get_or_insert_with(Stack::new),
                 other => return Err(format!("line {}: unknown state {other}", n + 1)),
             };

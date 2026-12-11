@@ -21,6 +21,7 @@ dolby_vision = ["glass_bench_render/dolby_vision"]
 kit = ["glass_bench_render/kit"]
 noop = ["glass_bench_render/noop"]
 serde = ["glass_bench_core/serde"]
+toml = ["glass_bench_ui/toml"]
 winit = ["dep:winit"]
 
 [dependencies]

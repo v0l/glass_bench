@@ -514,12 +514,40 @@ pub fn expand_stack(
     quality: Quality,
     out: &mut Vec<Cmd>,
 ) {
+    expand_into(stack, rect, radius, unit, colors, quality, &mut |c| {
+        out.push(c)
+    });
+}
+
+pub fn paint_stack(
+    p: &mut Painter,
+    stack: &Stack,
+    rect: glass_bench_core::Rect,
+    radius: f32,
+    unit: f32,
+    colors: &Colors,
+    quality: Quality,
+) {
+    expand_into(stack, rect, radius, unit, colors, quality, &mut |c| {
+        replay(std::slice::from_ref(&c), p)
+    });
+}
+
+fn expand_into(
+    stack: &Stack,
+    rect: glass_bench_core::Rect,
+    radius: f32,
+    unit: f32,
+    colors: &Colors,
+    quality: Quality,
+    out: &mut dyn FnMut(Cmd),
+) {
     let profile = quality.profile();
     for fx in stack.as_slice() {
         match *fx {
             Fx::Fill { tone, a } => {
                 if a > MIN_ALPHA {
-                    out.push(Cmd::Fill {
+                    out(Cmd::Fill {
                         rect,
                         radius,
                         color: colors.tone(tone).alpha(a),
@@ -529,7 +557,7 @@ pub fn expand_stack(
             Fx::Gradient { from, to, a, angle } => {
                 if a > MIN_ALPHA {
                     let c0 = colors.tone(from).alpha(a);
-                    out.push(Cmd::Gradient {
+                    out(Cmd::Gradient {
                         rect,
                         radius,
                         from: c0,
@@ -541,7 +569,7 @@ pub fn expand_stack(
             Fx::Border { tone, w, a, grow } => {
                 if a > MIN_ALPHA && w > 0.0 {
                     let g = grow * unit;
-                    out.push(Cmd::Ring {
+                    out(Cmd::Ring {
                         rect: rect.inflate(g),
                         radius: radius + g,
                         width: w * unit,
@@ -551,14 +579,14 @@ pub fn expand_stack(
             }
             Fx::Blur { amount, tone, tint } => {
                 if profile.blur && amount > MIN_ALPHA {
-                    out.push(Cmd::Blur {
+                    out(Cmd::Blur {
                         rect,
                         radius,
                         amount,
                     });
                 }
                 if tint > MIN_ALPHA {
-                    out.push(Cmd::Fill {
+                    out(Cmd::Fill {
                         rect,
                         radius,
                         color: colors.tone(tone).alpha(tint),
@@ -573,7 +601,7 @@ pub fn expand_stack(
                 dy,
             } => {
                 if a > MIN_ALPHA && profile.shadow {
-                    out.push(Cmd::Shadow {
+                    out(Cmd::Shadow {
                         rect,
                         radius,
                         blur: blur * unit,
@@ -591,7 +619,7 @@ pub fn expand_stack(
             } => {
                 if a > MIN_ALPHA && profile.glow {
                     let g = grow * unit;
-                    out.push(Cmd::Glow {
+                    out(Cmd::Glow {
                         rect: rect.inflate(g),
                         radius: radius + g,
                         blur: blur * unit,
