@@ -59,6 +59,8 @@ pub const DISABLED: u16 = 2;
 pub const DEFAULT_FOCUS: u16 = 4;
 pub const KEYED: u16 = 8;
 pub const DIM: u16 = 16;
+pub const DISMISS: u16 = 32;
+pub const WRAP: u16 = 64;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
@@ -397,6 +399,25 @@ impl Tree {
         b.align_self(Align::Stretch, Align::Stretch).surface_none()
     }
 
+    pub fn toasts(&mut self, views: &[glass_bench_ui::ToastView], max_lines: usize) {
+        let widest = (self.width * 0.5).max(self.width.min(420.0));
+        self.col()
+            .align_self(Align::Center, Align::End)
+            .align(Align::Center)
+            .gap(Space::Sm)
+            .pad(Space::Lg);
+        for v in views.iter().rev() {
+            let id = Id::new("toast").index(v.id as u32);
+            self.toast(id).max_w(widest).alpha(v.alpha);
+            self.label(&v.text).wrap_lines(max_lines);
+            if let Some(a) = &v.action {
+                self.button(id.child("action"), a);
+            }
+            self.end();
+        }
+        self.end();
+    }
+
     pub fn vlist(&mut self, id: Id, count: usize, row_dp: f32, window: (usize, usize)) -> B<'_> {
         let start = window.0.min(count);
         let stop = window.1.min(count).max(start);
@@ -689,6 +710,18 @@ impl<'t> B<'t> {
 
     pub fn dim(mut self) -> Self {
         self.node().flags |= DIM;
+        self
+    }
+
+    pub fn dismissable(mut self) -> Self {
+        self.node().flags |= DISMISS;
+        self
+    }
+
+    pub fn wrap_lines(mut self, max_lines: usize) -> Self {
+        let n = self.node();
+        n.flags |= WRAP;
+        n.count = max_lines.max(1) as u32;
         self
     }
 }

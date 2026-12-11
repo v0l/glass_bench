@@ -69,14 +69,25 @@ impl Harness {
     }
 
     pub fn key(&mut self, key: KeyName) {
+        self.key_with(key, Mods::default());
+    }
+
+    pub fn key_with(&mut self, key: KeyName, mods: Mods) {
         for down in [true, false] {
             self.queue.push(Event::Key {
                 key,
                 down,
-                mods: Mods::default(),
+                mods,
                 repeat: false,
             });
         }
+    }
+
+    pub fn ime_preedit(&mut self, text: &str, cursor: Option<(usize, usize)>) {
+        self.queue.push(Event::Ime(Ime::Preedit {
+            text: text.to_string(),
+            cursor,
+        }));
     }
 
     pub fn move_to(&mut self, x: f32, y: f32) {

@@ -36,6 +36,15 @@ struct FieldEntry {
     id: Id,
     f: TextField,
     seen: u32,
+    state: glass_bench_ui::TextInputState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FieldGeometry {
+    pub text_x: f32,
+    pub caret: Rect,
+    pub selection: Option<Rect>,
+    pub preedit: Option<Rect>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -134,6 +143,8 @@ pub enum DrawOp {
         s: f32,
     },
     PopScale,
+    PushAlpha(f32),
+    PopAlpha,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -200,6 +211,10 @@ pub struct Ui {
     frame_no: u32,
     clock: f32,
     modal: Option<(u32, u32)>,
+    focus_before_modal: Option<Id>,
+    field_geo: Vec<(Id, FieldGeometry)>,
+    field_xs: Vec<f32>,
+    field_bounds: Vec<usize>,
     cmds: Vec<Cmd>,
     focus_moved_by_key: bool,
     pub cost: Cost,
@@ -208,6 +223,7 @@ pub struct Ui {
     memo_used: usize,
     clip_end: Vec<u32>,
     scale_end: Vec<u32>,
+    alpha_end: Vec<u32>,
 }
 
 const MAX_REBUILDS: u32 = 1;
@@ -248,6 +264,10 @@ impl Ui {
             frame_no: 0,
             clock: 0.0,
             modal: None,
+            focus_before_modal: None,
+            field_geo: Vec::new(),
+            field_xs: Vec::new(),
+            field_bounds: Vec::new(),
             cmds: Vec::new(),
             focus_moved_by_key: false,
             cost: Cost::default(),
@@ -256,6 +276,7 @@ impl Ui {
             memo_used: 0,
             clip_end: Vec::new(),
             scale_end: Vec::new(),
+            alpha_end: Vec::new(),
         }
     }
 
@@ -300,6 +321,7 @@ impl Ui {
                     id,
                     f: TextField::new(256),
                     seen: self.frame_no,
+                    state: glass_bench_ui::TextInputState::new(&self.look.theme),
                 });
                 self.fields.len() - 1
             }
@@ -400,7 +422,7 @@ impl Ui {
 
         self.build_pass(meas, build);
         self.info.builds = 1;
-        self.sync_state(true);
+        self.sync_state(true, meas);
         self.fill_responses();
 
         let cmds = self.collect_commands(events, dt);
@@ -412,7 +434,7 @@ impl Ui {
             self.responses.stash_events();
             self.build_pass(meas, build);
             self.info.builds += 1;
-            self.sync_state(false);
+            self.sync_state(false, meas);
             self.fill_responses();
             self.responses.restore_events();
         }
@@ -453,7 +475,7 @@ impl Ui {
         self.tree = tree;
     }
 
-    fn sync_state(&mut self, first: bool) {
+    fn sync_state(&mut self, first: bool, meas: &mut dyn Measurer) {
         let frame = self.frame_no;
         let mut modal = None;
         for i in 0..self.tree.nodes.len() {
@@ -483,10 +505,24 @@ impl Ui {
                 _ => {}
             }
         }
+        let had = self.modal.is_some();
         self.modal = modal;
+        if modal.is_some() && !had {
+            self.focus_before_modal = self.focus;
+        }
         if first {
             self.repair_focus();
+            if modal.is_none()
+                && had
+                && let Some(f) = self.focus_before_modal.take()
+                && self
+                    .find_node(f)
+                    .is_some_and(|i| self.tree.nodes[i as usize].focusable())
+            {
+                self.focus = Some(f);
+            }
         }
+        self.update_field_geometry(meas);
     }
 
     fn in_scope(&self, i: u32) -> bool {
@@ -498,6 +534,90 @@ impl Ui {
 
     fn find_node(&self, id: Id) -> Option<u32> {
         self.tree.find(id)
+    }
+
+    pub fn field_geometry(&self, id: Id) -> Option<FieldGeometry> {
+        self.field_geo
+            .iter()
+            .find(|(i, _)| *i == id)
+            .map(|(_, g)| *g)
+    }
+
+    fn update_field_geometry(&mut self, meas: &mut dyn Measurer) {
+        self.field_geo.clear();
+        self.field_xs.clear();
+        self.field_bounds.clear();
+        let m = Metrics::of(&self.look.theme);
+        let theme = self.look.theme;
+        let t = &theme.text_input;
+        let weight = theme.type_scale.medium;
+        for i in 0..self.tree.nodes.len() {
+            let n = self.tree.nodes[i];
+            if n.kind != Kind::Field || self.focus != Some(n.id) {
+                continue;
+            }
+            let Some(pos) = self.fields.iter().position(|f| f.id == n.id) else {
+                continue;
+            };
+            let size = m.text_body;
+            let line_h = size * m.line;
+            let layout = glass_bench_ui::TextInputLayout {
+                bounds: n.rect,
+                text: Rect::new(
+                    n.rect.x + m.md,
+                    n.rect.y + (n.rect.h - line_h) * 0.5,
+                    (n.rect.w - m.md * 2.0).max(1.0),
+                    line_h,
+                ),
+                size,
+                line_h,
+            };
+            let display = self.fields[pos].f.display();
+            let mut adapter = crate::layout::MeasureAdapter(meas);
+            let mut state = self.fields[pos].state;
+            state.fit(&mut adapter, t, &layout, &display, weight);
+            self.fields[pos].state = state;
+            let g = glass_bench_ui::text_input_geometry(
+                &mut adapter,
+                &theme,
+                &layout,
+                &display,
+                &state,
+            );
+            for b in display.boundaries() {
+                let w = glass_bench_ui::TextMeasure::width(
+                    &mut adapter,
+                    &display.text[..b],
+                    size,
+                    weight,
+                );
+                self.field_bounds.push(b);
+                self.field_xs.push(g.text_x + w);
+            }
+            self.field_geo.push((
+                n.id,
+                FieldGeometry {
+                    text_x: g.text_x,
+                    caret: g.caret,
+                    selection: g.selection,
+                    preedit: g.underline,
+                },
+            ));
+        }
+    }
+
+    fn index_in_field(&self, id: Id, x: f32) -> Option<usize> {
+        let pos = self.fields.iter().position(|f| f.id == id)?;
+        let mut best = None;
+        let mut best_d = f32::MAX;
+        for (b, bx) in self.field_bounds.iter().zip(&self.field_xs) {
+            let d = (bx - x).abs();
+            if d < best_d {
+                best_d = d;
+                best = Some(*b);
+            }
+        }
+        Some(self.fields[pos].f.index_from_display(best?))
     }
 
     fn repair_focus(&mut self) {
@@ -810,11 +930,37 @@ impl Ui {
         }
     }
 
+    fn scrim_tap(&mut self, at: Point) {
+        let Some((d, _)) = self.modal else {
+            return;
+        };
+        let dlg = self.tree.nodes[d as usize];
+        if dlg.flags & crate::tree::DISMISS == 0 {
+            return;
+        }
+        let inside_panel = {
+            let mut c = dlg.first;
+            let mut hit = false;
+            while c != NIL {
+                let cn = &self.tree.nodes[c as usize];
+                if cn.rect.contains(at.x, at.y) {
+                    hit = true;
+                }
+                c = cn.next;
+            }
+            hit
+        };
+        if !inside_panel && let Some(r) = self.event(dlg.id) {
+            r.cancelled = true;
+        }
+    }
+
     fn click(&mut self, at: Point) {
         let Some(i) = self.hit(at, true) else {
             if let Some(f) = self.text.owner() {
                 self.text.release(f);
             }
+            self.scrim_tap(at);
             return;
         };
         let n = self.tree.nodes[i as usize];
@@ -842,6 +988,14 @@ impl Ui {
                 self.text.focus(n.id.0 as u64, KeyboardHint::Text);
                 let id = n.id;
                 self.field_mut(id);
+                if self.field_geometry(id).is_some()
+                    && let Some(idx) = self.index_in_field(id, at.x)
+                {
+                    self.field_mut(id).apply(Edit::Caret {
+                        index: idx,
+                        extend: false,
+                    });
+                }
             }
             _ => self.activate(i),
         }
@@ -1305,9 +1459,19 @@ impl Ui {
         let n_nodes = self.tree.nodes.len();
         let mut clip_end = std::mem::take(&mut self.clip_end);
         let mut scale_end = std::mem::take(&mut self.scale_end);
+        let mut alpha_end = std::mem::take(&mut self.alpha_end);
         clip_end.clear();
         scale_end.clear();
+        alpha_end.clear();
         for i in 0..n_nodes {
+            while let Some(&e) = alpha_end.last() {
+                if (i as u32) >= e {
+                    self.ops.push(DrawOp::PopAlpha);
+                    alpha_end.pop();
+                } else {
+                    break;
+                }
+            }
             while let Some(&e) = clip_end.last() {
                 if (i as u32) >= e {
                     self.ops.push(DrawOp::PopClip);
@@ -1326,6 +1490,10 @@ impl Ui {
             }
             let n = self.tree.nodes[i];
             let r = n.rect;
+            if n.alpha < 1.0 && n.container() {
+                self.ops.push(DrawOp::PushAlpha(n.alpha));
+                alpha_end.push(n.end);
+            }
             let w = self.weights(&n);
             match n.kind {
                 Kind::Dialog => {
@@ -1459,28 +1627,59 @@ impl Ui {
                         .find(|f| f.id == n.id)
                         .map(|f| f.f.display());
                     let y = r.y + (r.h - size * m.line) * 0.5;
+                    let focused = self.text.is_focused(n.id.0 as u64);
+                    let geo = self.field_geometry(n.id);
+                    let clip = Rect::new(r.x + pad, r.y, (r.w - pad * 2.0).max(1.0), r.h);
                     match typed {
                         Some(d) if !d.text.is_empty() => {
-                            let st = TextStyle::new(size, weight, paper.alpha(0.95))
-                                .width(r.w - pad * 2.0)
-                                .lines(1);
-                            self.text_op(r.x + pad, y, &d.text, st);
-                            if self.text.is_focused(n.id.0 as u64) {
-                                let cw = d.text[..d.caret.min(d.text.len())].chars().count() as f32
-                                    * size
-                                    * 0.5;
+                            self.ops.push(DrawOp::PushClip(clip));
+                            let tx = geo.map(|g| g.text_x).unwrap_or(r.x + pad);
+                            if let Some(sel) = geo.and_then(|g| g.selection) {
                                 self.ops.push(DrawOp::Rect {
-                                    rect: Rect::new(r.x + pad + cw, y, 2.0, size * m.line),
+                                    rect: sel,
+                                    radius: 3.0,
+                                    color: self
+                                        .look
+                                        .theme
+                                        .accent
+                                        .alpha(self.look.theme.text_input.selection_alpha),
+                                });
+                            }
+                            let st = TextStyle::new(size, weight, paper.alpha(0.95))
+                                .width(r.w * 20.0)
+                                .lines(1);
+                            self.text_op(tx, y, &d.text, st);
+                            if let Some(u) = geo.and_then(|g| g.preedit) {
+                                self.ops.push(DrawOp::Rect {
+                                    rect: u,
+                                    radius: 0.0,
+                                    color: paper.alpha(0.95),
+                                });
+                            }
+                            if focused
+                                && d.selection.is_none()
+                                && let Some(g) = geo
+                            {
+                                self.ops.push(DrawOp::Rect {
+                                    rect: g.caret,
                                     radius: 1.0,
                                     color: self.look.theme.paper,
                                 });
                             }
+                            self.ops.push(DrawOp::PopClip);
                         }
                         _ => {
                             let st = TextStyle::new(size, weight, paper.alpha(0.5))
                                 .width(r.w - pad * 2.0)
                                 .lines(1);
                             self.tree_text_op(r.x + pad, y, n.text, None, st);
+                            if focused && let Some(g) = geo {
+                                self.ops.push(DrawOp::Rect {
+                                    rect: g.caret,
+                                    radius: 1.0,
+                                    color: self.look.theme.paper,
+                                });
+                            }
                         }
                     }
                 }
@@ -1501,6 +1700,10 @@ impl Ui {
         while scale_end.pop().is_some() {
             self.ops.push(DrawOp::PopScale);
         }
+        while alpha_end.pop().is_some() {
+            self.ops.push(DrawOp::PopAlpha);
+        }
+        self.alpha_end = alpha_end;
         self.clip_end = clip_end;
         self.scale_end = scale_end;
     }
@@ -1590,6 +1793,8 @@ pub fn replay_ops(ops: &[DrawOp], text: &str, p: &mut Painter, factor: f32) {
             DrawOp::PopClip => p.pop_clip(),
             DrawOp::PushScale { cx, cy, s } => p.push_scale_about(cx, cy, s),
             DrawOp::PopScale => p.pop_transform(),
+            DrawOp::PushAlpha(a) => p.push_alpha(a),
+            DrawOp::PopAlpha => p.pop_alpha(),
         }
     }
     p.pop_transform();

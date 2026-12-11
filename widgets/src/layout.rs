@@ -54,6 +54,14 @@ impl Measurer for FixedMeasure {
     }
 }
 
+pub struct MeasureAdapter<'a>(pub &'a mut dyn Measurer);
+
+impl glass_bench_ui::TextMeasure for MeasureAdapter<'_> {
+    fn width(&mut self, text: &str, size: f32, weight: u16) -> f32 {
+        self.0.measure(text, size, weight, f32::INFINITY).0
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Metrics {
     pub xs: f32,
@@ -223,8 +231,11 @@ impl<'a> Layout<'a> {
             Kind::Wrap => self.wrap(i, n, iw, ih, None),
             Kind::Spacer => (0.0, 0.0),
             Kind::Label => {
-                let text = &self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize];
                 let (size, weight) = self.m.text(n.role);
+                if n.flags & crate::tree::WRAP != 0 && iw.is_finite() {
+                    return self.wrapped_label(i, n, iw, size, weight);
+                }
+                let text = &self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize];
                 let (w, h) = self.meas.measure(text, size, weight, iw);
                 (w, h.max(size * self.m.line))
             }
@@ -295,6 +306,45 @@ impl<'a> Layout<'a> {
         if horizontal { (w, h) } else { (h, w) }
     }
 
+    fn wrapped_label(
+        &mut self,
+        i: u32,
+        n: &Node,
+        avail: f32,
+        size: f32,
+        weight: u16,
+    ) -> (f32, f32) {
+        let orig = if n.aux.1 > 0.0 {
+            (n.aux.0 as u32, n.aux.1 as u32)
+        } else {
+            self.tree.nodes[i as usize].aux = (n.text.0 as f32, n.text.1 as f32);
+            n.text
+        };
+        let text = self.tree.text[orig.0 as usize..(orig.0 + orig.1) as usize].to_string();
+        let (full, _) = self.meas.measure(&text, size, weight, f32::INFINITY);
+        if full <= avail {
+            self.tree.nodes[i as usize].text = orig;
+            return (full, size * self.m.line);
+        }
+        let lines = glass_bench_ui::break_lines(
+            &mut MeasureAdapter(self.meas),
+            &text,
+            size,
+            weight,
+            avail,
+            n.count.max(1) as usize,
+        );
+        let mut widest = 0.0f32;
+        for l in &lines {
+            widest = widest.max(self.meas.measure(l, size, weight, f32::INFINITY).0);
+        }
+        let start = self.tree.text.len() as u32;
+        let joined = lines.join("\n");
+        self.tree.text.push_str(&joined);
+        self.tree.nodes[i as usize].text = (start, joined.len() as u32);
+        (widest.min(avail), lines.len() as f32 * size * self.m.line)
+    }
+
     fn flow_axis(&mut self, i: u32, n: &Node, iw: f32, ih: f32, place: Option<Rect>) -> (f32, f32) {
         let horizontal = n.kind == Kind::Row;
         let (amain, across) = Self::main_cross(horizontal, iw, ih);
@@ -304,10 +354,17 @@ impl<'a> Layout<'a> {
         let mut flex_total = 0.0f32;
         let mut cross_max = 0.0f32;
         let mut c = n.first;
+        let mut shrink = false;
         while c != NIL {
             let cn = self.tree.nodes[c as usize];
             count += 1;
-            if cn.flex > 0.0 && amain.is_finite() {
+            if horizontal
+                && amain.is_finite()
+                && cn.kind == Kind::Label
+                && cn.flags & crate::tree::WRAP != 0
+            {
+                shrink = true;
+            } else if cn.flex > 0.0 && amain.is_finite() {
                 flex_total += cn.flex;
             } else {
                 let (cw, ch) = if horizontal {
@@ -322,6 +379,19 @@ impl<'a> Layout<'a> {
             c = cn.next;
         }
         let gaps = gap * count.saturating_sub(1) as f32;
+        if shrink {
+            let room = (amain - used - gaps).max(0.0);
+            let mut c = n.first;
+            while c != NIL {
+                let cn = self.tree.nodes[c as usize];
+                if cn.kind == Kind::Label && cn.flags & crate::tree::WRAP != 0 {
+                    let (cw, ch) = self.measure(c, room, across);
+                    used += cw;
+                    cross_max = cross_max.max(ch);
+                }
+                c = cn.next;
+            }
+        }
         let leftover = if amain.is_finite() {
             (amain - used - gaps).max(0.0)
         } else {
