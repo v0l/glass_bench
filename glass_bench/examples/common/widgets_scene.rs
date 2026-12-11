@@ -128,7 +128,9 @@ pub fn browse_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {
         }
         t.end();
         t.stack().flex(1.0);
-        t.vlist(list, 2000, 56.0, (lo, hi)).row_gap(6.0);
+        t.vlist(list, 2000, 56.0, (lo, hi))
+            .row_gap(6.0)
+            .pad_xy(Space::Lg, Space::None);
         for i in lo..hi {
             t.list_row(Id::NONE).h(50.0);
             t.label(if i % 2 == 0 { "Even row" } else { "Odd row" })
