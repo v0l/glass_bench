@@ -477,7 +477,7 @@ Workspace, single threaded, both software renderer variables, all features: 87 s
 | dialog | `Tree::dialog` | panel equal | untouched |
 | toast | `Tree::toasts` over `ToastStack` | overlay equal; wrap uses `break_lines` | untouched |
 
-`glass` is the one body replaced, because it is the one place where parity was exact and the signature did not need to change. The others stay as they are until a wrapper can be shown equal at every focus value, which tvbench pinning an older rev needs.
+`glass` is the one body replaced, because it is the one place where parity was exact and the signature did not need to change. The others stay as they are until a wrapper can be shown equal at every focus value, which an app pinning an older rev needs.
 
 ## An app with its own screens and back stack
 
@@ -545,4 +545,4 @@ For one off visuals use `Tree::custom(id, w_dp, h_dp)`: it takes part in layout,
 | `toast::toast_stack` | `Tree::toasts` over `ToastStack` | one overlay row per toast, text wrapped with `break_lines` |
 | `settings_list` | `SettingsScreen` | built from widgets, parity tested against `SettingsView` |
 
-Parity is green for every row above; see the migration status table for what was wrapped. Only `glass` has its body replaced, a thin wrapper that paints through the same effect stack. Every other old function keeps its code, because a wrapper must be equal at every focus value and tvbench pins an older rev.
+Parity is green for every row above; see the migration status table for what was wrapped. Only `glass` has its body replaced, a thin wrapper that paints through the same effect stack. Every other old function keeps its code, because a wrapper must be equal at every focus value and apps pin an older rev.
