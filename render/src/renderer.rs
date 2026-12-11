@@ -181,10 +181,16 @@ pub struct FrameStats {
     pub buffers_created: usize,
     pub bind_groups_created: usize,
     pub textures_created: usize,
+    pub quad_pixels: u64,
+    pub overdraw: f32,
+    pub target_bytes_written: u64,
+    pub texture_bytes_sampled: u64,
 }
 
 #[derive(Default)]
 struct Work {
+    target_bytes: std::cell::Cell<u64>,
+    sampled_bytes: std::cell::Cell<u64>,
     passes: std::cell::Cell<usize>,
     pipeline_sets: std::cell::Cell<usize>,
     bind_group_sets: std::cell::Cell<usize>,
@@ -907,6 +913,18 @@ impl Renderer {
         bump(&self.work.pipeline_sets, 1);
         bump(&self.work.bind_group_sets, 1);
         bump(&self.work.bytes_uploaded, 16);
+        let dst_px = dst.texture().width() as u64 * dst.texture().height() as u64;
+        let taps = match params[2] as u32 {
+            0 => 4,
+            1 => 5,
+            _ => 1,
+        };
+        self.work
+            .target_bytes
+            .set(self.work.target_bytes.get() + dst_px * 4);
+        self.work
+            .sampled_bytes
+            .set(self.work.sampled_bytes.get() + dst_px * 4 * taps);
         let buf = self
             .gpu
             .device
@@ -1138,6 +1156,13 @@ impl Renderer {
                 (inst.rect[2] + pad * 2.0) * (inst.rect[3] + pad * 2.0) / 1.0e6;
             self.stats.kind_count[k] += 1;
         }
+        let quad_px: f64 = self.stats.kind_mpx.iter().map(|m| *m as f64 * 1.0e6).sum();
+        self.stats.quad_pixels = quad_px as u64;
+        self.stats.overdraw = (quad_px / (tw as f64 * th as f64)) as f32;
+        let sampled_quad_px = (self.stats.kind_mpx[3] as f64 * 1.0e6) as u64;
+        self.work.sampled_bytes.set(
+            self.work.sampled_bytes.get() + sampled_quad_px * 4,
+        );
         if instances.len() > self.instance_cap {
             self.instance_cap = instances.len().next_power_of_two();
             self.instance_buf = device.create_buffer(&wgpu::BufferDescriptor {
@@ -1289,6 +1314,9 @@ impl Renderer {
                 };
                 first = false;
                 bump(&self.work.passes, 1);
+                self.work
+                    .target_bytes
+                    .set(self.work.target_bytes.get() + tw as u64 * th as u64 * 4);
                 let (view, resolve) = match (&self.msaa_target, samples > 1) {
                     (Some(m), true) => (&m.view, Some(&target.view)),
                     _ => (&target.view, None),
@@ -1401,6 +1429,8 @@ impl Renderer {
         self.stats.buffers_created = self.work.buffers_created.get();
         self.stats.bind_groups_created = self.work.bind_groups_created.get();
         self.stats.textures_created = self.work.textures_created.take();
+        self.stats.target_bytes_written = self.work.target_bytes.get();
+        self.stats.texture_bytes_sampled = self.work.sampled_bytes.get();
         self.stats.cpu_ms = started.elapsed().as_secs_f32() * 1000.0;
         Ok(())
     }
