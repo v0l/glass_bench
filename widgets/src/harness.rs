@@ -143,6 +143,10 @@ impl Harness {
         self.ui.focus()
     }
 
+    pub fn set_focus_for_test(&mut self, id: Id) {
+        self.ui.set_focus(id);
+    }
+
     pub fn focus_order(&self) -> Vec<Id> {
         let mut v: Vec<_> = self
             .ui

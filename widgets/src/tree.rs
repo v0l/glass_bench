@@ -520,7 +520,9 @@ impl<'t> B<'t> {
     }
 
     pub fn id(mut self, id: Id) -> Self {
-        self.node().id = id;
+        if !id.is_none() {
+            self.node().id = id;
+        }
         self.node().flags |= KEYED;
         self.t.register(self.n);
         self
