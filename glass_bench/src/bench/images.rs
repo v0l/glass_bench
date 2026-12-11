@@ -29,7 +29,7 @@ fn xorshift(state: &mut u32) -> u32 {
 pub fn noise(size: u32, seed: u32) -> Vec<u8> {
     let mut s = seed.wrapping_mul(2_654_435_761).max(1);
     let mut out = vec![255u8; (size * size * 4) as usize];
-    for px in out.chunks_exact_mut(4) {
+    for px in out.as_chunks_mut::<4>().0.iter_mut() {
         let v = xorshift(&mut s);
         px[0] = v as u8;
         px[1] = (v >> 8) as u8;

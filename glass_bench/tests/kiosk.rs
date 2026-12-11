@@ -24,8 +24,13 @@ impl Rig {
 
     fn step(&mut self) {
         let events = std::mem::take(&mut self.h.queue);
-        self.app
-            .frame(&mut self.h.ui, &mut self.h.nav, &events, 1.0 / 60.0, &mut self.h.meas);
+        self.app.frame(
+            &mut self.h.ui,
+            &mut self.h.nav,
+            &events,
+            1.0 / 60.0,
+            &mut self.h.meas,
+        );
     }
 
     fn settle(&mut self) {

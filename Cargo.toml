@@ -6,8 +6,7 @@ members = ["core", "fonts", "render", "ui", "widgets", "glass_bench"]
 edition = "2024"
 version = "0.1.0"
 license = "MIT"
-publish = false
-rust-version = "1.85"
+rust-version = "1.90"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

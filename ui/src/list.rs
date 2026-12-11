@@ -221,10 +221,10 @@ impl ScrollState {
         if let Some(g) = &mut self.glide {
             g.target = g.target.clamp(0.0, self.max);
         }
-        if let Some(t) = &mut self.timed {
-            if t.target() > self.max {
-                t.retarget(self.max, 0.0, glass_bench_core::motion::Ease::Linear);
-            }
+        if let Some(t) = &mut self.timed
+            && t.target() > self.max
+        {
+            t.retarget(self.max, 0.0, glass_bench_core::motion::Ease::Linear);
         }
     }
 

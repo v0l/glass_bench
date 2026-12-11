@@ -439,14 +439,14 @@ Settings screen from `SettingsScreen` (5 rows, 19 nodes) and the 2000 row virtua
 
 | screen | tier | frame p50 / p99 | paint to ops p50 | renderer CPU p50 | effect passes | allocs per steady frame | share of 16.7 ms (frame plus paint) |
 |---|---|---|---|---|---|---|---|
-| settings | High | 2.0 / 4.0 us | 0.7 us | 21.5 us | 3 | 4 | 0.016% |
-| settings | Medium | 2.0 / 3.5 us | 0.8 us | 21.6 us | 3 | 4 | 0.017% |
-| settings | Low | 2.0 / 2.2 us | 0.7 us | 20.3 us | 0 | 4 | 0.016% |
+| settings | High | 2.0 / 4.0 us | 0.7 us | 21.5 us | 3 | 0 | 0.016% |
+| settings | Medium | 2.0 / 3.5 us | 0.8 us | 21.6 us | 3 | 0 | 0.017% |
+| settings | Low | 2.0 / 2.2 us | 0.7 us | 20.3 us | 0 | 0 | 0.016% |
 | 2000 row list | High | 1.5 / 1.7 us | 1.0 us | 14.6 us | 1 | 0 | 0.015% |
 | 2000 row list | Medium | 1.6 / 1.9 us | 1.0 us | 14.5 us | 1 | 0 | 0.016% |
 | 2000 row list | Low | 1.6 / 1.7 us | 1.0 us | 14.6 us | 0 | 0 | 0.016% |
 
-Low drops all three effect passes and 3 of 24 painter items for the settings screen; the renderer CPU falls from 21.5 to 20.3 us. The four allocations per settings frame are the model's `Vec<Row>` clones in `apply` when an event arrives and the label number formatting buffer growing; the list screen has none.
+Low drops all three effect passes and 3 of 24 painter items for the settings screen; the renderer CPU falls from 21.5 to 20.3 us. The settings screen used to allocate 4 times per frame. They were not in `apply` or the number label: `SettingsModel::page` split its path into a `Vec<&str>` on every `row_count` call, and the screen calls it twice per frame. A single segment path now returns the category without splitting, and `widgets/tests/alloc.rs` asserts 0 allocations for the settings screen and the 2000 row list. Times in the table were measured before that change and the frame cost only fell.
 
 Deterministic instruction counts (callgrind, release): startup plus one frame of every tier and screen is 28.8 M instructions; 101 frames is 170.7 M, so one frame of all six tier and screen runs is about 1.4 M instructions, about 0.23 M per run, at one instruction per cycle on a 1 GHz core about 1.4% of the 16.7 M cycle frame for the whole renderer CPU path (widget layer plus Painter submit on the noop GPU). The widget layer alone is under 0.1 M instructions per frame.
 
@@ -527,6 +527,39 @@ What the app keeps: the screen enum and the `NavStack` itself (the layer calls `
 5. Add a harness test in `widgets/tests/input.rs`, a row in the settings scene in `glass_bench/examples/common/widgets_scene.rs` and a row in `docs/parts.md`.
 
 For one off visuals use `Tree::custom(id, w_dp, h_dp)`: it takes part in layout, focus and Responses, and the app paints inside its placed rect.
+
+## Two apps on the layer only
+
+`glass_bench/examples/kiosk.rs` (a clock and a 120 row list on remote keys and touch, 1280x720 and 1920x1080) and `glass_bench/examples/phone.rs` (a settings screen with a text field at 390 and 412 wide) are built only on `glass_bench::widgets`. `glass_bench/tests/kiosk.rs` and `glass_bench/tests/phone.rs` run the scripted journeys headless on the harness clock: move focus, activate, scroll, pick, type, Back, plus a still at each size. `examples/minimal.rs` stays the 58 line starting point.
+
+## Migrating an app that wires the free functions by hand
+
+Do the steps in order. Each one is safe to ship alone, and the older parts keep working beside the layer, so one screen can move at a time.
+
+| step | old hand wiring | becomes | risk |
+|---|---|---|---|
+| 1 | pixel numbers in a screen | `Space` tokens and dp, from the theme and `core::scale` | none, visual only |
+| 2 | `glass`, `pill_focus` calls with hand placed rects | `Tree::panel`, `Tree::button`, `Tree::list_row` with a `Surface` | low, parity tested |
+| 3 | one `Scroller` per list plus offset arithmetic | `Tree::vlist` and `Query::window`, or `Tree::scroll` | low, same anchor rule |
+| 4 | `Hits` registry filled per screen and a click ladder | `Responses` by `Id`: `clicked`, `activated`, `acted` | medium |
+| 5 | `FocusGrid` built per screen, key maps for arrows | focus from placed rects, `.order(n)` and `.default_focus()` where needed | medium |
+| 6 | Back handlers per screen, `TextFocus` and keyboard bookkeeping | `Ui::frame` with the `NavStack`, read `FrameInfo::back` | medium |
+| 7 | text input state, IME and paste glue | `Tree::field`, `Ui::field_text`, `Ui::paste`, `Ui::clipboard_out` | higher |
+| 8 | settings rows and dialogs by hand | `SettingsScreen`, `Tree::dialog`, `Tree::toasts` | higher |
+
+For each screen keep the model and the screen enum in the app, build the tree from the model every frame, and apply `Responses` to the model at the top of the build closure.
+
+### Behaviour that must not change
+
+- Focus order is the layout order: compare `Harness::focus_order` before and after for every screen, and keep the same default focus.
+- Column memory: moving down and back up returns to the same column.
+- Anchor scroll: focus moving past the edge scrolls just enough, and a restored screen returns to the same offset.
+- Hover never scrolls and never moves focus under a stationary cursor. A tap activates with no hover first.
+- Back always goes through `NavStack::back`: keyboard first, then a dialog, then the stack, then exit.
+- A focused text field owns the keys, and Back leaves the field before it pops the screen.
+- Touch targets stay at least `MIN_TOUCH_DP`.
+- Reduced motion still snaps.
+- Check each moved screen at 1280x720, 1920x1080, 390x844 and 412x900, and keep a harness test of its journey as the kiosk and phone tests do.
 
 ## Old free function to widget
 

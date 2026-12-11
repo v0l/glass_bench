@@ -56,7 +56,7 @@ fn scroll_script_uses_wheel_fling_drag_and_focus_follows() {
         s.step();
         max_offset = max_offset.max(s.scroll_offset().unwrap());
         let (focus, visible) = s.scroll_focus().unwrap();
-        if s.issued.keys > 0 && focus > 0 && s.frame % 240 == 0 {
+        if s.issued.keys > 0 && focus > 0 && s.frame.is_multiple_of(240) {
             assert!(
                 visible.start <= focus + 4 && focus <= visible.end + 4,
                 "focus {focus} left the window {visible:?}"

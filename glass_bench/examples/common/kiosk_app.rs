@@ -52,7 +52,9 @@ impl Kiosk {
         t.col().gap(Space::Md).pad(Space::Lg).align(Align::Stretch);
         if screen == HOME {
             let clock = self.clock_text();
-            t.label(&clock).role(Role::Title).align_self(Align::Center, Align::Center);
+            t.label(&clock)
+                .role(Role::Title)
+                .align_self(Align::Center, Align::Center);
             let synced = format!("Synced at {:.0}s", self.last_sync);
             t.label(&synced).role(Role::Hint).dim();
             t.row().gap(Space::Md);
@@ -116,8 +118,10 @@ pub fn still(r: &mut Renderer, w: f32, h: f32, screen: u32) -> (u32, u32, Vec<u8
     if screen == LIST {
         nav.push(LIST);
     }
-    let mut app = Kiosk::default();
-    app.seconds = 754.0;
+    let mut app = Kiosk {
+        seconds: 754.0,
+        ..Kiosk::default()
+    };
     for _ in 0..4 {
         app.frame(&mut ui, &mut nav, &[], 1.0 / 60.0, r);
     }

@@ -128,7 +128,7 @@ impl Widgets {
     }
 
     fn step(&mut self, theme: &Theme, frame: u64, per_key: u64, dt: f32, issued: &mut Issued) {
-        if frame % per_key == 0 {
+        if frame.is_multiple_of(per_key) {
             let n = frame / per_key;
             let key = FOCUS_KEYS[n as usize % FOCUS_KEYS.len()];
             issued.keys += 1;
@@ -371,8 +371,8 @@ impl Scroll {
         let cycle = frame / per;
         let lf = frame % per;
         let seg = lf / q;
-        let first = lf % q == 0;
-        let dir = if cycle % 2 == 0 { 1.0 } else { -1.0 };
+        let first = lf.is_multiple_of(q);
+        let dir = if cycle.is_multiple_of(2) { 1.0 } else { -1.0 };
         let in_list = Point {
             x: self.list_area.x + 20.0,
             y: self.list_area.y + 40.0,
@@ -466,7 +466,7 @@ impl Scroll {
                     Self::drag_command(&mut self.rail, &mut self.rail_drag, &rel, dt, true);
                     issued.releases += 2;
                 }
-                if lf % 3 == 0 {
+                if lf.is_multiple_of(3) {
                     let key = if dir > 0.0 { Key::Down } else { Key::Up };
                     self.grid.press(key);
                     issued.keys += 1;

@@ -4,7 +4,6 @@ description = "Themeable wgpu glass UI toolkit for TV and tablet apps: renderer,
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish.workspace = true
 rust-version.workspace = true
 repository = "https://github.com/v0l/glass_bench"
 keywords = ["wgpu", "ui", "tv", "glass", "focus"]

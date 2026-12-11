@@ -25,8 +25,13 @@ impl Rig {
 
     fn step(&mut self) {
         let events = std::mem::take(&mut self.h.queue);
-        self.app
-            .frame(&mut self.h.ui, &mut self.h.nav, &events, 1.0 / 60.0, &mut self.h.meas);
+        self.app.frame(
+            &mut self.h.ui,
+            &mut self.h.nav,
+            &events,
+            1.0 / 60.0,
+            &mut self.h.meas,
+        );
     }
 
     fn settle(&mut self) {
@@ -56,7 +61,10 @@ fn settings_journey_focus_activate_type_scroll_and_back() {
     r.step();
     assert_eq!(r.h.nav.depth(), 1);
     r.key(KeyName::Down);
-    assert_eq!(r.h.focus(), Some(glass_bench::widgets::settings::category_id(0)));
+    assert_eq!(
+        r.h.focus(),
+        Some(glass_bench::widgets::settings::category_id(0))
+    );
     r.key(KeyName::Down);
     r.key(KeyName::Up);
     r.key(KeyName::Enter);
@@ -112,7 +120,10 @@ fn nothing_is_narrower_than_a_touch_target_at_390() {
     r.settle();
     for id in r.h.focus_order() {
         let rect = r.h.rect(id);
-        assert!(rect.h >= glass_bench::core::scale::MIN_TOUCH_DP - 0.01, "{rect:?}");
+        assert!(
+            rect.h >= glass_bench::core::scale::MIN_TOUCH_DP - 0.01,
+            "{rect:?}"
+        );
         assert!(rect.x >= 0.0 && rect.x + rect.w <= 390.01, "{rect:?}");
     }
 }

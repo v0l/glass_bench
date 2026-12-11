@@ -539,14 +539,14 @@ impl<'a> Layout<'a> {
             let (_, ch) = self.measure(c, cell_w, ih);
             row_h = row_h.max(ch);
             k += 1;
-            if k % cols == 0 {
+            if k.is_multiple_of(cols) {
                 total_h += row_h;
                 rows += 1;
                 row_h = 0.0;
             }
             c = self.next(c);
         }
-        if k % cols != 0 {
+        if !k.is_multiple_of(cols) {
             total_h += row_h;
             rows += 1;
         }

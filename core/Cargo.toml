@@ -4,7 +4,6 @@ description = "Geometry, motion, focus grid, input routing and text field for gl
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish.workspace = true
 rust-version.workspace = true
 repository = "https://github.com/v0l/glass_bench"
 keywords = ["ui", "focus", "animation", "tv", "input"]

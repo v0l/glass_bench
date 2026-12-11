@@ -214,10 +214,10 @@ impl Scroller {
         if let Some(g) = &mut self.glide {
             g.target = g.target.clamp(0.0, max);
         }
-        if let Some(t) = &mut self.timed {
-            if t.target() > max {
-                t.retarget(max, 0.0, Ease::Linear);
-            }
+        if let Some(t) = &mut self.timed
+            && t.target() > max
+        {
+            t.retarget(max, 0.0, Ease::Linear);
         }
     }
 
@@ -600,13 +600,13 @@ mod tests {
                     2 => at = (at + 5).min(rows - 1),
                     _ => at = at.saturating_sub(5),
                 }
-                let via = if rng.next() % 5 == 0 {
+                let via = if rng.next().is_multiple_of(5) {
                     FocusVia::Tap
                 } else {
                     FocusVia::Key
                 };
                 s.focus_item(at as f32 * ROW, ROW, via);
-                if rng.next() % 3 == 0 {
+                if rng.next().is_multiple_of(3) {
                     s.step(1.0 / 60.0 * (rng.next() % 5) as f32);
                 }
                 let t = s.target();
