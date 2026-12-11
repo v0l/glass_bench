@@ -3,7 +3,8 @@ use std::ops::Range;
 use glass_bench_core::Rect;
 use glass_bench_core::focus::FocusGrid;
 use glass_bench_core::input::Command;
-use glass_bench_core::motion::{Spring, SpringConfig};
+use glass_bench_core::motion::{Spring, SpringConfig, Tween};
+use glass_bench_core::scroll::TimedGlide;
 use glass_bench_render::Painter;
 
 use crate::components::pill_focus;
@@ -166,6 +167,8 @@ pub struct ScrollState {
     velocity: f32,
     max: f32,
     glide: Option<Spring>,
+    timed: Option<Tween>,
+    timed_default: Option<TimedGlide>,
     idle: f32,
 }
 
@@ -178,8 +181,15 @@ impl ScrollState {
             velocity: 0.0,
             max: 0.0,
             glide: None,
+            timed: None,
+            timed_default: None,
             idle: f32::INFINITY,
         }
+    }
+
+    pub fn with_timed_glide(mut self, timed: Option<TimedGlide>) -> Self {
+        self.timed_default = timed;
+        self
     }
 
     pub fn offset(&self) -> f32 {
@@ -195,10 +205,13 @@ impl ScrollState {
     }
 
     pub fn is_moving(&self) -> bool {
-        self.velocity != 0.0 || self.glide.is_some()
+        self.velocity != 0.0 || self.glide.is_some() || self.timed.is_some()
     }
 
     pub fn target(&self) -> f32 {
+        if let Some(t) = &self.timed {
+            return t.target();
+        }
         self.glide.map(|g| g.target).unwrap_or(self.offset)
     }
 
@@ -208,6 +221,11 @@ impl ScrollState {
         if let Some(g) = &mut self.glide {
             g.target = g.target.clamp(0.0, self.max);
         }
+        if let Some(t) = &mut self.timed {
+            if t.target() > self.max {
+                t.retarget(self.max, 0.0, glass_bench_core::motion::Ease::Linear);
+            }
+        }
     }
 
     fn wake(&mut self) {
@@ -216,6 +234,7 @@ impl ScrollState {
 
     pub fn scroll_by(&mut self, delta: f32) {
         self.glide = None;
+        self.timed = None;
         self.velocity = 0.0;
         self.offset = (self.offset + delta).clamp(0.0, self.max);
         self.wake();
@@ -236,18 +255,37 @@ impl ScrollState {
             return;
         }
         self.glide = None;
+        self.timed = None;
         self.velocity = velocity;
         self.wake();
     }
 
     pub fn scroll_to(&mut self, target: f32) {
+        self.scroll_to_with(target, self.timed_default);
+    }
+
+    pub fn scroll_to_with(&mut self, target: f32, timed: Option<TimedGlide>) {
         let target = target.clamp(0.0, self.max);
         self.velocity = 0.0;
         self.wake();
         if self.reduced {
             self.glide = None;
+            self.timed = None;
             self.offset = target;
             return;
+        }
+        if let Some(tg) = timed {
+            self.glide = None;
+            if target == self.offset && self.timed.is_none() {
+                return;
+            }
+            let mut t = self.timed.unwrap_or_else(|| Tween::new(self.offset));
+            t.retarget(target, tg.duration, tg.ease);
+            self.timed = Some(t);
+            return;
+        }
+        if let Some(t) = self.timed.take() {
+            self.offset = t.value().clamp(0.0, self.max);
         }
         match &mut self.glide {
             Some(g) => g.set_target(target),
@@ -291,6 +329,14 @@ impl ScrollState {
 
     pub fn step(&mut self, dt: f32) {
         let dt = dt.max(0.0);
+        if let Some(t) = &mut self.timed {
+            t.step(dt);
+            self.offset = t.value().clamp(0.0, self.max);
+            if t.is_done() {
+                self.offset = t.target().clamp(0.0, self.max);
+                self.timed = None;
+            }
+        }
         if let Some(g) = &mut self.glide {
             g.step(dt);
             self.offset = g.value.clamp(0.0, self.max);

@@ -201,3 +201,93 @@ fn ime_events_drive_the_field_through_input_routing() {
     assert!(!f.composing());
     assert_eq!(f.text(), "你");
 }
+
+fn painted(
+    t: &Theme,
+    area_w: f32,
+    text: &str,
+) -> (Painter, TextInputLayout, TextInputState, TextField) {
+    let l = text_input_layout(t, Rect::new(10.0, 10.0, area_w, 48.0));
+    let f = TextField::new(400).with_text(text);
+    let mut s = TextInputState::new(t);
+    fit(t, &l, &f, &mut s);
+    let mut p = Painter::new(area_w + 40.0, 100.0);
+    let skin = Skin::new(*t);
+    text_input(&mut p, &skin, &mut Fake, &l, &f, &s, 1.0, "Search");
+    (p, l, s, f)
+}
+
+#[test]
+fn long_and_cjk_strings_paint_only_inside_the_field_at_phone_and_tv_widths() {
+    let t = Theme::cinema();
+    let cjk: String = "字".repeat(200);
+    for w in [1280.0, 390.0] {
+        for text in ["q".repeat(200), cjk.clone()] {
+            let (p, l, s, f) = painted(&t, w, &text);
+            let boxes = p.text_boxes();
+            assert_eq!(boxes.len(), 1);
+            let (run, x, _, _, _) = &boxes[0];
+            assert!(text.ends_with(run.as_str()) || text.contains(run.as_str()));
+            assert!(run.chars().count() < text.chars().count());
+            assert!(*x >= l.bounds.x - 0.01, "starts at {x} for width {w}");
+            let right = x + run.chars().count() as f32 * 10.0;
+            assert!(
+                right <= l.bounds.right() + 0.01,
+                "ends at {right} for width {w}"
+            );
+            let c = text_input_caret_rect(&mut Fake, &t, &l, &f, &s);
+            assert!(c.x >= l.text.x - 0.01 && c.right() <= l.text.right() + 0.01);
+            let caret_x =
+                l.text.x - s.scroll() + 10.0 * text[..f.display().caret].chars().count() as f32;
+            assert!((c.x - caret_x).abs() < 0.01);
+        }
+    }
+}
+
+#[test]
+fn the_painted_slice_stays_aligned_with_the_caret_and_the_selection() {
+    let t = Theme::cinema();
+    let text = "字".repeat(120);
+    let (p, l, s, _) = painted(&t, 390.0, &text);
+    let (run, x, _, _, _) = p.text_boxes().remove(0);
+    let first = (x - (l.text.x - s.scroll())) / 10.0;
+    assert!((first - first.round()).abs() < 0.001);
+    assert!(run.chars().all(|c| c == '字'));
+    let mut f = TextField::new(400).with_text(&text);
+    f.apply(Edit::SelectAll);
+    let mut s2 = TextInputState::new(&t);
+    fit(&t, &l, &f, &mut s2);
+    let g = text_input_geometry(&mut Fake, &t, &l, &f.display(), &s2);
+    let sel = g.selection.unwrap();
+    assert!(sel.x < l.text.x);
+    let mut pp = Painter::new(430.0, 100.0);
+    text_input(&mut pp, &Skin::new(t), &mut Fake, &l, &f, &s2, 1.0, "");
+    for r in pp.text_boxes() {
+        assert!(r.1 >= l.bounds.x - 0.01);
+    }
+}
+
+#[test]
+fn no_fill_skips_the_field_background() {
+    let t = Theme::cinema();
+    let l = text_input_layout(&t, Rect::new(10.0, 10.0, 300.0, 48.0));
+    let f = TextField::new(20).with_text("abc");
+    let s = TextInputState::new(&t);
+    let skin = Skin::new(t);
+    let mut filled = Painter::new(400.0, 100.0);
+    let mut bare = Painter::new(400.0, 100.0);
+    text_input(&mut filled, &skin, &mut Fake, &l, &f, &s, 1.0, "");
+    text_input_with(
+        &mut bare,
+        &skin,
+        &mut Fake,
+        &l,
+        &f,
+        &s,
+        1.0,
+        "",
+        TextInputOptions { fill: false },
+    );
+    assert!(bare.item_count() < filled.item_count());
+    assert_eq!(bare.text_runs(), filled.text_runs());
+}

@@ -11,6 +11,7 @@ pub struct ToastConfig {
     pub max_visible: usize,
     pub duration: f32,
     pub gap: f32,
+    pub max_lines: usize,
     pub stiffness: f32,
     pub damping: f32,
 }
@@ -21,6 +22,7 @@ impl Default for ToastConfig {
             max_visible: 3,
             duration: 4.0,
             gap: 10.0,
+            max_lines: 1,
             stiffness: 260.0,
             damping: 26.0,
         }
@@ -268,6 +270,7 @@ pub struct ToastItem {
     pub rect: Rect,
     pub action: Option<Rect>,
     pub alpha: f32,
+    pub lines: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -328,7 +331,9 @@ pub fn layout_toasts(
 ) -> ToastLayout {
     let pad = theme.spacing.tab_pad;
     let h = toast_height(theme);
-    let mut items = Vec::with_capacity(views.len());
+    let line_h = theme.type_scale.hint * theme.type_scale.line_height;
+    let max_lines = cfg.max_lines.max(1);
+    let mut sized = Vec::with_capacity(views.len());
     for (v, (tw, aw)) in views.iter().zip(measures) {
         let action_w = if v.action.is_some() {
             aw + pad * 1.5
@@ -336,19 +341,45 @@ pub fn layout_toasts(
             0.0
         };
         let w = (tw + pad * 2.0 + action_w).min(bounds.w);
+        let avail = (w - pad * 2.0 - action_w).max(1.0);
+        let lines = if *tw > avail {
+            ((tw * 1.1 / avail).ceil() as usize).clamp(1, max_lines)
+        } else {
+            1
+        };
+        let item_h = h + (lines - 1) as f32 * line_h;
+        sized.push((w, item_h, lines));
+    }
+    let mut order: Vec<usize> = (0..views.len()).collect();
+    order.sort_by(|a, b| views[*a].slot.total_cmp(&views[*b].slot));
+    let mut cum = vec![0.0_f32];
+    for i in &order {
+        let last = *cum.last().unwrap_or(&0.0);
+        cum.push(last + sized[*i].1 + cfg.gap);
+    }
+    let mut items = Vec::with_capacity(views.len());
+    for (i, (v, (_, aw))) in views.iter().zip(measures).enumerate() {
+        let (w, item_h, lines) = sized[i];
+        let offset = if v.slot < 0.0 {
+            v.slot * (item_h + cfg.gap)
+        } else {
+            let k = (v.slot.floor() as usize).min(cum.len() - 2);
+            let frac = v.slot - k as f32;
+            cum[k] + (cum[k + 1] - cum[k]) * frac
+        };
         let x = bounds.x + (bounds.w - w) * 0.5;
-        let base = bounds.bottom() - h - pad * 2.0;
-        let y = base - v.slot * (h + cfg.gap);
-        let rect = Rect::new(x, y, w, h);
+        let y = bounds.bottom() - pad * 2.0 - item_h - offset;
+        let rect = Rect::new(x, y, w, item_h);
         let action = v
             .action
             .as_ref()
-            .map(|_| Rect::new(rect.right() - aw - pad * 1.5, y, aw + pad * 1.5, h));
+            .map(|_| Rect::new(rect.right() - aw - pad * 1.5, y, aw + pad * 1.5, item_h));
         items.push(ToastItem {
             id: v.id,
             rect,
             action,
             alpha: v.alpha,
+            lines,
         });
     }
     ToastLayout { items, height: h }
@@ -357,25 +388,27 @@ pub fn layout_toasts(
 pub fn toast_stack(p: &mut Painter, s: &Skin, views: &[ToastView], layout: &ToastLayout) {
     let t = &s.theme.type_scale;
     let pad = s.theme.spacing.tab_pad;
+    let line_h = t.hint * t.line_height;
     for (v, item) in views.iter().zip(&layout.items) {
         let rect = item.rect;
+        let lines = item.lines.max(1);
         p.push_alpha(item.alpha);
-        glass(p, s, rect, rect.h * 0.5, 0.35);
-        let ty = rect.y + (rect.h - t.hint * t.line_height) * 0.5;
+        glass(p, s, rect, (layout.height * 0.5).min(rect.h * 0.5), 0.35);
+        let ty = rect.y + (rect.h - line_h * lines as f32) * 0.5;
         let text_w = rect.w - pad * 2.0 - item.action.map(|a| a.w).unwrap_or(0.0);
         p.text(
             rect.x + pad,
             ty,
             &v.text,
             TextStyle::new(t.hint, t.medium, s.txt(0.95))
-                .width(text_w.max(0.0) + 4.0)
-                .lines(1)
+                .width(text_w.max(0.0) + if lines == 1 { 4.0 } else { 0.0 })
+                .lines(lines)
                 .align(TextAlign::Left),
         );
         if let (Some(label), Some(a)) = (&v.action, item.action) {
             p.text(
                 a.x + pad * 0.5,
-                ty,
+                rect.y + (rect.h - line_h) * 0.5,
                 label,
                 TextStyle::new(t.hint, t.bold, s.theme.accent)
                     .width(a.w)

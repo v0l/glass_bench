@@ -209,3 +209,18 @@ fn the_list_draws_from_either_scroll_owner() {
     let r = list_view(&mut p, &skin, &view, &c, |_, _| {});
     assert_eq!(r.start, 0);
 }
+
+#[test]
+fn controller_timed_glide_lands_on_target_after_the_duration() {
+    use glass_bench_core::scroll::TimedGlide;
+    let mut c = ScrollController::new(&Theme::cinema(), Axis::Vertical);
+    c.set_extent(5000.0, 400.0);
+    c.scroll_to_with(600.0, Some(TimedGlide::ease_out(0.14)));
+    for _ in 0..14 {
+        c.step(0.01);
+        assert!(ScrollOffset::offset(&c) <= 600.0);
+    }
+    c.step(0.001);
+    assert_eq!(ScrollOffset::offset(&c), 600.0);
+    assert!(!c.is_moving());
+}

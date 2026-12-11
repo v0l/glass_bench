@@ -545,3 +545,65 @@ fn empty_and_single_segment_lay_out() {
     assert!(!st.set_selected(1));
     assert!(st.is_empty());
 }
+
+#[test]
+fn no_track_puts_cells_at_the_area_edge_and_paints_no_track() {
+    let mut r = renderer();
+    let s = skin();
+    let g = segs(&SIX);
+    let plain = SegmentedConfig {
+        track: false,
+        ..Default::default()
+    };
+    let l = laid(&mut r, &s, &g, 900.0, plain);
+    assert!(!l.has_track());
+    assert_eq!(l.rects[0].x, 0.0);
+    assert_eq!(l.rects[0].y, 0.0);
+    assert!((l.track.h - s.theme.segmented.height).abs() < 0.01);
+    let with = laid(&mut r, &s, &g, 900.0, SegmentedConfig::default());
+    assert!(with.has_track());
+    let st = SegmentedState::new(&s.theme, g.len(), 0);
+    let mut a = Painter::new(900.0, 200.0);
+    let mut b = Painter::new(900.0, 200.0);
+    segmented_control(&mut a, &s, &g, &l, &st);
+    segmented_control(&mut b, &s, &g, &with, &st);
+    assert!(a.item_count() < b.item_count());
+}
+
+#[test]
+fn gap_setting_overrides_the_token_and_cells_stay_disjoint() {
+    let mut r = renderer();
+    let s = skin();
+    let g = segs(&SIX);
+    for gap in [0.0, 12.0, 24.0] {
+        let cfg = SegmentedConfig {
+            track: false,
+            gap: Some(gap),
+            ..Default::default()
+        };
+        let l = laid(&mut r, &s, &g, 2000.0, cfg);
+        for w in l.rects.windows(2) {
+            assert!((w[1].x - w[0].right() - gap).abs() < 0.01);
+        }
+        assert_disjoint(&l);
+    }
+}
+
+#[test]
+fn no_track_chip_rows_wrap_inside_a_narrow_area() {
+    let mut r = renderer();
+    let s = skin();
+    let g = segs(&SIX);
+    let cfg = SegmentedConfig {
+        track: false,
+        gap: Some(8.0),
+        row_gap: Some(8.0),
+        ..Default::default()
+    };
+    let l = laid(&mut r, &s, &g, 390.0, cfg);
+    assert!(l.rows > 1);
+    for c in &l.rects {
+        assert!(c.x >= -0.01 && c.right() <= 390.01);
+    }
+    assert_disjoint(&l);
+}

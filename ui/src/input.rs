@@ -204,6 +204,43 @@ pub fn text_input_focused_fill(theme: &Theme) -> Color {
     theme.ink.alpha(1.0).mix(f, theme.focus.fill)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextInputOptions {
+    pub fill: bool,
+}
+
+impl Default for TextInputOptions {
+    fn default() -> Self {
+        Self { fill: true }
+    }
+}
+
+pub fn text_input_visible_range(
+    m: &mut dyn TextMeasure,
+    layout: &TextInputLayout,
+    text: &str,
+    weight: u16,
+    scroll: f32,
+) -> (usize, usize) {
+    let mut start = None;
+    let mut end = 0;
+    let limit = scroll + layout.text.w;
+    for (i, c) in text.char_indices().map(|(i, c)| (i, c.len_utf8())) {
+        let before = m.width(&text[..i], layout.size, weight);
+        let after = m.width(&text[..i + c], layout.size, weight);
+        if start.is_none() && before >= scroll - 0.01 {
+            start = Some(i);
+        }
+        if after <= limit + 0.01 {
+            end = i + c;
+        } else {
+            break;
+        }
+    }
+    let start = start.unwrap_or(text.len());
+    (start, end.max(start))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn text_input(
     p: &mut Painter,
@@ -215,19 +252,46 @@ pub fn text_input(
     focus: f32,
     placeholder: &str,
 ) {
+    text_input_with(
+        p,
+        s,
+        m,
+        layout,
+        field,
+        state,
+        focus,
+        placeholder,
+        TextInputOptions::default(),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn text_input_with(
+    p: &mut Painter,
+    s: &Skin,
+    m: &mut dyn TextMeasure,
+    layout: &TextInputLayout,
+    field: &TextField,
+    state: &TextInputState,
+    focus: f32,
+    placeholder: &str,
+    options: TextInputOptions,
+) {
     let th = &s.theme;
     let t = &th.text_input;
     let f = focus.clamp(0.0, 1.0);
     let b = layout.bounds;
-    pill_focus(p, s, b, t.radius, f, t.rest_alpha, t.glow_blur);
+    if options.fill {
+        pill_focus(p, s, b, t.radius, f, t.rest_alpha, t.glow_blur);
+    }
     let display = field.display();
     let g = text_input_geometry(m, th, layout, &display, state);
     let clip = Rect::new(layout.text.x, b.y, layout.text.w, b.h);
     p.push_clip(clip);
-    if let Some(sel) = g.selection {
+    if let Some(sel) = g.selection.and_then(|r| r.intersect(&clip)) {
         p.fill(sel, 3.0, th.accent.alpha(t.selection_alpha));
     }
-    let lift = if s.pointer { 0.0 } else { f };
+    let lift = if s.pointer || !options.fill { 0.0 } else { f };
     let ink = s.txt(0.95).mix(th.ink, lift);
     let style = TextStyle::new(layout.size, th.type_scale.medium, ink);
     if display.text.is_empty() {
@@ -245,13 +309,18 @@ pub fn text_input(
             .lines(1),
         );
     } else {
-        let w = m.width(&display.text, layout.size, th.type_scale.medium) + layout.size;
-        p.text(
-            g.text_x,
-            layout.text.y,
+        let (a, z) = text_input_visible_range(
+            m,
+            layout,
             &display.text,
-            style.width(w).lines(1),
+            th.type_scale.medium,
+            state.scroll(),
         );
+        let x = layout.text.x - state.scroll()
+            + m.width(&display.text[..a], layout.size, th.type_scale.medium);
+        let slice = &display.text[a..z];
+        let w = m.width(slice, layout.size, th.type_scale.medium) + 4.0;
+        p.text(x, layout.text.y, slice, style.width(w).lines(1));
     }
     if let Some(u) = g.underline {
         p.fill(u, 0.0, ink);

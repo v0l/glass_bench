@@ -19,11 +19,14 @@ pub enum Overflow {
     Scroll,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SegmentedConfig {
     pub width: SegmentWidth,
     pub overflow: Overflow,
     pub count_cap: u32,
+    pub track: bool,
+    pub gap: Option<f32>,
+    pub row_gap: Option<f32>,
 }
 
 impl Default for SegmentedConfig {
@@ -32,6 +35,9 @@ impl Default for SegmentedConfig {
             width: SegmentWidth::Content,
             overflow: Overflow::Wrap,
             count_cap: 999,
+            track: true,
+            gap: None,
+            row_gap: None,
         }
     }
 }
@@ -139,9 +145,14 @@ pub struct SegmentedLayout {
     pub max_scroll: f32,
     gap: f32,
     row_gap: f32,
+    track_visible: bool,
 }
 
 impl SegmentedLayout {
+    pub fn has_track(&self) -> bool {
+        self.track_visible
+    }
+
     pub fn is_scrollable(&self) -> bool {
         self.max_scroll > 0.0
     }
@@ -170,10 +181,13 @@ pub fn layout_segments(
     cfg: &SegmentedConfig,
 ) -> SegmentedLayout {
     let n = measures.len();
-    let inner_w = (area.w - t.track_pad * 2.0).max(0.0);
+    let track_pad = if cfg.track { t.track_pad } else { 0.0 };
+    let gap = cfg.gap.unwrap_or(t.gap).max(0.0);
+    let row_gap = cfg.row_gap.unwrap_or(t.row_gap).max(0.0);
+    let inner_w = (area.w - track_pad * 2.0).max(0.0);
     let natural: Vec<f32> = measures.iter().map(|m| m.natural(t)).collect();
     let widest = natural.iter().cloned().fold(0.0_f32, f32::max);
-    let gaps = |k: usize| t.gap * k.saturating_sub(1) as f32;
+    let gaps = |k: usize| gap * k.saturating_sub(1) as f32;
     let equal = cfg.width == SegmentWidth::Equal;
     let mut widths: Vec<f32> = natural.clone();
     let mut row_of: Vec<usize> = vec![0; n];
@@ -195,7 +209,7 @@ pub fn layout_segments(
                 if fits {
                     widths = vec![widest; n];
                 } else {
-                    let fit = (((inner_w + t.gap) / (widest + t.gap)).floor() as usize).max(1);
+                    let fit = (((inner_w + gap) / (widest + gap)).floor() as usize).max(1);
                     let per_row = balanced_per_row(n, fit.min(n));
                     let w = ((inner_w - gaps(per_row)) / per_row as f32).max(0.0);
                     widths = vec![w; n];
@@ -210,12 +224,12 @@ pub fn layout_segments(
                 let mut row = 0;
                 for i in 0..n {
                     widths[i] = natural[i].min(inner_w);
-                    if x > 0.0 && x + t.gap + widths[i] > inner_w {
+                    if x > 0.0 && x + gap + widths[i] > inner_w {
                         row += 1;
                         x = 0.0;
                     }
                     row_of[i] = row;
-                    x += widths[i] + if x > 0.0 { t.gap } else { 0.0 };
+                    x += widths[i] + if x > 0.0 { gap } else { 0.0 };
                 }
                 rows = row + 1;
             }
@@ -226,23 +240,23 @@ pub fn layout_segments(
     let mut used = 0.0_f32;
     for i in 0..n {
         let row = row_of[i];
-        let x = area.x + t.track_pad + cursor[row];
-        let y = area.y + t.track_pad + row as f32 * (t.height + t.row_gap);
+        let x = area.x + track_pad + cursor[row];
+        let y = area.y + track_pad + row as f32 * (t.height + row_gap);
         rects.push(Rect::new(x, y, widths[i], t.height));
-        cursor[row] += widths[i] + t.gap;
-        used = used.max(cursor[row] - t.gap);
+        cursor[row] += widths[i] + gap;
+        used = used.max(cursor[row] - gap);
     }
     let track_w = if max_scroll > 0.0 || rows > 1 {
         area.w
     } else {
-        (used + t.track_pad * 2.0).min(area.w.max(0.0))
+        (used + track_pad * 2.0).min(area.w.max(0.0))
     };
-    let track_h = rows as f32 * t.height + (rows - 1) as f32 * t.row_gap + t.track_pad * 2.0;
+    let track_h = rows as f32 * t.height + (rows - 1) as f32 * row_gap + track_pad * 2.0;
     let track = Rect::new(area.x, area.y, track_w, track_h);
     let viewport = Rect::new(
-        track.x + t.track_pad,
+        track.x + track_pad,
         track.y,
-        (track.w - t.track_pad * 2.0).max(0.0),
+        (track.w - track_pad * 2.0).max(0.0),
         track.h,
     );
     SegmentedLayout {
@@ -252,8 +266,9 @@ pub fn layout_segments(
         viewport,
         rows,
         max_scroll,
-        gap: t.gap,
-        row_gap: t.row_gap,
+        gap,
+        row_gap,
+        track_visible: cfg.track,
     }
 }
 
@@ -466,9 +481,11 @@ pub fn segmented_control(
 ) {
     let th = &s.theme;
     let t = &th.segmented;
-    let radius = t.height * 0.5 + t.track_pad;
-    p.fill(layout.track, radius, s.ink(t.track_dark));
-    p.ring(layout.track, radius, th.glass.ring_width, s.paper(0.12));
+    if layout.has_track() {
+        let radius = t.height * 0.5 + t.track_pad;
+        p.fill(layout.track, radius, s.ink(t.track_dark));
+        p.ring(layout.track, radius, th.glass.ring_width, s.paper(0.12));
+    }
     let scrolling = layout.is_scrollable();
     let offset = state.offset();
     if scrolling {

@@ -10,11 +10,11 @@ use glass_bench::render::image_out::write_png;
 use glass_bench::ui::{ChartData, ChartKind, bar_chart, chart_layout, line_chart};
 use glass_bench::ui::{
     ColumnWidth, ListMetrics, ListView, Overflow, ScrollState, Segment, SegmentWidth,
-    SegmentedConfig, SegmentedState, SliderSpec, SliderState, StepperState, TextInputState,
-    ToastConfig, ToastSpec, ToastStack, blur_ramp, button, column_rects, glass, layout_segments,
-    layout_toasts, list_view, measure_segments, measure_toasts, message, pill, segmented_control,
-    skeleton_row, slider, slider_layout, stepper, stepper_layout, tab_bar, text_input,
-    text_input_layout, toast, toast_stack,
+    SegmentedConfig, SegmentedState, SliderSpec, SliderState, StepperState, TextInputOptions,
+    TextInputState, ToastConfig, ToastSpec, ToastStack, blur_ramp, button, column_rects, glass,
+    layout_segments, layout_toasts, list_view, measure_segments, measure_toasts, message, pill,
+    segmented_control, skeleton_row, slider, slider_layout, stepper, stepper_layout, tab_bar,
+    text_input, text_input_layout, text_input_with, toast, toast_stack,
 };
 use glass_bench::{
     Color, FocusAnim, Gpu, Key, Painter, Rect, Renderer, Scale, Skin, TextStyle, Theme,
@@ -298,6 +298,21 @@ fn input_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
         text_input(&mut p, skin, r, &l, field, &st, focus, placeholder);
         y += 80.0;
     }
+    let cjk = TextField::new(400).with_text(&"検索語".repeat(40));
+    let l = text_input_layout(&th, Rect::new(pad, y, w - pad * 2.0, 56.0));
+    let mut st = TextInputState::new(&th);
+    st.fit(r, &th.text_input, &l, &cjk.display(), th.type_scale.medium);
+    text_input_with(
+        &mut p,
+        skin,
+        r,
+        &l,
+        &cjk,
+        &st,
+        1.0,
+        "Search",
+        TextInputOptions { fill: false },
+    );
     p
 }
 
@@ -353,6 +368,23 @@ fn segmented_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32, overflow: Over
         segmented_control(&mut p, skin, segs, &l, &st);
         y += l.track.h + pad * 0.6;
     }
+    let chips = SegmentedConfig {
+        track: false,
+        gap: Some(12.0),
+        row_gap: Some(12.0),
+        ..cfg
+    };
+    let m = measure_segments(r, skin, &all, &chips);
+    let area = Rect::new(pad, y, w - pad * 2.0, 0.0);
+    let l = layout_segments(&th.segmented, &m, area, &chips);
+    let mut st = SegmentedState::new(&th, all.len(), 1);
+    st.sync_focus(None);
+    st.fit(&l);
+    for _ in 0..120 {
+        st.step(1.0 / 60.0);
+    }
+    st.fit(&l);
+    segmented_control(&mut p, skin, &all, &l, &st);
     p
 }
 
@@ -368,8 +400,14 @@ fn toast_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
         100.0,
     );
     p.snapshot_backdrop();
-    let cfg = ToastConfig::default();
+    let cfg = ToastConfig {
+        max_lines: 3,
+        ..ToastConfig::default()
+    };
     let mut st = ToastStack::new(&th, cfg);
+    st.push(ToastSpec::new(
+        "Playback failed because the server could not start the stream, try again in a moment",
+    ));
     st.push(ToastSpec::new("Saved to library"));
     st.push(ToastSpec::new("Upload failed").action("Retry"));
     st.push(ToastSpec::new("Item removed").action("Undo"));

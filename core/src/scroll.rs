@@ -1,4 +1,4 @@
-use crate::motion::{Spring, SpringConfig};
+use crate::motion::{Ease, Spring, SpringConfig, Tween};
 
 const REST_PX: f32 = 0.05;
 const REST_PX_PER_S: f32 = 1.0;
@@ -98,8 +98,25 @@ fn fit(wanted: f32, start: f32, size: f32, viewport: f32, max: f32) -> f32 {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TimedGlide {
+    pub duration: f32,
+    pub ease: Ease,
+}
+
+impl TimedGlide {
+    pub fn new(duration: f32, ease: Ease) -> Self {
+        Self { duration, ease }
+    }
+
+    pub fn ease_out(duration: f32) -> Self {
+        Self::new(duration, Ease::OutCubic)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrollConfig {
     pub target: ScrollTarget,
+    pub timed: Option<TimedGlide>,
     pub glide: SpringConfig,
     pub fling: SpringConfig,
     pub snap_back: SpringConfig,
@@ -113,6 +130,7 @@ impl Default for ScrollConfig {
     fn default() -> Self {
         Self {
             target: ScrollTarget::default(),
+            timed: None,
             glide: SpringConfig {
                 stiffness: 320.0,
                 damping: 36.0,
@@ -145,6 +163,7 @@ pub struct Scroller {
     viewport: f32,
     offset: f32,
     glide: Option<Spring>,
+    timed: Option<Tween>,
     dragging: bool,
     pull: f32,
     over: Spring,
@@ -160,6 +179,7 @@ impl Scroller {
             viewport: 0.0,
             offset: 0.0,
             glide: None,
+            timed: None,
             dragging: false,
             pull: 0.0,
             over: Spring::new(0.0, cfg.snap_back),
@@ -172,10 +192,15 @@ impl Scroller {
         &self.cfg
     }
 
+    pub fn set_timed_glide(&mut self, timed: Option<TimedGlide>) {
+        self.cfg.timed = timed;
+    }
+
     pub fn set_reduced(&mut self, on: bool) {
         self.cfg.reduced = on;
         if on {
             self.glide = None;
+            self.timed = None;
             self.pull = 0.0;
             self.over.snap(0.0);
         }
@@ -188,6 +213,11 @@ impl Scroller {
         self.offset = self.offset.clamp(0.0, max);
         if let Some(g) = &mut self.glide {
             g.target = g.target.clamp(0.0, max);
+        }
+        if let Some(t) = &mut self.timed {
+            if t.target() > max {
+                t.retarget(max, 0.0, Ease::Linear);
+            }
         }
     }
 
@@ -216,11 +246,14 @@ impl Scroller {
     }
 
     pub fn target(&self) -> f32 {
+        if let Some(t) = &self.timed {
+            return t.target();
+        }
         self.glide.map(|g| g.target).unwrap_or(self.offset)
     }
 
     pub fn is_moving(&self) -> bool {
-        self.glide.is_some() || !self.over.is_settled() || self.dragging
+        self.glide.is_some() || self.timed.is_some() || !self.over.is_settled() || self.dragging
     }
 
     pub fn is_dragging(&self) -> bool {
@@ -235,6 +268,7 @@ impl Scroller {
 
     pub fn restore(&mut self, s: ScrollSnapshot) {
         self.glide = None;
+        self.timed = None;
         self.pull = 0.0;
         self.over.snap(0.0);
         self.offset = s.offset.clamp(0.0, self.max());
@@ -245,6 +279,7 @@ impl Scroller {
             return false;
         }
         self.glide = None;
+        self.timed = None;
         let before = self.offset;
         self.offset = (self.offset + delta).clamp(0.0, self.max());
         self.offset != before
@@ -266,11 +301,29 @@ impl Scroller {
     }
 
     pub fn scroll_to(&mut self, to: f32) {
+        self.scroll_to_with(to, self.cfg.timed);
+    }
+
+    pub fn scroll_to_with(&mut self, to: f32, timed: Option<TimedGlide>) {
         let to = to.clamp(0.0, self.max());
         if self.cfg.reduced {
             self.glide = None;
+            self.timed = None;
             self.offset = to;
             return;
+        }
+        if let Some(tg) = timed {
+            self.glide = None;
+            if to == self.offset && self.timed.is_none() {
+                return;
+            }
+            let mut t = self.timed.unwrap_or_else(|| Tween::new(self.offset));
+            t.retarget(to, tg.duration, tg.ease);
+            self.timed = Some(t);
+            return;
+        }
+        if let Some(t) = self.timed.take() {
+            self.offset = t.value().clamp(0.0, self.max());
         }
         match &mut self.glide {
             Some(g) => g.set_target(to),
@@ -306,6 +359,7 @@ impl Scroller {
     pub fn drag_start(&mut self) {
         self.dragging = true;
         self.glide = None;
+        self.timed = None;
         self.samples.clear();
         self.drag_total = 0.0;
         self.pull = 0.0;
@@ -365,6 +419,7 @@ impl Scroller {
         if to == self.offset {
             return;
         }
+        self.timed = None;
         let mut g = Spring::new(self.offset, self.cfg.fling);
         g.velocity = v;
         g.set_target(to);
@@ -385,6 +440,14 @@ impl Scroller {
 
     pub fn step(&mut self, dt: f32) {
         let max = self.max();
+        if let Some(t) = &mut self.timed {
+            t.step(dt);
+            self.offset = t.value().clamp(0.0, max);
+            if t.is_done() {
+                self.offset = t.target().clamp(0.0, max);
+                self.timed = None;
+            }
+        }
         if let Some(g) = &mut self.glide {
             g.step(dt);
             self.offset = g.value.clamp(0.0, max);
@@ -609,6 +672,70 @@ mod tests {
         s.scroll_key(ScrollKey::Start, ROW);
         settle(&mut s);
         assert_eq!(s.offset(), 0.0);
+    }
+
+    #[test]
+    fn timed_glide_lands_exactly_without_overshoot() {
+        let mut s = scroller(40, 400.0);
+        s.scroll_to_with(500.0, Some(TimedGlide::ease_out(0.13)));
+        assert!(s.is_moving());
+        assert_eq!(s.target(), 500.0);
+        let mut last = 0.0;
+        for _ in 0..8 {
+            s.step(0.13 / 8.0);
+            assert!(s.offset() >= last && s.offset() <= 500.0);
+            last = s.offset();
+        }
+        assert_eq!(s.offset(), 500.0);
+        assert!(!s.is_moving());
+    }
+
+    #[test]
+    fn timed_glide_config_applies_to_every_scroll_to() {
+        let mut s = Scroller::new(ScrollConfig {
+            timed: Some(TimedGlide::new(0.12, Ease::OutQuad)),
+            ..ScrollConfig::default()
+        });
+        s.set_extent(4000.0, 400.0);
+        s.scroll_to(300.0);
+        s.step(0.06);
+        assert!(s.offset() > 0.0 && s.offset() < 300.0);
+        s.step(0.07);
+        assert_eq!(s.offset(), 300.0);
+    }
+
+    #[test]
+    fn spring_glide_is_the_default_and_overshoot_free_timed_is_opt_in() {
+        let mut a = scroller(40, 400.0);
+        a.scroll_to(500.0);
+        a.step(0.13);
+        assert!(a.offset() < 500.0);
+        assert!(a.is_moving());
+    }
+
+    #[test]
+    fn timed_glide_retargets_from_the_current_offset() {
+        let mut s = scroller(40, 400.0);
+        s.scroll_to_with(500.0, Some(TimedGlide::ease_out(0.2)));
+        s.step(0.1);
+        let mid = s.offset();
+        s.scroll_to_with(100.0, Some(TimedGlide::ease_out(0.2)));
+        s.step(0.001);
+        assert!((s.offset() - mid).abs() < 20.0);
+        s.step(0.3);
+        assert_eq!(s.offset(), 100.0);
+    }
+
+    #[test]
+    fn reduced_motion_ignores_the_timed_glide() {
+        let mut s = Scroller::new(ScrollConfig {
+            reduced: true,
+            ..ScrollConfig::default()
+        });
+        s.set_extent(2000.0, 400.0);
+        s.scroll_to_with(300.0, Some(TimedGlide::ease_out(0.13)));
+        assert_eq!(s.offset(), 300.0);
+        assert!(!s.is_moving());
     }
 
     #[test]

@@ -3,6 +3,7 @@ use glass_bench_core::gestures::Gesture;
 use glass_bench_core::motion::SpringConfig;
 use glass_bench_core::scroll::{
     Axis, FocusVia, ScrollConfig, ScrollKey, ScrollSnapshot, ScrollSource, ScrollTarget, Scroller,
+    TimedGlide,
 };
 use glass_bench_render::Painter;
 
@@ -50,6 +51,16 @@ impl ScrollController {
         self.scroller = Scroller::new(cfg);
         self.scroller.set_extent(c, v);
         self
+    }
+
+    pub fn timed_glide(mut self, timed: Option<TimedGlide>) -> Self {
+        self.scroller.set_timed_glide(timed);
+        self
+    }
+
+    pub fn scroll_to_with(&mut self, to: f32, timed: Option<TimedGlide>) {
+        self.idle = 0.0;
+        self.scroller.scroll_to_with(to, timed);
     }
 
     pub fn axis(&self) -> Axis {

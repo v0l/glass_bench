@@ -1,5 +1,6 @@
 use glass_bench_core::Rect;
 use glass_bench_core::input::{Command, Point};
+use glass_bench_render::Painter;
 use glass_bench_ui::*;
 
 fn theme(reduced: bool) -> Theme {
@@ -162,4 +163,80 @@ fn per_toast_duration_overrides_default() {
     st.push(ToastSpec::new("quick").duration(0.5));
     run(&mut st, 0.7);
     assert!(st.is_empty());
+}
+
+struct Fake;
+
+impl TextMeasure for Fake {
+    fn width(&mut self, text: &str, _size: f32, _weight: u16) -> f32 {
+        text.chars().count() as f32 * 9.0
+    }
+}
+
+const LONG: &str = "Playback failed because the server could not start the stream for this title, try again in a moment";
+
+#[test]
+fn a_long_toast_wraps_inside_the_stack_rect_and_never_leaves_it() {
+    let skin = Skin::new(Theme::cinema());
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        let cfg = ToastConfig {
+            max_lines: 3,
+            ..Default::default()
+        };
+        let mut st = ToastStack::new(&skin.theme, cfg);
+        st.say(LONG);
+        st.say("short");
+        st.push(ToastSpec::new(LONG).action("Retry"));
+        for _ in 0..200 {
+            st.step(0.016);
+        }
+        let views = st.views();
+        let m = measure_toasts_with(&mut Fake, &skin, &views);
+        let bounds = Rect::new(0.0, 0.0, w, h);
+        let l = layout_toasts(&skin.theme, &cfg, &views, &m, bounds);
+        assert!(l.items.iter().any(|i| i.lines > 1), "wraps at {w}");
+        for i in &l.items {
+            assert!(i.rect.x >= 0.0 && i.rect.right() <= w + 0.01);
+            assert!(i.rect.y >= 0.0 && i.rect.bottom() <= h);
+            assert!(i.lines <= 3);
+        }
+        let mut ys: Vec<&ToastItem> = l.items.iter().collect();
+        ys.sort_by(|a, b| a.rect.y.partial_cmp(&b.rect.y).unwrap());
+        for p in ys.windows(2) {
+            assert!(
+                p[0].rect.bottom() <= p[1].rect.y + 0.01,
+                "no overlap at {w}"
+            );
+        }
+        let mut p = Painter::new(w, h);
+        toast_stack(&mut p, &skin, &views, &l);
+        for (text, x, y, bw, bh) in p.text_boxes() {
+            let inside = l.items.iter().any(|i| {
+                x >= i.rect.x - 0.01
+                    && x + bw <= i.rect.right() + 4.01
+                    && y >= i.rect.y - 0.01
+                    && y + bh <= i.rect.bottom() + 0.5
+            });
+            assert!(inside, "{text} leaves the stack at {w}");
+        }
+    }
+}
+
+#[test]
+fn single_line_is_the_default_and_keeps_the_old_height() {
+    let skin = Skin::new(Theme::cinema());
+    let cfg = ToastConfig::default();
+    let mut st = ToastStack::new(&skin.theme, cfg);
+    st.say(LONG);
+    let views = st.views();
+    let m = measure_toasts_with(&mut Fake, &skin, &views);
+    let l = layout_toasts(
+        &skin.theme,
+        &cfg,
+        &views,
+        &m,
+        Rect::new(0.0, 0.0, 390.0, 844.0),
+    );
+    assert_eq!(l.items[0].lines, 1);
+    assert_eq!(l.items[0].rect.h, toast_height(&skin.theme));
 }

@@ -539,3 +539,37 @@ fn list_view_is_deterministic() {
     };
     assert_eq!(build(), build());
 }
+
+#[test]
+fn timed_glide_reaches_the_target_after_its_duration_without_overshoot() {
+    let mut s = ScrollState::new(&theme());
+    s.set_extent(10000.0, 300.0);
+    s.scroll_to_with(
+        400.0,
+        Some(glass_bench_core::scroll::TimedGlide::ease_out(0.13)),
+    );
+    let mut last = 0.0;
+    for _ in 0..13 {
+        s.step(0.01);
+        assert!(s.offset() >= last && s.offset() <= 400.0);
+        last = s.offset();
+    }
+    s.step(0.001);
+    assert_eq!(s.offset(), 400.0);
+    assert!(!s.is_moving());
+}
+
+#[test]
+fn timed_glide_default_applies_to_scroll_to_and_spring_stays_the_default() {
+    let timed = glass_bench_core::scroll::TimedGlide::ease_out(0.12);
+    let mut t = ScrollState::new(&theme()).with_timed_glide(Some(timed));
+    t.set_extent(10000.0, 300.0);
+    t.scroll_to(300.0);
+    run(&mut t, 0.13, 0.01);
+    assert_eq!(t.offset(), 300.0);
+    let mut s = ScrollState::new(&theme());
+    s.set_extent(10000.0, 300.0);
+    s.scroll_to(300.0);
+    run(&mut s, 0.13, 0.01);
+    assert!(s.offset() < 300.0 && s.is_moving());
+}
