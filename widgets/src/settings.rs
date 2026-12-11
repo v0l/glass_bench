@@ -214,8 +214,9 @@ impl SettingsScreen {
                 max,
                 step,
             } => {
+                let slider_w = t.value_slider_w[usize::from(narrow)];
                 t.slider(id.child("value"), *value, *min, *max, *step)
-                    .w(if narrow { 140.0 } else { 280.0 })
+                    .w(slider_w)
                     .passive();
             }
             RowKind::Text(text) => {

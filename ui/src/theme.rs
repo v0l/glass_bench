@@ -55,6 +55,11 @@ pub struct Spacing {
     pub button_pad: f32,
     pub pill_gap: f32,
     pub message_gap: f32,
+    pub toast_max_w: f32,
+    pub control_inset: f32,
+    pub value_slider_w: f32,
+    pub value_slider_narrow_w: f32,
+    pub small_radius: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -543,6 +548,11 @@ impl Theme {
                 button_pad: 48.0,
                 pill_gap: 12.0,
                 message_gap: 14.0,
+                toast_max_w: 420.0,
+                control_inset: 4.0,
+                value_slider_w: 280.0,
+                value_slider_narrow_w: 140.0,
+                small_radius: 3.0,
             },
             motion: MotionPreset {
                 focus_stiffness: 380.0,

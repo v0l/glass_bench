@@ -467,6 +467,8 @@ impl Ui {
         let mut tree = std::mem::take(&mut self.tree);
         let (w, h) = (self.scale.width_dp, self.scale.height_dp);
         tree.begin(w, h, self.safe);
+        let sp = &self.look.theme.spacing;
+        tree.value_slider_w = [sp.value_slider_w, sp.value_slider_narrow_w];
         {
             let q = Query { ui: self };
             build(&mut tree, &self.responses, &q);
@@ -1599,9 +1601,9 @@ impl Ui {
                     let mut track = n;
                     track.surface = Some(Surface::Track);
                     self.surface(&track, r, &tw);
-                    let d = r.h - 8.0;
-                    let x = r.x + 4.0 + (r.w - d - 8.0) * v;
-                    let thumb = Rect::new(x, r.y + 4.0, d, d);
+                    let d = r.h - m.inset * 2.0;
+                    let x = r.x + m.inset + (r.w - d - m.inset * 2.0) * v;
+                    let thumb = Rect::new(x, r.y + m.inset, d, d);
                     let mut th = n;
                     th.surface = Some(Surface::Thumb);
                     let mut tw2 = w;
@@ -1646,7 +1648,12 @@ impl Ui {
                     self.surface(&n, r, &rest);
                     let cw = r.w / cells;
                     let sel = self.anim_val(n.id, n.sel as f32);
-                    let cell = Rect::new(r.x + cw * sel + 2.0, r.y + 2.0, cw - 4.0, r.h - 4.0);
+                    let cell = Rect::new(
+                        r.x + cw * sel + m.inset * 0.5,
+                        r.y + m.inset * 0.5,
+                        cw - m.inset,
+                        r.h - m.inset,
+                    );
                     let sw = Weights {
                         active: 1.0,
                         focus: w.focus,
@@ -1688,7 +1695,7 @@ impl Ui {
                             if let Some(sel) = geo.and_then(|g| g.selection) {
                                 self.ops.push(DrawOp::Rect {
                                     rect: sel,
-                                    radius: 3.0,
+                                    radius: m.small_radius,
                                     color: self
                                         .look
                                         .theme

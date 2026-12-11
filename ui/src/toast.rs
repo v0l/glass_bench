@@ -408,7 +408,7 @@ fn layout_inner(
         } else {
             0.0
         };
-        let widest = (bounds.w * 0.5).max(bounds.w.min(420.0));
+        let widest = (bounds.w * 0.5).max(bounds.w.min(theme.spacing.toast_max_w));
         let w = (tw + pad * 2.0 + action_w).min(widest);
         let avail = (w - pad * 2.0 - action_w).max(1.0);
         let (lines, broken) = match breaker.as_deref_mut() {
