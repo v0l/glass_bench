@@ -679,6 +679,7 @@ dependencies = [
  "glass_bench_render",
  "glass_bench_ui",
  "glass_bench_widgets",
+ "libc",
  "pollster",
  "wgpu",
  "winit",

@@ -177,7 +177,10 @@ mod tests {
         let mut last: Option<crate::QualityProfile> = None;
         for q in Quality::ALL {
             let p = q.profile();
-            assert!(p.blur && p.shadow && p.glow && p.mips);
+            assert!(p.mips);
+            assert_eq!(p.blur, q != Quality::Low);
+            assert_eq!(p.shadow, q != Quality::Low);
+            assert_eq!(p.glow, q != Quality::Low);
             assert_eq!(p.msaa_samples, 1);
             assert_eq!(p.anisotropy, 4);
             if let Some(prev) = last {

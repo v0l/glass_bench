@@ -19,6 +19,7 @@ bundled-fonts = ["dep:glass_bench_fonts"]
 hdr = []
 dolby_vision = ["hdr", "dep:dolby_vision"]
 kit = ["dep:png"]
+noop = ["wgpu/noop"]
 
 [dependencies]
 glass_bench_core = { version = "0.1.0", path = "../core" }

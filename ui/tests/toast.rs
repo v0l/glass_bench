@@ -223,6 +223,51 @@ fn a_long_toast_wraps_inside_the_stack_rect_and_never_leaves_it() {
 }
 
 #[test]
+fn painted_lines_equal_broken_lines_for_awkward_text() {
+    let skin = Skin::new(Theme::cinema());
+    let cjk = "再生に失敗しました。サーバーがこのタイトルのストリームを開始できませんでした。しばらくしてからもう一度お試しください";
+    let nospace = "x".repeat(150);
+    let words = "internationalization incomprehensibilities a b supercalifragilisticexpialidocious_and_more tail";
+    for text in [cjk, nospace.as_str(), words] {
+        for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+            let cfg = ToastConfig {
+                max_lines: 4,
+                ..Default::default()
+            };
+            let mut st = ToastStack::new(&skin.theme, cfg);
+            st.push(ToastSpec::new(text).action("Retry"));
+            for _ in 0..200 {
+                st.step(0.016);
+            }
+            let views = st.views();
+            let m = measure_toasts_with(&mut Fake, &skin, &views);
+            let bounds = Rect::new(0.0, 0.0, w, h);
+            let l = glass_bench_ui::toast::layout_toasts_broken(
+                &mut Fake, &skin, &cfg, &views, &m, bounds,
+            );
+            let item = &l.items[0];
+            assert_eq!(item.lines, item.broken.len());
+            assert!(item.lines > 1 && item.lines <= 4);
+            let mut p = Painter::new(w, h);
+            toast_stack(&mut p, &skin, &views, &l);
+            let boxes = p.text_boxes();
+            let painted = boxes.iter().filter(|b| b.0 != "Retry").count();
+            assert_eq!(painted, item.lines, "{text} at {w}");
+            assert!(item.rect.x >= 0.0 && item.rect.right() <= w + 0.01);
+            assert!(item.rect.y >= 0.0 && item.rect.bottom() <= h);
+            for (t, x, y, bw, bh) in boxes {
+                assert!(x >= item.rect.x - 0.01, "{t}");
+                assert!(x + bw <= item.rect.right() + 4.01, "{t}");
+                assert!(
+                    y >= item.rect.y - 0.01 && y + bh <= item.rect.bottom() + 0.5,
+                    "{t}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn single_line_is_the_default_and_keeps_the_old_height() {
     let skin = Skin::new(Theme::cinema());
     let cfg = ToastConfig::default();

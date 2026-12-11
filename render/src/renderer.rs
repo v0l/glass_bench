@@ -65,6 +65,9 @@ impl Quality {
                 ..high
             },
             Quality::Low => QualityProfile {
+                blur: false,
+                shadow: false,
+                glow: false,
                 blur_divisor: 16,
                 blur_passes: 1,
                 ..high
@@ -129,6 +132,14 @@ impl Gpu {
         Self::with_instance(instance, None)
     }
 
+    #[cfg(feature = "noop")]
+    pub fn noop() -> Result<Gpu> {
+        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+        desc.backends = wgpu::Backends::NOOP;
+        desc.backend_options.noop = wgpu::NoopBackendOptions::enabled();
+        Self::with_instance(wgpu::Instance::new(desc), None)
+    }
+
     pub fn with_instance(
         instance: wgpu::Instance,
         surface: Option<&wgpu::Surface<'_>>,
@@ -174,6 +185,34 @@ pub struct FrameStats {
     pub texts: usize,
     pub draws: usize,
     pub blur_passes: usize,
+    pub passes: usize,
+    pub pipeline_sets: usize,
+    pub bind_group_sets: usize,
+    pub bytes_uploaded: usize,
+    pub buffers_created: usize,
+    pub bind_groups_created: usize,
+    pub textures_created: usize,
+    pub quad_pixels: u64,
+    pub overdraw: f32,
+    pub target_bytes_written: u64,
+    pub texture_bytes_sampled: u64,
+}
+
+#[derive(Default)]
+struct Work {
+    target_bytes: std::cell::Cell<u64>,
+    sampled_bytes: std::cell::Cell<u64>,
+    passes: std::cell::Cell<usize>,
+    pipeline_sets: std::cell::Cell<usize>,
+    bind_group_sets: std::cell::Cell<usize>,
+    bytes_uploaded: std::cell::Cell<usize>,
+    buffers_created: std::cell::Cell<usize>,
+    bind_groups_created: std::cell::Cell<usize>,
+    textures_created: std::cell::Cell<usize>,
+}
+
+fn bump(c: &std::cell::Cell<usize>, n: usize) {
+    c.set(c.get() + n);
 }
 
 struct Tex {
@@ -212,7 +251,61 @@ enum Batch {
         range: std::ops::Range<u32>,
     },
     Text(Vec<TextItem>),
-    Snapshot,
+    Snapshot {
+        region: Option<[f32; 4]>,
+        key: u64,
+    },
+}
+
+fn mix(h: u64, v: u64) -> u64 {
+    (h ^ v).wrapping_mul(0x100000001b3).rotate_left(23)
+}
+
+fn hash_items(items: &[Item]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for it in items {
+        match it {
+            Item::Quad(inst, tex) => {
+                h = mix(h, tex.0 as u64);
+                for w in bytemuck::cast_slice::<Instance, u32>(std::slice::from_ref(inst)) {
+                    h = mix(h, *w as u64);
+                }
+            }
+            Item::Text(t) => {
+                for b in t.text.as_bytes().chunks(8) {
+                    let mut w = [0u8; 8];
+                    w[..b.len()].copy_from_slice(b);
+                    h = mix(h, u64::from_le_bytes(w));
+                }
+                for f in [
+                    t.x,
+                    t.y,
+                    t.scale,
+                    t.style.size,
+                    t.style.line_height,
+                    t.style.color.r,
+                    t.style.color.g,
+                    t.style.color.b,
+                    t.style.color.a,
+                    t.style.max_width.unwrap_or(-1.0),
+                    t.clip.x,
+                    t.clip.y,
+                    t.clip.w,
+                    t.clip.h,
+                ] {
+                    h = mix(h, f.to_bits() as u64);
+                }
+                h = mix(
+                    h,
+                    t.style.weight as u64
+                        | (t.style.max_lines as u64) << 16
+                        | (t.style.align as u64) << 40,
+                );
+            }
+            Item::Snapshot => h = mix(h, 0x5a5a),
+        }
+    }
+    h
 }
 
 pub struct Renderer {
@@ -240,6 +333,7 @@ pub struct Renderer {
     instance_cap: usize,
     textures: HashMap<TextureId, Tex>,
     next_tex: u32,
+    glass_key: Option<u64>,
     target: Option<Target>,
     glass: Option<Glass>,
     blur_layout: wgpu::BindGroupLayout,
@@ -248,6 +342,7 @@ pub struct Renderer {
     blit_shader: wgpu::ShaderModule,
     blur_pipeline_layout: wgpu::PipelineLayout,
     pub stats: FrameStats,
+    work: Work,
     pub pass_times: Vec<PassTime>,
     timer: Option<GpuTimer>,
     video: Option<std::sync::Arc<dyn VideoLayer + Send + Sync>>,
@@ -541,6 +636,7 @@ impl Renderer {
             instance_cap,
             textures: HashMap::new(),
             next_tex: 1,
+            glass_key: None,
             target: None,
             glass: None,
             blur_layout,
@@ -549,6 +645,7 @@ impl Renderer {
             blit_shader: blur_shader,
             blur_pipeline_layout,
             stats: FrameStats::default(),
+            work: Work::default(),
             pass_times: Vec::new(),
             timer: None,
             video: None,
@@ -583,6 +680,7 @@ impl Renderer {
     }
 
     fn upload_with_id(&mut self, id: TextureId, w: u32, h: u32, rgba: &[u8]) -> TextureId {
+        self.glass_key = None;
         let mips = if self.mipmaps && self.profile().mips && w > 1 && h > 1 {
             crate::mips::mip_count(w, h)
         } else {
@@ -638,6 +736,7 @@ impl Renderer {
     }
 
     pub fn remove_texture(&mut self, id: TextureId) {
+        self.glass_key = None;
         if id != TextureId::WHITE {
             self.textures.remove(&id);
         }
@@ -751,6 +850,7 @@ impl Renderer {
         if self.target.as_ref().is_some_and(|t| t.size == (w, h)) {
             return;
         }
+        bump(&self.work.textures_created, 1);
         let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("scene"),
             size: wgpu::Extent3d {
@@ -774,6 +874,7 @@ impl Renderer {
             size: (w, h),
         });
         self.glass = None;
+        self.glass_key = None;
     }
 
     fn ensure_msaa(&mut self, w: u32, h: u32, samples: u32) {
@@ -796,6 +897,7 @@ impl Renderer {
         {
             return;
         }
+        bump(&self.work.textures_created, 1);
         let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("scene msaa"),
             size: wgpu::Extent3d {
@@ -818,6 +920,7 @@ impl Renderer {
     }
 
     fn make_rt(&self, w: u32, h: u32) -> (wgpu::Texture, wgpu::TextureView) {
+        bump(&self.work.textures_created, 1);
         let t = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("glass"),
             size: wgpu::Extent3d {
@@ -863,17 +966,46 @@ impl Renderer {
             divisor: div,
             full,
         });
+        self.glass_key = None;
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn blur_pass(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         pipeline: &wgpu::RenderPipeline,
         src: &wgpu::TextureView,
         dst: &wgpu::TextureView,
+        region: Option<[f32; 4]>,
         params: [f32; 4],
         label: &'static str,
     ) {
+        bump(&self.work.buffers_created, 1);
+        bump(&self.work.bind_groups_created, 1);
+        bump(&self.work.passes, 1);
+        bump(&self.work.pipeline_sets, 1);
+        bump(&self.work.bind_group_sets, 1);
+        bump(&self.work.bytes_uploaded, 16);
+        let (dw, dh) = (dst.texture().width(), dst.texture().height());
+        let scissor = region.map(|r| {
+            let x0 = ((r[0].clamp(0.0, 1.0) * dw as f32).floor() as u32).min(dw.saturating_sub(1));
+            let y0 = ((r[1].clamp(0.0, 1.0) * dh as f32).floor() as u32).min(dh.saturating_sub(1));
+            let x1 = ((r[2].clamp(0.0, 1.0) * dw as f32).ceil() as u32).clamp(x0 + 1, dw);
+            let y1 = ((r[3].clamp(0.0, 1.0) * dh as f32).ceil() as u32).clamp(y0 + 1, dh);
+            (x0, y0, x1 - x0, y1 - y0)
+        });
+        let dst_px = scissor.map_or(dw as u64 * dh as u64, |s| s.2 as u64 * s.3 as u64);
+        let taps = match params[2] as u32 {
+            0 => 4,
+            1 => 5,
+            _ => 1,
+        };
+        self.work
+            .target_bytes
+            .set(self.work.target_bytes.get() + dst_px * 4);
+        self.work
+            .sampled_bytes
+            .set(self.work.sampled_bytes.get() + dst_px * 4 * taps);
         let buf = self
             .gpu
             .device
@@ -910,7 +1042,11 @@ impl Renderer {
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    load: if scissor.is_some() {
+                        wgpu::LoadOp::Load
+                    } else {
+                        wgpu::LoadOp::Clear(wgpu::Color::BLACK)
+                    },
                     store: wgpu::StoreOp::Store,
                 },
             })],
@@ -919,19 +1055,44 @@ impl Renderer {
             occlusion_query_set: None,
             multiview_mask: None,
         });
+        if let Some((x, y, w, h)) = scissor {
+            pass.set_scissor_rect(x, y, w, h);
+        }
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &bind, &[]);
         pass.draw(0..3, 0..1);
     }
 
-    fn run_blur(&mut self, encoder: &mut wgpu::CommandEncoder) {
+    fn run_blur(&mut self, encoder: &mut wgpu::CommandEncoder, region: Option<[f32; 4]>, key: u64) {
         let (w, h) = self.target.as_ref().unwrap().size;
         self.ensure_glass((w, h));
         let passes = self.profile().blur_passes;
+        let flags = self.profile().shadow as u64 | (self.profile().glow as u64) << 1;
+        let key = mix(
+            mix(
+                mix(key, passes as u64),
+                self.glass.as_ref().unwrap().divisor as u64,
+            ),
+            flags,
+        );
+        if self.video.is_none() && self.glass_key == Some(key) {
+            return;
+        }
+        self.glass_key = Some(key);
         let pipe = &self.blur_pipeline;
         let g = self.glass.as_ref().unwrap();
         let scene = &self.target.as_ref().unwrap().view;
         let [half, quarter, eighth] = g.sizes;
+        let margin_x = 12.0 * g.divisor as f32 / w as f32;
+        let margin_y = 12.0 * g.divisor as f32 / h as f32;
+        let region = region.map(|r| {
+            [
+                r[0] - margin_x,
+                r[1] - margin_y,
+                r[2] + margin_x,
+                r[3] + margin_y,
+            ]
+        });
         let px = |s: (u32, u32), k: f32| [k / s.0 as f32, k / s.1 as f32, 0.0, 0.0];
         let this: &Renderer = self;
         this.blur_pass(
@@ -939,6 +1100,7 @@ impl Renderer {
             pipe,
             scene,
             &g.full_half,
+            region,
             px((w, h), 1.0),
             "blur_down_half",
         );
@@ -947,6 +1109,7 @@ impl Renderer {
             pipe,
             &g.full_half,
             &g.quarter,
+            region,
             px(half, 1.0),
             "blur_down_quarter",
         );
@@ -955,6 +1118,7 @@ impl Renderer {
             pipe,
             &g.quarter,
             &g.eighth_a,
+            region,
             px(quarter, 1.0),
             "blur_down_small",
         );
@@ -962,17 +1126,34 @@ impl Renderer {
             let mut hp = px(eighth, 1.0);
             hp[1] = 0.0;
             hp[2] = 1.0;
-            this.blur_pass(encoder, pipe, &g.eighth_a, &g.eighth_b, hp, "blur_h");
+            this.blur_pass(
+                encoder,
+                pipe,
+                &g.eighth_a,
+                &g.eighth_b,
+                region,
+                hp,
+                "blur_h",
+            );
             let mut vp = px(eighth, 1.0);
             vp[0] = 0.0;
             vp[2] = 1.0;
-            this.blur_pass(encoder, pipe, &g.eighth_b, &g.eighth_a, vp, "blur_v");
+            this.blur_pass(
+                encoder,
+                pipe,
+                &g.eighth_b,
+                &g.eighth_a,
+                region,
+                vp,
+                "blur_v",
+            );
         }
         this.blur_pass(
             encoder,
             pipe,
             &g.eighth_a,
             &g.eighth_b,
+            region,
             [0.0, 0.0, 2.0, 0.0],
             "blur_final",
         );
@@ -982,7 +1163,7 @@ impl Renderer {
     fn build_batches(&mut self, items: &[Item], instances: &mut Vec<Instance>) -> Vec<Batch> {
         let mut batches: Vec<Batch> = Vec::new();
         let profile = self.profile();
-        for it in items {
+        for (idx, it) in items.iter().enumerate() {
             match it {
                 Item::Quad(inst, tex) => {
                     let is_shadow = inst.misc[2] == crate::scene::KIND_SHADOW;
@@ -1015,9 +1196,45 @@ impl Renderer {
                 },
                 Item::Snapshot => {
                     if profile.blur {
-                        batches.push(Batch::Snapshot);
+                        let key = hash_items(&items[..idx]);
+                        batches.push(Batch::Snapshot { region: None, key });
                     }
                 }
+            }
+        }
+        let mut region: Option<[f32; 4]> = None;
+        for i in (0..batches.len()).rev() {
+            match &batches[i] {
+                Batch::Quads { tex, range, .. } if *tex == TextureId::GLASS => {
+                    for inst in &instances[range.start as usize..range.end as usize] {
+                        let u = inst.uv;
+                        region = Some(match region {
+                            Some(r) => [
+                                r[0].min(u[0]),
+                                r[1].min(u[1]),
+                                r[2].max(u[2]),
+                                r[3].max(u[3]),
+                            ],
+                            None => u,
+                        });
+                    }
+                }
+                Batch::Snapshot { key, .. } => match region.take() {
+                    Some(r) => {
+                        let mut k = *key;
+                        for v in r {
+                            k = mix(k, v.to_bits() as u64);
+                        }
+                        batches[i] = Batch::Snapshot {
+                            region: Some(r),
+                            key: k,
+                        };
+                    }
+                    None => {
+                        batches.remove(i);
+                    }
+                },
+                _ => {}
             }
         }
         batches
@@ -1069,6 +1286,10 @@ impl Renderer {
         self.ensure_msaa(tw, th, samples);
         self.text.begin_frame();
         self.stats = FrameStats::default();
+        let carried_textures = self.work.textures_created.take();
+        self.work = Work::default();
+        self.work.textures_created.set(carried_textures);
+        bump(&self.work.bytes_uploaded, 16);
         if let Some(t) = &self.timer {
             t.begin_frame();
         }
@@ -1097,10 +1318,21 @@ impl Renderer {
             } else {
                 1.5
             };
-            self.stats.kind_mpx[k] +=
-                (inst.rect[2] + pad * 2.0) * (inst.rect[3] + pad * 2.0) / 1.0e6;
+            let (tw_f, th_f) = (w as f32, h as f32);
+            let x0 = (inst.rect[0] - pad).max(0.0);
+            let y0 = (inst.rect[1] - pad).max(0.0);
+            let x1 = (inst.rect[0] + inst.rect[2] + pad).min(tw_f);
+            let y1 = (inst.rect[1] + inst.rect[3] + pad).min(th_f);
+            self.stats.kind_mpx[k] += (x1 - x0).max(0.0) * (y1 - y0).max(0.0) / 1.0e6;
             self.stats.kind_count[k] += 1;
         }
+        let quad_px: f64 = self.stats.kind_mpx.iter().map(|m| *m as f64 * 1.0e6).sum();
+        self.stats.quad_pixels = quad_px as u64;
+        self.stats.overdraw = (quad_px / (tw as f64 * th as f64)) as f32;
+        let sampled_quad_px = (self.stats.kind_mpx[3] as f64 * 1.0e6) as u64;
+        self.work
+            .sampled_bytes
+            .set(self.work.sampled_bytes.get() + sampled_quad_px * 4);
         if instances.len() > self.instance_cap {
             self.instance_cap = instances.len().next_power_of_two();
             self.instance_buf = device.create_buffer(&wgpu::BufferDescriptor {
@@ -1109,8 +1341,13 @@ impl Renderer {
                 usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
+            bump(&self.work.buffers_created, 1);
         }
         if !instances.is_empty() {
+            bump(
+                &self.work.bytes_uploaded,
+                instances.len() * std::mem::size_of::<Instance>(),
+            );
             queue.write_buffer(&self.instance_buf, 0, bytemuck::cast_slice(&instances));
         }
 
@@ -1194,6 +1431,7 @@ impl Renderer {
             } else {
                 self.target.as_ref().unwrap()
             };
+            bump(&self.work.passes, 1);
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("video"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -1231,9 +1469,10 @@ impl Renderer {
         let order: Vec<usize> = (0..batches.len()).collect();
         while idx < order.len() {
             let b = &batches[idx];
-            if let Batch::Snapshot = b {
+            if let Batch::Snapshot { region, key } = b {
+                let (region, key) = (*region, *key);
                 drop(open.take());
-                self.run_blur(&mut encoder);
+                self.run_blur(&mut encoder, region, key);
                 idx += 1;
                 continue;
             }
@@ -1245,6 +1484,10 @@ impl Renderer {
                     wgpu::LoadOp::Load
                 };
                 first = false;
+                bump(&self.work.passes, 1);
+                self.work
+                    .target_bytes
+                    .set(self.work.target_bytes.get() + tw as u64 * th as u64 * 4);
                 let (view, resolve) = match (&self.msaa_target, samples > 1) {
                     (Some(m), true) => (&m.view, Some(&target.view)),
                     _ => (&target.view, None),
@@ -1286,6 +1529,8 @@ impl Renderer {
                     pass.set_bind_group(1, bind, &[]);
                     pass.set_vertex_buffer(0, self.instance_buf.slice(..));
                     pass.draw(0..4, range.clone());
+                    bump(&self.work.pipeline_sets, 1);
+                    bump(&self.work.bind_group_sets, 2);
                     draws += 1;
                 }
                 Batch::Text(_) => {
@@ -1295,11 +1540,12 @@ impl Renderer {
                     text_i += 1;
                     draws += 1;
                 }
-                Batch::Snapshot => {}
+                Batch::Snapshot { .. } => {}
             }
             idx += 1;
         }
         if first {
+            bump(&self.work.passes, 1);
             let target = self.target.as_ref().unwrap();
             let _p = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("clear"),
@@ -1347,6 +1593,15 @@ impl Renderer {
             self.pass_times = t.read(&device);
         }
         self.atlas.trim();
+        self.stats.passes = self.work.passes.get();
+        self.stats.pipeline_sets = self.work.pipeline_sets.get();
+        self.stats.bind_group_sets = self.work.bind_group_sets.get();
+        self.stats.bytes_uploaded = self.work.bytes_uploaded.get();
+        self.stats.buffers_created = self.work.buffers_created.get();
+        self.stats.bind_groups_created = self.work.bind_groups_created.get();
+        self.stats.textures_created = self.work.textures_created.take();
+        self.stats.target_bytes_written = self.work.target_bytes.get();
+        self.stats.texture_bytes_sampled = self.work.sampled_bytes.get();
         self.stats.cpu_ms = started.elapsed().as_secs_f32() * 1000.0;
         Ok(())
     }
@@ -1395,6 +1650,7 @@ impl Renderer {
             pipe,
             src,
             view,
+            None,
             [0.0, 0.0, 2.0, 0.0],
             "present_blit",
         );

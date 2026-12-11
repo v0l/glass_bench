@@ -271,6 +271,7 @@ pub struct ToastItem {
     pub action: Option<Rect>,
     pub alpha: f32,
     pub lines: usize,
+    pub broken: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -322,12 +323,79 @@ pub fn measure_toasts(r: &mut Renderer, s: &Skin, views: &[ToastView]) -> Vec<(f
         .collect()
 }
 
+pub fn break_lines(
+    m: &mut dyn crate::input::TextMeasure,
+    text: &str,
+    size: f32,
+    weight: u16,
+    avail: f32,
+    max_lines: usize,
+) -> Vec<String> {
+    let max_lines = max_lines.max(1);
+    let mut lines: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for word in text.split_whitespace() {
+        let joined = if cur.is_empty() {
+            word.to_string()
+        } else {
+            format!("{cur} {word}")
+        };
+        if m.width(&joined, size, weight) <= avail {
+            cur = joined;
+            continue;
+        }
+        if !cur.is_empty() {
+            lines.push(std::mem::take(&mut cur));
+        }
+        for ch in word.chars() {
+            let mut next = cur.clone();
+            next.push(ch);
+            if !cur.is_empty() && m.width(&next, size, weight) > avail {
+                lines.push(std::mem::take(&mut cur));
+                cur.push(ch);
+            } else {
+                cur = next;
+            }
+        }
+    }
+    if !cur.is_empty() || lines.is_empty() {
+        lines.push(cur);
+    }
+    if lines.len() > max_lines {
+        let rest = lines.split_off(max_lines - 1).join(" ");
+        lines.push(rest);
+    }
+    lines
+}
+
 pub fn layout_toasts(
     theme: &Theme,
     cfg: &ToastConfig,
     views: &[ToastView],
     measures: &[(f32, f32)],
     bounds: Rect,
+) -> ToastLayout {
+    layout_inner(theme, cfg, views, measures, bounds, None)
+}
+
+pub fn layout_toasts_broken(
+    m: &mut dyn crate::input::TextMeasure,
+    skin: &Skin,
+    cfg: &ToastConfig,
+    views: &[ToastView],
+    measures: &[(f32, f32)],
+    bounds: Rect,
+) -> ToastLayout {
+    layout_inner(&skin.theme, cfg, views, measures, bounds, Some(m))
+}
+
+fn layout_inner(
+    theme: &Theme,
+    cfg: &ToastConfig,
+    views: &[ToastView],
+    measures: &[(f32, f32)],
+    bounds: Rect,
+    mut breaker: Option<&mut dyn crate::input::TextMeasure>,
 ) -> ToastLayout {
     let pad = theme.spacing.tab_pad;
     let h = toast_height(theme);
@@ -340,15 +408,24 @@ pub fn layout_toasts(
         } else {
             0.0
         };
-        let w = (tw + pad * 2.0 + action_w).min(bounds.w);
+        let widest = (bounds.w * 0.5).max(bounds.w.min(420.0));
+        let w = (tw + pad * 2.0 + action_w).min(widest);
         let avail = (w - pad * 2.0 - action_w).max(1.0);
-        let lines = if *tw > avail {
-            ((tw * 1.1 / avail).ceil() as usize).clamp(1, max_lines)
-        } else {
-            1
+        let (lines, broken) = match breaker.as_deref_mut() {
+            Some(m) if *tw > avail => {
+                let t = &theme.type_scale;
+                let b = break_lines(m, &v.text, t.hint, t.medium, avail, max_lines);
+                (b.len(), b)
+            }
+            Some(_) => (1, vec![v.text.clone()]),
+            None if *tw > avail => (
+                ((tw * 1.1 / avail).ceil() as usize).clamp(1, max_lines),
+                Vec::new(),
+            ),
+            None => (1, Vec::new()),
         };
         let item_h = h + (lines - 1) as f32 * line_h;
-        sized.push((w, item_h, lines));
+        sized.push((w, item_h, lines, broken));
     }
     let mut order: Vec<usize> = (0..views.len()).collect();
     order.sort_by(|a, b| views[*a].slot.total_cmp(&views[*b].slot));
@@ -359,7 +436,7 @@ pub fn layout_toasts(
     }
     let mut items = Vec::with_capacity(views.len());
     for (i, (v, (_, aw))) in views.iter().zip(measures).enumerate() {
-        let (w, item_h, lines) = sized[i];
+        let (w, item_h, lines, broken) = sized[i].clone();
         let offset = if v.slot < 0.0 {
             v.slot * (item_h + cfg.gap)
         } else {
@@ -380,6 +457,7 @@ pub fn layout_toasts(
             action,
             alpha: v.alpha,
             lines,
+            broken,
         });
     }
     ToastLayout { items, height: h }
@@ -396,15 +474,29 @@ pub fn toast_stack(p: &mut Painter, s: &Skin, views: &[ToastView], layout: &Toas
         glass(p, s, rect, (layout.height * 0.5).min(rect.h * 0.5), 0.35);
         let ty = rect.y + (rect.h - line_h * lines as f32) * 0.5;
         let text_w = rect.w - pad * 2.0 - item.action.map(|a| a.w).unwrap_or(0.0);
-        p.text(
-            rect.x + pad,
-            ty,
-            &v.text,
-            TextStyle::new(t.hint, t.medium, s.txt(0.95))
-                .width(text_w.max(0.0) + if lines == 1 { 4.0 } else { 0.0 })
-                .lines(lines)
-                .align(TextAlign::Left),
-        );
+        if item.broken.is_empty() {
+            p.text(
+                rect.x + pad,
+                ty,
+                &v.text,
+                TextStyle::new(t.hint, t.medium, s.txt(0.95))
+                    .width(text_w.max(0.0) + if lines == 1 { 4.0 } else { 0.0 })
+                    .lines(lines)
+                    .align(TextAlign::Left),
+            );
+        } else {
+            for (k, line) in item.broken.iter().enumerate() {
+                p.text(
+                    rect.x + pad,
+                    ty + k as f32 * line_h,
+                    line,
+                    TextStyle::new(t.hint, t.medium, s.txt(0.95))
+                        .width(text_w.max(0.0) + 4.0)
+                        .lines(1)
+                        .align(TextAlign::Left),
+                );
+            }
+        }
         if let (Some(label), Some(a)) = (&v.action, item.action) {
             p.text(
                 a.x + pad * 0.5,

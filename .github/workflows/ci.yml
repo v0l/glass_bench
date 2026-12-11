@@ -21,6 +21,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --all-features -- --test-threads=1
       - run: bash scripts/check-parts.sh
+      - run: cargo run --release -p glass_bench --example frame_bench -- --noop --check --no-gpu
       - run: cargo check -p glass_bench_render --no-default-features
       - run: cargo check -p glass_bench_render --no-default-features --features hdr
       - run: cargo doc --workspace --no-deps --all-features
