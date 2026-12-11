@@ -1,0 +1,164 @@
+# Render performance
+
+Status: step 1 (baseline) done, steps 2 to 4 not started. Nothing in the renderer was changed except additive counters.
+
+## Target
+
+60 fps on a low end TV class core of about 1 GHz: 1e9 / 60 = 16.7 million cycles per frame for the whole app. The 2.0 ms desktop frame (500 fps) is only the safety margin.
+
+Reference devices, in the order they decide things:
+
+- Pi 2 (Cortex-A7, about 900 MHz, in order, armv7 hard float, VideoCore IV): the CPU floor. The VC4 Mesa driver on the Pi 2 and Pi 3 exposes GLES 2.0 only and wgpu's GL backend needs GLES 3.0, so the full wgpu path is expected not to start there. This is from the driver's published capabilities and has not been checked on a board. If it holds, the Pi 2 gets the CPU only bench (`--cpu-only`, the whole frame up to the final command list, run on the wgpu noop backend) and its cycle count is the proof. The GPU half is marked not measured there.
+- Pi 4 (Cortex-A72, about 1.5 GHz, V3D 4.2, GLES 3.1 and Vulkan 1.2 through Mesa): the full pipeline low end device, where the Low tier must hold 60 fps end to end.
+- The 4K TV (webOS, 32 bit ARM soft float userland, Mali GLES 3.2): the real target, measured by the supervisor.
+- The Pi 5 is the app dev board and is never touched by this work.
+
+## What is proven and what is a proxy
+
+Proven on a real low end device: nothing yet. No board or TV has run the bench.
+
+Proxies used so far:
+
+- Instruction counts from callgrind on the x86_64 desktop (deterministic, load independent). They are instructions, not cycles. Cycles on a 1 GHz in order core are higher than instructions by an IPC factor that is not known yet.
+- Wall and thread CPU time on three real GPU stacks: Apple M1 Pro (Metal), RTX 2060 (Vulkan, Windows) and one RTX PRO 6000 (GPU 1 on this desktop, shared, short run, no Xid seen). These are fast cores and fast GPUs: they say what the work is, not what the TV pays.
+
+Calibration method (to run once board numbers exist): for each board run `--cpu-only` under `perf stat -e cycles,instructions` (or read the cycle counter) for the same scene, size and tier as the callgrind run, and take cycles on the board divided by instructions counted on the desktop. That ratio, per board, converts every later desktop instruction count into a cycle estimate on that board. The ratio is taken from the boards, not guessed. A change that lowers desktop milliseconds but raises instructions or counted GPU work is not an improvement.
+
+## How to run
+
+Desktop, real GPU:
+
+```
+scripts/bench-frames.sh --sizes 1280x720,1920x1080,3840x2160 --frames 60 --warm 10
+```
+
+Options: `--scenes a,b`, `--sizes WxH,...`, `--tiers low,medium,high`, `--glass on,off`, `--frames N`, `--warm N`, `--no-gpu` (skip the timestamp pass), `--noop` (wgpu noop backend, no GPU, counted work and CPU only).
+
+Instruction counts per frame (callgrind, difference of a 2 frame and a 12 frame run so start up cancels):
+
+```
+SIZES=1280x720 scripts/instr-frames.sh
+```
+
+Counted work gate, no GPU needed:
+
+```
+cargo run --release -p glass_bench --example frame_bench -- --noop --check --no-gpu
+cargo run --release -p glass_bench --example frame_bench -- --noop --write-baseline scripts/frame-baseline.txt --no-gpu
+```
+
+`--check` fails when any counted value (draws, passes, instances, pipeline and bind group sets, bytes uploaded, buffers and bind groups created, target bytes, sampled bytes, overdraw, allocations) is above `scripts/frame-baseline.txt`. The baseline file must change in the same commit as any increase. CI runs the check on the noop backend, so it covers counted work only. GPU time cannot run on a hosted runner. The CPU time gate (`--spread FRACTION`) is off in CI until the A/A spread is measured on the boards.
+
+Cross builds (all self contained, one binary, no network, a table on stdout):
+
+```
+cargo build --release --target aarch64-unknown-linux-gnu -p glass_bench --example frame_bench
+cargo build --release --target armv7-unknown-linux-gnueabi -p glass_bench --example frame_bench
+```
+
+with `CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc` and `CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABI_LINKER=arm-linux-gnueabi-gcc` (the soft float TV target, same linker as the app's webOS build). Both built here. The hard float Pi 2 target `armv7-unknown-linux-gnueabihf` needs `arm-linux-gnueabihf-gcc`, which is not installed on this desktop. A static musl hard float binary was built instead (`armv7-unknown-linux-musleabihf`, `RUSTFLAGS="-C link-self-contained=yes -L <dir with an empty libdl.a>"`, linker `rust-lld`).
+
+On a board:
+
+```
+scripts/run-bench-on-board.sh <host> <binary> --cpu-only --scenes card_grid --sizes 1920x1080 --tiers low --glass off --frames 300
+scripts/run-bench-on-board.sh <host> <binary> --frames 60 --warm 10
+```
+
+The script copies the binary, prints cpuinfo, the cpufreq governor and frequency, temperature and `vcgencmd get_throttled` before and after, runs the bench and deletes the binary. A throttled or powersave board shows in the report.
+
+Not done yet: a scene with a video hole for the TV acceptance test, and the render scale review of the app side Render scale setting (UI at 1080p scaled by the 4K panel). `Renderer::render_scale` exists in the render crate; the benches below run at render scale 1.0.
+
+## Baseline
+
+Scenes are in `glass_bench/examples/common/bench_scenes.rs`: card_grid (18 cards, one focused), settings, long_list, dialog (dialog over a blurred backdrop), text_heavy, toasts, anim_cards (32 moving cards with shine and focus). Quality tiers as defined in `render/src/renderer.rs`: Low blur divisor 16 with 1 blur pass, Medium divisor 8 with 1 pass, High divisor 4 with 2 passes. All tiers keep shadows, glows, and analytic AA. Glass off turns the backdrop blur off for the run.
+
+Milliseconds below are p50 over 60 frames with a fixed scene clock. cpu is thread CPU time for scene build plus render (encode and submit), gpu is the summed pass timestamps, total is cpu plus gpu, share is of 2.0 ms. Full per scene, per tier tables for all three sizes and the percentiles are printed by the bench; the rows here are the ones that decide the plan.
+
+### Real GPUs, 1920x1080, glass on
+
+| scene | tier | device | cpu ms | gpu ms | total | fps | share of 2.0 ms |
+|---|---|---|---|---|---|---|---|
+| card_grid | low | M1 Pro Metal | 0.288 | 3.619 | 3.906 | 256 | 195% |
+| card_grid | high | M1 Pro Metal | 0.321 | 4.112 | 4.433 | 226 | 222% |
+| settings | low | M1 Pro Metal | 0.086 | 0.524 | 0.611 | 1638 | 31% |
+| long_list | low | M1 Pro Metal | 0.180 | 0.705 | 0.884 | 1131 | 44% |
+| dialog | low | M1 Pro Metal | 0.179 | 2.952 | 3.131 | 319 | 157% |
+| dialog | high | M1 Pro Metal | 1.018 | 3.623 | 4.641 | 215 | 232% |
+| text_heavy | low | M1 Pro Metal | 0.183 | 0.454 | 0.638 | 1569 | 32% |
+| toasts | low | M1 Pro Metal | 0.187 | 2.734 | 2.920 | 342 | 146% |
+| anim_cards | low | M1 Pro Metal | 3.114 | 5.211 | 8.325 | 120 | 416% |
+| anim_cards | high | M1 Pro Metal | 3.420 | 6.136 | 9.555 | 105 | 478% |
+| card_grid | low | RTX 2060 Vulkan | 0.570 | 0.473 | 1.043 | 959 | 52% |
+| card_grid | high | RTX 2060 Vulkan | 0.599 | 0.422 | 1.021 | 980 | 51% |
+| settings | low | RTX 2060 Vulkan | 0.201 | 0.125 | 0.325 | 3074 | 16% |
+| long_list | low | RTX 2060 Vulkan | 0.381 | 0.156 | 0.537 | 1864 | 27% |
+| dialog | low | RTX 2060 Vulkan | 0.288 | 0.225 | 0.513 | 1951 | 26% |
+| text_heavy | low | RTX 2060 Vulkan | 0.426 | 0.114 | 0.540 | 1853 | 27% |
+| toasts | low | RTX 2060 Vulkan | 0.314 | 0.167 | 0.481 | 2077 | 24% |
+| anim_cards | low | RTX 2060 Vulkan | 5.087 | 2.186 | 7.273 | 138 | 364% |
+| anim_cards | high | RTX 2060 Vulkan | 5.131 | 1.789 | 6.919 | 145 | 346% |
+| card_grid | low | RTX PRO 6000 Vulkan (GPU 1) | 0.246 | 0.062 | 0.308 | 3242 | 15% |
+| card_grid | high | RTX PRO 6000 Vulkan (GPU 1) | 0.259 | 0.069 | 0.327 | 3058 | 16% |
+| dialog | low | RTX PRO 6000 Vulkan (GPU 1) | 0.107 | 0.046 | 0.153 | 6539 | 8% |
+
+### Real GPUs, 3840x2160 (the TV panel size), glass on, Low tier
+
+| scene | M1 Pro total ms | RTX 2060 total ms |
+|---|---|---|
+| card_grid | 16.103 | 2.044 |
+| settings | 2.045 | 0.712 |
+| long_list | 2.763 | 1.043 |
+| dialog | 13.791 | 1.099 |
+| text_heavy | 1.883 | 0.874 |
+| toasts | 12.972 | 0.884 |
+| anim_cards | 24.265 | 9.762 |
+
+### CPU only: instructions per frame, 1280x720
+
+Callgrind on x86_64, scene build plus render on the noop backend, per frame. Same numbers at 1920x1080 except where noted by the counted work table. 16.7 M cycles is the budget per frame at 1 GHz and 60 fps; at an assumed IPC of 1.0 (an assumption only until a board is measured) instructions equal cycles.
+
+| scene | tier | glass | instructions per frame | share of 16.7 M at IPC 1.0 |
+|---|---|---|---|---|
+| card_grid | low | on | 1,061,270 | 6.4% |
+| card_grid | low | off | 849,051 | 5.1% |
+| card_grid | high | on | 1,141,531 | 6.8% |
+| settings | low | any | 297,646 | 1.8% |
+| long_list | low | any | 1,010,798 | 6.1% |
+| dialog | low | on | 361,666 | 2.2% |
+| dialog | high | on | 423,486 | 2.5% |
+| text_heavy | low | any | 2,149,366 | 12.9% |
+| toasts | low | on | 448,812 | 2.7% |
+| anim_cards | low | on | 15,070,354 | 90.2% |
+| anim_cards | low | off | 14,830,515 | 88.8% |
+
+Each of these is a steady state frame with the glyph atlas warm. anim_cards is the outlier: its callgrind profile over 6 frames is 27% in the glyph rasteriser line_to, 9% in its rasterize closure, and the rest in outline loading and atlas allocation. The animated scene re-rasterises glyphs because moving and scaled cards change the glyph size every frame. That is the first thing for step 2.
+
+Percentile CPU time on this desktop for the same scenes (thread CPU clock, render path only) is 0.065 ms for card_grid at Low on the noop backend and about 0.46 ms with a real Vulkan driver (llvmpipe) because command recording is included. These are not cycle counts and are not used for the target.
+
+### Counted work, 1280x720, card_grid, per frame
+
+| tier | glass | draws | passes | blur passes | pipeline sets | bind group sets | bytes uploaded | target bytes written | texture bytes sampled | overdraw | buffers created | bind groups created | allocations (render) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| low | on | 113 | 8 | 6 | 90 | 174 | 11,136 | 8,582,400 | 7,176,768 | 7.91 | 6 | 6 | 654 |
+| high | on | 113 | 10 | 8 | 92 | 176 | 11,168 | 9,907,200 | 12,720,768 | 7.91 | 8 | 8 | 752 |
+| low | off | 111 | 1 | 0 | 82 | 164 | 10,936 | 3,686,400 | 2,075,684 | 7.84 | 0 | 0 | 365 |
+
+Overdraw is quad area (with the shader's padding) over target pixels. The full set for 7 scenes, Low and High, glass on and off is `scripts/frame-baseline.txt`, which is also the regression gate input.
+
+## Reading of the baseline
+
+- The Low tier is not much cheaper than High. Low only changes the blur divisor (16 against 4) and passes (1 against 2). It still draws shadows, glows and the full blur chain (three down samples, a horizontal and vertical pass, and a final copy). Medium and Low measured the same within noise on the M1 Pro and RTX 2060 at 1080p, so the blur tail is not where the GPU time goes on those.
+- On the M1 Pro (a tile GPU) GPU time grows with pixels, not with draw count: card_grid at 4K Low is 16 ms against 3.9 ms at 1080p, about 4.1 times for 4 times the pixels. At 4K the M1 Pro does not hold 60 fps for card_grid, dialog, toasts or anim_cards even at Low. A TV class Mali is slower than an M1 Pro. The UI therefore has to render at 1080p or less and be scaled by the panel, and the overdraw of 7.9 for card_grid (every pixel shaded about eight times) is the number to cut.
+- A dialog or toast over a blurred backdrop costs 2.7 to 3.0 ms of GPU on the M1 Pro at 1080p for nearly no draws: the cost is the full resolution scene copy into the blur chain (target and sampled bytes above), not the dialog.
+- Allocation per frame is high (365 to 750 in the render path for a small scene). A real count of where is step 2.
+- The CPU side of the 2D scenes is small in instructions (under 7% of a 16.7 M frame at IPC 1.0) except text_heavy at 13% and anim_cards at 90%. anim_cards fails the target on the CPU alone if IPC is below about 1.1, which an in order A7 is likely to be.
+
+## Not done
+
+- Step 2 (cost table with profiles of the worst scene), step 3 (fixes) and the final per tier table.
+- Board runs (Pi 2, Pi 4, the TV): need the supervisor and the user. Exact commands are above.
+- Calibration ratio: needs those board runs.
+- Video hole scene and render scale review.
+- Windows and Mac numbers for 1280x720 and Medium are in the bench output but not copied here.
+- A/A spread: not yet measured; no CPU time gate is on, and no fix has been kept or rejected yet.

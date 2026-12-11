@@ -217,7 +217,8 @@ fn measure(
         ("quad_pixels", s.quad_pixels),
         ("overdraw_milli", (s.overdraw * 1000.0).round() as u64),
         ("target_bytes", s.target_bytes_written),
-        ("sampled_bytes", s.texture_bytes_sampled),        ("build_allocs", build_allocs),
+        ("sampled_bytes", s.texture_bytes_sampled),
+        ("build_allocs", build_allocs),
         ("render_allocs", render_allocs),
     ];
     row
@@ -316,13 +317,21 @@ fn main() {
     fn_main();
 }
 
+fn make_gpu() -> Gpu {
+    if has("--cpu-only") || has("--noop") {
+        Gpu::noop().unwrap()
+    } else {
+        Gpu::headless().unwrap()
+    }
+}
+
 fn cpu_only() {
     let scene = arg("--scenes").unwrap();
     let size = arg("--sizes").unwrap();
     let (sw, sh) = size.split_once('x').unwrap();
     let q = tier(&arg("--tiers").unwrap());
     let n: u32 = arg("--frames").unwrap().parse().unwrap();
-    let gpu = Arc::new(Gpu::headless().unwrap());
+    let gpu = Arc::new(make_gpu());
     let mut r = Renderer::new(gpu).unwrap();
     let assets = common_scenes::Assets::new(&mut r);
     r.quality = q;
@@ -340,7 +349,7 @@ fn fn_main() {
     let check = has("--check");
     let write_baseline = arg("--write-baseline");
     request_gpu_timestamps(true);
-    let gpu = Arc::new(Gpu::headless().unwrap());
+    let gpu = Arc::new(make_gpu());
     let info = gpu.adapter.get_info();
     let adapter = format!("{} {:?}", info.name, info.backend);
     println!("adapter {adapter}");
@@ -442,6 +451,5 @@ fn fn_main() {
             std::process::exit(1);
         }
         println!("frame check ok: {} configs", rows.len());
-        return;
     }
 }

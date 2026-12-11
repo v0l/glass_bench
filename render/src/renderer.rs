@@ -129,6 +129,14 @@ impl Gpu {
         Self::with_instance(instance, None)
     }
 
+    #[cfg(feature = "noop")]
+    pub fn noop() -> Result<Gpu> {
+        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+        desc.backends = wgpu::Backends::NOOP;
+        desc.backend_options.noop = wgpu::NoopBackendOptions::enabled();
+        Self::with_instance(wgpu::Instance::new(desc), None)
+    }
+
     pub fn with_instance(
         instance: wgpu::Instance,
         surface: Option<&wgpu::Surface<'_>>,
@@ -1160,9 +1168,9 @@ impl Renderer {
         self.stats.quad_pixels = quad_px as u64;
         self.stats.overdraw = (quad_px / (tw as f64 * th as f64)) as f32;
         let sampled_quad_px = (self.stats.kind_mpx[3] as f64 * 1.0e6) as u64;
-        self.work.sampled_bytes.set(
-            self.work.sampled_bytes.get() + sampled_quad_px * 4,
-        );
+        self.work
+            .sampled_bytes
+            .set(self.work.sampled_bytes.get() + sampled_quad_px * 4);
         if instances.len() > self.instance_cap {
             self.instance_cap = instances.len().next_power_of_two();
             self.instance_buf = device.create_buffer(&wgpu::BufferDescriptor {
