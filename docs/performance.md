@@ -176,6 +176,54 @@ The overdraw number in the counted tables changed definition: it is now clipped 
 - One unrelated failing test on the baseline commit as well: `a_long_toast_wraps_inside_the_stack_rect_and_never_leaves_it` in `ui/tests/toast.rs` (filed as a separate issue).
 - The Pi 2 binary is a static musl hard float build (`armv7-unknown-linux-musleabihf`), used for the CPU only bench because no hard float glibc cross compiler is installed. Kept on purpose.
 
+## Blur reuse and the after tables
+
+The blurred backdrop is cached under a key made of every draw item before the snapshot, the blurred rect, the blur passes, the divisor and the shadow and glow flags. A frame with the same key skips the whole blur chain. A moving backdrop changes the key and re-blurs. Test: `blur_is_reused_while_the_backdrop_is_unchanged_and_redone_when_it_moves` in `render/tests/quality_flags.rs` (frame 1 runs 8 blur passes, frame 2 runs 0, a moved backdrop runs 8 again). In the counted baseline the dialog and card grid at High go from 8 blur passes to 0 in steady state; the cold frame still runs 10 passes and is recorded as `cold_passes`, `cold_target_bytes` and `cold_sampled_bytes` in `scripts/frame-baseline.txt`. A video layer disables the cache.
+
+The toast width fix (issue 2429, `ui/src/toast.rs`): a toast is capped at half the stack width (at least 420 or the whole width if narrower) so long text wraps at the same point the painter breaks it.
+
+Times below are p50 ms, cpu plus gpu total, before (the step 1 build) then after (this build), glass on, render scale 1.0 (the UI is drawn at the panel size; the TV runs it at 1080p).
+
+| scene | size | tier | M1 Pro | RTX 2060 |
+|---|---|---|---|---|
+| card_grid | 1920x1080 | low | 3.906 to 1.184 | 1.043 to 0.642 |
+| card_grid | 1920x1080 | high | 4.433 to 1.760 | 1.021 to 0.696 |
+| card_grid | 3840x2160 | low | 16.103 to 3.990 | 2.044 to 1.293 |
+| card_grid | 3840x2160 | high | 19.636 to 6.377 | 1.988 to 1.568 |
+| dialog | 1920x1080 | low | 3.131 to 0.780 | 0.513 to 0.313 |
+| dialog | 1920x1080 | high | 4.641 to 1.167 | 0.573 to 0.349 |
+| dialog | 3840x2160 | low | 13.791 to 2.622 | 1.099 to 0.782 |
+| toasts | 1920x1080 | low | 2.920 to 0.563 | 0.481 to 0.275 |
+| toasts | 1920x1080 | high | 3.659 to 0.948 | 0.543 to 0.325 |
+| toasts | 3840x2160 | low | 12.972 to 1.772 | 0.884 to 0.622 |
+| anim_cards | 1920x1080 | low | 8.325 to 2.209 | 7.273 to 1.959 |
+| anim_cards | 1920x1080 | high | 9.555 to 3.387 | 6.919 to 2.643 |
+| anim_cards | 3840x2160 | low | 24.265 to 7.447 | 9.762 to 6.533 |
+| anim_cards | 3840x2160 | high | 28.052 to 11.891 | 9.951 to 5.875 |
+| settings, long_list, text_heavy | all | low, high | unchanged within 0.05 ms | unchanged within 0.06 ms |
+
+No scene got slower on either device beyond the run to run noise of the unchanged scenes (about 0.01 to 0.06 ms on text_heavy at 4K on the RTX 2060, which is the largest unchanged scene drift seen; this machine has a miner running, and the A/A spread of wall time was not measured, so milliseconds here are indicative and the instruction and counted numbers are the proof).
+
+The same builds with these changes run on the M1 Pro and compile under the macOS toolchain (`cargo build --release` of the example and `cargo check` of render and ui on the Mac). Clippy with all features on the Mac's older toolchain reports two needless range loop lints in `render/src/dovi.rs` that this work did not touch and that the project toolchain here does not report.
+
+Instructions per frame, 1280x720, glass on (callgrind), and what each share of the 16.7 M budget is at IPC 1.0:
+
+| scene | Low | share | High | share |
+|---|---|---|---|---|
+| card_grid | 847,275 | 5.1% | 924,655 | 5.5% |
+| settings | 306,356 | 1.8% | 310,504 | 1.9% |
+| long_list | 1,075,037 | 6.4% | 1,077,319 | 6.5% |
+| dialog | 155,934 | 0.9% | 185,980 | 1.1% |
+| text_heavy | 2,175,494 | 13.0% | 2,176,004 | 13.0% |
+| toasts | 244,030 | 1.5% | 273,298 | 1.6% |
+| anim_cards | 6,519,852 | 39.0% | 6,663,954 | 39.9% |
+
+The High column fell with the blur reuse (dialog High 427,137 to 185,980) because steady frames no longer encode the chain.
+
+### Overdraw at 1280x720, card grid (step D, measured, not yet cut)
+
+Per kind pixels shaded per frame, clipped to the target (the screen is 921,600 pixels): fill 3,464,762 (3.76 screens), shadow 1,339,875 at High and 0 at Low, ring 212,827, image 432,806, shine 350,661. Overdraw is 6.29 at High and 4.77 at Low. The causes in order: filled quads (two full screen backdrop layers, the glass panel fills and the card gradients), then shadow quads at High (a shadow quad is the card grown by three sigma plus two pixels, so about 2.4 times a card at the focus blur), then images. Moving cards: shadows are 5.19 M pixels of 11.37 M at High, which is why Low drops that to 6.11 M. Not cut: the two full screen layers cannot be merged without changing the gradient alpha, and front to back sorting needs opaque cards, which the cinema theme does not use. The honest status of D is that it is diagnosed and Low already removes the shadow share; nothing further was changed.
+
 ## Reading of the baseline
 
 - The Low tier is not much cheaper than High. Low only changes the blur divisor (16 against 4) and passes (1 against 2). It still draws shadows, glows and the full blur chain (three down samples, a horizontal and vertical pass, and a final copy). Medium and Low measured the same within noise on the M1 Pro and RTX 2060 at 1080p, so the blur tail is not where the GPU time goes on those.
