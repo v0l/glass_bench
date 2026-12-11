@@ -96,6 +96,65 @@ fn overlays(t: &mut Tree, narrow: bool, with_dialog: bool) {
     t.end();
 }
 
+pub fn browse_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {
+    let sc = if w < 700.0 {
+        Scale::fit(w, h, h, w)
+    } else {
+        Scale::fit(w, h, 1080.0, 1500.0)
+    };
+    let mut ui = Ui::new(look, sc);
+    let mut nav = NavStack::new(0u32);
+    let narrow = sc.width_dp < 700.0;
+    let list = Id::new("browse-list");
+    let chips = [
+        "All", "Movies", "Shows", "Live", "Sports", "Kids", "News", "Music",
+    ];
+    let mut build = |t: &mut Tree, _: &Responses, q: &Query| {
+        let (lo, hi) = q.window(list, 2000, 56.0);
+        t.col().gap(Space::Md).pad(Space::Md).align(Align::Stretch);
+        t.label("Browse").role(Role::Title);
+        t.wrap().gap(Space::Sm);
+        for (i, c) in chips.iter().enumerate() {
+            t.button(Id::new("chip").index(i as u32), c)
+                .size(112.0, 44.0);
+        }
+        t.end();
+        t.grid(if narrow { 2 } else { 4 }).gap(Space::Md);
+        for i in 0..4u32 {
+            t.card(Id::new("tile").index(i)).h(72.0);
+            t.label("Tile").role(Role::Title);
+            t.end();
+        }
+        t.end();
+        t.vlist(list, 2000, 56.0, (lo, hi)).row_gap(6.0).flex(1.0);
+        for i in lo..hi {
+            t.list_row(Id::NONE).h(50.0);
+            t.label(if i % 2 == 0 { "Even row" } else { "Odd row" })
+                .flex(1.0);
+            t.label("2000 rows").role(Role::Hint).dim();
+            t.end();
+        }
+        t.end();
+        t.end();
+    };
+    for _ in 0..3 {
+        ui.frame(&mut nav, &[], 1.0 / 60.0, r, &mut build);
+    }
+    let mut p = Painter::new(w, h);
+    let th = ui.look.theme;
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    p.gradient(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    p.snapshot_backdrop();
+    ui.paint(&mut p);
+    p
+}
+
 pub fn widgets_scene(r: &mut Renderer, look: Look, w: f32, h: f32, dialog: bool) -> Painter {
     let sc = if w < 700.0 {
         Scale::fit(w, h, h, w)

@@ -1587,6 +1587,7 @@ impl Ui {
                     let (size, weight) = m.text(n.role);
                     let st = TextStyle::new(size, weight, paper.alpha(0.95))
                         .width(r.w)
+                        .lines(1)
                         .align(TextAlign::Center);
                     let y = r.y + (r.h - size * m.line) * 0.5;
                     self.tree_text_op(r.x, y, n.text, None, st);
