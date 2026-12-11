@@ -634,14 +634,15 @@ impl<'a> Layout<'a> {
             }
             Kind::VList => {
                 let row = n.aux.0;
+                let h = (row - n.step).max(0.0);
                 let off = self.offsets.offset(n.id);
                 let mut k = n.count;
                 let mut c = n.first;
                 while c != NIL {
                     let y = inner.y + k as f32 * row - off;
                     let next = self.next(c);
-                    self.measure(c, inner.w, row);
-                    self.place(c, Rect::new(inner.x, y, inner.w, row));
+                    self.measure(c, inner.w, h);
+                    self.place(c, Rect::new(inner.x, y, inner.w, h));
                     k += 1;
                     c = next;
                 }

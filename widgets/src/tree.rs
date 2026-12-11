@@ -61,6 +61,7 @@ pub const KEYED: u16 = 8;
 pub const DIM: u16 = 16;
 pub const DISMISS: u16 = 32;
 pub const WRAP: u16 = 64;
+pub const STEP: u16 = 128;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
@@ -710,6 +711,21 @@ impl<'t> B<'t> {
 
     pub fn dim(mut self) -> Self {
         self.node().flags |= DIM;
+        self
+    }
+
+    pub fn row_gap(mut self, dp: f32) -> Self {
+        self.node().step = dp;
+        self
+    }
+
+    pub fn passive(mut self) -> Self {
+        self.node().flags &= !FOCUSABLE;
+        self
+    }
+
+    pub fn steppable(mut self) -> Self {
+        self.node().flags |= STEP;
         self
     }
 

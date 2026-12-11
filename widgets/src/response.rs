@@ -17,6 +17,7 @@ pub struct Response {
     pub cancelled: bool,
     pub value: f32,
     pub index: u32,
+    pub step: i32,
 }
 
 impl Response {
@@ -27,6 +28,7 @@ impl Response {
             || self.dragged
             || self.changed
             || self.cancelled
+            || self.step != 0
     }
 
     pub fn acted(&self) -> bool {
@@ -40,6 +42,7 @@ impl Response {
         self.dragged = false;
         self.changed = false;
         self.cancelled = false;
+        self.step = 0;
     }
 
     fn take_events(&mut self, from: &Response) {
@@ -49,6 +52,7 @@ impl Response {
         self.dragged = from.dragged;
         self.changed = from.changed;
         self.cancelled = from.cancelled;
+        self.step = from.step;
         self.value = from.value;
         self.index = from.index;
     }

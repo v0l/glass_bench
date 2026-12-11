@@ -215,6 +215,7 @@ pub struct Ui {
     field_geo: Vec<(Id, FieldGeometry)>,
     field_xs: Vec<f32>,
     field_bounds: Vec<usize>,
+    row_ids: Vec<(Id, u32, Id)>,
     cmds: Vec<Cmd>,
     focus_moved_by_key: bool,
     pub cost: Cost,
@@ -268,6 +269,7 @@ impl Ui {
             field_geo: Vec::new(),
             field_xs: Vec::new(),
             field_bounds: Vec::new(),
+            row_ids: Vec::new(),
             cmds: Vec::new(),
             focus_moved_by_key: false,
             cost: Cost::default(),
@@ -385,18 +387,31 @@ impl Ui {
     }
 
     pub fn focus_row(&mut self, list: Id, index: usize, row_dp: f32) {
-        let id = list.index(index as u32);
+        let id = self
+            .row_ids
+            .iter()
+            .find(|(l, i, _)| *l == list && *i == index as u32)
+            .map(|(_, _, id)| *id)
+            .unwrap_or_else(|| list.index(index as u32));
         self.focus = Some(id);
         self.focus_row = Some((list, index as u32));
         let start = index as f32 * row_dp;
+        let gap = self
+            .find_node(list)
+            .map(|i| self.tree.nodes[i as usize].step)
+            .unwrap_or(0.0);
         self.scroller_mut(list)
-            .focus_item(start, row_dp, FocusVia::Key);
+            .focus_item(start, row_dp - gap, FocusVia::Key);
     }
 
     pub fn scroll_to_row(&mut self, list: Id, index: usize, row_dp: f32) {
         let start = index as f32 * row_dp;
+        let gap = self
+            .find_node(list)
+            .map(|i| self.tree.nodes[i as usize].step)
+            .unwrap_or(0.0);
         self.scroller_mut(list)
-            .focus_item(start, row_dp, FocusVia::Key);
+            .focus_item(start, row_dp - gap, FocusVia::Key);
     }
 
     pub fn frame<S: Clone>(
@@ -478,10 +493,20 @@ impl Ui {
     fn sync_state(&mut self, first: bool, meas: &mut dyn Measurer) {
         let frame = self.frame_no;
         let mut modal = None;
+        self.row_ids.clear();
         for i in 0..self.tree.nodes.len() {
             let n = self.tree.nodes[i];
             match n.kind {
                 Kind::Scroll | Kind::VList => {
+                    if n.kind == Kind::VList {
+                        let mut c = n.first;
+                        while c != NIL {
+                            let cn = &self.tree.nodes[c as usize];
+                            self.row_ids
+                                .push((n.id, cn.sel, first_focusable_id(&self.tree, c)));
+                            c = cn.next;
+                        }
+                    }
                     let (content, view) = if n.kind == Kind::Scroll {
                         (n.aux.0, n.aux.1)
                     } else {
@@ -659,6 +684,11 @@ impl Ui {
         let old = self.focus;
         self.focus = pick.or(first);
         self.focus_row = None;
+        if let Some(f) = self.focus
+            && let Some(i) = self.find_node(f)
+        {
+            self.focus_row = self.row_of(i);
+        }
         if old != self.focus
             && let Some(o) = old
         {
@@ -751,15 +781,28 @@ impl Ui {
         self.responses.event_mut(id)
     }
 
+    fn row_of(&self, i: u32) -> Option<(Id, u32)> {
+        let mut c = i;
+        loop {
+            let p = self.tree.nodes[c as usize].parent;
+            if p == NIL {
+                return None;
+            }
+            if self.tree.nodes[p as usize].kind == Kind::VList {
+                return Some((
+                    self.tree.nodes[p as usize].id,
+                    self.tree.nodes[c as usize].sel,
+                ));
+            }
+            c = p;
+        }
+    }
+
     fn set_focus_node(&mut self, i: u32, via_key: bool) {
         let n = self.tree.nodes[i as usize];
         let old = self.focus;
         self.focus = Some(n.id);
-        self.focus_row = if self.tree.nodes[n.parent as usize].kind == Kind::VList {
-            Some((self.tree.nodes[n.parent as usize].id, n.sel))
-        } else {
-            None
-        };
+        self.focus_row = self.row_of(i);
         if old != self.focus
             && let Some(o) = old
         {
@@ -1068,6 +1111,12 @@ impl Ui {
                             r.index = next as u32;
                             r.value = next as f32;
                         }
+                    }
+                    return;
+                }
+                _ if n.flags & crate::tree::STEP != 0 => {
+                    if let Some(r) = self.event(n.id) {
+                        r.step = dir as i32;
                     }
                     return;
                 }
@@ -1728,6 +1777,16 @@ impl Node {
         t.begin(0.0, 0.0, [0.0; 4]);
         t.nodes[0]
     }
+}
+
+fn first_focusable_id(t: &Tree, row: u32) -> Id {
+    let end = t.nodes[row as usize].end.max(row + 1);
+    for i in row..end {
+        if t.nodes[i as usize].flags & crate::tree::FOCUSABLE != 0 {
+            return t.nodes[i as usize].id;
+        }
+    }
+    t.nodes[row as usize].id
 }
 
 fn find_anim<'a>(
