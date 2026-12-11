@@ -340,7 +340,8 @@ pub fn layout_toasts(
         } else {
             0.0
         };
-        let w = (tw + pad * 2.0 + action_w).min(bounds.w);
+        let widest = (bounds.w * 0.5).max(bounds.w.min(420.0));
+        let w = (tw + pad * 2.0 + action_w).min(widest);
         let avail = (w - pad * 2.0 - action_w).max(1.0);
         let lines = if *tw > avail {
             ((tw * 1.1 / avail).ceil() as usize).clamp(1, max_lines)
