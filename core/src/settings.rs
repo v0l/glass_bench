@@ -239,6 +239,11 @@ impl SettingsModel {
     }
 
     pub fn page(&self, path: &str) -> Option<(&str, &[Row])> {
+        let trimmed = path.trim_matches('/');
+        if !trimmed.is_empty() && !trimmed.contains('/') {
+            let c = self.category(trimmed)?;
+            return Some((&c.label, &c.rows));
+        }
         let parts = Self::split(path);
         let (cat, rest) = parts.split_first()?;
         let c = self.category(cat)?;

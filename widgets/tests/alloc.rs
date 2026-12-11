@@ -108,3 +108,29 @@ fn steady_state_frames_allocate_nothing() {
     let b = run_frames(&mut h2, "list", &mut build2);
     assert!(b[3..].iter().all(|n| *n == 0), "2000 row list allocs {b:?}");
 }
+
+#[test]
+fn settings_screen_steady_frames_allocate_nothing() {
+    use glass_bench_core::settings::{Category, Row, SettingsModel};
+    let mut s = glass_bench_widgets::SettingsScreen::new(SettingsModel::new(vec![Category::new(
+        "display",
+        "Display",
+        vec![
+            Row::toggle("hdr", "HDR", true),
+            Row::choice("q", "Quality", &["Low", "High"], 1),
+            Row::number("vol", "Volume", 3.0, 0.0, 10.0, 1.0),
+        ],
+    )]));
+    s.fill = false;
+    s.open("display");
+    let mut h = Harness::new(Look::cinema(), 1280.0, 720.0);
+    let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+        let n = s.row_count();
+        s.build(t, (0, n));
+    };
+    let a = run_frames(&mut h, "settingsscreen", &mut build);
+    assert!(
+        a[3..].iter().all(|n| *n == 0),
+        "settings screen allocs {a:?}"
+    );
+}
