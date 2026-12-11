@@ -153,6 +153,7 @@ fn measure(
     let mut build_allocs = 0;
     let mut render_allocs = 0;
     let mut items = 0;
+    let mut cold = r.stats;
     for i in 0..warm + frames {
         let a0 = allocs();
         let c0 = thread_cpu_ms();
@@ -165,6 +166,9 @@ fn measure(
         let a2 = allocs();
         r.gpu.device.poll(wgpu::PollType::wait_indefinitely()).ok();
         let wall = t0.elapsed().as_secs_f64() * 1000.0;
+        if i == 0 {
+            cold = r.stats;
+        }
         if i >= warm {
             row.build_cpu.push(c1 - c0);
             row.render_cpu.push(c2 - c1);
@@ -208,6 +212,9 @@ fn measure(
         ("texts", s.texts as u64),
         ("passes", s.passes as u64),
         ("blur_passes", s.blur_passes as u64),
+        ("cold_passes", cold.passes as u64),
+        ("cold_target_bytes", cold.target_bytes_written),
+        ("cold_sampled_bytes", cold.texture_bytes_sampled),
         ("pipeline_sets", s.pipeline_sets as u64),
         ("bind_group_sets", s.bind_group_sets as u64),
         ("bytes_uploaded", s.bytes_uploaded as u64),
@@ -215,6 +222,12 @@ fn measure(
         ("bind_groups_created", s.bind_groups_created as u64),
         ("textures_created", s.textures_created as u64),
         ("quad_pixels", s.quad_pixels),
+        ("px_fill", (s.kind_mpx[0] * 1.0e6) as u64),
+        ("px_shadow", (s.kind_mpx[1] * 1.0e6) as u64),
+        ("px_ring", (s.kind_mpx[2] * 1.0e6) as u64),
+        ("px_image", (s.kind_mpx[3] * 1.0e6) as u64),
+        ("px_shine", (s.kind_mpx[4] * 1.0e6) as u64),
+        ("px_radial", (s.kind_mpx[5] * 1.0e6) as u64),
         ("overdraw_milli", (s.overdraw * 1000.0).round() as u64),
         ("target_bytes", s.target_bytes_written),
         ("sampled_bytes", s.texture_bytes_sampled),

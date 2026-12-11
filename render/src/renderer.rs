@@ -253,7 +253,59 @@ enum Batch {
     Text(Vec<TextItem>),
     Snapshot {
         region: Option<[f32; 4]>,
+        key: u64,
     },
+}
+
+fn mix(h: u64, v: u64) -> u64 {
+    (h ^ v).wrapping_mul(0x100000001b3).rotate_left(23)
+}
+
+fn hash_items(items: &[Item]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for it in items {
+        match it {
+            Item::Quad(inst, tex) => {
+                h = mix(h, tex.0 as u64);
+                for w in bytemuck::cast_slice::<Instance, u32>(std::slice::from_ref(inst)) {
+                    h = mix(h, *w as u64);
+                }
+            }
+            Item::Text(t) => {
+                for b in t.text.as_bytes().chunks(8) {
+                    let mut w = [0u8; 8];
+                    w[..b.len()].copy_from_slice(b);
+                    h = mix(h, u64::from_le_bytes(w));
+                }
+                for f in [
+                    t.x,
+                    t.y,
+                    t.scale,
+                    t.style.size,
+                    t.style.line_height,
+                    t.style.color.r,
+                    t.style.color.g,
+                    t.style.color.b,
+                    t.style.color.a,
+                    t.style.max_width.unwrap_or(-1.0),
+                    t.clip.x,
+                    t.clip.y,
+                    t.clip.w,
+                    t.clip.h,
+                ] {
+                    h = mix(h, f.to_bits() as u64);
+                }
+                h = mix(
+                    h,
+                    t.style.weight as u64
+                        | (t.style.max_lines as u64) << 16
+                        | (t.style.align as u64) << 40,
+                );
+            }
+            Item::Snapshot => h = mix(h, 0x5a5a),
+        }
+    }
+    h
 }
 
 pub struct Renderer {
@@ -281,6 +333,7 @@ pub struct Renderer {
     instance_cap: usize,
     textures: HashMap<TextureId, Tex>,
     next_tex: u32,
+    glass_key: Option<u64>,
     target: Option<Target>,
     glass: Option<Glass>,
     blur_layout: wgpu::BindGroupLayout,
@@ -583,6 +636,7 @@ impl Renderer {
             instance_cap,
             textures: HashMap::new(),
             next_tex: 1,
+            glass_key: None,
             target: None,
             glass: None,
             blur_layout,
@@ -626,6 +680,7 @@ impl Renderer {
     }
 
     fn upload_with_id(&mut self, id: TextureId, w: u32, h: u32, rgba: &[u8]) -> TextureId {
+        self.glass_key = None;
         let mips = if self.mipmaps && self.profile().mips && w > 1 && h > 1 {
             crate::mips::mip_count(w, h)
         } else {
@@ -681,6 +736,7 @@ impl Renderer {
     }
 
     pub fn remove_texture(&mut self, id: TextureId) {
+        self.glass_key = None;
         if id != TextureId::WHITE {
             self.textures.remove(&id);
         }
@@ -818,6 +874,7 @@ impl Renderer {
             size: (w, h),
         });
         self.glass = None;
+        self.glass_key = None;
     }
 
     fn ensure_msaa(&mut self, w: u32, h: u32, samples: u32) {
@@ -909,6 +966,7 @@ impl Renderer {
             divisor: div,
             full,
         });
+        self.glass_key = None;
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1005,10 +1063,22 @@ impl Renderer {
         pass.draw(0..3, 0..1);
     }
 
-    fn run_blur(&mut self, encoder: &mut wgpu::CommandEncoder, region: Option<[f32; 4]>) {
+    fn run_blur(&mut self, encoder: &mut wgpu::CommandEncoder, region: Option<[f32; 4]>, key: u64) {
         let (w, h) = self.target.as_ref().unwrap().size;
         self.ensure_glass((w, h));
         let passes = self.profile().blur_passes;
+        let flags = self.profile().shadow as u64 | (self.profile().glow as u64) << 1;
+        let key = mix(
+            mix(
+                mix(key, passes as u64),
+                self.glass.as_ref().unwrap().divisor as u64,
+            ),
+            flags,
+        );
+        if self.video.is_none() && self.glass_key == Some(key) {
+            return;
+        }
+        self.glass_key = Some(key);
         let pipe = &self.blur_pipeline;
         let g = self.glass.as_ref().unwrap();
         let scene = &self.target.as_ref().unwrap().view;
@@ -1093,7 +1163,7 @@ impl Renderer {
     fn build_batches(&mut self, items: &[Item], instances: &mut Vec<Instance>) -> Vec<Batch> {
         let mut batches: Vec<Batch> = Vec::new();
         let profile = self.profile();
-        for it in items {
+        for (idx, it) in items.iter().enumerate() {
             match it {
                 Item::Quad(inst, tex) => {
                     let is_shadow = inst.misc[2] == crate::scene::KIND_SHADOW;
@@ -1126,7 +1196,8 @@ impl Renderer {
                 },
                 Item::Snapshot => {
                     if profile.blur {
-                        batches.push(Batch::Snapshot { region: None });
+                        let key = hash_items(&items[..idx]);
+                        batches.push(Batch::Snapshot { region: None, key });
                     }
                 }
             }
@@ -1148,9 +1219,16 @@ impl Renderer {
                         });
                     }
                 }
-                Batch::Snapshot { .. } => match region.take() {
+                Batch::Snapshot { key, .. } => match region.take() {
                     Some(r) => {
-                        batches[i] = Batch::Snapshot { region: Some(r) };
+                        let mut k = *key;
+                        for v in r {
+                            k = mix(k, v.to_bits() as u64);
+                        }
+                        batches[i] = Batch::Snapshot {
+                            region: Some(r),
+                            key: k,
+                        };
                     }
                     None => {
                         batches.remove(i);
@@ -1391,10 +1469,10 @@ impl Renderer {
         let order: Vec<usize> = (0..batches.len()).collect();
         while idx < order.len() {
             let b = &batches[idx];
-            if let Batch::Snapshot { region } = b {
-                let region = *region;
+            if let Batch::Snapshot { region, key } = b {
+                let (region, key) = (*region, *key);
                 drop(open.take());
-                self.run_blur(&mut encoder, region);
+                self.run_blur(&mut encoder, region, key);
                 idx += 1;
                 continue;
             }
