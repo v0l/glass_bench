@@ -1,0 +1,1481 @@
+use glass_bench_core::Rect;
+use glass_bench_core::focus::{Align as FocusAlign, FocusGrid, Jump, Key, RowSpec};
+use glass_bench_core::input::{Command, Context, Event, Input as CoreInput, Point};
+use glass_bench_core::motion::{Spring, SpringConfig};
+use glass_bench_core::nav::{BackOutcome, NavStack};
+use glass_bench_core::scroll::{FocusVia, ScrollConfig, ScrollSource, Scroller};
+use glass_bench_core::text_field::{Edit, TextField};
+use glass_bench_core::text_focus::{KeyboardHint, TextFocus};
+use glass_bench_core::{Color, Scale};
+use glass_bench_render::{Painter, TextAlign, TextStyle};
+
+use crate::effects::{Cmd, Cost, Weights, expand_stack};
+use crate::id::Id;
+use crate::layout::{Layout, Measurer, Metrics, Offsets};
+use crate::look::{Look, Surface};
+use crate::response::{Response, Responses};
+use crate::tree::{Kind, NIL, Node, Tree};
+
+#[derive(Clone, Copy, Debug)]
+struct Anim {
+    id: Id,
+    seen: u32,
+    hover: Spring,
+    focus: Spring,
+    press: Spring,
+    val: Spring,
+}
+
+struct ScrollEntry {
+    id: Id,
+    sc: Scroller,
+    seen: u32,
+}
+
+struct FieldEntry {
+    id: Id,
+    f: TextField,
+    seen: u32,
+}
+
+struct Offs<'a>(&'a [ScrollEntry]);
+
+impl Offsets for Offs<'_> {
+    fn offset(&self, id: Id) -> f32 {
+        self.0
+            .iter()
+            .find(|e| e.id == id)
+            .map(|e| e.sc.display_offset())
+            .unwrap_or(0.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DrawOp {
+    Fx(Cmd),
+    Text {
+        x: f32,
+        y: f32,
+        style: TextStyle,
+        s: (u32, u32),
+    },
+    Rect {
+        rect: Rect,
+        radius: f32,
+        color: Color,
+    },
+    PushClip(Rect),
+    PopClip,
+    PushScale {
+        cx: f32,
+        cy: f32,
+        s: f32,
+    },
+    PopScale,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FrameInfo {
+    pub builds: u32,
+    pub nodes: usize,
+    pub back: Option<BackKind>,
+    pub dialog_cancelled: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackKind {
+    Popped,
+    ClosedKeyboard,
+    Exit,
+    Dialog,
+}
+
+pub struct Query<'a> {
+    ui: &'a Ui,
+}
+
+impl Query<'_> {
+    pub fn field_text(&self, id: Id) -> &str {
+        self.ui.field_text(id)
+    }
+
+    pub fn focused(&self) -> Option<Id> {
+        self.ui.focus
+    }
+
+    pub fn window(&self, list: Id, count: usize, row_dp: f32) -> (usize, usize) {
+        self.ui.window(list, count, row_dp)
+    }
+
+    pub fn offset(&self, id: Id) -> f32 {
+        self.ui.offset(id)
+    }
+}
+
+pub struct Ui {
+    pub look: Look,
+    pub scale: Scale,
+    pub tree: Tree,
+    pub responses: Responses,
+    pub text: TextFocus,
+    pub reduced: bool,
+    pub safe: [f32; 4],
+    pub clipboard_out: Option<String>,
+    pub want_paste: bool,
+    pub ops: Vec<DrawOp>,
+    pub ops_text: String,
+    pub info: FrameInfo,
+    input: CoreInput,
+    focus: Option<Id>,
+    focus_row: Option<(Id, u32)>,
+    hovered: Id,
+    pressed: Id,
+    pointer: bool,
+    anims: Vec<Anim>,
+    cursor: usize,
+    scrolls: Vec<ScrollEntry>,
+    fields: Vec<FieldEntry>,
+    frame_no: u32,
+    clock: f32,
+    modal: Option<(u32, u32)>,
+    cmds: Vec<Cmd>,
+    focus_moved_by_key: bool,
+    pub cost: Cost,
+}
+
+const MAX_REBUILDS: u32 = 1;
+
+fn spring_cfg(look: &Look) -> SpringConfig {
+    SpringConfig {
+        stiffness: look.theme.motion.focus_stiffness,
+        damping: look.theme.motion.focus_damping,
+    }
+}
+
+impl Ui {
+    pub fn new(look: Look, scale: Scale) -> Ui {
+        let reduced = look.theme.reduced_motion;
+        Ui {
+            look,
+            scale,
+            tree: Tree::new(),
+            responses: Responses::default(),
+            text: TextFocus::new(),
+            reduced,
+            safe: [0.0; 4],
+            clipboard_out: None,
+            want_paste: false,
+            ops: Vec::new(),
+            ops_text: String::new(),
+            info: FrameInfo::default(),
+            input: CoreInput::new(false),
+            focus: None,
+            focus_row: None,
+            hovered: Id::NONE,
+            pressed: Id::NONE,
+            pointer: false,
+            anims: Vec::new(),
+            cursor: 0,
+            scrolls: Vec::new(),
+            fields: Vec::new(),
+            frame_no: 0,
+            clock: 0.0,
+            modal: None,
+            cmds: Vec::new(),
+            focus_moved_by_key: false,
+            cost: Cost::default(),
+        }
+    }
+
+    pub fn clock(&self) -> f32 {
+        self.clock
+    }
+
+    pub fn focus(&self) -> Option<Id> {
+        self.focus
+    }
+
+    pub fn set_focus(&mut self, id: Id) {
+        self.focus = Some(id);
+    }
+
+    pub fn pointer_mode(&self) -> bool {
+        self.pointer
+    }
+
+    pub fn metrics(&self) -> Metrics {
+        Metrics::of(&self.look.theme)
+    }
+
+    pub fn dp_size(&self) -> (f32, f32) {
+        (self.scale.width_dp, self.scale.height_dp)
+    }
+
+    pub fn field_text(&self, id: Id) -> &str {
+        self.fields
+            .iter()
+            .find(|e| e.id == id)
+            .map(|e| e.f.text())
+            .unwrap_or("")
+    }
+
+    pub fn field_mut(&mut self, id: Id) -> &mut TextField {
+        let pos = self.fields.iter().position(|e| e.id == id);
+        let i = match pos {
+            Some(i) => i,
+            None => {
+                self.fields.push(FieldEntry {
+                    id,
+                    f: TextField::new(256),
+                    seen: self.frame_no,
+                });
+                self.fields.len() - 1
+            }
+        };
+        &mut self.fields[i].f
+    }
+
+    pub fn offset(&self, id: Id) -> f32 {
+        self.scrolls
+            .iter()
+            .find(|e| e.id == id)
+            .map(|e| e.sc.offset())
+            .unwrap_or(0.0)
+    }
+
+    pub fn scroller(&self, id: Id) -> Option<&Scroller> {
+        self.scrolls.iter().find(|e| e.id == id).map(|e| &e.sc)
+    }
+
+    fn scroller_mut(&mut self, id: Id) -> &mut Scroller {
+        let pos = self.scrolls.iter().position(|e| e.id == id);
+        let i = match pos {
+            Some(i) => i,
+            None => {
+                let cfg = ScrollConfig {
+                    reduced: self.reduced,
+                    ..ScrollConfig::default()
+                };
+                self.scrolls.push(ScrollEntry {
+                    id,
+                    sc: Scroller::new(cfg),
+                    seen: self.frame_no,
+                });
+                self.scrolls.len() - 1
+            }
+        };
+        &mut self.scrolls[i].sc
+    }
+
+    pub fn window(&self, list: Id, count: usize, row_dp: f32) -> (usize, usize) {
+        let off = self.offset(list);
+        let view = self
+            .scrolls
+            .iter()
+            .find(|e| e.id == list)
+            .map(|e| e.sc.viewport())
+            .filter(|v| *v > 0.0)
+            .unwrap_or(self.scale.height_dp);
+        let first = (off / row_dp).floor().max(0.0) as usize;
+        let last = ((off + view) / row_dp).ceil() as usize + 1;
+        let mut lo = first.saturating_sub(1);
+        let mut hi = (last + 1).min(count);
+        if let Some((fl, fi)) = self.focus_row
+            && fl == list
+        {
+            let fi = fi as usize;
+            lo = lo.min(fi.saturating_sub(1));
+            hi = hi.max((fi + 2).min(count));
+        }
+        (lo.min(count), hi)
+    }
+
+    pub fn focus_row(&mut self, list: Id, index: usize, row_dp: f32) {
+        let id = list.index(index as u32);
+        self.focus = Some(id);
+        self.focus_row = Some((list, index as u32));
+        let start = index as f32 * row_dp;
+        self.scroller_mut(list)
+            .focus_item(start, row_dp, FocusVia::Key);
+    }
+
+    pub fn scroll_to_row(&mut self, list: Id, index: usize, row_dp: f32) {
+        let start = index as f32 * row_dp;
+        self.scroller_mut(list)
+            .focus_item(start, row_dp, FocusVia::Key);
+    }
+
+    pub fn frame<S: Clone>(
+        &mut self,
+        nav: &mut NavStack<S>,
+        events: &[Event],
+        dt: f32,
+        meas: &mut dyn Measurer,
+        build: &mut dyn FnMut(&mut Tree, &Responses, &Query),
+    ) -> FrameInfo {
+        self.frame_no = self.frame_no.wrapping_add(1);
+        self.clock += dt;
+        self.info = FrameInfo::default();
+        self.pointer = matches!(
+            self.input.device(),
+            glass_bench_core::input::Device::Pointer
+        );
+        for e in &mut self.scrolls {
+            e.sc.set_reduced(self.reduced);
+            e.sc.step(dt);
+        }
+        self.responses.clear_events();
+
+        self.build_pass(meas, build);
+        self.info.builds = 1;
+        self.sync_state(true);
+        self.fill_responses();
+
+        let cmds = self.collect_commands(events, dt);
+        for c in &cmds {
+            self.route(nav, c);
+        }
+
+        if self.responses.any_event() && self.info.builds <= MAX_REBUILDS {
+            self.responses.stash_events();
+            self.build_pass(meas, build);
+            self.info.builds += 1;
+            self.sync_state(false);
+            self.fill_responses();
+            self.responses.restore_events();
+        }
+        self.finish_frame(dt);
+        self.info.nodes = self.tree.nodes.len();
+        self.info
+    }
+
+    fn build_pass(
+        &mut self,
+        meas: &mut dyn Measurer,
+        build: &mut dyn FnMut(&mut Tree, &Responses, &Query),
+    ) {
+        let mut tree = std::mem::take(&mut self.tree);
+        let (w, h) = (self.scale.width_dp, self.scale.height_dp);
+        tree.begin(w, h, self.safe);
+        {
+            let q = Query { ui: self };
+            build(&mut tree, &self.responses, &q);
+        }
+        tree.finish();
+        let m = Metrics::of(&self.look.theme);
+        {
+            let offs = Offs(&self.scrolls);
+            let mut l = Layout {
+                tree: &mut tree,
+                m: &m,
+                meas,
+                offsets: &offs,
+            };
+            l.run();
+        }
+        self.tree = tree;
+    }
+
+    fn sync_state(&mut self, first: bool) {
+        let frame = self.frame_no;
+        let mut modal = None;
+        for i in 0..self.tree.nodes.len() {
+            let n = self.tree.nodes[i];
+            match n.kind {
+                Kind::Scroll | Kind::VList => {
+                    let (content, view) = if n.kind == Kind::Scroll {
+                        (n.aux.0, n.aux.1)
+                    } else {
+                        (n.value * n.aux.0, n.rect.h)
+                    };
+                    let id = n.id;
+                    let sc = self.scroller_mut(id);
+                    sc.set_extent(content, view);
+                    if let Some(e) = self.scrolls.iter_mut().find(|e| e.id == id) {
+                        e.seen = frame;
+                    }
+                }
+                Kind::Field => {
+                    let id = n.id;
+                    self.field_mut(id);
+                    if let Some(e) = self.fields.iter_mut().find(|e| e.id == id) {
+                        e.seen = frame;
+                    }
+                }
+                Kind::Dialog => modal = Some((i as u32, n.end)),
+                _ => {}
+            }
+        }
+        self.modal = modal;
+        if first {
+            self.repair_focus();
+        }
+    }
+
+    fn in_scope(&self, i: u32) -> bool {
+        match self.modal {
+            Some((a, b)) => i >= a && i < b,
+            None => true,
+        }
+    }
+
+    fn find_node(&self, id: Id) -> Option<u32> {
+        self.tree.find(id)
+    }
+
+    fn repair_focus(&mut self) {
+        let valid = |ui: &Ui, id: Id| -> bool {
+            match ui.find_node(id) {
+                Some(i) => ui.tree.nodes[i as usize].focusable() && ui.in_scope(i),
+                None => false,
+            }
+        };
+        if let Some(f) = self.focus {
+            if valid(self, f) {
+                return;
+            }
+            if self.find_node(f).is_none()
+                && let Some((list, _)) = self.focus_row
+                && self.find_node(list).is_some()
+                && self.modal.is_none()
+            {
+                return;
+            }
+        }
+        let mut pick = None;
+        let mut first = None;
+        let (lo, hi) = match self.modal {
+            Some((a, b)) => (a as usize, b as usize),
+            None => (0, self.tree.nodes.len()),
+        };
+        for n in self.tree.nodes.iter().take(hi).skip(lo) {
+            if n.focusable() {
+                if first.is_none() {
+                    first = Some(n.id);
+                }
+                if n.flags & crate::tree::DEFAULT_FOCUS != 0 {
+                    pick = Some(n.id);
+                    break;
+                }
+            }
+        }
+        let old = self.focus;
+        self.focus = pick.or(first);
+        self.focus_row = None;
+        if old != self.focus
+            && let Some(o) = old
+        {
+            self.text.release(o.0 as u64);
+        }
+    }
+
+    fn fill_responses(&mut self) {
+        self.responses.items.clear();
+        for n in &self.tree.nodes {
+            if n.flags & crate::tree::KEYED == 0 {
+                continue;
+            }
+            self.responses.items.push(Response {
+                id: n.id,
+                rect: n.rect,
+                hovered: self.hovered == n.id,
+                pressed: self.pressed == n.id,
+                focused: self.focus == Some(n.id),
+                value: n.value,
+                index: n.sel,
+                ..Response::default()
+            });
+        }
+    }
+
+    fn collect_commands(&mut self, events: &[Event], dt: f32) -> Vec<Command> {
+        let focused_field = self
+            .focus
+            .and_then(|f| self.find_node(f))
+            .is_some_and(|i| self.tree.nodes[i as usize].kind == Kind::Field);
+        let ctx = Context {
+            text_field: focused_field || self.text.typing(),
+        };
+        let mut out = self.input.tick(dt);
+        for e in events {
+            let mut e = e.clone();
+            self.to_dp(&mut e);
+            out.extend(self.input.handle(e, ctx));
+        }
+        out
+    }
+
+    fn to_dp(&self, e: &mut Event) {
+        let k = self.scale.factor;
+        let fix = |p: &mut Point| {
+            p.x /= k;
+            p.y /= k;
+        };
+        match e {
+            Event::PointerMoved(p) => fix(p),
+            Event::Touch { at, .. } => fix(at),
+            _ => {}
+        }
+    }
+
+    fn pt(&self, p: Point) -> (f32, f32) {
+        (p.x, p.y)
+    }
+
+    fn visible_at(&self, i: u32, x: f32, y: f32) -> bool {
+        let n = &self.tree.nodes[i as usize];
+        if !n.rect.contains(x, y) {
+            return false;
+        }
+        let mut p = n.parent;
+        while p != NIL {
+            let a = &self.tree.nodes[p as usize];
+            if matches!(a.kind, Kind::Scroll | Kind::VList) && !a.rect.contains(x, y) {
+                return false;
+            }
+            p = a.parent;
+        }
+        true
+    }
+
+    fn hit(&self, p: Point, only_focusable: bool) -> Option<u32> {
+        let (x, y) = self.pt(p);
+        let (lo, hi) = match self.modal {
+            Some((a, b)) => (a as usize, b as usize),
+            None => (0, self.tree.nodes.len()),
+        };
+        (lo..hi).rev().map(|i| i as u32).find(|&i| {
+            let n = &self.tree.nodes[i as usize];
+            (!only_focusable || n.flags & crate::tree::FOCUSABLE != 0) && self.visible_at(i, x, y)
+        })
+    }
+
+    fn event(&mut self, id: Id) -> Option<&mut Response> {
+        self.responses.event_mut(id)
+    }
+
+    fn set_focus_node(&mut self, i: u32, via_key: bool) {
+        let n = self.tree.nodes[i as usize];
+        let old = self.focus;
+        self.focus = Some(n.id);
+        self.focus_row = if self.tree.nodes[n.parent as usize].kind == Kind::VList {
+            Some((self.tree.nodes[n.parent as usize].id, n.sel))
+        } else {
+            None
+        };
+        if old != self.focus
+            && let Some(o) = old
+        {
+            self.text.release(o.0 as u64);
+        }
+        for r in &mut self.responses.items {
+            r.focused = Some(r.id) == self.focus;
+        }
+        if via_key {
+            self.focus_moved_by_key = true;
+        }
+        self.reveal(i, via_key);
+    }
+
+    fn reveal(&mut self, i: u32, key: bool) {
+        let n = self.tree.nodes[i as usize];
+        let mut p = n.parent;
+        while p != NIL {
+            let a = self.tree.nodes[p as usize];
+            if matches!(a.kind, Kind::Scroll | Kind::VList) {
+                let via = if key { FocusVia::Key } else { FocusVia::Tap };
+                let off = self
+                    .scrolls
+                    .iter()
+                    .find(|e| e.id == a.id)
+                    .map(|e| e.sc.display_offset())
+                    .unwrap_or(0.0);
+                let start = n.rect.y - a.rect.y + off;
+                self.scroller_mut(a.id).focus_item(start, n.rect.h, via);
+                return;
+            }
+            p = a.parent;
+        }
+    }
+
+    fn route<S: Clone>(&mut self, nav: &mut NavStack<S>, c: &Command) {
+        match c {
+            Command::Hover(p) => {
+                let h = self.hit(*p, false).map(|i| self.tree.nodes[i as usize].id);
+                self.hovered = h.unwrap_or(Id::NONE);
+                for r in &mut self.responses.items {
+                    r.hovered = r.id == self.hovered;
+                }
+            }
+            Command::Press { at, .. } => {
+                if let Some(i) = self.hit(*at, true) {
+                    let n = self.tree.nodes[i as usize];
+                    if !n.disabled() {
+                        self.pressed = n.id;
+                        if let Some(r) = self.event(n.id) {
+                            r.pressed = true;
+                        }
+                        if n.kind == Kind::Slider {
+                            self.slide(i, at.x);
+                        }
+                    }
+                }
+            }
+            Command::Drag(p) => {
+                if let Some(i) = self.find_node(self.pressed)
+                    && self.tree.nodes[i as usize].kind == Kind::Slider
+                {
+                    self.slide(i, p.x);
+                }
+            }
+            Command::Release { .. } => {
+                self.pressed = Id::NONE;
+                for r in &mut self.responses.items {
+                    r.pressed = false;
+                }
+            }
+            Command::Click { at, .. } => self.click(*at),
+            Command::LongSelect { at } => {
+                if let Some(i) = self.hit(*at, true) {
+                    let id = self.tree.nodes[i as usize].id;
+                    if let Some(r) = self.event(id) {
+                        r.long_pressed = true;
+                    }
+                }
+            }
+            Command::Back | Command::Key(Key::Back, true) => self.back(nav),
+            Command::Key(k, true) => self.key(*k),
+            Command::Tab(fwd) => self.tab(*fwd),
+            Command::Jump(j) => self.jump(*j),
+            Command::Scroll { at, dy, touch, .. } => self.scroll(*at, *dy, *touch),
+            Command::Edit(e) => self.edit(e.clone()),
+            Command::Submit => self.submit(),
+            Command::Copy => {
+                if let Some(id) = self.text.owner() {
+                    self.clipboard_out = self
+                        .fields
+                        .iter()
+                        .find(|f| f.id.0 as u64 == id)
+                        .and_then(|f| f.f.copy_text());
+                }
+            }
+            Command::Cut => {
+                if let Some(id) = self.text.owner() {
+                    self.clipboard_out = self
+                        .fields
+                        .iter_mut()
+                        .find(|f| f.id.0 as u64 == id)
+                        .and_then(|f| f.f.cut_text());
+                }
+            }
+            Command::Paste => self.want_paste = true,
+            _ => {}
+        }
+    }
+
+    pub fn paste(&mut self, s: &str) {
+        self.want_paste = false;
+        self.edit(Edit::Paste(s.to_string()));
+    }
+
+    fn slide(&mut self, i: u32, x: f32) {
+        let n = self.tree.nodes[i as usize];
+        let inset = self.look.theme.slider.thumb_d * 0.5;
+        let track = (n.rect.w - inset * 2.0).max(1.0);
+        let t = ((x - n.rect.x - inset) / track).clamp(0.0, 1.0);
+        let v = snap(n.lo + (n.hi - n.lo) * t, n.lo, n.hi, n.step);
+        self.slider_set(i, v);
+    }
+
+    fn slider_set(&mut self, i: u32, v: f32) {
+        let n = self.tree.nodes[i as usize];
+        if v == n.value {
+            return;
+        }
+        self.tree.nodes[i as usize].value = v;
+        if let Some(r) = self.event(n.id) {
+            r.changed = true;
+            r.dragged = true;
+            r.value = v;
+        }
+    }
+
+    fn activate(&mut self, i: u32) {
+        let n = self.tree.nodes[i as usize];
+        if n.disabled() {
+            return;
+        }
+        match n.kind {
+            Kind::Toggle => {
+                let v = if n.value > 0.5 { 0.0 } else { 1.0 };
+                if let Some(r) = self.event(n.id) {
+                    r.changed = true;
+                    r.value = v;
+                    r.activated = true;
+                }
+            }
+            Kind::Field => {
+                self.text.focus(n.id.0 as u64, KeyboardHint::Text);
+                if let Some(r) = self.event(n.id) {
+                    r.activated = true;
+                }
+            }
+            Kind::Slider | Kind::Segmented => {
+                if let Some(r) = self.event(n.id) {
+                    r.activated = true;
+                }
+            }
+            _ => {
+                if let Some(r) = self.event(n.id) {
+                    r.activated = true;
+                }
+            }
+        }
+    }
+
+    fn click(&mut self, at: Point) {
+        let Some(i) = self.hit(at, true) else {
+            if let Some(f) = self.text.owner() {
+                self.text.release(f);
+            }
+            return;
+        };
+        let n = self.tree.nodes[i as usize];
+        if n.disabled() {
+            return;
+        }
+        self.set_focus_node(i, false);
+        if let Some(r) = self.event(n.id) {
+            r.clicked = true;
+        }
+        match n.kind {
+            Kind::Segmented => {
+                let cell = self.segment_at(i, at.x);
+                if cell != n.sel {
+                    self.tree.nodes[i as usize].sel = cell;
+                    if let Some(r) = self.event(n.id) {
+                        r.changed = true;
+                        r.index = cell;
+                        r.value = cell as f32;
+                    }
+                }
+            }
+            Kind::Slider => self.slide(i, at.x),
+            Kind::Field => {
+                self.text.focus(n.id.0 as u64, KeyboardHint::Text);
+                let id = n.id;
+                self.field_mut(id);
+            }
+            _ => self.activate(i),
+        }
+    }
+
+    fn segment_at(&self, i: u32, x: f32) -> u32 {
+        let n = &self.tree.nodes[i as usize];
+        let cells = n.count.max(1);
+        let t = ((x - n.rect.x) / n.rect.w.max(1.0)).clamp(0.0, 0.9999);
+        (t * cells as f32) as u32
+    }
+
+    fn back<S: Clone>(&mut self, nav: &mut NavStack<S>) {
+        if self.text.close_keyboard() {
+            self.info.back = Some(BackKind::ClosedKeyboard);
+            return;
+        }
+        if let Some((d, _)) = self.modal {
+            let id = self.tree.nodes[d as usize].id;
+            if let Some(r) = self.event(id) {
+                r.cancelled = true;
+            }
+            self.info.dialog_cancelled = true;
+            self.info.back = Some(BackKind::Dialog);
+            return;
+        }
+        self.info.back = Some(match nav.back(&mut self.text) {
+            BackOutcome::Popped => BackKind::Popped,
+            BackOutcome::ClosedKeyboard => BackKind::ClosedKeyboard,
+            BackOutcome::Exit => BackKind::Exit,
+        });
+    }
+
+    fn focused_index(&self) -> Option<u32> {
+        self.focus.and_then(|f| self.find_node(f))
+    }
+
+    fn key(&mut self, k: Key) {
+        if self.focus.is_none() {
+            self.repair_focus();
+            return;
+        }
+        if k == Key::Select {
+            if let Some(i) = self.focused_index() {
+                self.activate(i);
+            }
+            return;
+        }
+        let Some(i) = self.focused_index() else {
+            self.list_step(k);
+            return;
+        };
+        let n = self.tree.nodes[i as usize];
+        if matches!(k, Key::Left | Key::Right) && !n.disabled() {
+            let dir = if k == Key::Right { 1.0 } else { -1.0 };
+            match n.kind {
+                Kind::Slider => {
+                    let span = n.hi - n.lo;
+                    let step = if n.step > 0.0 { n.step } else { span / 20.0 };
+                    let v = snap(n.value + dir * step, n.lo, n.hi, n.step);
+                    self.slider_set(i, v);
+                    return;
+                }
+                Kind::Segmented => {
+                    let next = n.sel as i32 + dir as i32;
+                    if next >= 0 && (next as u32) < n.count {
+                        self.tree.nodes[i as usize].sel = next as u32;
+                        if let Some(r) = self.event(n.id) {
+                            r.changed = true;
+                            r.index = next as u32;
+                            r.value = next as f32;
+                        }
+                    }
+                    return;
+                }
+                _ => {}
+            }
+        }
+        if matches!(k, Key::Up | Key::Down) && self.list_step(k) {
+            return;
+        }
+        self.grid_move(i, k);
+    }
+
+    fn list_step(&mut self, k: Key) -> bool {
+        let Some((list, idx)) = self.focus_row else {
+            return false;
+        };
+        let Some(li) = self.find_node(list) else {
+            return false;
+        };
+        let ln = self.tree.nodes[li as usize];
+        let count = ln.value as u32;
+        let next = match k {
+            Key::Down if idx + 1 < count => idx + 1,
+            Key::Up if idx > 0 => idx - 1,
+            _ => return true,
+        };
+        let row = ln.aux.0;
+        self.focus_row(list, next as usize, row);
+        self.focus_moved_by_key = true;
+        true
+    }
+
+    fn scope(&self) -> (usize, usize) {
+        match self.modal {
+            Some((a, b)) => (a as usize, b as usize),
+            None => (0, self.tree.nodes.len()),
+        }
+    }
+
+    fn focusables(&self) -> Vec<u32> {
+        let (lo, hi) = self.scope();
+        (lo..hi)
+            .filter(|&i| self.tree.nodes[i].focusable())
+            .map(|i| i as u32)
+            .collect()
+    }
+
+    fn cy(&self, i: u32) -> f32 {
+        let r = self.tree.nodes[i as usize].rect;
+        r.y + r.h * 0.5
+    }
+
+    fn grid_move(&mut self, from: u32, k: Key) {
+        let mut cells = self.focusables();
+        cells.sort_by(|&a, &b| {
+            let (ra, rb) = (self.tree.nodes[a as usize].rect, self.tree.nodes[b as usize].rect);
+            self.cy(a)
+                .total_cmp(&self.cy(b))
+                .then(ra.x.total_cmp(&rb.x))
+        });
+        let mut rows: Vec<Vec<u32>> = Vec::new();
+        let mut row_cy = f32::NAN;
+        let mut row_h = 0.0;
+        for &c in &cells {
+            let cy = self.cy(c);
+            if rows.is_empty() || cy - row_cy > row_h * 0.5 {
+                rows.push(Vec::new());
+                row_cy = cy;
+                row_h = self.tree.nodes[c as usize].rect.h;
+            }
+            if let Some(r) = rows.last_mut() {
+                r.push(c);
+            }
+        }
+        let (mut minx, mut maxx) = (f32::MAX, f32::MIN);
+        for &c in &cells {
+            let r = self.tree.nodes[c as usize].rect;
+            minx = minx.min(r.x);
+            maxx = maxx.max(r.right());
+        }
+        let range = (maxx - minx).max(1.0);
+        let specs: Vec<RowSpec> = rows
+            .iter()
+            .map(|r| {
+                let spans = r
+                    .iter()
+                    .map(|&c| {
+                        let rect = self.tree.nodes[c as usize].rect;
+                        ((rect.x - minx) / range, (rect.right() - minx) / range)
+                    })
+                    .collect();
+                RowSpec::strip(r.len()).with_spans(spans)
+            })
+            .collect();
+        let mut grid = FocusGrid::new(specs).aligned(FocusAlign::Column);
+        let mut at = None;
+        for (ri, r) in rows.iter().enumerate() {
+            if let Some(ci) = r.iter().position(|&c| c == from) {
+                at = Some((ri, ci));
+            }
+        }
+        let Some((ri, ci)) = at else {
+            return;
+        };
+        grid.set_focus(ri, ci);
+        grid.press(k);
+        let f = grid.focus();
+        let to = rows[f.row][f.col];
+        if to != from {
+            self.set_focus_node(to, true);
+        }
+    }
+
+    fn tab(&mut self, fwd: bool) {
+        let mut cells = self.focusables();
+        cells.sort_by(|&a, &b| {
+            let (na, nb) = (&self.tree.nodes[a as usize], &self.tree.nodes[b as usize]);
+            let ord = (na.order == 0).cmp(&(nb.order == 0));
+            ord.then(na.order.cmp(&nb.order))
+                .then(self.cy(a).total_cmp(&self.cy(b)))
+                .then(na.rect.x.total_cmp(&nb.rect.x))
+        });
+        let Some(i) = self.focused_index() else {
+            self.repair_focus();
+            return;
+        };
+        let Some(p) = cells.iter().position(|&c| c == i) else {
+            return;
+        };
+        let to = if fwd {
+            cells.get(p + 1)
+        } else {
+            p.checked_sub(1).and_then(|q| cells.get(q))
+        };
+        if let Some(&t) = to {
+            self.set_focus_node(t, true);
+        }
+    }
+
+    fn jump(&mut self, j: Jump) {
+        let mut cells = self.focusables();
+        cells.sort_by(|&a, &b| {
+            self.cy(a)
+                .total_cmp(&self.cy(b))
+                .then(self.tree.nodes[a as usize].rect.x.total_cmp(&self.tree.nodes[b as usize].rect.x))
+        });
+        let to = match j {
+            Jump::First => cells.first().copied(),
+            Jump::Last => cells.last().copied(),
+            _ => None,
+        };
+        if let Some(t) = to {
+            self.set_focus_node(t, true);
+        }
+    }
+
+    fn scroll(&mut self, at: Point, dy: f32, touch: bool) {
+        let (x, y) = self.pt(at);
+        let (lo, hi) = self.scope();
+        let found = (lo..hi).rev().find(|&i| {
+            let n = &self.tree.nodes[i];
+            matches!(n.kind, Kind::Scroll | Kind::VList) && n.rect.contains(x, y)
+        });
+        if let Some(i) = found {
+            let id = self.tree.nodes[i].id;
+            let src = if touch {
+                ScrollSource::TouchDrag
+            } else {
+                ScrollSource::Wheel
+            };
+            self.scroller_mut(id).scroll_by(src, dy);
+        }
+    }
+
+    fn edit(&mut self, e: Edit) {
+        let owner = match self.text.owner() {
+            Some(o) => Some(o),
+            None => {
+                let f = self.focused_index();
+                match f {
+                    Some(i) if self.tree.nodes[i as usize].kind == Kind::Field => {
+                        let id = self.tree.nodes[i as usize].id;
+                        self.text.focus(id.0 as u64, KeyboardHint::Text);
+                        Some(id.0 as u64)
+                    }
+                    _ => None,
+                }
+            }
+        };
+        let Some(o) = owner else {
+            return;
+        };
+        let Some(pos) = self.fields.iter().position(|f| f.id.0 as u64 == o) else {
+            return;
+        };
+        self.fields[pos].f.apply(e);
+        let id = self.fields[pos].id;
+        if let Some(r) = self.event(id) {
+            r.changed = true;
+        }
+    }
+
+    fn submit(&mut self) {
+        if let Some(o) = self.text.owner()
+            && let Some(f) = self.fields.iter().find(|f| f.id.0 as u64 == o)
+        {
+            let id = f.id;
+            if let Some(r) = self.event(id) {
+                r.activated = true;
+            }
+            self.text.release(o);
+        }
+    }
+
+    fn finish_frame(&mut self, dt: f32) {
+        let frame = self.frame_no;
+        if self.focus_moved_by_key {
+            self.focus_moved_by_key = false;
+        }
+        let cfg = spring_cfg(&self.look);
+        let reduced = self.reduced;
+        let nodes = &self.tree.nodes;
+        let focus = self.focus;
+        let (hovered, pressed) = (self.hovered, self.pressed);
+        let anims = &mut self.anims;
+        let cursor = &mut self.cursor;
+        for n in nodes.iter() {
+            if n.surface.is_none() && n.flags & crate::tree::FOCUSABLE == 0 {
+                continue;
+            }
+            let a = find_anim(anims, cursor, n.id, frame, cfg, n);
+            let t = |on: bool| if on { 1.0 } else { 0.0 };
+            a.hover.set_target(t(hovered == n.id));
+            a.focus.set_target(t(focus == Some(n.id)));
+            a.press.set_target(t(pressed == n.id));
+            let v = match n.kind {
+                Kind::Slider => (n.value - n.lo) / (n.hi - n.lo).max(f32::EPSILON),
+                Kind::Segmented => n.sel as f32,
+                Kind::Progress => n.value,
+                _ => n.value,
+            };
+            a.val.set_target(v);
+            for s in [&mut a.hover, &mut a.focus, &mut a.press, &mut a.val] {
+                if reduced {
+                    let tg = s.target;
+                    s.snap(tg);
+                } else {
+                    s.step(dt);
+                }
+            }
+        }
+        self.anims.retain(|a| a.seen == frame);
+        self.scrolls.retain(|e| e.seen == frame || e.seen == 0);
+        let keep_fields = self.text.owner();
+        self.fields
+            .retain(|f| f.seen == frame || Some(f.id.0 as u64) == keep_fields);
+    }
+
+    pub fn is_animating(&self) -> bool {
+        self.anims.iter().any(|a| {
+            !(a.hover.is_settled()
+                && a.focus.is_settled()
+                && a.press.is_settled()
+                && a.val.is_settled())
+        }) || self.scrolls.iter().any(|e| e.sc.is_moving())
+    }
+
+    pub fn weights(&self, n: &Node) -> Weights {
+        let a = self.anims.iter().find(|a| a.id == n.id);
+        let (h, f, p) = match a {
+            Some(a) => (a.hover.value, a.focus.value, a.press.value),
+            None => (0.0, 0.0, 0.0),
+        };
+        Weights {
+            hover: h,
+            focus: f,
+            pressed: p,
+            active: if n.kind == Kind::Toggle { n.value } else { 0.0 },
+            disabled: if n.disabled() { 1.0 } else { 0.0 },
+            pointer: self.pointer,
+        }
+    }
+
+    fn anim_val(&self, id: Id, fallback: f32) -> f32 {
+        self.anims
+            .iter()
+            .find(|a| a.id == id)
+            .map(|a| a.val.value)
+            .unwrap_or(fallback)
+    }
+
+    fn radius_for(&self, s: Surface, r: Rect) -> f32 {
+        let t = &self.look.theme;
+        let half = r.h.min(r.w) * 0.5;
+        match s {
+            Surface::Panel => t.radii.panel.min(half),
+            Surface::Overlay => half.min(t.radii.panel),
+            Surface::Raised => t.radii.card.min(half),
+            Surface::Field => t.text_input.radius.min(half),
+            Surface::Row => t.list.row_radius.min(half),
+            Surface::Pill | Surface::Track | Surface::Thumb => half,
+        }
+    }
+
+    fn surface(&mut self, n: &Node, rect: Rect, w: &Weights) {
+        let Some(s) = n.surface else {
+            return;
+        };
+        let style = self
+            .tree
+            .resolve_style(n.ov, s)
+            .copied()
+            .unwrap_or(*self.look.style(s));
+        let stack = style.resolve(w);
+        self.cmds.clear();
+        let radius = self.radius_for(s, rect);
+        expand_stack(
+            &stack,
+            rect,
+            radius,
+            1.0,
+            &self.look.colors(),
+            self.look.quality,
+            &mut self.cmds,
+        );
+        for c in &self.cmds {
+            self.ops.push(DrawOp::Fx(*c));
+        }
+        let c = Cost::of(&self.cmds);
+        self.cost.blur += c.blur;
+        self.cost.shadow += c.shadow;
+        self.cost.glow += c.glow;
+        self.cost.fill += c.fill;
+    }
+
+    fn surface_at(&mut self, s: Surface, ov: u32, rect: Rect, w: &Weights) {
+        let mut n = Node::probe();
+        n.surface = Some(s);
+        n.ov = ov;
+        self.surface(&n, rect, w);
+    }
+
+    fn text_op(&mut self, x: f32, y: f32, s: &str, style: TextStyle) {
+        let start = self.ops_text.len() as u32;
+        self.ops_text.push_str(s);
+        self.ops.push(DrawOp::Text {
+            x,
+            y,
+            style,
+            s: (start, s.len() as u32),
+        });
+    }
+
+    pub fn paint_ops(&mut self) {
+        self.ops.clear();
+        self.ops_text.clear();
+        self.cost = Cost::default();
+        let m = Metrics::of(&self.look.theme);
+        let paper = self.look.theme.paper;
+        let n_nodes = self.tree.nodes.len();
+        let mut clip_end: Vec<u32> = Vec::new();
+        let mut scale_end: Vec<u32> = Vec::new();
+        for i in 0..n_nodes {
+            while let Some(&e) = clip_end.last() {
+                if (i as u32) >= e {
+                    self.ops.push(DrawOp::PopClip);
+                    clip_end.pop();
+                } else {
+                    break;
+                }
+            }
+            while let Some(&e) = scale_end.last() {
+                if (i as u32) >= e {
+                    self.ops.push(DrawOp::PopScale);
+                    scale_end.pop();
+                } else {
+                    break;
+                }
+            }
+            let n = self.tree.nodes[i];
+            let r = n.rect;
+            let w = self.weights(&n);
+            match n.kind {
+                Kind::Dialog => {
+                    self.ops.push(DrawOp::Rect {
+                        rect: Rect::new(0.0, 0.0, self.scale.width_dp, self.scale.height_dp),
+                        radius: 0.0,
+                        color: self.look.theme.ink.alpha(0.55),
+                    });
+                }
+                Kind::Scroll | Kind::VList => {
+                    self.ops.push(DrawOp::PushClip(r));
+                    clip_end.push(n.end);
+                }
+                Kind::Col | Kind::Row | Kind::Stack | Kind::Grid | Kind::Wrap => {
+                    if n.surface.is_some() {
+                        let grow = self.look.theme.card.focus_scale_gain;
+                        if n.surface == Some(Surface::Raised) && w.focus > 0.001 {
+                            let (cx, cy) = r.center();
+                            self.ops.push(DrawOp::PushScale {
+                                cx,
+                                cy,
+                                s: 1.0 + grow * w.focus,
+                            });
+                            scale_end.push(n.end);
+                        }
+                        self.surface(&n, r, &w);
+                    }
+                }
+                Kind::Label => {
+                    let (size, weight) = m.text(n.role);
+                    let a = if n.flags & crate::tree::DIM != 0 { 0.6 } else { 0.92 };
+                    let st = TextStyle::new(size, weight, paper.alpha(a * n.alpha)).width(r.w);
+                    let s = self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize].to_string();
+                    self.text_op(r.x, r.y, &s, st);
+                }
+                Kind::Button => {
+                    self.surface(&n, r, &w);
+                    let (size, weight) = m.text(n.role);
+                    let st = TextStyle::new(size, weight, paper.alpha(0.95))
+                        .width(r.w)
+                        .align(TextAlign::Center);
+                    let y = r.y + (r.h - size * m.line) * 0.5;
+                    let s = self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize].to_string();
+                    self.text_op(r.x, y, &s, st);
+                }
+                Kind::Toggle => {
+                    let v = self.anim_val(n.id, n.value);
+                    let mut tw = w;
+                    tw.active = v;
+                    let mut track = n;
+                    track.surface = Some(Surface::Track);
+                    self.surface(&track, r, &tw);
+                    let d = r.h - 8.0;
+                    let x = r.x + 4.0 + (r.w - d - 8.0) * v;
+                    let thumb = Rect::new(x, r.y + 4.0, d, d);
+                    let mut th = n;
+                    th.surface = Some(Surface::Thumb);
+                    let mut tw2 = w;
+                    tw2.active = 0.0;
+                    self.surface(&th, thumb, &tw2);
+                }
+                Kind::Slider => {
+                    let v = self.anim_val(n.id, 0.0).clamp(0.0, 1.0);
+                    let mut fw = w;
+                    fw.active = 0.0;
+                    self.surface_at(Surface::Pill, n.ov, r, &fw);
+                    let inset = m.thumb * 0.5;
+                    let tr = Rect::new(
+                        r.x + inset,
+                        r.y + (r.h - m.track) * 0.5,
+                        (r.w - inset * 2.0).max(1.0),
+                        m.track,
+                    );
+                    let rest = Weights::rest();
+                    self.surface_at(Surface::Track, n.ov, tr, &rest);
+                    let fill = Rect::new(tr.x, tr.y, tr.w * v, tr.h);
+                    let mut aw = rest;
+                    aw.active = 1.0;
+                    self.surface_at(Surface::Track, n.ov, fill, &aw);
+                    let thumb = Rect::new(
+                        tr.x + tr.w * v - m.thumb * 0.5,
+                        r.y + (r.h - m.thumb) * 0.5,
+                        m.thumb,
+                        m.thumb,
+                    );
+                    let tw = Weights {
+                        focus: w.focus,
+                        pressed: w.press_only(),
+                        pointer: w.pointer,
+                        ..Weights::default()
+                    };
+                    self.surface_at(Surface::Thumb, n.ov, thumb, &tw);
+                }
+                Kind::Segmented => {
+                    let cells = n.count.max(1) as f32;
+                    let rest = Weights::rest();
+                    self.surface(&n, r, &rest);
+                    let cw = r.w / cells;
+                    let sel = self.anim_val(n.id, n.sel as f32);
+                    let cell = Rect::new(r.x + cw * sel + 2.0, r.y + 2.0, cw - 4.0, r.h - 4.0);
+                    let sw = Weights {
+                        active: 1.0,
+                        focus: w.focus,
+                        pointer: w.pointer,
+                        ..Weights::default()
+                    };
+                    self.surface_at(Surface::Pill, n.ov, cell, &sw);
+                    let (size, weight) = m.text(Role::Button);
+                    let text = self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize].to_string();
+                    for (k, part) in text.split('\n').enumerate() {
+                        let st = TextStyle::new(size, weight, paper.alpha(0.95))
+                            .width(cw)
+                            .align(TextAlign::Center);
+                        let y = r.y + (r.h - size * m.line) * 0.5;
+                        self.text_op(r.x + cw * k as f32, y, part, st);
+                    }
+                }
+                Kind::Field => {
+                    self.surface(&n, r, &w);
+                    let (size, weight) = m.text(Role::Body);
+                    let pad = m.md;
+                    let typed = self
+                        .fields
+                        .iter()
+                        .find(|f| f.id == n.id)
+                        .map(|f| f.f.display());
+                    let y = r.y + (r.h - size * m.line) * 0.5;
+                    match typed {
+                        Some(d) if !d.text.is_empty() => {
+                            let st = TextStyle::new(size, weight, paper.alpha(0.95))
+                                .width(r.w - pad * 2.0)
+                                .lines(1);
+                            self.text_op(r.x + pad, y, &d.text, st);
+                            if self.text.is_focused(n.id.0 as u64) {
+                                let cw = d.text[..d.caret.min(d.text.len())].chars().count() as f32
+                                    * size
+                                    * 0.5;
+                                self.ops.push(DrawOp::Rect {
+                                    rect: Rect::new(r.x + pad + cw, y, 2.0, size * m.line),
+                                    radius: 1.0,
+                                    color: self.look.theme.paper,
+                                });
+                            }
+                        }
+                        _ => {
+                            let st = TextStyle::new(size, weight, paper.alpha(0.5))
+                                .width(r.w - pad * 2.0)
+                                .lines(1);
+                            let s = self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize].to_string();
+                            self.text_op(r.x + pad, y, &s, st);
+                        }
+                    }
+                }
+                Kind::Progress => {
+                    let rest = Weights::rest();
+                    self.surface(&n, r, &rest);
+                    let fill = Rect::new(r.x, r.y, r.w * n.value.clamp(0.0, 1.0), r.h);
+                    let mut aw = rest;
+                    aw.active = 1.0;
+                    self.surface(&n, fill, &aw);
+                }
+                Kind::Spacer | Kind::Custom => {}
+            }
+        }
+        while clip_end.pop().is_some() {
+            self.ops.push(DrawOp::PopClip);
+        }
+        while scale_end.pop().is_some() {
+            self.ops.push(DrawOp::PopScale);
+        }
+    }
+
+    pub fn paint(&mut self, p: &mut Painter) {
+        self.paint_ops();
+        replay_ops(&self.ops, &self.ops_text, p, self.scale.factor);
+    }
+}
+
+use crate::tree::Role;
+
+impl Weights {
+    fn press_only(&self) -> f32 {
+        self.pressed
+    }
+}
+
+impl Node {
+    pub(crate) fn probe() -> Node {
+        let mut t = Tree::new();
+        t.begin(0.0, 0.0, [0.0; 4]);
+        t.nodes[0]
+    }
+}
+
+fn find_anim<'a>(
+    anims: &'a mut Vec<Anim>,
+    cursor: &mut usize,
+    id: Id,
+    frame: u32,
+    cfg: SpringConfig,
+    n: &Node,
+) -> &'a mut Anim {
+    let hit = if anims.get(*cursor).is_some_and(|a| a.id == id) {
+        Some(*cursor)
+    } else {
+        anims.iter().position(|a| a.id == id)
+    };
+    let i = match hit {
+        Some(i) => i,
+        None => {
+            let v = match n.kind {
+                Kind::Slider => (n.value - n.lo) / (n.hi - n.lo).max(f32::EPSILON),
+                Kind::Segmented => n.sel as f32,
+                _ => n.value,
+            };
+            anims.push(Anim {
+                id,
+                seen: frame,
+                hover: Spring::new(0.0, cfg),
+                focus: Spring::new(0.0, cfg),
+                press: Spring::new(0.0, cfg),
+                val: Spring::new(v, cfg),
+            });
+            anims.len() - 1
+        }
+    };
+    *cursor = i + 1;
+    anims[i].seen = frame;
+    &mut anims[i]
+}
+
+fn snap(v: f32, lo: f32, hi: f32, step: f32) -> f32 {
+    let v = v.clamp(lo, hi);
+    if step <= 0.0 {
+        return v;
+    }
+    let k = ((v - lo) / step).round();
+    (lo + k * step).clamp(lo, hi)
+}
+
+pub fn replay_ops(ops: &[DrawOp], text: &str, p: &mut Painter, factor: f32) {
+    p.push_scale_about(0.0, 0.0, factor);
+    for op in ops {
+        match *op {
+            DrawOp::Fx(c) => crate::effects::replay(std::slice::from_ref(&c), p),
+            DrawOp::Text { x, y, style, s } => {
+                p.text(x, y, &text[s.0 as usize..(s.0 + s.1) as usize], style);
+            }
+            DrawOp::Rect {
+                rect,
+                radius,
+                color,
+            } => p.fill(rect, radius, color),
+            DrawOp::PushClip(r) => p.push_clip(r),
+            DrawOp::PopClip => p.pop_clip(),
+            DrawOp::PushScale { cx, cy, s } => p.push_scale_about(cx, cy, s),
+            DrawOp::PopScale => p.pop_transform(),
+        }
+    }
+    p.pop_transform();
+}

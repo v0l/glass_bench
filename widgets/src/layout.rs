@@ -1,0 +1,595 @@
+use glass_bench_core::Rect;
+use glass_bench_render::Renderer;
+use glass_bench_ui::Theme;
+
+use crate::id::Id;
+use crate::tree::{Align, Kind, NIL, Node, Role, Space, Tree, UNSET};
+
+pub trait Measurer {
+    fn measure(&mut self, text: &str, size: f32, weight: u16, max_w: f32) -> (f32, f32);
+}
+
+impl Measurer for Renderer {
+    fn measure(&mut self, text: &str, size: f32, weight: u16, max_w: f32) -> (f32, f32) {
+        if text.is_empty() {
+            return (0.0, 0.0);
+        }
+        let mut style = glass_bench_render::TextStyle::new(size, weight, glass_bench_core::Color::WHITE);
+        if max_w.is_finite() {
+            style = style.width(max_w);
+        } else {
+            style = style.width(100000.0).lines(1);
+        }
+        let m = self.measure_text(text, &style);
+        (m.width, m.height)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct FixedMeasure {
+    pub advance: f32,
+    pub line_height: f32,
+}
+
+impl Default for FixedMeasure {
+    fn default() -> Self {
+        FixedMeasure {
+            advance: 0.5,
+            line_height: 1.25,
+        }
+    }
+}
+
+impl Measurer for FixedMeasure {
+    fn measure(&mut self, text: &str, size: f32, _weight: u16, max_w: f32) -> (f32, f32) {
+        let chars = text.chars().count() as f32;
+        let full = chars * size * self.advance;
+        if !max_w.is_finite() || full <= max_w || max_w <= 0.0 {
+            return (full, size * self.line_height);
+        }
+        let per = (max_w / (size * self.advance)).floor().max(1.0);
+        let lines = (chars / per).ceil();
+        (per * size * self.advance, lines * size * self.line_height)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Metrics {
+    pub xs: f32,
+    pub sm: f32,
+    pub md: f32,
+    pub lg: f32,
+    pub button_h: f32,
+    pub button_pad: f32,
+    pub control_h: f32,
+    pub thumb: f32,
+    pub track: f32,
+    pub field_h: f32,
+    pub seg_h: f32,
+    pub seg_pad: f32,
+    pub seg_gap: f32,
+    pub progress_h: f32,
+    pub row_h: f32,
+    pub text_body: f32,
+    pub text_title: f32,
+    pub text_hint: f32,
+    pub text_button: f32,
+    pub line: f32,
+    pub bold: u16,
+    pub medium: u16,
+    pub regular: u16,
+}
+
+impl Metrics {
+    pub fn of(t: &Theme) -> Metrics {
+        let min_touch = glass_bench_core::scale::MIN_TOUCH_DP;
+        Metrics {
+            xs: t.spacing.pill_gap * 0.5,
+            sm: t.spacing.pill_gap,
+            md: t.spacing.tab_pad * 0.5,
+            lg: t.spacing.tab_pad,
+            button_h: t.spacing.button_height.max(min_touch),
+            button_pad: t.spacing.button_pad,
+            control_h: t.slider.min_height.max(min_touch),
+            thumb: t.slider.thumb_d,
+            track: t.slider.track_h,
+            field_h: t.text_input.min_height.max(min_touch),
+            seg_h: t.segmented.height.max(min_touch),
+            seg_pad: t.segmented.pad,
+            seg_gap: t.segmented.gap,
+            progress_h: t.card.progress_height,
+            row_h: t.spacing.tab_height.max(min_touch),
+            text_body: t.type_scale.hint,
+            text_title: t.type_scale.title,
+            text_hint: t.type_scale.hint * 0.8,
+            text_button: t.type_scale.button,
+            line: t.type_scale.line_height,
+            bold: t.type_scale.bold,
+            medium: t.type_scale.medium,
+            regular: t.type_scale.regular,
+        }
+    }
+
+    pub fn space(&self, s: Space) -> f32 {
+        match s {
+            Space::None => 0.0,
+            Space::Xs => self.xs,
+            Space::Sm => self.sm,
+            Space::Md => self.md,
+            Space::Lg => self.lg,
+        }
+    }
+
+    pub fn text(&self, role: Role) -> (f32, u16) {
+        match role {
+            Role::Body => (self.text_body, self.regular),
+            Role::Title => (self.text_title, self.bold),
+            Role::Hint => (self.text_hint, self.regular),
+            Role::Button => (self.text_button, self.medium),
+        }
+    }
+}
+
+pub trait Offsets {
+    fn offset(&self, id: Id) -> f32;
+}
+
+impl Offsets for () {
+    fn offset(&self, _: Id) -> f32 {
+        0.0
+    }
+}
+
+pub struct Layout<'a> {
+    pub tree: &'a mut Tree,
+    pub m: &'a Metrics,
+    pub meas: &'a mut dyn Measurer,
+    pub offsets: &'a dyn Offsets,
+}
+
+fn set(v: f32) -> bool {
+    v != UNSET
+}
+
+fn clamp_axis(v: f32, lo: f32, hi: f32) -> f32 {
+    let mut v = v;
+    if set(hi) {
+        v = v.min(hi);
+    }
+    if set(lo) {
+        v = v.max(lo);
+    }
+    v
+}
+
+impl<'a> Layout<'a> {
+    pub fn run(&mut self) {
+        if self.tree.nodes.is_empty() {
+            return;
+        }
+        let inset = self.tree.inset;
+        let (w, h) = (self.tree.width, self.tree.height);
+        let rw = (w - inset[0] - inset[2]).max(0.0);
+        let rh = (h - inset[1] - inset[3]).max(0.0);
+        self.measure(0, rw, rh);
+        self.place(0, Rect::new(inset[0], inset[1], rw, rh));
+    }
+
+    fn child_ids(&self, i: u32) -> (u32, u32) {
+        (self.tree.nodes[i as usize].first, i)
+    }
+
+    fn pads(&self, n: &Node) -> (f32, f32) {
+        (self.m.space(n.pad_x), self.m.space(n.pad_y))
+    }
+
+    fn next(&self, c: u32) -> u32 {
+        self.tree.nodes[c as usize].next
+    }
+
+    pub fn measure(&mut self, i: u32, aw: f32, ah: f32) -> (f32, f32) {
+        {
+            let n = &self.tree.nodes[i as usize];
+            if n.memo_ok && n.memo == (aw, ah) {
+                return n.size;
+            }
+        }
+        let n = self.tree.nodes[i as usize];
+        let (px, py) = self.pads(&n);
+        let cap_w = if set(n.w) { n.w } else { aw };
+        let cap_h = if set(n.h) { n.h } else { ah };
+        let cap_w = clamp_axis(cap_w, UNSET, n.max_w);
+        let cap_h = clamp_axis(cap_h, UNSET, n.max_h);
+        let iw = (cap_w - px * 2.0).max(0.0);
+        let ih = (cap_h - py * 2.0).max(0.0);
+        let (cw, ch) = self.content(i, &n, iw, ih);
+        let mut w = if set(n.w) { n.w } else { cw + px * 2.0 };
+        let mut h = if set(n.h) { n.h } else { ch + py * 2.0 };
+        w = clamp_axis(w, n.min_w, n.max_w);
+        h = clamp_axis(h, n.min_h, n.max_h);
+        let node = &mut self.tree.nodes[i as usize];
+        node.size = (w, h);
+        node.memo = (aw, ah);
+        node.memo_ok = true;
+        (w, h)
+    }
+
+    fn content(&mut self, i: u32, n: &Node, iw: f32, ih: f32) -> (f32, f32) {
+        match n.kind {
+            Kind::Col | Kind::Row => self.flow_axis(i, n, iw, ih, None),
+            Kind::Stack | Kind::Dialog => self.stack(i, n, iw, ih, None),
+            Kind::Grid => self.grid(i, n, iw, ih, None),
+            Kind::Wrap => self.wrap(i, n, iw, ih, None),
+            Kind::Spacer => (0.0, 0.0),
+            Kind::Label => {
+                let text = &self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize];
+                let (size, weight) = self.m.text(n.role);
+                let (w, h) = self.meas.measure(text, size, weight, iw);
+                (w, h.max(size * self.m.line))
+            }
+            Kind::Button => {
+                let text = &self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize];
+                let (size, weight) = self.m.text(Role::Button);
+                let (w, _) = self.meas.measure(text, size, weight, f32::INFINITY);
+                (w + self.m.button_pad * 2.0, self.m.button_h)
+            }
+            Kind::Toggle => (self.m.thumb * 2.4, self.m.thumb * 1.4),
+            Kind::Slider => (
+                if iw.is_finite() { iw } else { self.m.control_h * 8.0 },
+                self.m.control_h,
+            ),
+            Kind::Segmented => {
+                let text = &self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize];
+                let (size, weight) = self.m.text(Role::Button);
+                let mut w = self.m.seg_gap * n.count.saturating_sub(1) as f32;
+                for part in text.split('\n') {
+                    let (tw, _) = self.meas.measure(part, size, weight, f32::INFINITY);
+                    w += tw + self.m.seg_pad * 2.0;
+                }
+                (w, self.m.seg_h)
+            }
+            Kind::Field => (
+                if iw.is_finite() { iw } else { self.m.field_h * 8.0 },
+                self.m.field_h,
+            ),
+            Kind::Progress => (
+                if iw.is_finite() { iw } else { self.m.control_h * 4.0 },
+                self.m.progress_h,
+            ),
+            Kind::Custom => (0.0, 0.0),
+            Kind::Scroll => {
+                let first = n.first;
+                let (cw, ch) = if first == NIL {
+                    (0.0, 0.0)
+                } else {
+                    self.measure(first, iw, f32::INFINITY)
+                };
+                (cw, if ih.is_finite() { ih } else { ch })
+            }
+            Kind::VList => {
+                let total = n.value * n.aux.0;
+                (
+                    if iw.is_finite() { iw } else { 0.0 },
+                    if ih.is_finite() { ih.min(total) } else { total },
+                )
+            }
+        }
+    }
+
+    fn main_cross(horizontal: bool, w: f32, h: f32) -> (f32, f32) {
+        if horizontal { (w, h) } else { (h, w) }
+    }
+
+    fn flow_axis(
+        &mut self,
+        i: u32,
+        n: &Node,
+        iw: f32,
+        ih: f32,
+        place: Option<Rect>,
+    ) -> (f32, f32) {
+        let horizontal = n.kind == Kind::Row;
+        let (amain, across) = Self::main_cross(horizontal, iw, ih);
+        let gap = self.m.space(n.gap);
+        let mut count = 0u32;
+        let mut used = 0.0f32;
+        let mut flex_total = 0.0f32;
+        let mut cross_max = 0.0f32;
+        let mut c = n.first;
+        while c != NIL {
+            let cn = self.tree.nodes[c as usize];
+            count += 1;
+            if cn.flex > 0.0 && amain.is_finite() {
+                flex_total += cn.flex;
+            } else {
+                let (cw, ch) = if horizontal {
+                    self.measure(c, f32::INFINITY.min(amain), across)
+                } else {
+                    self.measure(c, across, f32::INFINITY.min(amain))
+                };
+                let (m, x) = Self::main_cross(horizontal, cw, ch);
+                used += m;
+                cross_max = cross_max.max(x);
+            }
+            c = cn.next;
+        }
+        let gaps = gap * count.saturating_sub(1) as f32;
+        let leftover = if amain.is_finite() {
+            (amain - used - gaps).max(0.0)
+        } else {
+            0.0
+        };
+        if flex_total > 0.0 {
+            let mut c = n.first;
+            while c != NIL {
+                let cn = self.tree.nodes[c as usize];
+                if cn.flex > 0.0 {
+                    let share = leftover * cn.flex / flex_total;
+                    let (cw, ch) = if horizontal {
+                        self.measure(c, share, across)
+                    } else {
+                        self.measure(c, across, share)
+                    };
+                    let (_, x) = Self::main_cross(horizontal, cw, ch);
+                    cross_max = cross_max.max(x);
+                }
+                c = cn.next;
+            }
+        }
+        let total_main = if flex_total > 0.0 {
+            amain
+        } else {
+            used + gaps
+        };
+        let (w, h) = if horizontal {
+            (total_main, cross_max)
+        } else {
+            (cross_max, total_main)
+        };
+        if let Some(r) = place {
+            let mut pos = if horizontal { r.x } else { r.y };
+            let cross_len = if horizontal { r.h } else { r.w };
+            let cross0 = if horizontal { r.y } else { r.x };
+            let mut c = n.first;
+            while c != NIL {
+                let cn = self.tree.nodes[c as usize];
+                let main_len = if cn.flex > 0.0 && flex_total > 0.0 {
+                    leftover * cn.flex / flex_total
+                } else {
+                    let (cw, ch) = self.tree.nodes[c as usize].size;
+                    if horizontal { cw } else { ch }
+                };
+                let align = {
+                    let own = if horizontal { cn.self_y } else { cn.self_x };
+                    if own == Align::Inherit { n.cross } else { own }
+                };
+                let (cw, ch) = if horizontal {
+                    self.measure(c, main_len, cross_len)
+                } else {
+                    self.measure(c, cross_len, main_len)
+                };
+                let nat_cross = if horizontal { ch } else { cw };
+                let (len_cross, off) = match align {
+                    Align::Stretch | Align::Inherit => (cross_len, 0.0),
+                    Align::Start => (nat_cross, 0.0),
+                    Align::Center => (nat_cross, (cross_len - nat_cross) * 0.5),
+                    Align::End => (nat_cross, cross_len - nat_cross),
+                };
+                let fixed_cross = if horizontal { set(cn.h) } else { set(cn.w) };
+                let len_cross = if fixed_cross { nat_cross } else { len_cross };
+                let off = if fixed_cross && matches!(align, Align::Stretch | Align::Inherit) {
+                    0.0
+                } else {
+                    off
+                };
+                let rect = if horizontal {
+                    Rect::new(pos, cross0 + off, main_len, len_cross)
+                } else {
+                    Rect::new(cross0 + off, pos, len_cross, main_len)
+                };
+                self.place(c, rect);
+                pos += main_len + gap;
+                c = cn.next;
+            }
+        }
+        let _ = i;
+        (w, h)
+    }
+
+    fn stack(&mut self, i: u32, n: &Node, iw: f32, ih: f32, place: Option<Rect>) -> (f32, f32) {
+        let mut mw = 0.0f32;
+        let mut mh = 0.0f32;
+        let mut c = n.first;
+        while c != NIL {
+            let (cw, ch) = self.measure(c, iw, ih);
+            mw = mw.max(cw);
+            mh = mh.max(ch);
+            c = self.next(c);
+        }
+        if n.kind == Kind::Dialog {
+            mw = if iw.is_finite() { iw } else { mw };
+            mh = if ih.is_finite() { ih } else { mh };
+        }
+        if let Some(r) = place {
+            let default = if n.kind == Kind::Dialog {
+                Align::Center
+            } else {
+                Align::Stretch
+            };
+            let mut c = n.first;
+            while c != NIL {
+                let cn = self.tree.nodes[c as usize];
+                let (cw, ch) = self.measure(c, r.w, r.h);
+                let ax = if cn.self_x == Align::Inherit { default } else { cn.self_x };
+                let ay = if cn.self_y == Align::Inherit { default } else { cn.self_y };
+                let (x, w) = place_axis(ax, r.x, r.w, cw, set(cn.w));
+                let (y, h) = place_axis(ay, r.y, r.h, ch, set(cn.h));
+                self.place(c, Rect::new(x, y, w, h));
+                c = cn.next;
+            }
+        }
+        let _ = i;
+        (mw, mh)
+    }
+
+    fn grid(&mut self, i: u32, n: &Node, iw: f32, ih: f32, place: Option<Rect>) -> (f32, f32) {
+        let cols = n.count.max(1);
+        let gap = self.m.space(n.gap);
+        let cell_w = if iw.is_finite() {
+            ((iw - gap * (cols - 1) as f32) / cols as f32).max(0.0)
+        } else {
+            0.0
+        };
+        let mut total_h = 0.0f32;
+        let mut row_h = 0.0f32;
+        let mut k = 0u32;
+        let mut rows = 0u32;
+        let mut c = n.first;
+        while c != NIL {
+            let (_, ch) = self.measure(c, cell_w, ih);
+            row_h = row_h.max(ch);
+            k += 1;
+            if k % cols == 0 {
+                total_h += row_h;
+                rows += 1;
+                row_h = 0.0;
+            }
+            c = self.next(c);
+        }
+        if k % cols != 0 {
+            total_h += row_h;
+            rows += 1;
+        }
+        total_h += gap * rows.saturating_sub(1) as f32;
+        let used_w = cell_w * cols as f32 + gap * (cols - 1) as f32;
+        if let Some(r) = place {
+            let mut y = r.y;
+            let mut c = n.first;
+            while c != NIL {
+                let mut rh = 0.0f32;
+                let mut cc = c;
+                let mut j = 0;
+                while cc != NIL && j < cols {
+                    rh = rh.max(self.tree.nodes[cc as usize].size.1);
+                    cc = self.next(cc);
+                    j += 1;
+                }
+                let mut cc = c;
+                let mut j = 0;
+                while cc != NIL && j < cols {
+                    let x = r.x + j as f32 * (cell_w + gap);
+                    self.place(cc, Rect::new(x, y, cell_w, rh));
+                    cc = self.next(cc);
+                    j += 1;
+                }
+                c = cc;
+                y += rh + gap;
+            }
+        }
+        let _ = i;
+        (used_w, total_h)
+    }
+
+    fn wrap(&mut self, i: u32, n: &Node, iw: f32, ih: f32, place: Option<Rect>) -> (f32, f32) {
+        let gap = self.m.space(n.gap);
+        let mut x = 0.0f32;
+        let mut y = 0.0f32;
+        let mut line_h = 0.0f32;
+        let mut max_w = 0.0f32;
+        let mut c = n.first;
+        while c != NIL {
+            let (cw, ch) = self.measure(c, iw, ih);
+            if x > 0.0 && iw.is_finite() && x + cw > iw {
+                y += line_h + gap;
+                x = 0.0;
+                line_h = 0.0;
+            }
+            if let Some(r) = place {
+                self.place(c, Rect::new(r.x + x, r.y + y, cw, ch));
+            }
+            x += cw + gap;
+            max_w = max_w.max(x - gap);
+            line_h = line_h.max(ch);
+            c = self.next(c);
+        }
+        let _ = i;
+        (max_w, y + line_h)
+    }
+
+    pub fn place(&mut self, i: u32, rect: Rect) {
+        self.tree.nodes[i as usize].rect = rect;
+        let n = self.tree.nodes[i as usize];
+        let (px, py) = self.pads(&n);
+        let inner = Rect::new(
+            rect.x + px,
+            rect.y + py,
+            (rect.w - px * 2.0).max(0.0),
+            (rect.h - py * 2.0).max(0.0),
+        );
+        match n.kind {
+            Kind::Col | Kind::Row => {
+                self.flow_axis(i, &n, inner.w, inner.h, Some(inner));
+            }
+            Kind::Stack | Kind::Dialog => {
+                self.stack(i, &n, inner.w, inner.h, Some(inner));
+            }
+            Kind::Grid => {
+                self.grid(i, &n, inner.w, inner.h, Some(inner));
+            }
+            Kind::Wrap => {
+                self.wrap(i, &n, inner.w, inner.h, Some(inner));
+            }
+            Kind::Scroll => {
+                if n.first != NIL {
+                    let (cw, ch) = self.measure(n.first, inner.w, f32::INFINITY);
+                    let off = self.offsets.offset(n.id);
+                    self.tree.nodes[i as usize].aux = (ch, inner.h);
+                    self.place(n.first, Rect::new(inner.x, inner.y - off, inner.w.max(cw), ch));
+                }
+            }
+            Kind::VList => {
+                let row = n.aux.0;
+                let off = self.offsets.offset(n.id);
+                let mut k = n.count;
+                let mut c = n.first;
+                while c != NIL {
+                    let y = inner.y + k as f32 * row - off;
+                    let next = self.next(c);
+                    self.measure(c, inner.w, row);
+                    self.place(c, Rect::new(inner.x, y, inner.w, row));
+                    k += 1;
+                    c = next;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn place_axis(a: Align, start: f32, len: f32, natural: f32, fixed: bool) -> (f32, f32) {
+    match a {
+        Align::Stretch | Align::Inherit => {
+            if fixed {
+                (start, natural)
+            } else {
+                (start, len)
+            }
+        }
+        Align::Start => (start, natural),
+        Align::Center => (start + (len - natural) * 0.5, natural),
+        Align::End => (start + len - natural, natural),
+    }
+}
+
+pub fn first_child(t: &Tree, i: u32) -> u32 {
+    t.nodes[i as usize].first
+}
+
+pub fn subtree_end(t: &Tree, i: u32) -> u32 {
+    t.nodes[i as usize].end
+}
+
+#[allow(dead_code)]
+fn unused(l: &Layout, i: u32) -> (u32, u32) {
+    l.child_ids(i)
+}

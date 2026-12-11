@@ -194,6 +194,10 @@ impl Painter {
         self.items.len()
     }
 
+    pub fn dump(&self) -> String {
+        format!("{:?}", self.items)
+    }
+
     fn xf(&self) -> Transform {
         *self.transforms.last().unwrap()
     }

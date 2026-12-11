@@ -721,6 +721,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "glass_bench_widgets"
+version = "0.1.0"
+dependencies = [
+ "glass_bench_core",
+ "glass_bench_render",
+ "glass_bench_ui",
+]
+
+[[package]]
 name = "glyphon"
 version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

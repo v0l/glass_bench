@@ -1,0 +1,420 @@
+use glass_bench_render::Quality;
+use glass_bench_ui::Theme;
+
+use crate::effects::{Colors, Fx, Stack, SurfaceStyle, Tone};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Surface {
+    Panel,
+    Overlay,
+    Raised,
+    Field,
+    Row,
+    Pill,
+    Track,
+    Thumb,
+}
+
+pub const SURFACES: [Surface; 8] = [
+    Surface::Panel,
+    Surface::Overlay,
+    Surface::Raised,
+    Surface::Field,
+    Surface::Row,
+    Surface::Pill,
+    Surface::Track,
+    Surface::Thumb,
+];
+
+impl Surface {
+    pub fn index(self) -> usize {
+        self as usize
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Surface::Panel => "panel",
+            Surface::Overlay => "overlay",
+            Surface::Raised => "raised",
+            Surface::Field => "field",
+            Surface::Row => "row",
+            Surface::Pill => "pill",
+            Surface::Track => "track",
+            Surface::Thumb => "thumb",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Surface> {
+        SURFACES.iter().copied().find(|x| x.name() == s)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    pub theme: Theme,
+    pub quality: Quality,
+    pub unit: f32,
+    styles: [SurfaceStyle; 8],
+}
+
+fn paper(a: f32) -> Fx {
+    Fx::Fill {
+        tone: Tone::Paper,
+        a,
+    }
+}
+
+pub fn glass_stack(theme: &Theme, dark: f32) -> Stack {
+    let g = &theme.glass;
+    Stack::new()
+        .with(Fx::Blur {
+            amount: g.blur,
+            tone: Tone::Ink,
+            tint: dark,
+            solid: 0.9,
+        })
+        .with(paper(g.tint))
+        .with(Fx::Border {
+            tone: Tone::Paper,
+            w: g.ring_width,
+            a: g.ring_alpha,
+            grow: 0.0,
+        })
+}
+
+pub fn pill_style(theme: &Theme, rest: f32, glow: f32) -> SurfaceStyle {
+    let t = &theme.focus;
+    let mut focus = Stack::new();
+    if glow > 0.0 {
+        focus.push(Fx::Glow {
+            tone: Tone::Paper,
+            a: t.glow_alpha,
+            blur: glow,
+            grow: 0.0,
+        });
+    }
+    focus.push(paper(t.fill));
+    SurfaceStyle::new(Stack::new().with(paper(rest)))
+        .focus(focus)
+        .pointer_focus(
+            Stack::new()
+                .with(paper(t.pointer_rest_cap.max(rest)))
+                .with(Fx::Border {
+                    tone: Tone::Paper,
+                    w: t.pointer_ring_width,
+                    a: t.pointer_ring_alpha,
+                    grow: 1.0,
+                }),
+        )
+}
+
+impl Look {
+    pub fn cinema() -> Look {
+        Look::from_theme(Theme::cinema())
+    }
+
+    pub fn from_theme(theme: Theme) -> Look {
+        let c = &theme.card;
+        let raised = SurfaceStyle::new(Stack::new().with(Fx::Shadow {
+            tone: Tone::Black,
+            a: c.rest_shadow_alpha,
+            blur: c.rest_shadow_blur,
+            dx: 0.0,
+            dy: c.rest_shadow_dy,
+        }))
+        .focus(
+            Stack::new()
+                .with(Fx::Shadow {
+                    tone: Tone::Black,
+                    a: c.focus_shadow_alpha,
+                    blur: c.focus_shadow_blur + c.focus_shadow_gain,
+                    dx: 0.0,
+                    dy: c.focus_shadow_dy + c.focus_shadow_dy_gain,
+                })
+                .with(Fx::Glow {
+                    tone: Tone::Accent,
+                    a: c.glow_alpha,
+                    blur: c.glow_blur + c.glow_blur_gain,
+                    grow: c.glow_inflate,
+                }),
+        );
+        let field = pill_style(&theme, theme.text_input.rest_alpha, theme.text_input.glow_blur);
+        let row = pill_style(&theme, theme.list.zebra_alpha, theme.list.focus_glow);
+        let pill = pill_style(&theme, 0.0, theme.focus.tab_glow_blur);
+        let track = SurfaceStyle::new(Stack::new().with(paper(theme.slider.track_alpha)));
+        let thumb = SurfaceStyle::new(
+            Stack::new()
+                .with(Fx::Shadow {
+                    tone: Tone::Ink,
+                    a: theme.slider.thumb_shadow_alpha,
+                    blur: theme.slider.thumb_shadow_blur,
+                    dx: 0.0,
+                    dy: 0.0,
+                })
+                .with(paper(theme.slider.thumb_alpha)),
+        )
+        .focus(
+            Stack::new()
+                .with(Fx::Glow {
+                    tone: Tone::Paper,
+                    a: theme.slider.glow_alpha,
+                    blur: theme.slider.glow_blur,
+                    grow: 0.0,
+                })
+                .with(Fx::Shadow {
+                    tone: Tone::Ink,
+                    a: theme.slider.thumb_shadow_alpha,
+                    blur: theme.slider.thumb_shadow_blur,
+                    dx: 0.0,
+                    dy: 0.0,
+                })
+                .with(paper(theme.slider.thumb_alpha)),
+        );
+        Look {
+            theme,
+            quality: Quality::High,
+            unit: 1.0,
+            styles: [
+                SurfaceStyle::new(glass_stack(&theme, 0.3)),
+                SurfaceStyle::new(glass_stack(&theme, 0.35)),
+                raised,
+                field,
+                row,
+                pill,
+                track,
+                thumb,
+            ],
+        }
+    }
+
+    pub fn flat() -> Look {
+        let mut theme = Theme::daylight();
+        theme.name = "flat";
+        let mut look = Look::from_theme(theme);
+        let solid = |a: f32| {
+            Stack::new()
+                .with(Fx::Fill {
+                    tone: Tone::Ink,
+                    a,
+                })
+                .with(Fx::Border {
+                    tone: Tone::Paper,
+                    w: 1.0,
+                    a: 0.3,
+                    grow: 0.0,
+                })
+        };
+        look.set(Surface::Panel, SurfaceStyle::new(solid(0.96)));
+        look.set(Surface::Overlay, SurfaceStyle::new(solid(0.98)));
+        look.set(
+            Surface::Raised,
+            SurfaceStyle::new(solid(0.9)).focus(
+                Stack::new()
+                    .with(Fx::Fill {
+                        tone: Tone::Ink,
+                        a: 0.9,
+                    })
+                    .with(Fx::Border {
+                        tone: Tone::Accent,
+                        w: 3.0,
+                        a: 1.0,
+                        grow: 0.0,
+                    }),
+            ),
+        );
+        let ring = Stack::new()
+            .with(paper(0.9))
+            .with(Fx::Border {
+                tone: Tone::Accent,
+                w: 2.0,
+                a: 1.0,
+                grow: 0.0,
+            });
+        for s in [Surface::Row, Surface::Pill, Surface::Field] {
+            let rest = look.style(s).rest;
+            look.set(s, SurfaceStyle::new(rest).focus(ring).pointer_focus(ring));
+        }
+        look
+    }
+
+    pub fn neon() -> Look {
+        let mut theme = Theme::cinema();
+        theme.name = "neon";
+        theme.accent = glass_bench_core::Color::new(0.2, 0.95, 0.75, 1.0);
+        let mut look = Look::from_theme(theme);
+        let glow = |a: f32, blur: f32| {
+            Stack::new()
+                .with(Fx::Glow {
+                    tone: Tone::Accent,
+                    a,
+                    blur,
+                    grow: 2.0,
+                })
+                .with(Fx::Fill {
+                    tone: Tone::Accent,
+                    a: 0.9,
+                })
+        };
+        for s in [Surface::Row, Surface::Pill, Surface::Field] {
+            let rest = look.style(s).rest;
+            look.set(
+                s,
+                SurfaceStyle::new(rest)
+                    .focus(glow(0.9, 44.0))
+                    .pointer_focus(glow(0.9, 44.0)),
+            );
+        }
+        look.set(
+            Surface::Panel,
+            SurfaceStyle::new(
+                Stack::new()
+                    .with(Fx::Blur {
+                        amount: 1.0,
+                        tone: Tone::Ink,
+                        tint: 0.55,
+                        solid: 0.95,
+                    })
+                    .with(Fx::Gradient {
+                        from: Tone::Accent,
+                        to: Tone::Paper,
+                        a: 0.08,
+                        angle: 160.0,
+                    })
+                    .with(Fx::Border {
+                        tone: Tone::Accent,
+                        w: 1.5,
+                        a: 0.5,
+                        grow: 0.0,
+                    }),
+            ),
+        );
+        look
+    }
+
+    pub fn colors(&self) -> Colors {
+        Colors {
+            paper: self.theme.paper,
+            ink: self.theme.ink,
+            accent: self.theme.accent,
+        }
+    }
+
+    pub fn style(&self, s: Surface) -> &SurfaceStyle {
+        &self.styles[s.index()]
+    }
+
+    pub fn set(&mut self, s: Surface, style: SurfaceStyle) {
+        self.styles[s.index()] = style;
+    }
+
+    pub fn with_quality(mut self, q: Quality) -> Look {
+        self.quality = q;
+        self
+    }
+
+    pub fn from_text(base: Look, text: &str) -> Result<Look, String> {
+        let mut look = base;
+        let mut cur: Option<(Surface, String)> = None;
+        let mut styles: Vec<(Surface, SurfaceStyle)> = Vec::new();
+        for (n, raw) in text.lines().enumerate() {
+            let line = raw.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some(head) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                let (surf, state) = head
+                    .split_once('.')
+                    .ok_or_else(|| format!("line {}: expected surface.state", n + 1))?;
+                let surf = Surface::parse(surf)
+                    .ok_or_else(|| format!("line {}: unknown surface {surf}", n + 1))?;
+                if !styles.iter().any(|(s, _)| *s == surf) {
+                    styles.push((surf, SurfaceStyle::default()));
+                }
+                cur = Some((surf, state.to_string()));
+                continue;
+            }
+            let (_, state) = cur
+                .as_ref()
+                .ok_or_else(|| format!("line {}: entry before a section", n + 1))?;
+            let (surf, _) = cur.as_ref().unwrap();
+            let (key, val) = line
+                .split_once('=')
+                .ok_or_else(|| format!("line {}: expected key = value", n + 1))?;
+            if key.trim() != "fx" {
+                return Err(format!("line {}: unknown key {}", n + 1, key.trim()));
+            }
+            let entry = &mut styles.iter_mut().find(|(s, _)| s == surf).unwrap().1;
+            let slot = match state.as_str() {
+                "rest" => &mut entry.rest,
+                "hover" => entry.hover.get_or_insert_with(Stack::new),
+                "focus" => entry.focus.get_or_insert_with(Stack::new),
+                "pointer_focus" => entry.pointer_focus.get_or_insert_with(Stack::new),
+                "pressed" => entry.pressed.get_or_insert_with(Stack::new),
+                "disabled" => entry.disabled.get_or_insert_with(Stack::new),
+                other => return Err(format!("line {}: unknown state {other}", n + 1)),
+            };
+            for item in val.split('"').skip(1).step_by(2) {
+                slot.push(parse_fx(item).map_err(|e| format!("line {}: {e}", n + 1))?);
+            }
+        }
+        for (s, st) in styles {
+            look.set(s, st);
+        }
+        Ok(look)
+    }
+}
+
+fn num(w: &mut std::str::SplitWhitespace) -> Result<f32, String> {
+    w.next()
+        .ok_or_else(|| "missing number".to_string())?
+        .parse::<f32>()
+        .map_err(|e| e.to_string())
+}
+
+fn tone(w: &mut std::str::SplitWhitespace) -> Result<Tone, String> {
+    let t = w.next().ok_or_else(|| "missing tone".to_string())?;
+    Tone::parse(t).ok_or_else(|| format!("unknown tone {t}"))
+}
+
+fn parse_fx(s: &str) -> Result<Fx, String> {
+    let mut w = s.split_whitespace();
+    let kind = w.next().ok_or_else(|| "empty effect".to_string())?;
+    Ok(match kind {
+        "fill" => Fx::Fill {
+            tone: tone(&mut w)?,
+            a: num(&mut w)?,
+        },
+        "gradient" => Fx::Gradient {
+            from: tone(&mut w)?,
+            to: tone(&mut w)?,
+            a: num(&mut w)?,
+            angle: num(&mut w)?,
+        },
+        "border" => Fx::Border {
+            tone: tone(&mut w)?,
+            w: num(&mut w)?,
+            a: num(&mut w)?,
+            grow: num(&mut w)?,
+        },
+        "blur" => Fx::Blur {
+            amount: num(&mut w)?,
+            tone: tone(&mut w)?,
+            tint: num(&mut w)?,
+            solid: num(&mut w)?,
+        },
+        "shadow" => Fx::Shadow {
+            tone: tone(&mut w)?,
+            a: num(&mut w)?,
+            blur: num(&mut w)?,
+            dx: num(&mut w)?,
+            dy: num(&mut w)?,
+        },
+        "glow" => Fx::Glow {
+            tone: tone(&mut w)?,
+            a: num(&mut w)?,
+            blur: num(&mut w)?,
+            grow: num(&mut w)?,
+        },
+        other => return Err(format!("unknown effect {other}")),
+    })
+}

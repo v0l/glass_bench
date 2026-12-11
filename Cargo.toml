@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core", "fonts", "render", "ui", "glass_bench"]
+members = ["core", "fonts", "render", "ui", "widgets", "glass_bench"]
 
 [workspace.package]
 edition = "2024"
