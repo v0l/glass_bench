@@ -251,7 +251,9 @@ enum Batch {
         range: std::ops::Range<u32>,
     },
     Text(Vec<TextItem>),
-    Snapshot,
+    Snapshot {
+        region: Option<[f32; 4]>,
+    },
 }
 
 pub struct Renderer {
@@ -909,12 +911,14 @@ impl Renderer {
         });
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn blur_pass(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         pipeline: &wgpu::RenderPipeline,
         src: &wgpu::TextureView,
         dst: &wgpu::TextureView,
+        region: Option<[f32; 4]>,
         params: [f32; 4],
         label: &'static str,
     ) {
@@ -924,7 +928,15 @@ impl Renderer {
         bump(&self.work.pipeline_sets, 1);
         bump(&self.work.bind_group_sets, 1);
         bump(&self.work.bytes_uploaded, 16);
-        let dst_px = dst.texture().width() as u64 * dst.texture().height() as u64;
+        let (dw, dh) = (dst.texture().width(), dst.texture().height());
+        let scissor = region.map(|r| {
+            let x0 = ((r[0].clamp(0.0, 1.0) * dw as f32).floor() as u32).min(dw.saturating_sub(1));
+            let y0 = ((r[1].clamp(0.0, 1.0) * dh as f32).floor() as u32).min(dh.saturating_sub(1));
+            let x1 = ((r[2].clamp(0.0, 1.0) * dw as f32).ceil() as u32).clamp(x0 + 1, dw);
+            let y1 = ((r[3].clamp(0.0, 1.0) * dh as f32).ceil() as u32).clamp(y0 + 1, dh);
+            (x0, y0, x1 - x0, y1 - y0)
+        });
+        let dst_px = scissor.map_or(dw as u64 * dh as u64, |s| s.2 as u64 * s.3 as u64);
         let taps = match params[2] as u32 {
             0 => 4,
             1 => 5,
@@ -972,7 +984,11 @@ impl Renderer {
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    load: if scissor.is_some() {
+                        wgpu::LoadOp::Load
+                    } else {
+                        wgpu::LoadOp::Clear(wgpu::Color::BLACK)
+                    },
                     store: wgpu::StoreOp::Store,
                 },
             })],
@@ -981,12 +997,15 @@ impl Renderer {
             occlusion_query_set: None,
             multiview_mask: None,
         });
+        if let Some((x, y, w, h)) = scissor {
+            pass.set_scissor_rect(x, y, w, h);
+        }
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &bind, &[]);
         pass.draw(0..3, 0..1);
     }
 
-    fn run_blur(&mut self, encoder: &mut wgpu::CommandEncoder) {
+    fn run_blur(&mut self, encoder: &mut wgpu::CommandEncoder, region: Option<[f32; 4]>) {
         let (w, h) = self.target.as_ref().unwrap().size;
         self.ensure_glass((w, h));
         let passes = self.profile().blur_passes;
@@ -994,6 +1013,16 @@ impl Renderer {
         let g = self.glass.as_ref().unwrap();
         let scene = &self.target.as_ref().unwrap().view;
         let [half, quarter, eighth] = g.sizes;
+        let margin_x = 12.0 * g.divisor as f32 / w as f32;
+        let margin_y = 12.0 * g.divisor as f32 / h as f32;
+        let region = region.map(|r| {
+            [
+                r[0] - margin_x,
+                r[1] - margin_y,
+                r[2] + margin_x,
+                r[3] + margin_y,
+            ]
+        });
         let px = |s: (u32, u32), k: f32| [k / s.0 as f32, k / s.1 as f32, 0.0, 0.0];
         let this: &Renderer = self;
         this.blur_pass(
@@ -1001,6 +1030,7 @@ impl Renderer {
             pipe,
             scene,
             &g.full_half,
+            region,
             px((w, h), 1.0),
             "blur_down_half",
         );
@@ -1009,6 +1039,7 @@ impl Renderer {
             pipe,
             &g.full_half,
             &g.quarter,
+            region,
             px(half, 1.0),
             "blur_down_quarter",
         );
@@ -1017,6 +1048,7 @@ impl Renderer {
             pipe,
             &g.quarter,
             &g.eighth_a,
+            region,
             px(quarter, 1.0),
             "blur_down_small",
         );
@@ -1024,17 +1056,34 @@ impl Renderer {
             let mut hp = px(eighth, 1.0);
             hp[1] = 0.0;
             hp[2] = 1.0;
-            this.blur_pass(encoder, pipe, &g.eighth_a, &g.eighth_b, hp, "blur_h");
+            this.blur_pass(
+                encoder,
+                pipe,
+                &g.eighth_a,
+                &g.eighth_b,
+                region,
+                hp,
+                "blur_h",
+            );
             let mut vp = px(eighth, 1.0);
             vp[0] = 0.0;
             vp[2] = 1.0;
-            this.blur_pass(encoder, pipe, &g.eighth_b, &g.eighth_a, vp, "blur_v");
+            this.blur_pass(
+                encoder,
+                pipe,
+                &g.eighth_b,
+                &g.eighth_a,
+                region,
+                vp,
+                "blur_v",
+            );
         }
         this.blur_pass(
             encoder,
             pipe,
             &g.eighth_a,
             &g.eighth_b,
+            region,
             [0.0, 0.0, 2.0, 0.0],
             "blur_final",
         );
@@ -1077,9 +1126,37 @@ impl Renderer {
                 },
                 Item::Snapshot => {
                     if profile.blur {
-                        batches.push(Batch::Snapshot);
+                        batches.push(Batch::Snapshot { region: None });
                     }
                 }
+            }
+        }
+        let mut region: Option<[f32; 4]> = None;
+        for i in (0..batches.len()).rev() {
+            match &batches[i] {
+                Batch::Quads { tex, range, .. } if *tex == TextureId::GLASS => {
+                    for inst in &instances[range.start as usize..range.end as usize] {
+                        let u = inst.uv;
+                        region = Some(match region {
+                            Some(r) => [
+                                r[0].min(u[0]),
+                                r[1].min(u[1]),
+                                r[2].max(u[2]),
+                                r[3].max(u[3]),
+                            ],
+                            None => u,
+                        });
+                    }
+                }
+                Batch::Snapshot { .. } => match region.take() {
+                    Some(r) => {
+                        batches[i] = Batch::Snapshot { region: Some(r) };
+                    }
+                    None => {
+                        batches.remove(i);
+                    }
+                },
+                _ => {}
             }
         }
         batches
@@ -1163,8 +1240,12 @@ impl Renderer {
             } else {
                 1.5
             };
-            self.stats.kind_mpx[k] +=
-                (inst.rect[2] + pad * 2.0) * (inst.rect[3] + pad * 2.0) / 1.0e6;
+            let (tw_f, th_f) = (w as f32, h as f32);
+            let x0 = (inst.rect[0] - pad).max(0.0);
+            let y0 = (inst.rect[1] - pad).max(0.0);
+            let x1 = (inst.rect[0] + inst.rect[2] + pad).min(tw_f);
+            let y1 = (inst.rect[1] + inst.rect[3] + pad).min(th_f);
+            self.stats.kind_mpx[k] += (x1 - x0).max(0.0) * (y1 - y0).max(0.0) / 1.0e6;
             self.stats.kind_count[k] += 1;
         }
         let quad_px: f64 = self.stats.kind_mpx.iter().map(|m| *m as f64 * 1.0e6).sum();
@@ -1310,9 +1391,10 @@ impl Renderer {
         let order: Vec<usize> = (0..batches.len()).collect();
         while idx < order.len() {
             let b = &batches[idx];
-            if let Batch::Snapshot = b {
+            if let Batch::Snapshot { region } = b {
+                let region = *region;
                 drop(open.take());
-                self.run_blur(&mut encoder);
+                self.run_blur(&mut encoder, region);
                 idx += 1;
                 continue;
             }
@@ -1380,7 +1462,7 @@ impl Renderer {
                     text_i += 1;
                     draws += 1;
                 }
-                Batch::Snapshot => {}
+                Batch::Snapshot { .. } => {}
             }
             idx += 1;
         }
@@ -1490,6 +1572,7 @@ impl Renderer {
             pipe,
             src,
             view,
+            None,
             [0.0, 0.0, 2.0, 0.0],
             "present_blit",
         );

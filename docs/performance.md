@@ -146,6 +146,36 @@ Percentile CPU time on this desktop for the same scenes (thread CPU clock, rende
 
 Overdraw is quad area (with the shader's padding) over target pixels. The full set for 7 scenes, Low and High, glass on and off is `scripts/frame-baseline.txt`, which is also the regression gate input.
 
+## Fixes kept (steps A to C)
+
+Callgrind is exact for a fixed binary: two runs of the same build gave 14,828,563 and 14,828,597 instructions per frame for anim_cards (spread 34, 0.0002%). Every change below is far outside that. Instructions are per frame at 1280x720, glass on unless noted, render scale 1.0.
+
+| change | scene | before | after |
+|---|---|---|---|
+| text scale snapped to a ladder of half pixel steps across the string width (`ladder_scale` in `render/src/text.rs`), so moving and scaled cards reuse cached glyphs | anim_cards Low | 15,070,354 | 6,509,044 |
+| same | anim_cards High | 15,093,951 | 6,902,632 |
+| Low tier drops blur, shadow and glow (profile flags, applied once in `build_batches`, under every Painter call) | card_grid Low | 1,061,270 | 843,003 |
+| same | dialog Low | 361,666 | 155,526 |
+| same | toasts Low | 448,812 | 243,609 |
+| backdrop blur only for the blurred rect plus kernel margin (scissor on every blur pass), and no blur at all when no draw samples it | dialog High, target bytes written | 9,907,200 | 8,263,360 |
+
+anim_cards Low is now 39% of a 16.7 M cycle frame at IPC 1.0 (6,509,044 / 16,700,000), down from 90%. It is still the largest scene. What remains is first use glyph rasterisation at each ladder step, then atlas allocation (9%) and the rasteriser (21%) in the profile.
+
+The stills gate: A/A pixel diff between two runs of the old build is 0 on every gallery still (the renderer is deterministic), so the derived tolerance for unchanged scenes is 0. The new build differs from the old only where text is drawn at a scale other than 1 (scroll and settings parts, cinema and daylight, plus the two main gallery stills): max channel difference 224 on the scroll still, in at most 0.3% of pixels, all glyph edges. The golden showcase and the pinned SDR hash were re-blessed for that reason. The ladder step is half a pixel of error across the string width at most (steps of 1/(2 x width) in scale), the coarsest step that keeps the golden showcase close: the golden spread against the old image is max channel 65, 0.29% bad pixels, so the golden was re-blessed rather than loosened. This is a sub pixel glyph shift, not a layout change. Stills were read at 1280x720 and 390x844 and text and layout were intact; the 1920x1080 and 412x900 stills were produced and diffed with the same result but not all read.
+
+Low now costs, counted at 1280x720 (card_grid, glass on): passes 1 (High 10), blur passes 0 (High 8), draws 93 (High 113), render target bytes 3.7 M (High 7.8 M), texture bytes sampled 1.5 M (High 3.4 M), render path allocations 394 (High 771), overdraw 4.8 (High 6.3). The fallback for a blurred backdrop at Low is no quad at all in the painter; the tinted fill that follows the blur in `glass` still draws. The widget layer's ladder (tinted fill for backdrop blur, shadow and glow dropped) is therefore what Low does underneath. Gradient to first colour and noise dropped are the widget layer's expansion and are not done here.
+
+The overdraw number in the counted tables changed definition: it is now clipped to the target, because a full screen scrim written as a 20000 pixel square counted 437 times in the dialog scene. Compare overdraw only within the new baseline file.
+
+## Not done yet (steps C reuse, D, E on boards)
+
+- Reusing the blurred result when nothing behind it moved.
+- Cutting overdraw on the 4K card grid (shadow quads larger than the card, covered draws, front to back sorting) and the render scale review.
+- GPU times on the M1 Pro and RTX 2060 after these changes (the scratch boxes were cleaned up after step 1).
+- A shared counting allocator test util: the widget branch has none yet, so the counter lives in `frame_bench` only.
+- One unrelated failing test on the baseline commit as well: `a_long_toast_wraps_inside_the_stack_rect_and_never_leaves_it` in `ui/tests/toast.rs` (filed as a separate issue).
+- The Pi 2 binary is a static musl hard float build (`armv7-unknown-linux-musleabihf`), used for the CPU only bench because no hard float glibc cross compiler is installed. Kept on purpose.
+
 ## Reading of the baseline
 
 - The Low tier is not much cheaper than High. Low only changes the blur divisor (16 against 4) and passes (1 against 2). It still draws shadows, glows and the full blur chain (three down samples, a horizontal and vertical pass, and a final copy). Medium and Low measured the same within noise on the M1 Pro and RTX 2060 at 1080p, so the blur tail is not where the GPU time goes on those.
