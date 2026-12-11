@@ -151,6 +151,60 @@ fn everything(r: &mut Renderer, skin: &Skin) -> (Painter, Regions) {
 }
 
 #[test]
+fn an_opaque_backdrop_gradient_is_one_layer_with_the_same_pixels() {
+    let mut r = renderer();
+    let th = Theme::cinema();
+    let from = th.accent.mix(th.ink, 0.5).alpha(1.0);
+    let area = Rect::new(0.0, 0.0, 320.0, 180.0);
+    let mut two = Painter::new(320.0, 180.0);
+    two.fill(area, 0.0, th.ink);
+    two.gradient(area, 0.0, from, th.ink, 100.0);
+    let mut one = Painter::new(320.0, 180.0);
+    backdrop_gradient(&mut one, area, th.ink, from, th.ink, 100.0);
+    let a = pixels(&mut r, &two);
+    let b = pixels(&mut r, &one);
+    let again = pixels(&mut r, &two);
+    assert!(a == again);
+    assert_eq!(differing(&a, &b, area), 0);
+}
+
+fn max_channel_diff(a: &(u32, Vec<u8>), b: &(u32, Vec<u8>)) -> u8 {
+    a.1.iter()
+        .zip(&b.1)
+        .map(|(x, y)| x.abs_diff(*y))
+        .max()
+        .unwrap_or(0)
+}
+
+#[test]
+fn a_translucent_backdrop_gradient_keeps_both_layers() {
+    let mut r = renderer();
+    let th = Theme::cinema();
+    let area = Rect::new(0.0, 0.0, 320.0, 180.0);
+    let from = th.accent.alpha(0.35);
+    let mut two = Painter::new(320.0, 180.0);
+    two.fill(area, 0.0, th.ink);
+    two.gradient(area, 0.0, from, th.ink, 100.0);
+    let mut helper = Painter::new(320.0, 180.0);
+    backdrop_gradient(&mut helper, area, th.ink, from, th.ink, 100.0);
+    let mut merged = Painter::new(320.0, 180.0);
+    merged.gradient(
+        area,
+        0.0,
+        th.ink.mix(th.accent, 0.35).alpha(1.0),
+        th.ink,
+        100.0,
+    );
+    let a = pixels(&mut r, &two);
+    let aa = pixels(&mut r, &two);
+    assert_eq!(max_channel_diff(&a, &aa), 0);
+    assert_eq!(differing(&a, &pixels(&mut r, &helper), area), 0);
+    let m = pixels(&mut r, &merged);
+    eprintln!("merge max channel diff {}", max_channel_diff(&a, &m));
+    assert!(max_channel_diff(&a, &m) > 8);
+}
+
+#[test]
 fn every_component_changes_pixels_between_the_two_themes() {
     let mut r = renderer();
     let (pc, regions) = everything(&mut r, &Skin::new(Theme::cinema()));

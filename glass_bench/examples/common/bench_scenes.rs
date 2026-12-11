@@ -3,6 +3,7 @@ use glass_bench::core::settings::{Category, Row, SettingsModel};
 use glass_bench::render::showcase::checker_texture;
 use glass_bench::render::{Painter, Renderer, TextAlign, TextStyle, TextureId};
 use glass_bench::ui::{
+    backdrop_gradient,
     CardArt, CardImage, CardLook, ColumnWidth, ListMetrics, ListView, ScrollState, SettingsView,
     ToastConfig, ToastSpec, ToastStack, card, column_rects, dialog, dialog_layout, glass,
     layout_toasts_broken, list_view, measure_toasts, tab_bar, toast_stack,
@@ -33,10 +34,10 @@ impl Assets {
 
 fn backdrop(p: &mut Painter, skin: &Skin, w: f32, h: f32) {
     let th = skin.theme;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
-    p.gradient(
+    backdrop_gradient(
+        p,
         Rect::new(0.0, 0.0, w, h),
-        0.0,
+        th.ink,
         th.accent.alpha(0.35),
         th.ink,
         100.0,

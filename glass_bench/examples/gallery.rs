@@ -14,10 +14,10 @@ use glass_bench::ui::{ChartData, ChartKind, bar_chart, chart_layout, line_chart}
 use glass_bench::ui::{
     ColumnWidth, ListMetrics, ListView, Overflow, ScrollState, Segment, SegmentWidth,
     SegmentedConfig, SegmentedState, SliderSpec, SliderState, StepperState, TextInputOptions,
-    TextInputState, ToastConfig, ToastSpec, ToastStack, blur_ramp, button, column_rects, glass,
-    layout_segments, layout_toasts_broken, list_view, measure_segments, measure_toasts, message,
-    pill, segmented_control, skeleton_row, slider, slider_layout, stepper, stepper_layout, tab_bar,
-    text_input, text_input_layout, text_input_with, toast, toast_stack,
+    TextInputState, ToastConfig, ToastSpec, ToastStack, backdrop_gradient, blur_ramp, button,
+    column_rects, glass, layout_segments, layout_toasts_broken, list_view, measure_segments,
+    measure_toasts, message, pill, segmented_control, skeleton_row, slider, slider_layout, stepper,
+    stepper_layout, tab_bar, text_input, text_input_layout, text_input_with, toast, toast_stack,
 };
 use glass_bench::{
     Color, FocusAnim, Gpu, Key, Painter, Rect, Renderer, Scale, Skin, TextStyle, Theme,
@@ -29,10 +29,10 @@ fn gallery(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     let th = skin.theme;
     let sc = Scale::fit(w, h, 1080.0, 1500.0);
     let mut p = Painter::new(w, h);
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
-    p.gradient(
+    backdrop_gradient(
+        &mut p,
         Rect::new(0.0, 0.0, w, h),
-        0.0,
+        th.ink,
         th.accent.alpha(0.35),
         th.ink,
         100.0,
@@ -103,10 +103,10 @@ fn gallery(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
 fn list_scene(skin: &Skin, w: f32, h: f32, row_h: f32, loading: Option<f32>) -> Painter {
     let th = skin.theme;
     let mut p = Painter::new(w, h);
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
-    p.gradient(
+    backdrop_gradient(
+        &mut p,
         Rect::new(0.0, 0.0, w, h),
-        0.0,
+        th.ink,
         th.accent.alpha(0.35),
         th.ink,
         100.0,
@@ -176,10 +176,10 @@ fn list_scene(skin: &Skin, w: f32, h: f32, row_h: f32, loading: Option<f32>) -> 
 fn controls_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let th = skin.theme;
     let mut p = Painter::new(w, h);
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
-    p.gradient(
+    backdrop_gradient(
+        &mut p,
         Rect::new(0.0, 0.0, w, h),
-        0.0,
+        th.ink,
         th.accent.alpha(0.35),
         th.ink,
         100.0,
@@ -211,10 +211,10 @@ fn controls_scene(skin: &Skin, w: f32, h: f32) -> Painter {
 fn chart_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let th = skin.theme;
     let mut p = Painter::new(w, h);
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
-    p.gradient(
+    backdrop_gradient(
+        &mut p,
         Rect::new(0.0, 0.0, w, h),
-        0.0,
+        th.ink,
         th.accent.alpha(0.35),
         th.ink,
         100.0,
@@ -260,10 +260,10 @@ fn chart_dense_scene(skin: &Skin, w: f32, h: f32) -> Painter {
 fn input_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
     let th = skin.theme;
     let mut p = Painter::new(w, h);
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
-    p.gradient(
+    backdrop_gradient(
+        &mut p,
         Rect::new(0.0, 0.0, w, h),
-        0.0,
+        th.ink,
         th.accent.alpha(0.35),
         th.ink,
         100.0,
@@ -322,10 +322,10 @@ fn input_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
 fn segmented_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32, overflow: Overflow) -> Painter {
     let th = skin.theme;
     let mut p = Painter::new(w, h);
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
-    p.gradient(
+    backdrop_gradient(
+        &mut p,
         Rect::new(0.0, 0.0, w, h),
-        0.0,
+        th.ink,
         th.accent.alpha(0.35),
         th.ink,
         100.0,
@@ -394,10 +394,10 @@ fn segmented_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32, overflow: Over
 fn toast_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
     let th = skin.theme;
     let mut p = Painter::new(w, h);
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
-    p.gradient(
+    backdrop_gradient(
+        &mut p,
         Rect::new(0.0, 0.0, w, h),
-        0.0,
+        th.ink,
         th.accent.alpha(0.35),
         th.ink,
         100.0,

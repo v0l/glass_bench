@@ -4,8 +4,8 @@ use glass_bench::core::scroll::{Axis, ScrollSource};
 use glass_bench::core::settings::{Category, Row, SettingsModel};
 use glass_bench::render::{Painter, Renderer, TextStyle};
 use glass_bench::ui::{
-    ScrollController, ScrollViewStyle, SettingsView, back_pill, back_pill_layout, dialog,
-    dialog_layout, focus_key, keyboard, keyboard_layout, scroll_view,
+    ScrollController, ScrollViewStyle, SettingsView, back_pill, back_pill_layout,
+    backdrop_gradient, dialog, dialog_layout, focus_key, keyboard, keyboard_layout, scroll_view,
 };
 use glass_bench::{Rect, Scale, Skin};
 
@@ -18,10 +18,10 @@ pub const SIZES: [(&str, f32, f32); 4] = [
 
 fn backdrop(p: &mut Painter, skin: &Skin, w: f32, h: f32) {
     let th = skin.theme;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
-    p.gradient(
+    backdrop_gradient(
+        p,
         Rect::new(0.0, 0.0, w, h),
-        0.0,
+        th.ink,
         th.accent.alpha(0.35),
         th.ink,
         100.0,

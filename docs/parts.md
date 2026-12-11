@@ -29,7 +29,7 @@ Columns: module, crate, what it is, example file and scene function, test files 
 | `back_pill` | ui | labelled Back pill, 44 dp target | gallery.rs scroll_scene | tests/scroll_nav.rs |
 | `card` | ui | card | hello.rs main | tests/components.rs |
 | `chart` | ui | line and bar charts | gallery.rs chart_scene | tests/chart.rs |
-| `components` | ui | glass panel, pill focus, tabs, button, message, skeleton, toast | gallery.rs gallery | tests/components.rs tests/adoption.rs |
+| `components` | ui | glass panel, pill focus, tabs, button, message, skeleton, toast, backdrop gradient | gallery.rs gallery | tests/components.rs tests/adoption.rs |
 | `dialog` | ui | panel frame, scrim, dialog | gallery.rs dialog_scene | tests/dialog.rs |
 | `input` | ui | text input component and measure trait | gallery.rs input_scene | tests/text_input.rs |
 | `keyboard` | ui | key layout and painter | gallery.rs keyboard_scene | tests/keyboard.rs |

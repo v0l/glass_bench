@@ -90,6 +90,22 @@ pub fn blur_ramp(p: &mut Painter, rect: Rect, bands: usize) {
     }
 }
 
+pub fn backdrop_gradient(
+    p: &mut Painter,
+    rect: Rect,
+    base: Color,
+    from: Color,
+    to: Color,
+    angle_deg: f32,
+) {
+    if from.a >= 1.0 && to.a >= 1.0 {
+        p.gradient(rect, 0.0, from, to, angle_deg);
+    } else {
+        p.fill(rect, 0.0, base);
+        p.gradient(rect, 0.0, from, to, angle_deg);
+    }
+}
+
 pub fn contrast_ratio(a: Color, b: Color) -> f32 {
     fn lin(c: f32) -> f32 {
         if c <= 0.03928 {

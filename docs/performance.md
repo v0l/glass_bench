@@ -221,18 +221,28 @@ The High column fell with the blur reuse (dialog High 427,137 to 185,980) becaus
 
 Per kind pixels shaded per frame, clipped to the target (the screen is 921,600 pixels): fill 3,464,762 (3.76 screens), shadow 1,339,875 at High and 0 at Low, ring 212,827, image 432,806, shine 350,661. Overdraw is 6.29 at High and 4.77 at Low. The causes in order: filled quads (two full screen backdrop layers, the glass panel fills and the card gradients), then shadow quads at High (a shadow quad is the card grown by three sigma plus two pixels, so about 2.4 times a card at the focus blur), then images. Moving cards: shadows are 5.19 M pixels of 11.37 M at High, which is why Low drops that to 6.11 M. Not cut: the two full screen layers cannot be merged without changing the gradient alpha, and front to back sorting needs opaque cards, which the cinema theme does not use. The honest status of D is that it is diagnosed and Low already removes the shadow share; nothing further was changed.
 
-### Option measurement: merged backdrop layers (card_grid, noop backend, glass on)
+### Overdraw options, measured on the CPU side (card_grid, noop backend, glass on)
 
-Trial only, not adopted: the bench scene's two full screen layers (ink fill, then accent at 0.35 alpha to ink gradient) were replaced by one opaque gradient from the premixed start colour (ink plus 0.35 of accent minus ink) to ink. The result is the same colours by construction, since the first layer is opaque. Counted per frame, render scale as stated:
+Every number is per frame at the stated render scale. The TV renders the UI at 1080p, so the 1920x1080 rows are the TV rows. Callgrind instructions per frame at 1280x720 are the scene build and record cost.
 
-| render scale | tier | px_fill before | px_fill after | overdraw before | overdraw after | quad pixels before | after |
-|---|---|---|---|---|---|---|---|
-| 1280x720 | low | 3,464,762 | 2,543,164 | 4.77 | 3.77 | 4,391,786 | 3,470,188 |
-| 1280x720 | high | 3,464,762 | 2,543,164 | 6.29 | 5.29 | 5,800,932 | 4,879,334 |
-| 3840x2160 | low | 30,864,460 | 22,570,066 | 4.71 | 3.71 | 39,041,299 | 30,746,905 |
-| 3840x2160 | high | 30,864,460 | 22,570,066 | 6.21 | 5.21 | 51,494,839 | 43,200,446 |
+| render scale | tier | px_fill | px_shadow | px_image | px_shine | quad pixels | overdraw | render target bytes |
+|---|---|---|---|---|---|---|---|---|
+| 1280x720 | low | 3,464,762 | 0 | 363,535 | 350,661 | 4,391,786 | 4.77 | 3,686,400 |
+| 1280x720 | high | 3,464,762 | 1,339,875 | 432,806 | 350,661 | 5,800,932 | 6.29 | 7,372,800 |
+| 1920x1080 | low | 7,755,812 | 0 | 810,512 | 781,665 | 9,820,768 | 4.74 | 8,294,400 |
+| 1920x1080 | high | 7,755,812 | 2,988,950 | 963,481 | 781,665 | 12,962,687 | 6.25 | 16,588,800 |
+| 3840x2160 | low | 30,864,460 | 0 | 3,212,416 | 3,097,503 | 39,041,299 | 4.71 | 33,177,600 |
+| 3840x2160 | high | 30,864,460 | 11,853,211 | 3,812,745 | 3,097,503 | 51,494,839 | 6.21 | 66,355,200 |
 
-One screen of overdraw less and one screen of fill (0.92 M pixels at 720p, 8.3 M at 4K) for the same draw count. Render target bytes written are unchanged (3,686,400 at 720p Low), since that counter is per pass, not per quad. Callgrind instructions per frame at 1280x720 are unchanged (Low 30,450,727 to 30,441,887, High 31,671,621 to 31,665,446), so the CPU side is neutral and the gain is fill only. Merging is exact when the first layer is opaque, so no pixel diff tolerance is needed for that case; a theme whose base layer is translucent cannot use it. The painter has no merge call, so the change belongs in the app or widget backdrop helper, not the renderer. The opaque card path, the depth or stencil attachment question and the clipped shine and image quads need the Pi 4 numbers and are not started.
+Instructions per frame at 1280x720: Low 30,450,944, High 31,671,989.
+
+**1. Merging the two backdrop layers.** The bench and gallery backdrop is an opaque ink fill under a gradient from accent at 0.35 alpha to opaque ink. Replacing both with one gradient from a premixed start colour is not exact: the layer alpha runs from 0.35 to 1.0 while the colour runs from accent to ink, so the result over ink is quadratic in the gradient position and no two stop gradient matches it. The measured maximum channel difference of the premixed merge against the two layer render is 35 of 255, against 0 between two identical renders (the A/A diff), so a tolerance of zero applies and the premixed merge is rejected for a translucent first colour. The kept API is `backdrop_gradient` in `ui`: when both gradient colours are opaque it draws one layer (exact, zero differing pixels in `an_opaque_backdrop_gradient_is_one_layer_with_the_same_pixels`), otherwise it draws the base fill and the gradient as before (`a_translucent_backdrop_gradient_keeps_both_layers`). The gallery and bench scenes call it, so with the cinema backdrop their counted work and stills are unchanged (the table above). An app whose backdrop colours are both opaque saves one screen of fill and of overdraw: 0.92 M pixels at 720p, 2.07 M at 1080p, 8.29 M at 4K, with no change in render target bytes, since that counter is per pass.
+
+**2. Shine and image quads clipped to the card rect.** Shine is already drawn under a clip of the card rect, and image quads are the card rect plus the 1.5 pixel anti aliasing pad the shader needs for the edge. The only area left to cut is that pad, 3 times (w + h) plus 9 pixels per quad. For a card of 240 by 360 at 1080p that is 1,809 of 86,400 pixels, 2.1 percent of the image and shine share, about 0.04 screens in total, and the edge coverage would be lost. Not adopted.
+
+**3. Skipping fully covered cards.** In the card grid no card is covered by an opaque surface: cards sit on the glass panel row and the backdrop only, and the cinema card fill is translucent. There is nothing to skip, so nothing was changed. A scene with an opaque dialog over a grid would qualify, and that needs a covered test over the painter item list, which is not built.
+
+**4. Opaque card path and a depth or stencil attachment, CPU side numbers.** Front to back drawing with early depth rejection saves the pixels of each opaque quad hidden behind a later opaque quad. The cinema card fill is translucent, so the saved fill is 0 for the cinema grid today. The upper bound for an opaque fill theme is the fill share of the frame less one screen: 2,543,164 pixels at 720p, 5,834,212 at 1080p, 22,570,066 at 4K. The cost of a depth attachment is w times h times bytes per pixel times the passes that use it, plus a clear: Depth16 is 4,147,200 bytes per pass at 1080p and 16,588,800 at 4K. On a tile GPU the attachment stays on chip when it is not stored, so the real cost is the per fragment test over all quad pixels (the table), not the bytes. Break even is saved fragments times the fragment cost against the quad pixels times the depth test cost, and only the Pi 4 run can supply those two costs. No Pi result is guessed here.
 
 ### Board runs (filled in from `scripts/run-bench-on-board.sh`)
 

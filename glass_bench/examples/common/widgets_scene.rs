@@ -1,6 +1,7 @@
 use glass_bench::core::nav::NavStack;
 use glass_bench::core::settings::{Category, Row, SettingsModel};
 use glass_bench::render::{Painter, Renderer};
+use glass_bench::ui::backdrop_gradient;
 use glass_bench::widgets::settings::PITCH_DP;
 use glass_bench::widgets::{
     Align, Id, Look, Query, Responses, Role, SettingsScreen, Space, Tree, Ui,
@@ -142,10 +143,10 @@ pub fn browse_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {
     }
     let mut p = Painter::new(w, h);
     let th = ui.look.theme;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
-    p.gradient(
+    backdrop_gradient(
+        &mut p,
         Rect::new(0.0, 0.0, w, h),
-        0.0,
+        th.ink,
         th.accent.alpha(0.35),
         th.ink,
         100.0,
@@ -183,10 +184,10 @@ pub fn widgets_scene(r: &mut Renderer, look: Look, w: f32, h: f32, dialog: bool)
     }
     let mut p = Painter::new(w, h);
     let th = ui.look.theme;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
-    p.gradient(
+    backdrop_gradient(
+        &mut p,
         Rect::new(0.0, 0.0, w, h),
-        0.0,
+        th.ink,
         th.accent.alpha(0.35),
         th.ink,
         100.0,
