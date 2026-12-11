@@ -38,6 +38,68 @@ struct FieldEntry {
     seen: u32,
 }
 
+#[derive(Clone, Copy, Default)]
+struct Memo {
+    key: u32,
+    len: u32,
+    size: (f32, f32),
+}
+
+const MEMO_SLOTS: usize = 1024;
+
+struct Cached<'a> {
+    inner: &'a mut dyn Measurer,
+    table: &'a mut Vec<Memo>,
+    used: &'a mut usize,
+}
+
+impl Measurer for Cached<'_> {
+    fn measure(&mut self, text: &str, size: f32, weight: u16, max_w: f32) -> (f32, f32) {
+        let mut h: u32 = 0x811c_9dc5;
+        for b in text.as_bytes() {
+            h = (h ^ *b as u32).wrapping_mul(0x0100_0193);
+        }
+        for v in [size.to_bits(), weight as u32, max_w.to_bits()] {
+            h = (h ^ v).wrapping_mul(0x0100_0193);
+            h ^= h >> 15;
+        }
+        let key = h | 1;
+        let mask = MEMO_SLOTS - 1;
+        let mut slot = h as usize & mask;
+        for _ in 0..8 {
+            let e = self.table[slot];
+            if e.key == key && e.len == text.len() as u32 {
+                return e.size;
+            }
+            if e.key == 0 {
+                break;
+            }
+            slot = (slot + 1) & mask;
+        }
+        let out = self.inner.measure(text, size, weight, max_w);
+        if *self.used > MEMO_SLOTS * 3 / 4 {
+            for e in self.table.iter_mut() {
+                *e = Memo::default();
+            }
+            *self.used = 0;
+            slot = h as usize & mask;
+        }
+        for _ in 0..8 {
+            if self.table[slot].key == 0 {
+                self.table[slot] = Memo {
+                    key,
+                    len: text.len() as u32,
+                    size: out,
+                };
+                *self.used += 1;
+                break;
+            }
+            slot = (slot + 1) & mask;
+        }
+        out
+    }
+}
+
 struct Offs<'a>(&'a [ScrollEntry]);
 
 impl Offsets for Offs<'_> {
@@ -142,6 +204,8 @@ pub struct Ui {
     focus_moved_by_key: bool,
     pub cost: Cost,
     probe: Node,
+    memo: Vec<Memo>,
+    memo_used: usize,
     clip_end: Vec<u32>,
     scale_end: Vec<u32>,
 }
@@ -188,6 +252,8 @@ impl Ui {
             focus_moved_by_key: false,
             cost: Cost::default(),
             probe: Node::probe(),
+            memo: vec![Memo::default(); MEMO_SLOTS],
+            memo_used: 0,
             clip_end: Vec::new(),
             scale_end: Vec::new(),
         }
@@ -371,10 +437,15 @@ impl Ui {
         let m = Metrics::of(&self.look.theme);
         {
             let offs = Offs(&self.scrolls);
+            let mut cached = Cached {
+                inner: meas,
+                table: &mut self.memo,
+                used: &mut self.memo_used,
+            };
             let mut l = Layout {
                 tree: &mut tree,
                 m: &m,
-                meas,
+                meas: &mut cached,
                 offsets: &offs,
             };
             l.run();

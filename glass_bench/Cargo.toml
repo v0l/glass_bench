@@ -52,5 +52,9 @@ name = "frame_bench"
 required-features = ["bundled-fonts", "noop"]
 
 [[example]]
+name = "widget_cost"
+required-features = ["bundled-fonts", "noop"]
+
+[[example]]
 name = "hello"
 required-features = ["bundled-fonts"]

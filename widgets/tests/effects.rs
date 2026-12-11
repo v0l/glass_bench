@@ -94,11 +94,30 @@ fn quality_low_drops_blur_and_keeps_tinted_fill() {
     let l = run(&low, Surface::Panel, &Weights::rest(), 20.0);
     assert!(Cost::of(&h).blur == 1);
     assert_eq!(Cost::of(&l).blur, 0);
-    assert!(
-        l.iter()
-            .any(|c| matches!(c, Cmd::Fill { color, .. } if color.a > 0.5))
-    );
+    assert!(l.iter().any(|c| matches!(c, Cmd::Fill { .. })));
     assert!(l.iter().any(|c| matches!(c, Cmd::Ring { .. })));
+}
+
+#[test]
+fn expansion_under_every_tier_equals_high_minus_what_the_painter_profile_drops() {
+    let w = Weights::focused(1.0);
+    for q in [Quality::High, Quality::Medium, Quality::Low] {
+        let p = q.profile();
+        for s in glass_bench_widgets::look::SURFACES {
+            let high = run(&Look::cinema(), s, &w, 12.0);
+            let expect: Vec<Cmd> = high
+                .into_iter()
+                .filter(|c| match c {
+                    Cmd::Blur { .. } => p.blur,
+                    Cmd::Shadow { .. } => p.shadow,
+                    Cmd::Glow { .. } => p.glow,
+                    _ => true,
+                })
+                .collect();
+            let got = run(&Look::cinema().with_quality(q), s, &w, 12.0);
+            assert_eq!(got, expect, "{q:?} {s:?}");
+        }
+    }
 }
 
 #[test]
@@ -185,7 +204,7 @@ fn state_stacks_inherit_rest_when_missing() {
 #[test]
 fn theme_text_loads_two_looks_that_differ() {
     let a = "[panel.rest]\nfx = \"fill ink 0.9\" \"border paper 1 0.3 0\"\n";
-    let b = "[panel.rest]\nfx = \"blur 1 ink 0.4 0.9\" \"fill paper 0.05\"\n";
+    let b = "[panel.rest]\nfx = \"blur 1 ink 0.4\" \"fill paper 0.05\"\n";
     let la = Look::from_text(Look::cinema(), a).unwrap();
     let lb = Look::from_text(Look::cinema(), b).unwrap();
     let ca = run(&la, Surface::Panel, &Weights::rest(), 10.0);

@@ -77,7 +77,6 @@ pub enum Fx {
         amount: f32,
         tone: Tone,
         tint: f32,
-        solid: f32,
     },
     Shadow {
         tone: Tone,
@@ -131,7 +130,6 @@ impl Fx {
                 amount,
                 tone,
                 tint: 0.0,
-                solid: 0.0,
             },
             Fx::Shadow {
                 tone, blur, dx, dy, ..
@@ -183,20 +181,13 @@ impl Fx {
                 Fx::Blur {
                     amount: m0,
                     tint: t0,
-                    solid: s0,
                     ..
                 },
-                Fx::Blur {
-                    amount,
-                    tone,
-                    tint,
-                    solid,
-                },
+                Fx::Blur { amount, tone, tint },
             ) => Fx::Blur {
                 amount: lerp(m0, amount, t),
                 tone,
                 tint: lerp(t0, tint, t),
-                solid: lerp(s0, solid, t),
             },
             (
                 Fx::Shadow {
@@ -523,6 +514,7 @@ pub fn expand_stack(
     quality: Quality,
     out: &mut Vec<Cmd>,
 ) {
+    let profile = quality.profile();
     for fx in stack.as_slice() {
         match *fx {
             Fx::Fill { tone, a } => {
@@ -537,21 +529,13 @@ pub fn expand_stack(
             Fx::Gradient { from, to, a, angle } => {
                 if a > MIN_ALPHA {
                     let c0 = colors.tone(from).alpha(a);
-                    if quality == Quality::Low {
-                        out.push(Cmd::Fill {
-                            rect,
-                            radius,
-                            color: c0,
-                        });
-                    } else {
-                        out.push(Cmd::Gradient {
-                            rect,
-                            radius,
-                            from: c0,
-                            to: colors.tone(to).alpha(a),
-                            angle,
-                        });
-                    }
+                    out.push(Cmd::Gradient {
+                        rect,
+                        radius,
+                        from: c0,
+                        to: colors.tone(to).alpha(a),
+                        angle,
+                    });
                 }
             }
             Fx::Border { tone, w, a, grow } => {
@@ -565,35 +549,20 @@ pub fn expand_stack(
                     });
                 }
             }
-            Fx::Blur {
-                amount,
-                tone,
-                tint,
-                solid,
-            } => {
-                if quality == Quality::Low {
-                    if solid > MIN_ALPHA {
-                        out.push(Cmd::Fill {
-                            rect,
-                            radius,
-                            color: colors.tone(tone).alpha(solid),
-                        });
-                    }
-                } else {
-                    if amount > MIN_ALPHA {
-                        out.push(Cmd::Blur {
-                            rect,
-                            radius,
-                            amount,
-                        });
-                    }
-                    if tint > MIN_ALPHA {
-                        out.push(Cmd::Fill {
-                            rect,
-                            radius,
-                            color: colors.tone(tone).alpha(tint),
-                        });
-                    }
+            Fx::Blur { amount, tone, tint } => {
+                if profile.blur && amount > MIN_ALPHA {
+                    out.push(Cmd::Blur {
+                        rect,
+                        radius,
+                        amount,
+                    });
+                }
+                if tint > MIN_ALPHA {
+                    out.push(Cmd::Fill {
+                        rect,
+                        radius,
+                        color: colors.tone(tone).alpha(tint),
+                    });
                 }
             }
             Fx::Shadow {
@@ -603,7 +572,7 @@ pub fn expand_stack(
                 dx,
                 dy,
             } => {
-                if a > MIN_ALPHA && quality != Quality::Low {
+                if a > MIN_ALPHA && profile.shadow {
                     out.push(Cmd::Shadow {
                         rect,
                         radius,
@@ -620,13 +589,12 @@ pub fn expand_stack(
                 blur,
                 grow,
             } => {
-                if a > MIN_ALPHA && quality != Quality::Low {
+                if a > MIN_ALPHA && profile.glow {
                     let g = grow * unit;
-                    let k = if quality == Quality::Medium { 0.5 } else { 1.0 };
                     out.push(Cmd::Glow {
                         rect: rect.inflate(g),
                         radius: radius + g,
-                        blur: blur * unit * k,
+                        blur: blur * unit,
                         color: colors.tone(tone).alpha(a),
                     });
                 }

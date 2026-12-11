@@ -71,7 +71,6 @@ pub fn glass_stack(theme: &Theme, dark: f32) -> Stack {
             amount: g.blur,
             tone: Tone::Ink,
             tint: dark,
-            solid: 0.9,
         })
         .with(paper(g.tint))
         .with(Fx::Border {
@@ -275,7 +274,6 @@ impl Look {
                         amount: 1.0,
                         tone: Tone::Ink,
                         tint: 0.55,
-                        solid: 0.95,
                     })
                     .with(Fx::Gradient {
                         from: Tone::Accent,
@@ -403,7 +401,6 @@ fn parse_fx(s: &str) -> Result<Fx, String> {
             amount: num(&mut w)?,
             tone: tone(&mut w)?,
             tint: num(&mut w)?,
-            solid: num(&mut w)?,
         },
         "shadow" => Fx::Shadow {
             tone: tone(&mut w)?,

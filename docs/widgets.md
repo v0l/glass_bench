@@ -397,7 +397,7 @@ Text format loaded by `Look::from_text`:
 
 ```
 [panel.rest]
-fx = "blur 1 ink 0.4 0.9" "fill paper 0.05"
+fx = "blur 1 ink 0.4" "fill paper 0.05"
 [pill.focus]
 fx = "glow accent 0.5 24 0" "fill paper 0.9"
 ```
