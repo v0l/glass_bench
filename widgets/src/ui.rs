@@ -375,13 +375,14 @@ impl Ui {
         let first = (off / row_dp).floor().max(0.0) as usize;
         let last = ((off + view) / row_dp).ceil() as usize + 1;
         let mut lo = first.saturating_sub(1);
-        let mut hi = (last + 1).min(count);
+        let hi = (last + 1).min(count);
         if let Some((fl, fi)) = self.focus_row
             && fl == list
         {
             let fi = fi as usize;
-            lo = lo.min(fi.saturating_sub(1));
-            hi = hi.max((fi + 2).min(count));
+            if fi + 2 >= lo && fi <= hi {
+                lo = lo.min(fi.saturating_sub(1));
+            }
         }
         (lo.min(count), hi)
     }

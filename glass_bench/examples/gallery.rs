@@ -2,6 +2,7 @@ mod common;
 #[path = "common/parts.rs"]
 mod parts;
 #[path = "common/widgets_scene.rs"]
+#[allow(dead_code)]
 mod widgets_scene;
 
 use std::path::PathBuf;
