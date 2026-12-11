@@ -469,6 +469,30 @@ impl Tree {
         b
     }
 
+    pub fn card(&mut self, id: Id) -> B<'_> {
+        let mut b = self.open_node(Kind::Col).id(id).focusable();
+        b.node().surface = Some(Surface::Raised);
+        b.pad(Space::Md)
+    }
+
+    pub fn list_row(&mut self, id: Id) -> B<'_> {
+        let mut b = self.open_node(Kind::Row).id(id).focusable();
+        b.node().surface = Some(Surface::Row);
+        b.pad_xy(Space::Md, Space::Sm).align(Align::Center)
+    }
+
+    pub fn panel(&mut self) -> B<'_> {
+        let mut b = self.open_node(Kind::Col);
+        b.node().surface = Some(Surface::Panel);
+        b.pad(Space::Md)
+    }
+
+    pub fn toast(&mut self, id: Id) -> B<'_> {
+        let mut b = self.open_node(Kind::Row).id(id);
+        b.node().surface = Some(Surface::Overlay);
+        b.pad_xy(Space::Lg, Space::Sm).align(Align::Center)
+    }
+
     pub fn progress(&mut self, value: f32) -> B<'_> {
         let mut b = self.push(Kind::Progress);
         let n = b.node();

@@ -192,8 +192,12 @@ impl Look {
     }
 
     pub fn flat() -> Look {
-        let mut theme = Theme::daylight();
+        let day = Theme::daylight();
+        let mut theme = Theme::cinema();
         theme.name = "flat";
+        theme.paper = day.paper;
+        theme.ink = day.ink;
+        theme.accent = day.accent;
         let mut look = Look::from_theme(theme);
         let solid = |a: f32| {
             Stack::new()

@@ -246,11 +246,13 @@ impl<'a> Layout<'a> {
             Kind::Segmented => {
                 let text = &self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize];
                 let (size, weight) = self.m.text(Role::Button);
-                let mut w = self.m.seg_gap * n.count.saturating_sub(1) as f32;
+                let mut w = 0.0f32;
                 for part in text.split('\n') {
                     let (tw, _) = self.meas.measure(part, size, weight, f32::INFINITY);
-                    w += tw + self.m.seg_pad * 2.0;
+                    w = w.max(tw + self.m.seg_pad * 2.0);
                 }
+                let w =
+                    w * n.count.max(1) as f32 + self.m.seg_gap * n.count.saturating_sub(1) as f32;
                 (w, self.m.seg_h)
             }
             Kind::Field => (

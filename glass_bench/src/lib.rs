@@ -1,6 +1,7 @@
 pub use glass_bench_core as core;
 pub use glass_bench_render as render;
 pub use glass_bench_ui as ui;
+pub use glass_bench_widgets as widgets;
 
 pub mod bench;
 

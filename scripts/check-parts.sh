@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 fail=0
 trim() { sed -E 's/^ +| +$//g'; }
-for crate in core ui; do
+for crate in core ui widgets; do
   for m in $(grep -E '^pub mod [a-z_]+;' "$crate/src/lib.rs" | sed -E 's/pub mod ([a-z_]+);/\1/'); do
     row=$(grep -E "^\| \`$m\` \| $crate \|" docs/parts.md || true)
     if [ -z "$row" ]; then echo "missing in docs/parts.md: $crate $m"; fail=1; continue; fi
@@ -27,7 +27,7 @@ for crate in core ui; do
     fi
   done
 done
-for crate in core ui; do
+for crate in core ui widgets; do
   grep -E "^\| \`[a-z_]+\` \| $crate \|" docs/parts.md | awk -F'|' '{print $2}' | tr -d '` ' | while read -r m; do
     grep -qE "^pub mod $m;" "$crate/src/lib.rs" || { echo "stale in docs/parts.md: $crate $m"; exit 1; }
   done || fail=1

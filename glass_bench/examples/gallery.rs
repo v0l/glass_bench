@@ -1,6 +1,8 @@
 mod common;
 #[path = "common/parts.rs"]
 mod parts;
+#[path = "common/widgets_scene.rs"]
+mod widgets_scene;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -595,6 +597,19 @@ fn main() {
                 r.render(&p).unwrap();
                 let (pw, ph, rgba) = r.read_rgba().unwrap();
                 let path = out.join(format!("parts-{name}-{}-{size}.png", theme.name));
+                write_png(&path, pw, ph, &rgba).unwrap();
+                println!("{}", path.display());
+            }
+        }
+    }
+    for (size, w, h) in widgets_scene::WIDGET_SIZES {
+        for (name, look) in widgets_scene::looks() {
+            for dialog in [false, true] {
+                let p = widgets_scene::widgets_scene(&mut r, look, w, h, dialog);
+                r.render(&p).unwrap();
+                let (pw, ph, rgba) = r.read_rgba().unwrap();
+                let tag = if dialog { "dialog" } else { "settings" };
+                let path = out.join(format!("widgets-{tag}-{name}-{size}.png"));
                 write_png(&path, pw, ph, &rgba).unwrap();
                 println!("{}", path.display());
             }

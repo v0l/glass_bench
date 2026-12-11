@@ -40,3 +40,11 @@ Columns: module, crate, what it is, example file and scene function, test files 
 | `slider` | ui | slider and stepper | gallery.rs controls_scene | tests/slider.rs |
 | `theme` | ui | Theme, Skin, tokens | gallery.rs gallery | tests/themes.rs |
 | `toast` | ui | toast stack | gallery.rs toast_scene | tests/toast.rs |
+| `effects` | widgets | effect stacks per surface state, blend, expand with quality fallbacks | gallery.rs widgets_scene | tests/effects.rs |
+| `harness` | widgets | headless driver with scripted input and a fake clock | gallery.rs widgets_scene | tests/input.rs |
+| `id` | widgets | u32 widget ids from a path and a key | gallery.rs widgets_scene | self |
+| `layout` | widgets | measure then place containers in dp | gallery.rs widgets_scene | tests/layout.rs |
+| `look` | widgets | surface slots, cinema flat and neon looks, text loader | gallery.rs widgets_scene | tests/effects.rs |
+| `response` | widgets | per widget Response and the frame's Responses | gallery.rs widgets_scene | tests/input.rs |
+| `tree` | widgets | per frame node arena builder | gallery.rs widgets_scene | tests/layout.rs tests/alloc.rs |
+| `ui` | widgets | Ui frame: input routing over core parts, anims, draw ops | gallery.rs widgets_scene | tests/input.rs |

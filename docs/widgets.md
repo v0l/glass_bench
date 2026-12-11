@@ -345,8 +345,110 @@ The rows get `Surface::Row`, cards `Surface::Raised`, the dialog `Surface::Panel
 * cinema parity: `expand` of the cinema stacks equals the command list of today's `glass` and `pill_focus`
 * stills of one screen in cinema, flat and the glow theme at 1280x720 and 390x844
 
-## Build plan
+## What was built (design C, reduced)
 
-1. Core: `Id`, `Response`, `Constraints`, layout containers with rect tests, `InputContext` wired to router, gestures, focus and nav, style slots, harness. Red tests first.
-2. Port button, toggle, slider, segmented, text field, list row, card, scroll area, dialog, toast, then rebuild `settings_list` from widgets, each with a harness test and gallery scene.
-3. `examples/minimal` of 60 lines, the gallery in the widget layer, a five step how to add a widget and an old function to widget table in this file.
+The crate is `glass_bench_widgets` (re-exported as `glass_bench::widgets`). It depends on core, render and ui only: `cargo tree` shows zero new crates.
+
+| piece | what it does |
+|---|---|
+| `Id` | u32 FNV hash of a path and a key, const, 32 bit friendly |
+| `Tree` | one node arena, a Vec cleared each frame, text in one String, builder methods in dp tokens |
+| `Layout` | measure then place, O(nodes), row, column, stack, grid, wrap, padding, align, spacer, flex, min and max, scroll, safe area |
+| `Ui::frame` | build, measure, place, route input over the placed rects, rebuild once if a Response changed, animate |
+| routing | `core::input::Input` classifies events, focus moves with `core::focus::FocusGrid` over placed rects, Back with `NavStack::back` and `TextFocus`, scroll with `Scroller`, text with `TextField` |
+| effects | `Stack` of up to 6 `Fx` (fixed array, no heap), `SurfaceStyle` per state, `expand_stack` into a reused Vec, quality fallbacks |
+| looks | `Look::cinema()`, `Look::flat()`, `Look::neon()`, `Look::from_text` |
+| harness | `Harness` with scripted keys, taps, wheel, text, IME, Back and a fake clock |
+
+Existing public items wrapped: `core::input::Input`, `core::focus::FocusGrid`, `core::nav::NavStack`, `core::text_focus::TextFocus`, `core::text_field::TextField`, `core::scroll::Scroller`, `core::motion::Spring`, `core::scale::Scale`, `ui::Theme`, `render::Painter`, `render::Quality`. Nothing existing changed except one added method `Painter::dump`.
+
+### Rules that hold by construction, with their tests
+
+| rule | test |
+|---|---|
+| focus order follows layout, order override for Tab | `focus_order_follows_layout_and_order_override_wins_for_tab` |
+| disabled widgets are skipped | `disabled_widgets_are_skipped_by_focus` |
+| a tap activates with no hover first | `tap_activates_with_no_hover_first` |
+| hover never moves focus, even if layout moves under a still cursor | `hover_never_moves_focus_and_never_scrolls`, `stationary_cursor_does_not_steal_focus_when_layout_moves_under_it` |
+| Back goes through `NavStack::back`, a dialog and the keyboard close first | `back_goes_through_nav_stack_back`, `dialog_traps_focus_and_back_cancels_it_before_the_stack_pops`, `text_back_closes_keyboard_before_leaving` |
+| a focused text field owns the keys | `focused_text_field_owns_the_keys` |
+| two siblings with one key are caught, state never leaks | `duplicate_keys_*`, `looped_cards_without_item_keys_*` |
+| a Response that changes the model never draws a stale frame, at most two builds | `response_that_changes_the_model_never_draws_a_stale_frame`, `rebuild_is_bounded_to_two_builds_*` |
+| only visible rows are built, 100000 rows, off screen focus works | `virtual_list_builds_only_the_window_with_100000_rows`, `off_screen_row_can_be_focused_and_scrolled_into_view` |
+| steady state frames allocate nothing | `steady_state_frames_allocate_nothing` |
+| cinema stacks equal today's `glass` and `pill_focus` command lists | `cinema_panel_matches_old_glass_call`, `pill_rest_and_focus_match_old_pill_focus` |
+| quality Low drops blur and keeps a tinted fill and all content | `quality_low_drops_blur_and_keeps_tinted_fill`, `effects_only_come_from_surface_requests_and_quality_low_drops_blur_keeps_content` |
+| two looks, identical layout and Responses, different effects | `same_screen_under_two_looks_has_identical_layout_and_different_effects`, `responses_are_identical_under_two_looks` |
+| overrides per instance and per subtree | `a_per_instance_override_changes_one_widget_without_touching_the_rest`, `scope_override_applies_to_a_subtree` |
+| stack interpolation, frame rate independence, reduced motion | `focus_stack_interpolates_over_frames_under_the_fake_clock`, `animation_is_frame_rate_independent`, `reduced_motion_snaps_to_the_target_in_one_frame` |
+| a theme text file loads and changes the look | `theme_text_loads_two_looks_that_differ` |
+
+Duplicate ids: the tree names both node indices in a `Collision` and panics in debug builds. A virtual list keys rows by `list.index(row)` so rows never collide.
+
+The second build runs only when routing produced an event (a click, a change, a Back). It reads the new Responses so the drawn frame matches the model. It never runs a third time.
+
+## What we do not build
+
+A widget zoo (menus, tabs, trees, colour pickers, plots, drag and drop, docking, windows), a text layout engine (the layer asks the existing text path to measure), a second animation system (springs from `core::motion`), a closure based immediate mode API, per widget lifecycle, reflection. A widget no app needs today does not exist.
+
+Cut from the first draft: `InnerHighlight` and `Noise` effects, `Theme::from_toml` and `from_json` (they would add the toml and serde crates, so `Look::from_text` reads a small line format with no dependency), trait objects for custom widgets (a custom node is `Tree::custom`, a rectangle in layout, focus and Responses that the app paints itself), `FocusRing` and `Scrim` surfaces.
+
+Text format loaded by `Look::from_text`:
+
+```
+[panel.rest]
+fx = "blur 1 ink 0.4 0.9" "fill paper 0.05"
+[pill.focus]
+fx = "glow accent 0.5 24 0" "fill paper 0.9"
+```
+
+## Cost, measured
+
+Release build, one core pinned with taskset, 200 frames, host busy with other work, so treat the times as an upper bound.
+
+| screen | build, measure, place, route, anim p50 / p99 | paint to draw ops | replay into Painter | share of 16.7 ms at p50 |
+|---|---|---|---|---|
+| settings sketch, 25 nodes | 2.6 us / 2.9 us | 0.8 us | 0.7 us | 0.024% |
+| 2000 row list, 17 built nodes | 1.1 us / 1.2 us | 0.6 us | 0.6 us | 0.015% |
+| direct free functions, same 12 surfaces | n/a | 0.3 us painter calls only | | 0.002% |
+
+Deterministic instruction counts (callgrind): the whole `frame_cost` run (200 frames of both screens plus the direct path, 1.3 M of it startup) is 21.4 M instructions, about 100 k per frame for all three screens together, 0.6% of 16.7 M cycles at one instruction per cycle on a 1 GHz core. Allocations per steady frame: 0 for both screens (counting allocator test). Arena for the list: 17 nodes of about 250 bytes, about 4 KB.
+
+The widget path costs about 3 us more than calling the painter with hand placed rects. The layout arithmetic it replaces would otherwise be written by hand in every screen. `cargo check -p glass_bench_widgets --target armv7-unknown-linux-gnueabi` passes. No low end CPU was used for timing (the Pi 5 and the TV were not touched), so there are no armv7 times, only the host instruction counts. Ids are 32 bit and the hot paths have no atomics, f64 or 64 bit hashes.
+
+Binary size: the stripped release `minimal` example (58 lines, widget layer) is 16.5 MB and `hello` (free functions) is 18.8 MB; the two draw different things so this only shows the widget layer is not the dominant cost. The widgets rlib is 0.96 MB unstripped in release. Cold compile of the crate on a busy host: about 25 s. Run the numbers yourself:
+
+```
+cargo run --release -p glass_bench_widgets --example frame_cost
+```
+
+The Mac compile and test run (core and widgets, `cargo check` plus the widget test files) passed in a scratch directory that was removed afterwards.
+
+## How to add a widget in 5 steps
+
+1. Add a `Kind` variant in `widgets/src/tree.rs` and a builder method on `Tree` that sets its fields (id, value, text, surface, focusable).
+2. Give it a size in `Layout::content` in `layout.rs` using `Metrics` (dp tokens, never raw numbers).
+3. Route its input in `Ui::activate`, `Ui::click` and `Ui::key` in `ui.rs`: set `changed`, `value` and `activated` on its Response.
+4. Paint it in `Ui::paint_ops` by asking for surfaces (`self.surface(..)`) and text. Never call blur, glow or shadow there.
+5. Add a harness test in `widgets/tests/input.rs`, a row in the settings scene in `glass_bench/examples/common/widgets_scene.rs` and a row in `docs/parts.md`.
+
+For one off visuals use `Tree::custom(id, w_dp, h_dp)`: it takes part in layout, focus and Responses, and the app paints inside its placed rect.
+
+## Old free function to widget
+
+| old | widget | note |
+|---|---|---|
+| `components::glass` | `Surface::Panel`, `Surface::Overlay` | parity tested, old function untouched |
+| `components::pill_focus` | `Surface::Pill`, `Surface::Row`, `Surface::Field` | parity tested for rest, focus, pointer |
+| `components::button` | `Tree::button` | tabs are not built, no app needs them yet |
+| `card::card` | `Tree::card` | `Surface::Raised`, art painting stays in the app |
+| `slider::slider` | `Tree::slider` | keys, drag and snap by step |
+| `segmented::segmented_control` | `Tree::segmented` | equal width cells |
+| `input::text_input` | `Tree::field` | `core::text_field::TextField` behind it |
+| `list::list_view` | `Tree::vlist` with `Query::window` | only the window is built |
+| `scroll_view::scroll_view` | `Tree::scroll` | `core::scroll::Scroller` per id |
+| `dialog::dialog` | `Tree::dialog` | traps focus, Back cancels it first |
+| `toast::toast_stack` | `Tree::toast` | one overlay row per toast |
+| `settings_list` | `Tree::panel` with `Tree::list_row` rows | built in the gallery scene |
+
+Old functions stay and keep working. They are not wrapped yet: only `glass` and `pill_focus` have a parity test, and a body is replaced only after its parity test is green.
