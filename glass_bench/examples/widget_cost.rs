@@ -83,8 +83,15 @@ fn main() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(200);
     let mut r = Renderer::new(Arc::new(Gpu::noop().unwrap())).unwrap();
-    let mut settings =
-        |t: &mut Tree, _: &Responses, _: &Query| widgets_scene::settings_screen(t, false, false);
+    let mut screen = glass_bench::widgets::SettingsScreen::new(widgets_scene::model());
+    screen.fill = false;
+    screen.open("display");
+    let mut settings = |t: &mut Tree, _: &Responses, _: &Query| {
+        let count = screen.row_count();
+        t.col().align(glass_bench::widgets::Align::Stretch);
+        screen.build(t, (0, count));
+        t.end();
+    };
     let list = Id::new("list");
     let mut rows = |t: &mut Tree, _: &Responses, q: &Query| {
         let (lo, hi) = q.window(list, 2000, 56.0);

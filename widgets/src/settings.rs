@@ -41,6 +41,14 @@ pub fn row_id(path: &str) -> Id {
     id
 }
 
+fn page_id(page: &str, row: &str) -> Id {
+    let mut id = Id::new("settings-row");
+    for part in page.split('/') {
+        id = id.child(part);
+    }
+    id.child(row)
+}
+
 pub fn category_id(i: usize) -> Id {
     Id::new("settings-category").index(i as u32)
 }
@@ -73,14 +81,24 @@ impl SettingsScreen {
         }
     }
 
+    fn page_rows(&self) -> &[Row] {
+        match &self.page {
+            Page::Categories => &[],
+            Page::Path(p) => self.model.page(p).map(|(_, r)| r).unwrap_or(&[]),
+        }
+    }
+
     pub fn row_count(&self) -> usize {
         match &self.page {
             Page::Categories => self.model.categories().len(),
-            Page::Path(_) => self.rows().len(),
+            Page::Path(_) => self.page_rows().len(),
         }
     }
 
     pub fn apply(&mut self, responses: &Responses) {
+        if !responses.any_event() {
+            return;
+        }
         match self.page.clone() {
             Page::Categories => {
                 for i in 0..self.model.categories().len() {
@@ -91,9 +109,14 @@ impl SettingsScreen {
                     }
                 }
             }
-            Page::Path(_) => {
-                for (path, row) in self.rows() {
-                    let id = row_id(&path);
+            Page::Path(page) => {
+                let ids: Vec<(Id, String)> = self
+                    .page_rows()
+                    .iter()
+                    .map(|r| (page_id(&page, &r.id), format!("{page}/{}", r.id)))
+                    .collect();
+                let rows: Vec<Row> = self.page_rows().to_vec();
+                for ((id, path), row) in ids.into_iter().zip(rows) {
                     let r = responses.get(id);
                     let stepped = r.step != 0;
                     let out = match row.kind {
@@ -128,21 +151,17 @@ impl SettingsScreen {
         }
     }
 
-    pub fn title(&self) -> String {
+    pub fn title(&self) -> &str {
         match &self.page {
-            Page::Categories => "Settings".into(),
-            Page::Path(p) => self
-                .model
-                .page(p)
-                .map(|(t, _)| t.to_string())
-                .unwrap_or_default(),
+            Page::Categories => "Settings",
+            Page::Path(p) => self.model.page(p).map(|(t, _)| t).unwrap_or(""),
         }
     }
 
     pub fn build(&self, t: &mut Tree, window: (usize, usize)) {
         let narrow = layout_for_size(t.width, t.height) == Layout::Stack;
         t.col().gap(Space::Md).pad(Space::Md).align(Align::Stretch);
-        t.label(&self.title()).role(Role::Title);
+        t.label(self.title()).role(Role::Title);
         let count = self.row_count();
         t.vlist(self.list, count, PITCH_DP, window)
             .row_gap(ROW_GAP_DP)
@@ -157,10 +176,16 @@ impl SettingsScreen {
                     t.end();
                 }
             }
-            Page::Path(_) => {
-                let rows = self.rows();
-                for (path, row) in rows.iter().take(window.1).skip(window.0) {
-                    self.row(t, path, row, narrow);
+            Page::Path(page) => {
+                for (i, row) in self
+                    .page_rows()
+                    .iter()
+                    .enumerate()
+                    .take(window.1)
+                    .skip(window.0)
+                {
+                    let _ = i;
+                    self.row(t, page_id(page, &row.id), row, narrow);
                 }
             }
         }
@@ -168,8 +193,7 @@ impl SettingsScreen {
         t.end();
     }
 
-    fn row(&self, t: &mut Tree, path: &str, row: &Row, narrow: bool) {
-        let id = row_id(path);
+    fn row(&self, t: &mut Tree, id: Id, row: &Row, narrow: bool) {
         t.list_row(id).h(ROW_DP).surface(Surface::Row).steppable();
         t.label(&row.label).flex(1.0);
         match &row.kind {
@@ -177,11 +201,12 @@ impl SettingsScreen {
                 t.toggle(id.child("value"), *on).passive();
             }
             RowKind::Choice { options, selected } if !narrow => {
-                let labels = options.join("\n");
-                t.segmented(id.child("value"), &labels, *selected).passive();
+                t.segmented_options(id.child("value"), options, *selected)
+                    .passive();
             }
-            RowKind::Choice { .. } => {
-                t.label(&row.summary()).role(Role::Hint).dim();
+            RowKind::Choice { options, selected } => {
+                let shown = options.get(*selected).map(String::as_str).unwrap_or("");
+                t.label(shown).role(Role::Hint).dim();
             }
             RowKind::Number {
                 value,
@@ -193,9 +218,10 @@ impl SettingsScreen {
                     .w(if narrow { 140.0 } else { 280.0 })
                     .passive();
             }
-            RowKind::Text(_) | RowKind::Action => {
-                t.label(&row.summary()).role(Role::Hint).dim();
+            RowKind::Text(text) => {
+                t.label(text).role(Role::Hint).dim();
             }
+            RowKind::Action => {}
             RowKind::Link(_) => {
                 t.label(">").role(Role::Hint);
             }

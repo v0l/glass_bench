@@ -482,6 +482,38 @@ impl Tree {
         b
     }
 
+    pub fn segmented_options(&mut self, id: Id, options: &[String], selected: usize) -> B<'_> {
+        let start = self.text.len() as u32;
+        for (i, o) in options.iter().enumerate() {
+            if i > 0 {
+                self.text.push('\n');
+            }
+            self.text.push_str(o);
+        }
+        let len = self.text.len() as u32 - start;
+        let mut b = self.push(Kind::Segmented).id(id).focusable();
+        let n = b.node();
+        n.text = (start, len);
+        n.sel = selected as u32;
+        n.count = options.len().max(1) as u32;
+        n.surface = Some(Surface::Track);
+        b
+    }
+
+    pub fn label_number(&mut self, value: f32, step: f32) -> B<'_> {
+        use std::fmt::Write;
+        let start = self.text.len() as u32;
+        if step.fract() == 0.0 && value.fract() == 0.0 {
+            let _ = write!(self.text, "{}", value as i64);
+        } else {
+            let _ = write!(self.text, "{value:.1}");
+        }
+        let len = self.text.len() as u32 - start;
+        let mut b = self.push(Kind::Label);
+        b.node().text = (start, len);
+        b
+    }
+
     pub fn field(&mut self, id: Id, placeholder: &str) -> B<'_> {
         let r = self.intern(placeholder);
         let mut b = self.push(Kind::Field).id(id).focusable();
