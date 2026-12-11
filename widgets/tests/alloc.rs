@@ -1,0 +1,110 @@
+#![allow(unsafe_code)]
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use glass_bench_widgets::{Align, Harness, Id, Look, Query, Responses, Space, Tree};
+
+struct Counting;
+
+static ALLOCS: AtomicU64 = AtomicU64::new(0);
+static TRACE: AtomicU64 = AtomicU64::new(0);
+
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        ALLOCS.fetch_add(1, Ordering::Relaxed);
+        if TRACE.swap(0, Ordering::Relaxed) == 1 {
+            eprintln!("{}", std::backtrace::Backtrace::force_capture());
+        }
+        unsafe { System.alloc(l) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        unsafe { System.dealloc(p, l) }
+    }
+    unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
+        ALLOCS.fetch_add(1, Ordering::Relaxed);
+        unsafe { System.realloc(p, l, n) }
+    }
+}
+
+#[global_allocator]
+static A: Counting = Counting;
+
+fn allocs() -> u64 {
+    ALLOCS.load(Ordering::Relaxed)
+}
+
+fn settings(t: &mut Tree) {
+    t.col().gap(Space::Md).pad(Space::Lg).align(Align::Start);
+    t.label("Settings").role(glass_bench_widgets::Role::Title);
+    t.col()
+        .gap(Space::Sm)
+        .surface(glass_bench_widgets::Surface::Panel);
+    for i in 0..3u32 {
+        t.row().gap(Space::Md).align(Align::Center);
+        t.label("Row label");
+        t.spacer();
+        match i {
+            0 => {
+                t.toggle(Id::new("toggle"), true);
+            }
+            1 => {
+                t.segmented(Id::new("seg"), "Low\nMedium\nHigh", 1);
+            }
+            _ => {
+                t.slider(Id::new("vol"), 0.4, 0.0, 1.0, 0.1).w(300.0);
+            }
+        }
+        t.end();
+    }
+    t.end();
+    t.grid(4).gap(Space::Md);
+    for i in 0..8u32 {
+        t.button(Id::new("card").index(i), "Card");
+    }
+    t.end();
+    t.end();
+}
+
+fn run_frames(
+    h: &mut Harness,
+    name: &str,
+    build: &mut dyn FnMut(&mut Tree, &Responses, &Query),
+) -> Vec<u64> {
+    let mut per = Vec::new();
+    for i in 0..12 {
+        let before = allocs();
+        if i == 8 && std::env::var("TRACE_ALLOC").is_ok_and(|v| v == name) {
+            TRACE.store(1, Ordering::Relaxed);
+        }
+        h.step(1.0 / 60.0, build);
+        h.ui.paint_ops();
+        per.push(allocs() - before);
+        TRACE.store(0, Ordering::Relaxed);
+    }
+    per
+}
+
+#[test]
+fn steady_state_frames_allocate_nothing() {
+    let mut h = Harness::new(Look::cinema(), 1280.0, 720.0);
+    let mut build = |t: &mut Tree, _: &Responses, _: &Query| settings(t);
+    let a = run_frames(&mut h, "settings", &mut build);
+    assert!(
+        a[3..].iter().all(|n| *n == 0),
+        "settings sketch allocs {a:?}"
+    );
+
+    let list = Id::new("list");
+    let mut h2 = Harness::new(Look::cinema(), 1280.0, 720.0);
+    let mut build2 = |t: &mut Tree, _: &Responses, q: &Query| {
+        let (lo, hi) = q.window(list, 2000, 56.0);
+        t.vlist(list, 2000, 56.0, (lo, hi));
+        for _ in lo..hi {
+            t.button(Id::NONE, "Row");
+        }
+        t.end();
+    };
+    let b = run_frames(&mut h2, "list", &mut build2);
+    assert!(b[3..].iter().all(|n| *n == 0), "2000 row list allocs {b:?}");
+}

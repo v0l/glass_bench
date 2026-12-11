@@ -1,9 +1,7 @@
 use glass_bench_core::Rect;
 use glass_bench_render::Quality;
 use glass_bench_widgets::layout::Offsets;
-use glass_bench_widgets::{
-    Align, FixedMeasure, Id, Layout, Look, Metrics, Space, Surface, Tree,
-};
+use glass_bench_widgets::{Align, FixedMeasure, Id, Layout, Look, Metrics, Space, Surface, Tree};
 
 fn run(build: impl FnOnce(&mut Tree), w: f32, h: f32) -> (Tree, Metrics) {
     let m = Metrics::of(&Look::cinema().theme);
@@ -231,7 +229,8 @@ fn safe_area_insets_the_root() {
     let m = Metrics::of(&Look::cinema().theme);
     let mut t = Tree::new();
     t.begin(400.0, 300.0, [10.0, 20.0, 30.0, 40.0]);
-    t.custom(a, 10.0, 10.0).align_self(Align::Start, Align::Start);
+    t.custom(a, 10.0, 10.0)
+        .align_self(Align::Start, Align::Start);
     t.finish();
     let mut meas = FixedMeasure::default();
     Layout {

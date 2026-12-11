@@ -12,7 +12,15 @@ fn rect() -> Rect {
 fn run(look: &Look, s: Surface, w: &Weights, radius: f32) -> Vec<Cmd> {
     let mut out = Vec::new();
     let st = look.style(s).resolve(w);
-    expand_stack(&st, rect(), radius, 1.0, &look.colors(), look.quality, &mut out);
+    expand_stack(
+        &st,
+        rect(),
+        radius,
+        1.0,
+        &look.colors(),
+        look.quality,
+        &mut out,
+    );
     out
 }
 
@@ -69,7 +77,11 @@ fn pill_rest_and_focus_match_old_pill_focus() {
             );
             let mut new = Painter::new(800.0, 600.0);
             replay(&out, &mut new);
-            assert_eq!(old.dump(), new.dump(), "rest {rest} glow {glow} f {f} pointer {pointer}");
+            assert_eq!(
+                old.dump(),
+                new.dump(),
+                "rest {rest} glow {glow} f {f} pointer {pointer}"
+            );
         }
     }
 }
@@ -82,7 +94,10 @@ fn quality_low_drops_blur_and_keeps_tinted_fill() {
     let l = run(&low, Surface::Panel, &Weights::rest(), 20.0);
     assert!(Cost::of(&h).blur == 1);
     assert_eq!(Cost::of(&l).blur, 0);
-    assert!(l.iter().any(|c| matches!(c, Cmd::Fill { color, .. } if color.a > 0.5)));
+    assert!(
+        l.iter()
+            .any(|c| matches!(c, Cmd::Fill { color, .. } if color.a > 0.5))
+    );
     assert!(l.iter().any(|c| matches!(c, Cmd::Ring { .. })));
 }
 

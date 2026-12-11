@@ -14,7 +14,8 @@ impl Measurer for Renderer {
         if text.is_empty() {
             return (0.0, 0.0);
         }
-        let mut style = glass_bench_render::TextStyle::new(size, weight, glass_bench_core::Color::WHITE);
+        let mut style =
+            glass_bench_render::TextStyle::new(size, weight, glass_bench_core::Color::WHITE);
         if max_w.is_finite() {
             style = style.width(max_w);
         } else {
@@ -235,7 +236,11 @@ impl<'a> Layout<'a> {
             }
             Kind::Toggle => (self.m.thumb * 2.4, self.m.thumb * 1.4),
             Kind::Slider => (
-                if iw.is_finite() { iw } else { self.m.control_h * 8.0 },
+                if iw.is_finite() {
+                    iw
+                } else {
+                    self.m.control_h * 8.0
+                },
                 self.m.control_h,
             ),
             Kind::Segmented => {
@@ -249,11 +254,19 @@ impl<'a> Layout<'a> {
                 (w, self.m.seg_h)
             }
             Kind::Field => (
-                if iw.is_finite() { iw } else { self.m.field_h * 8.0 },
+                if iw.is_finite() {
+                    iw
+                } else {
+                    self.m.field_h * 8.0
+                },
                 self.m.field_h,
             ),
             Kind::Progress => (
-                if iw.is_finite() { iw } else { self.m.control_h * 4.0 },
+                if iw.is_finite() {
+                    iw
+                } else {
+                    self.m.control_h * 4.0
+                },
                 self.m.progress_h,
             ),
             Kind::Custom => (0.0, 0.0),
@@ -280,14 +293,7 @@ impl<'a> Layout<'a> {
         if horizontal { (w, h) } else { (h, w) }
     }
 
-    fn flow_axis(
-        &mut self,
-        i: u32,
-        n: &Node,
-        iw: f32,
-        ih: f32,
-        place: Option<Rect>,
-    ) -> (f32, f32) {
+    fn flow_axis(&mut self, i: u32, n: &Node, iw: f32, ih: f32, place: Option<Rect>) -> (f32, f32) {
         let horizontal = n.kind == Kind::Row;
         let (amain, across) = Self::main_cross(horizontal, iw, ih);
         let gap = self.m.space(n.gap);
@@ -336,11 +342,7 @@ impl<'a> Layout<'a> {
                 c = cn.next;
             }
         }
-        let total_main = if flex_total > 0.0 {
-            amain
-        } else {
-            used + gaps
-        };
+        let total_main = if flex_total > 0.0 { amain } else { used + gaps };
         let (w, h) = if horizontal {
             (total_main, cross_max)
         } else {
@@ -420,8 +422,16 @@ impl<'a> Layout<'a> {
             while c != NIL {
                 let cn = self.tree.nodes[c as usize];
                 let (cw, ch) = self.measure(c, r.w, r.h);
-                let ax = if cn.self_x == Align::Inherit { default } else { cn.self_x };
-                let ay = if cn.self_y == Align::Inherit { default } else { cn.self_y };
+                let ax = if cn.self_x == Align::Inherit {
+                    default
+                } else {
+                    cn.self_x
+                };
+                let ay = if cn.self_y == Align::Inherit {
+                    default
+                } else {
+                    cn.self_y
+                };
                 let (x, w) = place_axis(ax, r.x, r.w, cw, set(cn.w));
                 let (y, h) = place_axis(ay, r.y, r.h, ch, set(cn.h));
                 self.place(c, Rect::new(x, y, w, h));
@@ -544,7 +554,10 @@ impl<'a> Layout<'a> {
                     let (cw, ch) = self.measure(n.first, inner.w, f32::INFINITY);
                     let off = self.offsets.offset(n.id);
                     self.tree.nodes[i as usize].aux = (ch, inner.h);
-                    self.place(n.first, Rect::new(inner.x, inner.y - off, inner.w.max(cw), ch));
+                    self.place(
+                        n.first,
+                        Rect::new(inner.x, inner.y - off, inner.w.max(cw), ch),
+                    );
                 }
             }
             Kind::VList => {

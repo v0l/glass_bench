@@ -141,6 +141,9 @@ pub struct Ui {
     cmds: Vec<Cmd>,
     focus_moved_by_key: bool,
     pub cost: Cost,
+    probe: Node,
+    clip_end: Vec<u32>,
+    scale_end: Vec<u32>,
 }
 
 const MAX_REBUILDS: u32 = 1;
@@ -184,6 +187,9 @@ impl Ui {
             cmds: Vec::new(),
             focus_moved_by_key: false,
             cost: Cost::default(),
+            probe: Node::probe(),
+            clip_end: Vec::new(),
+            scale_end: Vec::new(),
         }
     }
 
@@ -892,7 +898,10 @@ impl Ui {
     fn grid_move(&mut self, from: u32, k: Key) {
         let mut cells = self.focusables();
         cells.sort_by(|&a, &b| {
-            let (ra, rb) = (self.tree.nodes[a as usize].rect, self.tree.nodes[b as usize].rect);
+            let (ra, rb) = (
+                self.tree.nodes[a as usize].rect,
+                self.tree.nodes[b as usize].rect,
+            );
             self.cy(a)
                 .total_cmp(&self.cy(b))
                 .then(ra.x.total_cmp(&rb.x))
@@ -979,9 +988,12 @@ impl Ui {
     fn jump(&mut self, j: Jump) {
         let mut cells = self.focusables();
         cells.sort_by(|&a, &b| {
-            self.cy(a)
-                .total_cmp(&self.cy(b))
-                .then(self.tree.nodes[a as usize].rect.x.total_cmp(&self.tree.nodes[b as usize].rect.x))
+            self.cy(a).total_cmp(&self.cy(b)).then(
+                self.tree.nodes[a as usize]
+                    .rect
+                    .x
+                    .total_cmp(&self.tree.nodes[b as usize].rect.x),
+            )
         });
         let to = match j {
             Jump::First => cells.first().copied(),
@@ -1173,10 +1185,33 @@ impl Ui {
     }
 
     fn surface_at(&mut self, s: Surface, ov: u32, rect: Rect, w: &Weights) {
-        let mut n = Node::probe();
+        let mut n = self.probe;
         n.surface = Some(s);
         n.ov = ov;
         self.surface(&n, rect, w);
+    }
+
+    fn tree_text_op(
+        &mut self,
+        x: f32,
+        y: f32,
+        range: (u32, u32),
+        part: Option<(u32, u32)>,
+        style: TextStyle,
+    ) {
+        let (a, b) = match part {
+            Some((o, l)) => (range.0 + o, l),
+            None => range,
+        };
+        let start = self.ops_text.len() as u32;
+        self.ops_text
+            .push_str(&self.tree.text[a as usize..(a + b) as usize]);
+        self.ops.push(DrawOp::Text {
+            x,
+            y,
+            style,
+            s: (start, b),
+        });
     }
 
     fn text_op(&mut self, x: f32, y: f32, s: &str, style: TextStyle) {
@@ -1197,8 +1232,10 @@ impl Ui {
         let m = Metrics::of(&self.look.theme);
         let paper = self.look.theme.paper;
         let n_nodes = self.tree.nodes.len();
-        let mut clip_end: Vec<u32> = Vec::new();
-        let mut scale_end: Vec<u32> = Vec::new();
+        let mut clip_end = std::mem::take(&mut self.clip_end);
+        let mut scale_end = std::mem::take(&mut self.scale_end);
+        clip_end.clear();
+        scale_end.clear();
         for i in 0..n_nodes {
             while let Some(&e) = clip_end.last() {
                 if (i as u32) >= e {
@@ -1248,10 +1285,13 @@ impl Ui {
                 }
                 Kind::Label => {
                     let (size, weight) = m.text(n.role);
-                    let a = if n.flags & crate::tree::DIM != 0 { 0.6 } else { 0.92 };
+                    let a = if n.flags & crate::tree::DIM != 0 {
+                        0.6
+                    } else {
+                        0.92
+                    };
                     let st = TextStyle::new(size, weight, paper.alpha(a * n.alpha)).width(r.w);
-                    let s = self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize].to_string();
-                    self.text_op(r.x, r.y, &s, st);
+                    self.tree_text_op(r.x, r.y, n.text, None, st);
                 }
                 Kind::Button => {
                     self.surface(&n, r, &w);
@@ -1260,8 +1300,7 @@ impl Ui {
                         .width(r.w)
                         .align(TextAlign::Center);
                     let y = r.y + (r.h - size * m.line) * 0.5;
-                    let s = self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize].to_string();
-                    self.text_op(r.x, y, &s, st);
+                    self.tree_text_op(r.x, y, n.text, None, st);
                 }
                 Kind::Toggle => {
                     let v = self.anim_val(n.id, n.value);
@@ -1326,13 +1365,17 @@ impl Ui {
                     };
                     self.surface_at(Surface::Pill, n.ov, cell, &sw);
                     let (size, weight) = m.text(Role::Button);
-                    let text = self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize].to_string();
-                    for (k, part) in text.split('\n').enumerate() {
+                    let mut off = 0u32;
+                    for k in 0..n.count {
+                        let tail = &self.tree.text
+                            [(n.text.0 + off) as usize..(n.text.0 + n.text.1) as usize];
+                        let len = tail.find('\n').unwrap_or(tail.len()) as u32;
                         let st = TextStyle::new(size, weight, paper.alpha(0.95))
                             .width(cw)
                             .align(TextAlign::Center);
                         let y = r.y + (r.h - size * m.line) * 0.5;
-                        self.text_op(r.x + cw * k as f32, y, part, st);
+                        self.tree_text_op(r.x + cw * k as f32, y, n.text, Some((off, len)), st);
+                        off += len + 1;
                     }
                 }
                 Kind::Field => {
@@ -1366,8 +1409,7 @@ impl Ui {
                             let st = TextStyle::new(size, weight, paper.alpha(0.5))
                                 .width(r.w - pad * 2.0)
                                 .lines(1);
-                            let s = self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize].to_string();
-                            self.text_op(r.x + pad, y, &s, st);
+                            self.tree_text_op(r.x + pad, y, n.text, None, st);
                         }
                     }
                 }
@@ -1388,6 +1430,8 @@ impl Ui {
         while scale_end.pop().is_some() {
             self.ops.push(DrawOp::PopScale);
         }
+        self.clip_end = clip_end;
+        self.scale_end = scale_end;
     }
 
     pub fn paint(&mut self, p: &mut Painter) {

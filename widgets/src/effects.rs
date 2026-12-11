@@ -159,15 +159,7 @@ impl Fx {
                 tone,
                 a: lerp(a0, a, t),
             },
-            (
-                Fx::Gradient { a: a0, .. },
-                Fx::Gradient {
-                    from,
-                    to,
-                    a,
-                    angle,
-                },
-            ) => Fx::Gradient {
+            (Fx::Gradient { a: a0, .. }, Fx::Gradient { from, to, a, angle }) => Fx::Gradient {
                 from,
                 to,
                 a: lerp(a0, a, t),
@@ -542,12 +534,7 @@ pub fn expand_stack(
                     });
                 }
             }
-            Fx::Gradient {
-                from,
-                to,
-                a,
-                angle,
-            } => {
+            Fx::Gradient { from, to, a, angle } => {
                 if a > MIN_ALPHA {
                     let c0 = colors.tone(from).alpha(a);
                     if quality == Quality::Low {

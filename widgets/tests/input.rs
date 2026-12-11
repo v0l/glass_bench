@@ -1,7 +1,6 @@
 use glass_bench_core::input::KeyName;
 use glass_bench_widgets::{Align, Harness, Id, Look, Responses, Space, Tree, tree::DISABLED};
 
-
 fn ids() -> (Id, Id, Id, Id) {
     (Id::new("a"), Id::new("b"), Id::new("c"), Id::new("d"))
 }
@@ -242,7 +241,10 @@ fn text_back_closes_keyboard_before_leaving() {
     assert!(h.ui.text.keyboard_visible());
     h.back();
     let info = h.step(0.016, &mut build);
-    assert_eq!(info.back, Some(glass_bench_widgets::BackKind::ClosedKeyboard));
+    assert_eq!(
+        info.back,
+        Some(glass_bench_widgets::BackKind::ClosedKeyboard)
+    );
     assert_eq!(h.nav.depth(), 2);
 }
 

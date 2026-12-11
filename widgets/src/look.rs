@@ -138,7 +138,11 @@ impl Look {
                     grow: c.glow_inflate,
                 }),
         );
-        let field = pill_style(&theme, theme.text_input.rest_alpha, theme.text_input.glow_blur);
+        let field = pill_style(
+            &theme,
+            theme.text_input.rest_alpha,
+            theme.text_input.glow_blur,
+        );
         let row = pill_style(&theme, theme.list.zebra_alpha, theme.list.focus_glow);
         let pill = pill_style(&theme, 0.0, theme.focus.tab_glow_blur);
         let track = SurfaceStyle::new(Stack::new().with(paper(theme.slider.track_alpha)));
@@ -193,10 +197,7 @@ impl Look {
         let mut look = Look::from_theme(theme);
         let solid = |a: f32| {
             Stack::new()
-                .with(Fx::Fill {
-                    tone: Tone::Ink,
-                    a,
-                })
+                .with(Fx::Fill { tone: Tone::Ink, a })
                 .with(Fx::Border {
                     tone: Tone::Paper,
                     w: 1.0,
@@ -222,14 +223,12 @@ impl Look {
                     }),
             ),
         );
-        let ring = Stack::new()
-            .with(paper(0.9))
-            .with(Fx::Border {
-                tone: Tone::Accent,
-                w: 2.0,
-                a: 1.0,
-                grow: 0.0,
-            });
+        let ring = Stack::new().with(paper(0.9)).with(Fx::Border {
+            tone: Tone::Accent,
+            w: 2.0,
+            a: 1.0,
+            grow: 0.0,
+        });
         for s in [Surface::Row, Surface::Pill, Surface::Field] {
             let rest = look.style(s).rest;
             look.set(s, SurfaceStyle::new(rest).focus(ring).pointer_focus(ring));
