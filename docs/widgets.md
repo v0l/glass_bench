@@ -209,6 +209,142 @@ impl Widget for Rating {
 
 New crate, re-exported from the facade. Old free functions remain untouched unless a widget can replace one as a thin wrapper with no behaviour change.
 
+## Effects are applied, never baked into a widget
+
+A widget paints its content and asks for a semantic surface. It never calls `blurred_backdrop`, `glow`, `shadow`, `ring`, a gradient or a tint. Only the painter's surface pass emits those commands.
+
+### Surface slots
+
+`Surface::Panel`, `Raised`, `InputField`, `Row`, `Pill`, `FocusRing`, `Overlay`, `Scrim`, `Track`, `Thumb`. A widget passes the slot, the rect, the corner radius token and its state weights (rest, hover, focus, pressed, disabled, each 0 to 1).
+
+```rust
+painter.surface(rect, Radius::Panel, Surface::Panel, &state);
+```
+
+### Effect stack
+
+A theme maps `(Surface, state)` to an ordered `EffectStack`. Plain data, serde derived, dp units and theme colour names, so a theme file restyles an app with no recompile.
+
+```rust
+pub enum Effect {
+    Fill { color: ColorRef, alpha: f32 },
+    Gradient { from: ColorRef, to: ColorRef, angle: f32 },
+    Border { color: ColorRef, width_dp: f32 },
+    BackdropBlur { radius_dp: f32, tint: ColorRef, tint_alpha: f32 },
+    Shadow { color: ColorRef, blur_dp: f32, dx_dp: f32, dy_dp: f32, alpha: f32 },
+    Glow { color: ColorRef, blur_dp: f32, inflate_dp: f32, alpha: f32 },
+    InnerHighlight { color: ColorRef, alpha: f32 },
+    Noise { amount: f32 },
+}
+pub struct EffectStack(pub Vec<Effect>);
+pub struct SurfaceStyle { pub rest: EffectStack, pub hover: Option<EffectStack>, pub focus: Option<EffectStack>, pub pressed: Option<EffectStack>, pub disabled: Option<EffectStack> }
+```
+
+A missing state stack inherits rest. Between two stacks of the same shape the surface pass interpolates every numeric field with the widget's spring (snapped under reduced motion). Stacks of different shape cross fade per effect, so a theme can add a glow only on focus.
+
+```toml
+[surface.panel.rest]
+effects = [
+  { backdrop_blur = { radius_dp = 24, tint = "ink", tint_alpha = 0.35 } },
+  { fill = { color = "paper", alpha = 0.06 } },
+  { border = { color = "paper", width_dp = 1, alpha = 0.12 } },
+]
+[surface.pill.focus]
+effects = [ { glow = { color = "accent", blur_dp = 24, alpha = 0.5 } }, { fill = { color = "paper", alpha = 0.9 } } ]
+```
+
+`Theme::from_toml(&str)` and `Theme::from_json`. A test loads two files and renders both.
+
+### Overrides
+
+* per theme: `Theme::cinema()` (today's look as its stacks), `Theme::flat()` (no blur, solid fills, thin borders), and one more theme with a different glow
+* per subtree: `ui.with_effects(Surface::Panel, stack, |ui| ...)` and `ui.scope(|ui| ...)` for several at once
+* per instance: `button(..).effects(stack)` or `.surface(Surface::Raised)`
+
+Resolution order, last wins: theme, subtree scope, instance, quality ladder.
+
+### Painter effect pass API
+
+```rust
+impl Painter {
+    pub fn surface(&mut self, rect: Rect, radius: f32, stack: &EffectStack, weights: &StateWeights);
+}
+```
+
+It expands the stack into the existing primitives (`blurred_backdrop`, `fill`, `ring`, `glow`, `shadow`) in order, converting dp to pixels with the scale. The expansion is a pure function `expand(stack, rect, scale, quality) -> Vec<Cmd>`, so tests compare command lists without a GPU.
+
+### Quality ladder
+
+Each effect has a cost class and a defined fallback, applied in `expand` from `Quality` and never visible to the widget:
+
+| effect | Low | Medium | High |
+|---|---|---|---|
+| `BackdropBlur` | tinted fill (tint colour at tint alpha plus the backdrop stand in colour) | blur at half radius | full |
+| `Shadow` | dropped | single pass | full |
+| `Glow` | dropped | half blur | full |
+| `Gradient` | first colour fill | full | full |
+| `Noise` | dropped | dropped | full |
+| `Fill`, `Border`, `InnerHighlight` | kept | kept | kept |
+
+Content is never dropped. The ladder can also be set per surface (`Surface::Overlay` keeps blur longer than `Row`).
+
+### Cost stats
+
+`expand` counts effect passes by kind. The gallery shows the count and the measured frame time per theme, so an app sees what a theme costs.
+
+### Migration table: where today's parts hardcode effects
+
+| file and call | hardcodes | becomes |
+|---|---|---|
+| `components::glass` | blurred backdrop, ink fill, paper tint, ring, high contrast branch | `Surface::Panel` stack in each theme. High contrast is a theme variant stack. `glass` stays as a wrapper that calls `surface` |
+| `components::pill_focus` | pointer ring and fill, glow, fill ramp | `Surface::Pill` with rest and focus stacks. Pointer mode is a `pointer` state variant of the stack |
+| `components` tabs, line 156 | glow with `tab_glow_blur` | `Surface::Pill` focus stack on the tab |
+| `components` button, lines 226 to 238 | accent glow and a 40 px black shadow on focus | `Surface::Raised` focus stack (glow plus shadow) |
+| `components` message pill, line 526 | `glass` with 0.35 dark | `Surface::Overlay` |
+| `components::blur_ramp` | banded `blurred_backdrop` | a `Surface::Scrim` stack with a gradient blur effect, or kept as a wrapper |
+| `card.rs` lines 73 to 103 | focus and rest shadows, accent glow | `Surface::Raised` with rest and focus stacks. `CardTokens` shadow and glow numbers move into the cinema stack |
+| `dialog.rs` lines 47 and 136 | `glass` for the panel, `pill_focus` for buttons | `Surface::Panel` and `Surface::Pill` |
+| `toast.rs` line 396 | `glass` | `Surface::Overlay` |
+| `back_pill.rs` line 51 | `pill_focus` with half glow | `Surface::Pill` |
+| `settings_list.rs` line 468 | `pill_focus` with zebra rest | `Surface::Row` |
+| `list.rs` line 434 | `pill_focus` with row radius and zebra | `Surface::Row` |
+| `segmented.rs` line 518 | `pill_focus`, glow zeroed while scrolling | `Surface::Pill`, with scrolling as a state weight that drops the focus glow |
+| `slider.rs` lines 517 to 530, 606 | thumb glow, thumb shadow, focus pill | `Surface::Thumb`, `Surface::Track`, `Surface::Pill` |
+| `input.rs` line 285 | `pill_focus` | `Surface::InputField` |
+| `keyboard.rs` line 105 | `pill_focus` | `Surface::Pill` (key variant) |
+| `chart.rs` lines 430 and 465 | accent glow on a point and a bar | `Surface::Thumb` focus stack |
+| `theme.rs` `GlassTokens`, `FocusTokens`, `CardTokens`, `SliderTokens` glow, shadow, blur fields | numbers read by each part | they stay for compatibility and are the source the cinema stacks are built from, so existing looks do not move |
+
+The old free functions keep their signatures. Each one is reimplemented as a call to `painter.surface` with the cinema stack, and a test checks the draw command list is identical to today's for cinema before any widget uses it. Until that parity test is green the old body stays.
+
+### Settings sketch, slots only
+
+The node tree in alternative C already has no effect call. A node names its surface, or takes the widget default.
+
+```rust
+col().gap(Space::Md).children([
+    heading("Settings"),
+    list("rows").surface(Surface::Panel).children([
+        row("Autoplay", toggle("autoplay", s.autoplay)),
+        row("Volume", slider("volume", s.volume, 0.0..=1.0)),
+    ]),
+    grid("cards").cols(4).children(cards.map(|c| card(c.id, c.title))),
+    dialog("reset", "Reset?"),
+])
+```
+
+The rows get `Surface::Row`, cards `Surface::Raised`, the dialog `Surface::Panel` over `Surface::Scrim`, focus `Surface::FocusRing` or `Pill`. Switching `Theme::cinema()` to `Theme::flat()` changes the look and nothing in this function. One tweaked card is `card(..).effects(stack)`. A subtree without blur is `ui.with_effects(Surface::Panel, flat_panel, ..)`.
+
+### Tests this adds
+
+* the same screen under cinema and flat: different effect stacks, identical layout rects, identical Responses
+* a recorded draw list for every widget: blur, shadow, glow and gradient commands appear only through `surface`
+* quality Low removes the blur command, keeps the tint fill and all content commands
+* a state change from rest to focus interpolates over steps under a fake clock, and snaps under reduced motion
+* two theme files load through `Theme::from_toml` and render different stacks
+* cinema parity: `expand` of the cinema stacks equals the command list of today's `glass` and `pill_focus`
+* stills of one screen in cinema, flat and the glow theme at 1280x720 and 390x844
+
 ## Build plan
 
 1. Core: `Id`, `Response`, `Constraints`, layout containers with rect tests, `InputContext` wired to router, gestures, focus and nav, style slots, harness. Red tests first.
