@@ -174,6 +174,28 @@ pub struct FrameStats {
     pub texts: usize,
     pub draws: usize,
     pub blur_passes: usize,
+    pub passes: usize,
+    pub pipeline_sets: usize,
+    pub bind_group_sets: usize,
+    pub bytes_uploaded: usize,
+    pub buffers_created: usize,
+    pub bind_groups_created: usize,
+    pub textures_created: usize,
+}
+
+#[derive(Default)]
+struct Work {
+    passes: std::cell::Cell<usize>,
+    pipeline_sets: std::cell::Cell<usize>,
+    bind_group_sets: std::cell::Cell<usize>,
+    bytes_uploaded: std::cell::Cell<usize>,
+    buffers_created: std::cell::Cell<usize>,
+    bind_groups_created: std::cell::Cell<usize>,
+    textures_created: std::cell::Cell<usize>,
+}
+
+fn bump(c: &std::cell::Cell<usize>, n: usize) {
+    c.set(c.get() + n);
 }
 
 struct Tex {
@@ -248,6 +270,7 @@ pub struct Renderer {
     blit_shader: wgpu::ShaderModule,
     blur_pipeline_layout: wgpu::PipelineLayout,
     pub stats: FrameStats,
+    work: Work,
     pub pass_times: Vec<PassTime>,
     timer: Option<GpuTimer>,
     video: Option<std::sync::Arc<dyn VideoLayer + Send + Sync>>,
@@ -549,6 +572,7 @@ impl Renderer {
             blit_shader: blur_shader,
             blur_pipeline_layout,
             stats: FrameStats::default(),
+            work: Work::default(),
             pass_times: Vec::new(),
             timer: None,
             video: None,
@@ -751,6 +775,7 @@ impl Renderer {
         if self.target.as_ref().is_some_and(|t| t.size == (w, h)) {
             return;
         }
+        bump(&self.work.textures_created, 1);
         let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("scene"),
             size: wgpu::Extent3d {
@@ -796,6 +821,7 @@ impl Renderer {
         {
             return;
         }
+        bump(&self.work.textures_created, 1);
         let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("scene msaa"),
             size: wgpu::Extent3d {
@@ -818,6 +844,7 @@ impl Renderer {
     }
 
     fn make_rt(&self, w: u32, h: u32) -> (wgpu::Texture, wgpu::TextureView) {
+        bump(&self.work.textures_created, 1);
         let t = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("glass"),
             size: wgpu::Extent3d {
@@ -874,6 +901,12 @@ impl Renderer {
         params: [f32; 4],
         label: &'static str,
     ) {
+        bump(&self.work.buffers_created, 1);
+        bump(&self.work.bind_groups_created, 1);
+        bump(&self.work.passes, 1);
+        bump(&self.work.pipeline_sets, 1);
+        bump(&self.work.bind_group_sets, 1);
+        bump(&self.work.bytes_uploaded, 16);
         let buf = self
             .gpu
             .device
@@ -1069,6 +1102,10 @@ impl Renderer {
         self.ensure_msaa(tw, th, samples);
         self.text.begin_frame();
         self.stats = FrameStats::default();
+        let carried_textures = self.work.textures_created.take();
+        self.work = Work::default();
+        self.work.textures_created.set(carried_textures);
+        bump(&self.work.bytes_uploaded, 16);
         if let Some(t) = &self.timer {
             t.begin_frame();
         }
@@ -1109,8 +1146,13 @@ impl Renderer {
                 usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
+            bump(&self.work.buffers_created, 1);
         }
         if !instances.is_empty() {
+            bump(
+                &self.work.bytes_uploaded,
+                instances.len() * std::mem::size_of::<Instance>(),
+            );
             queue.write_buffer(&self.instance_buf, 0, bytemuck::cast_slice(&instances));
         }
 
@@ -1194,6 +1236,7 @@ impl Renderer {
             } else {
                 self.target.as_ref().unwrap()
             };
+            bump(&self.work.passes, 1);
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("video"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -1245,6 +1288,7 @@ impl Renderer {
                     wgpu::LoadOp::Load
                 };
                 first = false;
+                bump(&self.work.passes, 1);
                 let (view, resolve) = match (&self.msaa_target, samples > 1) {
                     (Some(m), true) => (&m.view, Some(&target.view)),
                     _ => (&target.view, None),
@@ -1286,6 +1330,8 @@ impl Renderer {
                     pass.set_bind_group(1, bind, &[]);
                     pass.set_vertex_buffer(0, self.instance_buf.slice(..));
                     pass.draw(0..4, range.clone());
+                    bump(&self.work.pipeline_sets, 1);
+                    bump(&self.work.bind_group_sets, 2);
                     draws += 1;
                 }
                 Batch::Text(_) => {
@@ -1300,6 +1346,7 @@ impl Renderer {
             idx += 1;
         }
         if first {
+            bump(&self.work.passes, 1);
             let target = self.target.as_ref().unwrap();
             let _p = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("clear"),
@@ -1347,6 +1394,13 @@ impl Renderer {
             self.pass_times = t.read(&device);
         }
         self.atlas.trim();
+        self.stats.passes = self.work.passes.get();
+        self.stats.pipeline_sets = self.work.pipeline_sets.get();
+        self.stats.bind_group_sets = self.work.bind_group_sets.get();
+        self.stats.bytes_uploaded = self.work.bytes_uploaded.get();
+        self.stats.buffers_created = self.work.buffers_created.get();
+        self.stats.bind_groups_created = self.work.bind_groups_created.get();
+        self.stats.textures_created = self.work.textures_created.take();
         self.stats.cpu_ms = started.elapsed().as_secs_f32() * 1000.0;
         Ok(())
     }

@@ -1,0 +1,402 @@
+#![allow(unsafe_code)]
+
+mod common_scenes {
+    include!("common/bench_scenes.rs");
+}
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::fmt::Write as _;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
+
+use glass_bench::render::request_gpu_timestamps;
+use glass_bench::{Gpu, Quality, Renderer, Skin, Theme};
+
+struct Counting;
+
+static ALLOCS: AtomicU64 = AtomicU64::new(0);
+static ALLOC_BYTES: AtomicU64 = AtomicU64::new(0);
+
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        ALLOCS.fetch_add(1, Ordering::Relaxed);
+        ALLOC_BYTES.fetch_add(l.size() as u64, Ordering::Relaxed);
+        unsafe { System.alloc(l) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        unsafe { System.dealloc(p, l) }
+    }
+    unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
+        ALLOCS.fetch_add(1, Ordering::Relaxed);
+        ALLOC_BYTES.fetch_add(n as u64, Ordering::Relaxed);
+        unsafe { System.realloc(p, l, n) }
+    }
+}
+
+#[global_allocator]
+static A: Counting = Counting;
+
+fn allocs() -> u64 {
+    ALLOCS.load(Ordering::Relaxed)
+}
+
+#[cfg(unix)]
+fn thread_cpu_ms() -> f64 {
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    unsafe {
+        libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut ts);
+    }
+    ts.tv_sec as f64 * 1000.0 + ts.tv_nsec as f64 / 1.0e6
+}
+
+#[cfg(not(unix))]
+fn thread_cpu_ms() -> f64 {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.0
+}
+
+#[derive(Default, Clone)]
+struct Series(Vec<f64>);
+
+impl Series {
+    fn push(&mut self, v: f64) {
+        self.0.push(v);
+    }
+    fn pct(&self, q: f64) -> f64 {
+        let mut v = self.0.clone();
+        v.sort_by(|a, b| a.total_cmp(b));
+        if v.is_empty() {
+            return 0.0;
+        }
+        v[((v.len() - 1) as f64 * q).round() as usize]
+    }
+    fn max(&self) -> f64 {
+        self.0.iter().cloned().fold(0.0, f64::max)
+    }
+}
+
+fn arg(name: &str) -> Option<String> {
+    let a: Vec<String> = std::env::args().collect();
+    a.iter()
+        .position(|x| x == name)
+        .and_then(|i| a.get(i + 1).cloned())
+}
+
+fn has(name: &str) -> bool {
+    std::env::args().any(|x| x == name)
+}
+
+fn list(name: &str, default: &[&str]) -> Vec<String> {
+    match arg(name) {
+        Some(s) => s.split(',').map(|x| x.to_string()).collect(),
+        None => default.iter().map(|x| x.to_string()).collect(),
+    }
+}
+
+fn tier(name: &str) -> Quality {
+    match name {
+        "low" => Quality::Low,
+        "medium" => Quality::Medium,
+        _ => Quality::High,
+    }
+}
+
+struct Row {
+    key: String,
+    build_cpu: Series,
+    render_cpu: Series,
+    wall: Series,
+    gpu: Series,
+    gpu_passes: Vec<(&'static str, f64)>,
+    counts: Vec<(&'static str, u64)>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn measure(
+    r: &mut Renderer,
+    assets: &common_scenes::Assets,
+    scene: &str,
+    size: (u32, u32),
+    q: Quality,
+    glass: bool,
+    frames: usize,
+    warm: usize,
+) -> Row {
+    r.quality = q;
+    let mut prof = q.profile();
+    prof.blur = glass;
+    r.profile_override = Some(prof);
+    let skin = Skin::new(Theme::cinema());
+    let (w, h) = (size.0 as f32, size.1 as f32);
+    let mut row = Row {
+        key: format!(
+            "{scene} {}x{} {:?} glass={}",
+            size.0,
+            size.1,
+            q,
+            if glass { "on" } else { "off" }
+        )
+        .to_lowercase(),
+        build_cpu: Series::default(),
+        render_cpu: Series::default(),
+        wall: Series::default(),
+        gpu: Series::default(),
+        gpu_passes: Vec::new(),
+        counts: Vec::new(),
+    };
+    r.set_pass_profiling(false);
+    let mut last_stats = r.stats;
+    let mut build_allocs = 0;
+    let mut render_allocs = 0;
+    let mut items = 0;
+    for i in 0..warm + frames {
+        let a0 = allocs();
+        let c0 = thread_cpu_ms();
+        let p = common_scenes::build(scene, r, assets, &skin, w, h, i as u32);
+        let c1 = thread_cpu_ms();
+        let a1 = allocs();
+        let t0 = Instant::now();
+        r.render(&p).unwrap();
+        let c2 = thread_cpu_ms();
+        let a2 = allocs();
+        r.gpu.device.poll(wgpu::PollType::wait_indefinitely()).ok();
+        let wall = t0.elapsed().as_secs_f64() * 1000.0;
+        if i >= warm {
+            row.build_cpu.push(c1 - c0);
+            row.render_cpu.push(c2 - c1);
+            row.wall.push(wall);
+            last_stats = r.stats;
+            build_allocs = a1 - a0;
+            render_allocs = a2 - a1;
+            items = p.item_count();
+        }
+    }
+    r.set_pass_profiling(true);
+    if r.pass_profiling() {
+        let mut sums: Vec<(&'static str, f64)> = Vec::new();
+        for i in 0..warm + frames {
+            let p = common_scenes::build(scene, r, assets, &skin, w, h, i as u32);
+            r.render(&p).unwrap();
+            if i < warm {
+                continue;
+            }
+            let mut total = 0.0;
+            for pt in &r.pass_times {
+                total += pt.ms as f64;
+                match sums.iter_mut().find(|s| s.0 == pt.label) {
+                    Some(s) => s.1 += pt.ms as f64,
+                    None => sums.push((pt.label, pt.ms as f64)),
+                }
+            }
+            row.gpu.push(total);
+        }
+        for s in &mut sums {
+            s.1 /= frames as f64;
+        }
+        row.gpu_passes = sums;
+    }
+    r.set_pass_profiling(false);
+    let s = last_stats;
+    row.counts = vec![
+        ("items", items as u64),
+        ("draws", s.draws as u64),
+        ("instances", s.quads as u64),
+        ("texts", s.texts as u64),
+        ("passes", s.passes as u64),
+        ("blur_passes", s.blur_passes as u64),
+        ("pipeline_sets", s.pipeline_sets as u64),
+        ("bind_group_sets", s.bind_group_sets as u64),
+        ("bytes_uploaded", s.bytes_uploaded as u64),
+        ("buffers_created", s.buffers_created as u64),
+        ("bind_groups_created", s.bind_groups_created as u64),
+        ("textures_created", s.textures_created as u64),
+        ("build_allocs", build_allocs),
+        ("render_allocs", render_allocs),
+    ];
+    row
+}
+
+fn report(row: &Row, adapter: &str) -> String {
+    let mut out = String::new();
+    let cpu = row.build_cpu.pct(0.5) + row.render_cpu.pct(0.5);
+    let gpu = row.gpu.pct(0.5);
+    let total = cpu + gpu;
+    let _ = writeln!(out, "## {} [{}]", row.key, adapter);
+    for (label, s) in [
+        ("build_cpu_ms", &row.build_cpu),
+        ("render_cpu_ms", &row.render_cpu),
+        ("wall_ms", &row.wall),
+        ("gpu_ms", &row.gpu),
+    ] {
+        let _ = writeln!(
+            out,
+            "  {label:<14} p50 {:.3} p95 {:.3} p99 {:.3} max {:.3}",
+            s.pct(0.5),
+            s.pct(0.95),
+            s.pct(0.99),
+            s.max()
+        );
+    }
+    let _ = writeln!(
+        out,
+        "  total_ms {total:.3} fps_equiv {:.0} share_of_2ms {:.0}%",
+        1000.0 / total.max(1e-6),
+        total / 2.0 * 100.0
+    );
+    let mut counts = String::new();
+    for (k, v) in &row.counts {
+        let _ = write!(counts, " {k}={v}");
+    }
+    let _ = writeln!(out, "  counts{counts}");
+    let mut passes = String::new();
+    for (k, v) in &row.gpu_passes {
+        let _ = write!(passes, " {k}={v:.3}");
+    }
+    let _ = writeln!(out, "  gpu_passes{passes}");
+    out
+}
+
+fn baseline_lines(rows: &[Row]) -> String {
+    let mut out = String::new();
+    for r in rows {
+        let _ = write!(out, "{}", r.key);
+        for (k, v) in &r.counts {
+            let _ = write!(out, " {k}={v}");
+        }
+        let _ = writeln!(out, " render_cpu_ms={:.4}", r.render_cpu.pct(0.5));
+    }
+    out
+}
+
+fn parse_baseline(text: &str) -> Vec<(String, Vec<(String, f64)>)> {
+    text.lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| {
+            let mut key = Vec::new();
+            let mut vals = Vec::new();
+            for tok in l.split_whitespace() {
+                match tok.split_once('=') {
+                    Some((k, v)) if k != "glass" => vals.push((k.to_string(), v.parse().unwrap())),
+                    _ => key.push(tok),
+                }
+            }
+            (key.join(" "), vals)
+        })
+        .collect()
+}
+
+const CHECK_SCENES: [&str; 7] = common_scenes::SCENES;
+
+fn main() {
+    let check = has("--check");
+    let write_baseline = arg("--write-baseline");
+    request_gpu_timestamps(true);
+    let gpu = Arc::new(Gpu::headless().unwrap());
+    let info = gpu.adapter.get_info();
+    let adapter = format!("{} {:?}", info.name, info.backend);
+    println!("adapter {adapter}");
+    let mut r = Renderer::new(gpu).unwrap();
+    let assets = common_scenes::Assets::new(&mut r);
+
+    let (scenes, sizes, tiers, glasses, frames, warm): (
+        Vec<String>,
+        Vec<String>,
+        Vec<String>,
+        Vec<String>,
+        usize,
+        usize,
+    ) = if check || write_baseline.is_some() {
+        (
+            CHECK_SCENES.iter().map(|s| s.to_string()).collect(),
+            vec!["1280x720".into()],
+            vec!["low".into(), "high".into()],
+            vec!["on".into(), "off".into()],
+            arg("--frames").map_or(30, |v| v.parse().unwrap()),
+            5,
+        )
+    } else {
+        (
+            list("--scenes", &CHECK_SCENES),
+            list("--sizes", &["1280x720", "1920x1080", "3840x2160"]),
+            list("--tiers", &["low", "medium", "high"]),
+            list("--glass", &["on", "off"]),
+            arg("--frames").map_or(120, |v| v.parse().unwrap()),
+            arg("--warm").map_or(10, |v| v.parse().unwrap()),
+        )
+    };
+
+    let mut rows = Vec::new();
+    for scene in &scenes {
+        for size in &sizes {
+            let (sw, sh) = size.split_once('x').unwrap();
+            let size = (sw.parse().unwrap(), sh.parse().unwrap());
+            for t in &tiers {
+                for g in &glasses {
+                    let row = measure(
+                        &mut r,
+                        &assets,
+                        scene,
+                        size,
+                        tier(t),
+                        g == "on",
+                        frames,
+                        warm,
+                    );
+                    if !check && write_baseline.is_none() {
+                        print!("{}", report(&row, &adapter));
+                    }
+                    rows.push(row);
+                }
+            }
+        }
+    }
+
+    if let Some(path) = write_baseline {
+        std::fs::write(&path, baseline_lines(&rows)).unwrap();
+        println!("wrote {path}");
+        return;
+    }
+    if check {
+        let path = arg("--baseline").unwrap_or("scripts/frame-baseline.txt".into());
+        let spread: f64 = arg("--spread").map_or(0.0, |v| v.parse().unwrap());
+        let base = parse_baseline(&std::fs::read_to_string(&path).expect("baseline file"));
+        let mut failed = 0;
+        for row in &rows {
+            let Some((_, vals)) = base.iter().find(|(k, _)| *k == row.key) else {
+                println!("FAIL {} missing from baseline", row.key);
+                failed += 1;
+                continue;
+            };
+            for (k, now) in &row.counts {
+                let Some((_, was)) = vals.iter().find(|(n, _)| n == k) else {
+                    continue;
+                };
+                if *now as f64 > *was {
+                    println!("FAIL {} {k} {now} > baseline {was}", row.key);
+                    failed += 1;
+                }
+            }
+            if let Some((_, was)) = vals.iter().find(|(n, _)| n == "render_cpu_ms") {
+                let now = row.render_cpu.pct(0.5);
+                if spread > 0.0 && now > was * (1.0 + spread) {
+                    println!(
+                        "FAIL {} render_cpu_ms {now:.4} > baseline {was:.4} + {:.0}%",
+                        row.key,
+                        spread * 100.0
+                    );
+                    failed += 1;
+                }
+            }
+        }
+        if failed > 0 {
+            println!("{failed} regressions");
+            std::process::exit(1);
+        }
+        println!("frame check ok: {} configs", rows.len());
+        return;
+    }
+}
