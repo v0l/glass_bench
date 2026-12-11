@@ -391,9 +391,18 @@ The second build runs only when routing produced an event (a click, a change, a 
 
 A widget zoo (menus, tabs, trees, colour pickers, plots, drag and drop, docking, windows), a text layout engine (the layer asks the existing text path to measure), a second animation system (springs from `core::motion`), a closure based immediate mode API, per widget lifecycle, reflection. A widget no app needs today does not exist.
 
-Cut from the first draft: `InnerHighlight` and `Noise` effects, `Theme::from_toml` and `from_json` (they would add the toml and serde crates, so `Look::from_text` reads a small line format with no dependency), trait objects for custom widgets (a custom node is `Tree::custom`, a rectangle in layout, focus and Responses that the app paints itself), `FocusRing` and `Scrim` surfaces.
+Cut from the first draft: `InnerHighlight` and `Noise` effects, trait objects for custom widgets (a custom node is `Tree::custom`, a rectangle in layout, focus and Responses that the app paints itself), `FocusRing` and `Scrim` surfaces.
 
-Text format loaded by `Look::from_text`:
+### Theme files
+
+Two loaders, same effect grammar (`parse_fx`), so a file can move between them unchanged:
+
+* `Look::from_text`, always available, no dependency: a line format.
+* `Look::from_toml`, behind the cargo feature `toml` (off by default, adds `toml`, `serde_core`, `winnow` and three small crates only when enabled; the default tree has none of them, checked with `cargo tree`). It reads a table per surface and state with an `fx` array of effect strings.
+
+The effect strings stay one short line each (`glow accent 0.5 24 0`) instead of nested TOML tables, because a stack is read by eye and diffed as a list, and the same string works in both loaders. A stricter schema (one TOML table per effect, typed fields) would catch more typos at load time but triples the file length and needs serde derive on every effect. Not chosen: low end apps pay for it and the load errors already name the surface, state and line.
+
+Line format:
 
 ```
 [panel.rest]
@@ -402,27 +411,112 @@ fx = "blur 1 ink 0.4" "fill paper 0.05"
 fx = "glow accent 0.5 24 0" "fill paper 0.9"
 ```
 
+The same in TOML:
+
+```toml
+[panel.rest]
+fx = ["blur 1 ink 0.4", "fill paper 0.05"]
+
+[pill.focus]
+fx = ["glow accent 0.5 24 0", "fill paper 0.9"]
+```
+
+Tests: `ui/tests/toml_themes.rs` loads two themes from text, renders both and checks the stacks differ and that TOML and the line format give identical commands (run with `cargo test -p glass_bench_ui --features toml`).
+
+### Quality ladder
+
+The tier rules are not a second copy. `expand_stack` reads `Quality::profile()` from the renderer (`blur`, `shadow`, `glow` flags), the same flags the Painter uses when it drops quads. `expansion_under_every_tier_equals_high_minus_what_the_painter_profile_drops` checks every surface and every tier. A blur effect keeps its tint fill when blur is off, so the surface still reads as a panel.
+
 ## Cost, measured
 
-Release build, one core pinned with taskset, 200 frames, host busy with other work, so treat the times as an upper bound.
-
-| screen | build, measure, place, route, anim p50 / p99 | paint to draw ops | replay into Painter | share of 16.7 ms at p50 |
-|---|---|---|---|---|
-| settings sketch, 25 nodes | 2.6 us / 2.9 us | 0.8 us | 0.7 us | 0.024% |
-| 2000 row list, 17 built nodes | 1.1 us / 1.2 us | 0.6 us | 0.6 us | 0.015% |
-| direct free functions, same 12 surfaces | n/a | 0.3 us painter calls only | | 0.002% |
-
-Deterministic instruction counts (callgrind): the whole `frame_cost` run (200 frames of both screens plus the direct path, 1.3 M of it startup) is 21.4 M instructions, about 100 k per frame for all three screens together, 0.6% of 16.7 M cycles at one instruction per cycle on a 1 GHz core. Allocations per steady frame: 0 for both screens (counting allocator test). Arena for the list: 17 nodes of about 250 bytes, about 4 KB.
-
-The widget path costs about 3 us more than calling the painter with hand placed rects. The layout arithmetic it replaces would otherwise be written by hand in every screen. `cargo check -p glass_bench_widgets --target armv7-unknown-linux-gnueabi` passes. No low end CPU was used for timing (the Pi 5 and the TV were not touched), so there are no armv7 times, only the host instruction counts. Ids are 32 bit and the hot paths have no atomics, f64 or 64 bit hashes.
-
-Binary size: the stripped release `minimal` example (58 lines, widget layer) is 16.5 MB and `hello` (free functions) is 18.8 MB; the two draw different things so this only shows the widget layer is not the dominant cost. The widgets rlib is 0.96 MB unstripped in release. Cold compile of the crate on a busy host: about 25 s. Run the numbers yourself:
+Release build, one core pinned with taskset, 200 frames, noop GPU, host busy with other work, so treat times as an upper bound. The counting allocator and the series helpers are the ones from `frame_bench` (`glass_bench/examples/common/counting.rs`, included by both examples). Run it yourself:
 
 ```
-cargo run --release -p glass_bench_widgets --example frame_cost
+cargo run --release -p glass_bench --example widget_cost
 ```
+
+Settings screen from `SettingsScreen` (5 rows, 19 nodes) and the 2000 row virtual list (24 nodes built), per tier:
+
+| screen | tier | frame p50 / p99 | paint to ops p50 | renderer CPU p50 | effect passes | allocs per steady frame | share of 16.7 ms (frame plus paint) |
+|---|---|---|---|---|---|---|---|
+| settings | High | 2.0 / 4.0 us | 0.7 us | 21.5 us | 3 | 4 | 0.016% |
+| settings | Medium | 2.0 / 3.5 us | 0.8 us | 21.6 us | 3 | 4 | 0.017% |
+| settings | Low | 2.0 / 2.2 us | 0.7 us | 20.3 us | 0 | 4 | 0.016% |
+| 2000 row list | High | 1.5 / 1.7 us | 1.0 us | 14.6 us | 1 | 0 | 0.015% |
+| 2000 row list | Medium | 1.6 / 1.9 us | 1.0 us | 14.5 us | 1 | 0 | 0.016% |
+| 2000 row list | Low | 1.6 / 1.7 us | 1.0 us | 14.6 us | 0 | 0 | 0.016% |
+
+Low drops all three effect passes and 3 of 24 painter items for the settings screen; the renderer CPU falls from 21.5 to 20.3 us. The four allocations per settings frame are the model's `Vec<Row>` clones in `apply` when an event arrives and the label number formatting buffer growing; the list screen has none.
+
+Deterministic instruction counts (callgrind, release): startup plus one frame of every tier and screen is 28.8 M instructions; 101 frames is 170.7 M, so one frame of all six tier and screen runs is about 1.4 M instructions, about 0.23 M per run, at one instruction per cycle on a 1 GHz core about 1.4% of the 16.7 M cycle frame for the whole renderer CPU path (widget layer plus Painter submit on the noop GPU). The widget layer alone is under 0.1 M instructions per frame.
+
+Text measurement goes through a 1024 slot cache keyed by text, size, weight and width (`Cached` in `ui.rs`), so a steady frame calls the real text engine zero times. That cache is why the settings frame fell from 8.1 us to 2.0 us once measurement was cached.
+
+The widget path costs about 2 us more per frame than calling the painter with hand placed rects. `cargo check -p glass_bench_widgets --target armv7-unknown-linux-gnueabi` passes. No low end CPU was used for timing (the Pi 5 and the TV were not touched), so there are no armv7 times, only these host instruction counts. Ids are 32 bit and the hot paths have no atomics, f64 or 64 bit hashes.
+
+Binary size: the stripped release `minimal` example (58 lines, widget layer) is 16.5 MB and `hello` (free functions) is 18.8 MB; the two draw different things so this only shows the widget layer is not the dominant cost. The widgets rlib is 0.96 MB unstripped in release. Cold compile of the crate on a busy host: about 25 s.
 
 The Mac compile and test run (core and widgets, `cargo check` plus the widget test files) passed in a scratch directory that was removed afterwards.
+
+## Test run times
+
+Workspace, single threaded, both software renderer variables, all features: 87 s wall (88 s with the 2425 merge; the 80 s earlier figure was before the merge). The slowest five test binaries: `render/tests/aa.rs` 53 s, `render/tests/bench_gpu.rs` 18 s, `ui/tests/segmented.rs` 1.8 s, `ui/tests/components.rs` 1.4 s, `render/tests/quality_flags.rs` 1.4 s. The first two are GPU pixel tests and are the only slow ones. All widget test files together take under 0.2 s.
+
+## Migration status per part
+
+| part | on the widget layer | parity test | old free function |
+|---|---|---|---|
+| `glass` panel and overlay | `Surface::Panel`, `Surface::Overlay` | green, cinema command list equal | body is now a thin wrapper over the effect stack (same signature, high contrast branch kept) |
+| `pill_focus` | `Surface::Pill`, `Row`, `Field` | green at rest, half and full focus, both pointer modes | untouched: the old code cuts the glow below focus 0.02, the blended stack does not, so a wrapper would differ for tiny focus values |
+| list row | `Tree::list_row`, `Surface::Row` | green | untouched |
+| settings list | `SettingsScreen` | green: row rects, focus order, events for every row kind | `SettingsView` untouched, still the engine for apps that pin it |
+| text input | `Tree::field` | geometry comes from the same `text_input_geometry` | untouched |
+| slider | `Tree::slider` | thumb, track and shadow commands equal | untouched |
+| segmented | `Tree::segmented` | cell focus commands equal | untouched |
+| card | `Tree::card` | rest and focus shadow and glow equal; art painting stays in the app | untouched |
+| dialog | `Tree::dialog` | panel equal | untouched |
+| toast | `Tree::toasts` over `ToastStack` | overlay equal; wrap uses `break_lines` | untouched |
+
+`glass` is the one body replaced, because it is the one place where parity was exact and the signature did not need to change. The others stay as they are until a wrapper can be shown equal at every focus value, which tvbench pinning an older rev needs.
+
+## An app with its own screens and back stack
+
+A TV style app owns a screen enum, a `NavStack`, and its own event sources. It feeds the layer like this:
+
+```rust
+enum Screen { Home, Settings, Player }
+
+struct App { ui: Ui, nav: NavStack<Screen>, model: Model, settings: SettingsScreen }
+
+impl App {
+    fn frame(&mut self, events: &[Event], dt: f32, meas: &mut dyn Measurer) -> Option<BackKind> {
+        let nav = &mut self.nav;
+        let model = &mut self.model;
+        let settings = &mut self.settings;
+        let screen = *nav.current();
+        let mut build = |t: &mut Tree, r: &Responses, q: &Query| match screen {
+            Screen::Home => home(t, r, q, model),
+            Screen::Settings => {
+                settings.apply(r);
+                let rows = settings.row_count();
+                settings.build(t, q.window(settings.list, rows, PITCH_DP));
+            }
+            Screen::Player => player(t, r, q, model),
+        };
+        let info = self.ui.frame(nav, events, dt, meas, &mut build);
+        if self.ui.responses.clicked(Id::new("open-settings")) {
+            self.nav.push(Screen::Settings);
+        }
+        info.back
+    }
+}
+```
+
+The platform converts its own events (winit, Android, a remote key map) into `core::input::Event` (pointer, touch, key, text, IME) and passes them in the slice. The layer runs them through `core::input::Input` itself, so the app no longer calls it. `info.back` says what Back did: `Popped`, `ClosedKeyboard`, `Dialog` (a dialog was cancelled, the stack was not touched) or `Exit` (the stack was at its root, the app should leave). Pasting is a hook: when `ui.want_paste` is set, read the clipboard and call `ui.paste(text)`; after a copy or cut `ui.clipboard_out` holds the text to put on the clipboard.
+
+What the app can drop once its screens run through the layer: its own `Scroller` per list (the layer keeps one per scroll area or list id, with the same anchor rule and focus following), the `Hits` registry and router ladders for those screens, per screen `keymap` tables for focus movement (arrow keys, Tab, Home and End are handled by the layer), `TextFocus` bookkeeping for fields (the layer sets and releases it), and hover to focus code (hover only updates the hovered flag).
+
+What the app keeps: the screen enum and the `NavStack` itself (the layer calls `NavStack::back`, the app pushes and pops for navigation), its model, any `keymap` for app actions (play, search), its renderer and image textures, and the code that paints art (card images, video) inside a `Tree::custom` rectangle. Screens not yet moved keep using the parts they use today; both can live in one app.
 
 ## How to add a widget in 5 steps
 
@@ -438,7 +532,7 @@ For one off visuals use `Tree::custom(id, w_dp, h_dp)`: it takes part in layout,
 
 | old | widget | note |
 |---|---|---|
-| `components::glass` | `Surface::Panel`, `Surface::Overlay` | parity tested, old function untouched |
+| `components::glass` | `Surface::Panel`, `Surface::Overlay` | parity tested, body is a thin wrapper over the effect stack, signature unchanged |
 | `components::pill_focus` | `Surface::Pill`, `Surface::Row`, `Surface::Field` | parity tested for rest, focus, pointer |
 | `components::button` | `Tree::button` | tabs are not built, no app needs them yet |
 | `card::card` | `Tree::card` | `Surface::Raised`, art painting stays in the app |
@@ -448,7 +542,7 @@ For one off visuals use `Tree::custom(id, w_dp, h_dp)`: it takes part in layout,
 | `list::list_view` | `Tree::vlist` with `Query::window` | only the window is built |
 | `scroll_view::scroll_view` | `Tree::scroll` | `core::scroll::Scroller` per id |
 | `dialog::dialog` | `Tree::dialog` | traps focus, Back cancels it first |
-| `toast::toast_stack` | `Tree::toast` | one overlay row per toast |
-| `settings_list` | `Tree::panel` with `Tree::list_row` rows | built in the gallery scene |
+| `toast::toast_stack` | `Tree::toasts` over `ToastStack` | one overlay row per toast, text wrapped with `break_lines` |
+| `settings_list` | `SettingsScreen` | built from widgets, parity tested against `SettingsView` |
 
-Old functions stay and keep working. They are not wrapped yet: only `glass` and `pill_focus` have a parity test, and a body is replaced only after its parity test is green.
+Parity is green for every row above; see the migration status table for what was wrapped. Only `glass` has its body replaced, a thin wrapper that paints through the same effect stack. Every other old function keeps its code, because a wrapper must be equal at every focus value and tvbench pins an older rev.
