@@ -221,6 +221,27 @@ The High column fell with the blur reuse (dialog High 427,137 to 185,980) becaus
 
 Per kind pixels shaded per frame, clipped to the target (the screen is 921,600 pixels): fill 3,464,762 (3.76 screens), shadow 1,339,875 at High and 0 at Low, ring 212,827, image 432,806, shine 350,661. Overdraw is 6.29 at High and 4.77 at Low. The causes in order: filled quads (two full screen backdrop layers, the glass panel fills and the card gradients), then shadow quads at High (a shadow quad is the card grown by three sigma plus two pixels, so about 2.4 times a card at the focus blur), then images. Moving cards: shadows are 5.19 M pixels of 11.37 M at High, which is why Low drops that to 6.11 M. Not cut: the two full screen layers cannot be merged without changing the gradient alpha, and front to back sorting needs opaque cards, which the cinema theme does not use. The honest status of D is that it is diagnosed and Low already removes the shadow share; nothing further was changed.
 
+### Option measurement: merged backdrop layers (card_grid, noop backend, glass on)
+
+Trial only, not adopted: the bench scene's two full screen layers (ink fill, then accent at 0.35 alpha to ink gradient) were replaced by one opaque gradient from the premixed start colour (ink plus 0.35 of accent minus ink) to ink. The result is the same colours by construction, since the first layer is opaque. Counted per frame, render scale as stated:
+
+| render scale | tier | px_fill before | px_fill after | overdraw before | overdraw after | quad pixels before | after |
+|---|---|---|---|---|---|---|---|
+| 1280x720 | low | 3,464,762 | 2,543,164 | 4.77 | 3.77 | 4,391,786 | 3,470,188 |
+| 1280x720 | high | 3,464,762 | 2,543,164 | 6.29 | 5.29 | 5,800,932 | 4,879,334 |
+| 3840x2160 | low | 30,864,460 | 22,570,066 | 4.71 | 3.71 | 39,041,299 | 30,746,905 |
+| 3840x2160 | high | 30,864,460 | 22,570,066 | 6.21 | 5.21 | 51,494,839 | 43,200,446 |
+
+One screen of overdraw less and one screen of fill (0.92 M pixels at 720p, 8.3 M at 4K) for the same draw count. Render target bytes written are unchanged (3,686,400 at 720p Low), since that counter is per pass, not per quad. Callgrind instructions per frame at 1280x720 are unchanged (Low 30,450,727 to 30,441,887, High 31,671,621 to 31,665,446), so the CPU side is neutral and the gain is fill only. Merging is exact when the first layer is opaque, so no pixel diff tolerance is needed for that case; a theme whose base layer is translucent cannot use it. The painter has no merge call, so the change belongs in the app or widget backdrop helper, not the renderer. The opaque card path, the depth or stencil attachment question and the clipped shine and image quads need the Pi 4 numbers and are not started.
+
+### Board runs (filled in from `scripts/run-bench-on-board.sh`)
+
+| board | build | governor | frequency | cycles per frame | instructions per frame | cycles per instruction |
+|---|---|---|---|---|---|---|
+| Pi 2 | static musl hard float, CPU only | not run | not run | not run | not run | not run |
+| Pi 4 | aarch64, full path | not run | not run | not run | not run | not run |
+| LG C4 | armv7 soft float, GLES | not run | not run | not run | not run | not run |
+
 ## Reading of the baseline
 
 - The Low tier is not much cheaper than High. Low only changes the blur divisor (16 against 4) and passes (1 against 2). It still draws shadows, glows and the full blur chain (three down samples, a horizontal and vertical pass, and a final copy). Medium and Low measured the same within noise on the M1 Pro and RTX 2060 at 1080p, so the blur tail is not where the GPU time goes on those.
