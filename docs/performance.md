@@ -167,13 +167,10 @@ Low now costs, counted at 1280x720 (card_grid, glass on): passes 1 (High 10), bl
 
 The overdraw number in the counted tables changed definition: it is now clipped to the target, because a full screen scrim written as a 20000 pixel square counted 437 times in the dialog scene. Compare overdraw only within the new baseline file.
 
-## Not done yet (steps C reuse, D, E on boards)
+## Not done yet
 
-- Reusing the blurred result when nothing behind it moved.
-- Cutting overdraw on the 4K card grid (shadow quads larger than the card, covered draws, front to back sorting) and the render scale review.
-- GPU times on the M1 Pro and RTX 2060 after these changes (the scratch boxes were cleaned up after step 1).
-- A shared counting allocator test util: the widget branch has none yet, so the counter lives in `frame_bench` only.
-- One unrelated failing test on the baseline commit as well: `a_long_toast_wraps_inside_the_stack_rect_and_never_leaves_it` in `ui/tests/toast.rs` (filed as a separate issue).
+- Cutting overdraw on the 4K card grid beyond Low dropping shadows, and the render scale review.
+- A shared counting allocator test util: the widget branch has none, so the counter lives in `frame_bench` only.
 - The Pi 2 binary is a static musl hard float build (`armv7-unknown-linux-musleabihf`), used for the CPU only bench because no hard float glibc cross compiler is installed. Kept on purpose.
 
 ## Blur reuse and the after tables
