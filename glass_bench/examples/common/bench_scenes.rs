@@ -5,7 +5,7 @@ use glass_bench::render::{Painter, Renderer, TextAlign, TextStyle, TextureId};
 use glass_bench::ui::{
     CardArt, CardImage, CardLook, ColumnWidth, ListMetrics, ListView, ScrollState, SettingsView,
     ToastConfig, ToastSpec, ToastStack, card, column_rects, dialog, dialog_layout, glass,
-    layout_toasts, list_view, measure_toasts, tab_bar, toast_stack,
+    layout_toasts_broken, list_view, measure_toasts, tab_bar, toast_stack,
 };
 use glass_bench::{Color, FocusAnim, Rect, Scale, Skin};
 
@@ -307,7 +307,7 @@ fn toasts(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     }
     let views = st.views();
     let m = measure_toasts(r, skin, &views);
-    let l = layout_toasts(&th, &cfg, &views, &m, Rect::new(0.0, 0.0, w, h));
+    let l = layout_toasts_broken(r, skin, &cfg, &views, &m, Rect::new(0.0, 0.0, w, h));
     toast_stack(&mut p, skin, &views, &l);
     p
 }
