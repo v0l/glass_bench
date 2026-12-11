@@ -554,12 +554,20 @@ A render scale setting stays in the app. It builds the `Scale` it gives to `Ui::
 | gap | covered today | where |
 |---|---|---|
 | follow focus anchor as a fraction of the viewport, set by the theme | yes, `Spacing::scroll_anchor` feeds every scroll area and list; default 0.35, an app sets 0.38 in its theme | `widgets/tests/adoption.rs` `follow_focus_anchor_is_a_theme_fraction` |
-| indicator painter at the window edge | geometry yes: `Ui::indicator(id, track, min_thumb)` gives the thumb offset and length; the drawing is not a widget | `widgets/tests/adoption.rs` `scroll_indicator_geometry_tracks_the_offset`. Smallest fix: a `Tree::scroll_indicator(id)` leaf that paints a `Surface::Thumb` from that geometry, for apps that do not want to draw it with `Tree::custom` |
+| indicator painter at the window edge | yes, `Tree::scroll_indicator(id, target, horizontal)` is a leaf that paints a `Surface::Track` and `Surface::Thumb` at the edge of its parent from the target scroller; `Ui::indicator` still gives the raw geometry | `widgets/tests/indicator.rs`, `widgets/tests/adoption.rs` `scroll_indicator_geometry_tracks_the_offset` |
 | stateless row window for lists drawn from a slice | yes, `row_window(offset, view, count, row_dp)` is a pure function and `Query::window` calls it | `widgets/tests/adoption.rs` `row_window_is_a_pure_function_of_offset_view_and_count` |
 | flow list drags must not become key presses or activations | yes, a touch drag scrolls the list, activates no row and leaves focus alone | `widgets/tests/adoption.rs` `a_touch_flow_drag_scrolls_and_never_activates_or_presses_keys` |
 | end room and top clearance in a scroll area | yes, vertical padding on a `Tree::scroll` child or on a `Tree::vlist` is both top clearance and end room, so the last row scrolls clear of the edge | `widgets/tests/adoption.rs` `padding_inside_a_scroll_area_adds_top_clearance_and_end_room`, `padding_on_a_virtual_list_gives_top_clearance`, `a_virtual_list_with_padding_can_scroll_its_last_row_clear_of_the_edge` |
 
-One gap remains: the indicator is geometry only, with no drawing widget. A screen that needs the thumb draws it from `Ui::indicator` inside a `Tree::custom` rect until `Tree::scroll_indicator` exists.
+### Scroll indicator
+
+`Tree::scroll_indicator(id, target, horizontal)` goes last inside a `Tree::stack` that also holds the `Tree::scroll` or `Tree::vlist` with id `target`. It sits on the right edge (or the bottom edge when horizontal) and draws nothing when the content fits.
+
+- Sizes come from `ListTokens`: `bar_width`, `bar_inset`, `min_thumb`. Below `COMPACT_WIDTH_DP` the track uses `bar_touch_width` and the hit area is at least `MIN_TOUCH_DP`.
+- Dragging the thumb moves the offset one to one with the content ratio and sets `changed`, `dragged` and `value` (the offset) on the indicator's `Response`.
+- A click on the track pages toward the click with the same page step as the keyboard. A click on the thumb does nothing. Hover never scrolls.
+- The indicator fades after `bar_hold` plus `bar_fade` seconds of idle on the frame clock, and wakes on scroll, hover or press. With reduced motion it stays fully shown and never animates.
+- A steady frame allocates nothing, covered by `widgets/tests/alloc.rs`.
 
 For each screen keep the model and the screen enum in the app, build the tree from the model every frame, and apply `Responses` to the model at the top of the build closure.
 

@@ -47,5 +47,5 @@ Columns: module, crate, what it is, example file and scene function, test files 
 | `layout` | widgets | measure then place containers in dp, wrapped labels through break_lines | gallery.rs widgets_scene | tests/layout.rs |
 | `response` | widgets | per widget Response and the frame's Responses | gallery.rs widgets_scene | tests/input.rs |
 | `settings` | widgets | settings screen from widgets over the core settings model | gallery.rs widgets_scene | tests/settings_parity.rs |
-| `tree` | widgets | per frame node arena builder, toasts, dialogs, lists | gallery.rs widgets_scene | tests/layout.rs tests/alloc.rs tests/toast.rs |
+| `tree` | widgets | per frame node arena builder, toasts, dialogs, lists, scroll indicator | gallery.rs widgets_scene | tests/layout.rs tests/alloc.rs tests/toast.rs tests/indicator.rs |
 | `ui` | widgets | Ui frame: input routing over core parts, anims, draw ops, field geometry | gallery.rs widgets_scene | tests/input.rs tests/text_field.rs tests/dialog.rs tests/styling.rs |

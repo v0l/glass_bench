@@ -3,7 +3,10 @@ use glass_bench_core::focus::{Align as FocusAlign, FocusGrid, Jump, Key, RowSpec
 use glass_bench_core::input::{Command, Context, Event, Input as CoreInput, Point};
 use glass_bench_core::motion::{Spring, SpringConfig};
 use glass_bench_core::nav::{BackOutcome, NavStack};
-use glass_bench_core::scroll::{FocusVia, ScrollConfig, ScrollSource, ScrollTarget, Scroller};
+use glass_bench_core::scale::{COMPACT_WIDTH_DP, MIN_TOUCH_DP};
+use glass_bench_core::scroll::{
+    FocusVia, ScrollConfig, ScrollKey, ScrollSource, ScrollTarget, Scroller,
+};
 use glass_bench_core::text_field::{Edit, TextField};
 use glass_bench_core::text_focus::{KeyboardHint, TextFocus};
 use glass_bench_core::{Color, Scale};
@@ -24,6 +27,20 @@ struct Anim {
     focus: Spring,
     press: Spring,
     val: Spring,
+}
+
+#[derive(Clone, Copy)]
+struct Fade {
+    id: Id,
+    seen: u32,
+    last: f32,
+    active_at: f32,
+}
+
+#[derive(Clone, Copy)]
+struct IndicatorDrag {
+    node: Id,
+    grab: f32,
 }
 
 struct ScrollEntry {
@@ -207,6 +224,8 @@ pub struct Ui {
     anims: Vec<Anim>,
     cursor: usize,
     scrolls: Vec<ScrollEntry>,
+    fades: Vec<Fade>,
+    indicator_drag: Option<IndicatorDrag>,
     fields: Vec<FieldEntry>,
     frame_no: u32,
     clock: f32,
@@ -269,6 +288,8 @@ impl Ui {
             anims: Vec::new(),
             cursor: 0,
             scrolls: Vec::new(),
+            fades: Vec::new(),
+            indicator_drag: None,
             fields: Vec::new(),
             frame_no: 0,
             clock: 0.0,
@@ -397,6 +418,195 @@ impl Ui {
         self.scroller(id)?.thumb(track, min_thumb)
     }
 
+    fn compact(&self) -> bool {
+        self.scale.width_dp < COMPACT_WIDTH_DP
+    }
+
+    fn indicator_bar(&self) -> f32 {
+        let t = &self.look.theme.list;
+        if self.compact() {
+            t.bar_touch_width
+        } else {
+            t.bar_width
+        }
+    }
+
+    fn indicator_cross(&self) -> f32 {
+        let wide = self.indicator_bar() + self.look.theme.list.bar_inset * 2.0;
+        if self.compact() {
+            wide.max(MIN_TOUCH_DP)
+        } else {
+            wide
+        }
+    }
+
+    fn indicator_geometry(&self, i: u32) -> Option<(Rect, Rect)> {
+        let n = &self.tree.nodes[i as usize];
+        let sc = self.scroller(Id(n.sel))?;
+        let t = &self.look.theme.list;
+        let bar = self.indicator_bar();
+        let r = n.rect;
+        let (track, len) = if n.count == 1 {
+            let w = (r.w - t.bar_inset * 2.0).max(0.0);
+            (
+                Rect::new(r.x + t.bar_inset, r.bottom() - t.bar_inset - bar, w, bar),
+                w,
+            )
+        } else {
+            let h = (r.h - t.bar_inset * 2.0).max(0.0);
+            (
+                Rect::new(r.right() - t.bar_inset - bar, r.y + t.bar_inset, bar, h),
+                h,
+            )
+        };
+        let (at, size) = sc.thumb(len, t.min_thumb)?;
+        let thumb = if n.count == 1 {
+            Rect::new(track.x + at, track.y, size, bar)
+        } else {
+            Rect::new(track.x, track.y + at, bar, size)
+        };
+        Some((track, thumb))
+    }
+
+    fn indicator_hit(&self, x: f32, y: f32) -> Option<u32> {
+        let (lo, hi) = self.scope();
+        (lo..hi).rev().map(|i| i as u32).find(|&i| {
+            let n = &self.tree.nodes[i as usize];
+            n.kind == Kind::ScrollIndicator
+                && n.rect.contains(x, y)
+                && self.indicator_geometry(i).is_some()
+        })
+    }
+
+    fn indicator_press(&mut self, i: u32, at: Point) {
+        let n = self.tree.nodes[i as usize];
+        let Some((_, thumb)) = self.indicator_geometry(i) else {
+            return;
+        };
+        let (pos, start, end) = if n.count == 1 {
+            (at.x, thumb.x, thumb.right())
+        } else {
+            (at.y, thumb.y, thumb.bottom())
+        };
+        self.pressed = n.id;
+        if let Some(r) = self.event(n.id) {
+            r.pressed = true;
+        }
+        if pos >= start && pos <= end {
+            self.indicator_drag = Some(IndicatorDrag {
+                node: n.id,
+                grab: pos - start,
+            });
+        }
+    }
+
+    fn indicator_drag_to(&mut self, d: IndicatorDrag, at: Point) {
+        let Some(i) = self.find_node(d.node) else {
+            return;
+        };
+        let n = self.tree.nodes[i as usize];
+        let Some((track, thumb)) = self.indicator_geometry(i) else {
+            return;
+        };
+        let (pos, begin, len, size) = if n.count == 1 {
+            (at.x, track.x, track.w, thumb.w)
+        } else {
+            (at.y, track.y, track.h, thumb.h)
+        };
+        let room = (len - size).max(f32::EPSILON);
+        let frac = ((pos - d.grab - begin) / room).clamp(0.0, 1.0);
+        let target = Id(n.sel);
+        let sc = self.scroller_mut(target);
+        let want = frac * sc.max();
+        let delta = want - sc.offset();
+        sc.scroll_by(ScrollSource::Wheel, delta);
+        let value = sc.offset();
+        if delta != 0.0
+            && let Some(r) = self.event(n.id)
+        {
+            r.changed = true;
+            r.dragged = true;
+            r.value = value;
+        }
+    }
+
+    fn indicator_click(&mut self, i: u32, at: Point) {
+        let n = self.tree.nodes[i as usize];
+        let Some((_, thumb)) = self.indicator_geometry(i) else {
+            return;
+        };
+        let (pos, start, end) = if n.count == 1 {
+            (at.x, thumb.x, thumb.right())
+        } else {
+            (at.y, thumb.y, thumb.bottom())
+        };
+        let dir = if pos < start {
+            -1
+        } else if pos > end {
+            1
+        } else {
+            0
+        };
+        if let Some(r) = self.event(n.id) {
+            r.clicked = true;
+        }
+        if dir == 0 {
+            return;
+        }
+        let sc = self.scroller_mut(Id(n.sel));
+        let line = sc.viewport() * 0.1;
+        sc.scroll_key(ScrollKey::Page(dir), line);
+        let value = sc.target();
+        if let Some(r) = self.event(n.id) {
+            r.changed = true;
+            r.value = value;
+        }
+    }
+
+    fn fade_alpha(&self, id: Id) -> f32 {
+        if self.reduced {
+            return 1.0;
+        }
+        let t = &self.look.theme.list;
+        match self.fades.iter().find(|f| f.id == id) {
+            Some(f) => (1.0 - (self.clock - f.active_at - t.bar_hold) / t.bar_fade).clamp(0.0, 1.0),
+            None => 1.0,
+        }
+    }
+
+    fn update_fades(&mut self) {
+        let frame = self.frame_no;
+        let clock = self.clock;
+        for i in 0..self.tree.nodes.len() {
+            let n = self.tree.nodes[i];
+            if n.kind != Kind::ScrollIndicator {
+                continue;
+            }
+            let (off, moving) = self
+                .scroller(Id(n.sel))
+                .map(|s| (s.display_offset(), s.is_moving()))
+                .unwrap_or((0.0, false));
+            let held = self.hovered == n.id || self.pressed == n.id || moving;
+            match self.fades.iter().position(|f| f.id == n.id) {
+                Some(k) => {
+                    let f = &mut self.fades[k];
+                    if held || f.last != off {
+                        f.active_at = clock;
+                    }
+                    f.last = off;
+                    f.seen = frame;
+                }
+                None => self.fades.push(Fade {
+                    id: n.id,
+                    seen: frame,
+                    last: off,
+                    active_at: clock,
+                }),
+            }
+        }
+        self.fades.retain(|f| f.seen == frame);
+    }
+
     pub fn focus_row(&mut self, list: Id, index: usize, row_dp: f32) {
         let id = self
             .row_ids
@@ -479,6 +689,7 @@ impl Ui {
         tree.begin(w, h, self.safe);
         let sp = &self.look.theme.spacing;
         tree.value_slider_w = [sp.value_slider_w, sp.value_slider_narrow_w];
+        tree.indicator_cross = self.indicator_cross();
         {
             let q = Query { ui: self };
             build(&mut tree, &self.responses, &q);
@@ -790,7 +1001,9 @@ impl Ui {
         };
         (lo..hi).rev().map(|i| i as u32).find(|&i| {
             let n = &self.tree.nodes[i as usize];
-            (!only_focusable || n.flags & crate::tree::FOCUSABLE != 0) && self.visible_at(i, x, y)
+            (!only_focusable || n.flags & crate::tree::FOCUSABLE != 0)
+                && (n.kind != Kind::ScrollIndicator || self.indicator_geometry(i).is_some())
+                && self.visible_at(i, x, y)
         })
     }
 
@@ -865,7 +1078,9 @@ impl Ui {
                 }
             }
             Command::Press { at, .. } => {
-                if let Some(i) = self.hit(*at, true) {
+                if let Some(i) = self.indicator_hit(at.x, at.y) {
+                    self.indicator_press(i, *at);
+                } else if let Some(i) = self.hit(*at, true) {
                     let n = self.tree.nodes[i as usize];
                     if !n.disabled() {
                         self.pressed = n.id;
@@ -879,13 +1094,16 @@ impl Ui {
                 }
             }
             Command::Drag(p) => {
-                if let Some(i) = self.find_node(self.pressed)
+                if let Some(d) = self.indicator_drag {
+                    self.indicator_drag_to(d, *p);
+                } else if let Some(i) = self.find_node(self.pressed)
                     && self.tree.nodes[i as usize].kind == Kind::Slider
                 {
                     self.slide(i, p.x);
                 }
             }
             Command::Release { .. } => {
+                self.indicator_drag = None;
                 self.pressed = Id::NONE;
                 for r in &mut self.responses.items {
                     r.pressed = false;
@@ -1016,6 +1234,10 @@ impl Ui {
     }
 
     fn click(&mut self, at: Point) {
+        if let Some(i) = self.indicator_hit(at.x, at.y) {
+            self.indicator_click(i, at);
+            return;
+        }
         let Some(i) = self.hit(at, true) else {
             if let Some(f) = self.text.owner() {
                 self.text.release(f);
@@ -1392,6 +1614,7 @@ impl Ui {
             }
         }
         self.anims.retain(|a| a.seen == frame);
+        self.update_fades();
         self.scrolls.retain(|e| e.seen == frame || e.seen == 0);
         let keep_fields = self.text.owner();
         self.fields
@@ -1405,6 +1628,16 @@ impl Ui {
                 && a.press.is_settled()
                 && a.val.is_settled())
         }) || self.scrolls.iter().any(|e| e.sc.is_moving())
+            || self.fading()
+    }
+
+    fn fading(&self) -> bool {
+        let t = &self.look.theme.list;
+        !self.reduced
+            && self
+                .fades
+                .iter()
+                .any(|f| self.clock - f.active_at < t.bar_hold + t.bar_fade)
     }
 
     pub fn weights(&self, n: &Node) -> Weights {
@@ -1762,6 +1995,23 @@ impl Ui {
                     let mut aw = rest;
                     aw.active = 1.0;
                     self.surface(&n, fill, &aw);
+                }
+                Kind::ScrollIndicator => {
+                    let alpha = self.fade_alpha(n.id) * n.alpha;
+                    if alpha > 0.0
+                        && let Some((track, thumb)) = self.indicator_geometry(i as u32)
+                    {
+                        self.ops.push(DrawOp::PushAlpha(alpha));
+                        self.surface_at(Surface::Track, n.ov, track, &Weights::rest());
+                        let tw = Weights {
+                            hover: w.hover,
+                            pressed: w.pressed,
+                            pointer: w.pointer,
+                            ..Weights::default()
+                        };
+                        self.surface_at(Surface::Thumb, n.ov, thumb, &tw);
+                        self.ops.push(DrawOp::PopAlpha);
+                    }
                 }
                 Kind::Spacer | Kind::Custom => {}
             }

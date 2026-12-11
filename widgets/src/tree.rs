@@ -26,6 +26,7 @@ pub enum Kind {
     VList,
     Dialog,
     Custom,
+    ScrollIndicator,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -198,6 +199,7 @@ pub struct Tree {
     pub height: f32,
     pub inset: [f32; 4],
     pub value_slider_w: [f32; 2],
+    pub indicator_cross: f32,
     open: Vec<u32>,
     scope: u32,
     table: Vec<u32>,
@@ -227,6 +229,7 @@ impl Tree {
             height: 0.0,
             inset: [0.0; 4],
             value_slider_w: [280.0, 140.0],
+            indicator_cross: 14.0,
             open: Vec::new(),
             scope: NIL,
             table: Vec::new(),
@@ -559,6 +562,25 @@ impl Tree {
 
     pub fn custom(&mut self, id: Id, w_dp: f32, h_dp: f32) -> B<'_> {
         self.push(Kind::Custom).id(id).size(w_dp, h_dp)
+    }
+
+    pub fn scroll_indicator(&mut self, id: Id, target: Id, horizontal: bool) -> B<'_> {
+        let cross = self.indicator_cross;
+        let mut b = self.push(Kind::ScrollIndicator).id(id);
+        let n = b.node();
+        n.sel = target.0;
+        n.count = horizontal as u32;
+        n.surface = Some(Surface::Thumb);
+        if horizontal {
+            n.h = cross;
+            n.self_x = Align::Stretch;
+            n.self_y = Align::End;
+        } else {
+            n.w = cross;
+            n.self_x = Align::End;
+            n.self_y = Align::Stretch;
+        }
+        b
     }
 
     pub fn push_effects(&mut self, surface: Surface, style: SurfaceStyle) {

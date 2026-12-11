@@ -290,7 +290,7 @@ impl<'a> Layout<'a> {
                 },
                 self.m.progress_h,
             ),
-            Kind::Custom => (0.0, 0.0),
+            Kind::Custom | Kind::ScrollIndicator => (0.0, 0.0),
             Kind::Scroll => {
                 let first = n.first;
                 let (cw, ch) = if first == NIL {

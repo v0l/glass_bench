@@ -107,6 +107,28 @@ fn steady_state_frames_allocate_nothing() {
     };
     let b = run_frames(&mut h2, "list", &mut build2);
     assert!(b[3..].iter().all(|n| *n == 0), "2000 row list allocs {b:?}");
+
+    let mut h3 = Harness::new(Look::cinema(), 1280.0, 720.0);
+    let mut build3 = |t: &mut Tree, _: &Responses, q: &Query| {
+        let (lo, hi) = q.window(list, 2000, 56.0);
+        t.stack();
+        t.vlist(list, 2000, 56.0, (lo, hi));
+        for _ in lo..hi {
+            t.button(Id::NONE, "Row");
+        }
+        t.end();
+        t.scroll_indicator(Id::new("bar"), list, false);
+        t.scroll_indicator(Id::new("hbar"), list, true);
+        t.end();
+    };
+    let c = run_frames(&mut h3, "indicator", &mut build3);
+    assert!(c[3..].iter().all(|n| *n == 0), "indicator allocs {c:?}");
+    h3.wheel(5.0);
+    let d = run_frames(&mut h3, "indicator_moving", &mut build3);
+    assert!(
+        d[6..].iter().all(|n| *n == 0),
+        "moving indicator allocs {d:?}"
+    );
 }
 
 #[test]

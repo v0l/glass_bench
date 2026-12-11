@@ -8,6 +8,7 @@ pub struct Scale {
 pub const TOUCH_SLOP_DP: f32 = 8.0;
 pub const POINTER_SLOP_DP: f32 = 4.0;
 pub const MIN_TOUCH_DP: f32 = 44.0;
+pub const COMPACT_WIDTH_DP: f32 = 700.0;
 pub const EDGE_SWIPE_DP: f32 = 24.0;
 pub const EDGE_SWIPE_TRAVEL_DP: f32 = 72.0;
 pub const DOUBLE_TAP_DP: f32 = 16.0;
