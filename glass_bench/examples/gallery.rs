@@ -497,6 +497,8 @@ fn main() {
         ("input-cinema", Theme::cinema(), 1280.0, 800.0),
         ("input-daylight", Theme::daylight(), 1280.0, 800.0),
         ("input-phone", Theme::cinema(), 390.0, 844.0),
+        ("input-phone-412", Theme::cinema(), 412.0, 900.0),
+        ("input-1080p", Theme::cinema(), 1920.0, 1080.0),
     ] {
         let p = input_scene(&Skin::new(theme), &mut r, w, h);
         r.render(&p).unwrap();
@@ -525,6 +527,20 @@ fn main() {
             Theme::cinema(),
             390.0,
             844.0,
+            Overflow::Wrap,
+        ),
+        (
+            "segmented-phone-412",
+            Theme::cinema(),
+            412.0,
+            900.0,
+            Overflow::Wrap,
+        ),
+        (
+            "segmented-1080p",
+            Theme::cinema(),
+            1920.0,
+            1080.0,
             Overflow::Wrap,
         ),
         (
@@ -588,6 +604,8 @@ fn main() {
         ("toast-cinema", Theme::cinema(), 1280.0, 800.0),
         ("toast-daylight", Theme::daylight(), 1280.0, 800.0),
         ("toast-phone", Theme::cinema(), 390.0, 844.0),
+        ("toast-phone-412", Theme::cinema(), 412.0, 900.0),
+        ("toast-1080p", Theme::cinema(), 1920.0, 1080.0),
     ];
     for (name, theme, w, h) in toasts {
         let p = toast_scene(&Skin::new(theme), &mut r, w, h);
