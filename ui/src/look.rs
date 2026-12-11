@@ -1,7 +1,7 @@
 use glass_bench_render::Quality;
-use glass_bench_ui::Theme;
 
 use crate::effects::{Colors, Fx, Stack, SurfaceStyle, Tone};
+use crate::theme::Theme;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Surface {
@@ -152,7 +152,7 @@ impl Look {
                     a: theme.slider.thumb_shadow_alpha,
                     blur: theme.slider.thumb_shadow_blur,
                     dx: 0.0,
-                    dy: 0.0,
+                    dy: 2.0,
                 })
                 .with(paper(theme.slider.thumb_alpha)),
         )
@@ -169,7 +169,7 @@ impl Look {
                     a: theme.slider.thumb_shadow_alpha,
                     blur: theme.slider.thumb_shadow_blur,
                     dx: 0.0,
-                    dy: 0.0,
+                    dy: 2.0,
                 })
                 .with(paper(theme.slider.thumb_alpha)),
         );

@@ -1,8 +1,8 @@
 use glass_bench_core::Rect;
 
-use crate::effects::SurfaceStyle;
 use crate::id::Id;
-use crate::look::Surface;
+use glass_bench_ui::SurfaceStyle;
+use glass_bench_ui::look::Surface;
 
 pub const NIL: u32 = u32::MAX;
 pub const UNSET: f32 = -1.0;

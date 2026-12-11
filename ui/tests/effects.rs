@@ -1,9 +1,9 @@
 use glass_bench_core::Rect;
 use glass_bench_render::{Painter, Quality};
+use glass_bench_ui::effects::{Cost, Weights, expand_stack, replay};
+use glass_bench_ui::look::{Look, Surface, glass_stack, pill_style};
+use glass_bench_ui::{Cmd, Fx, Stack, SurfaceStyle, Tone};
 use glass_bench_ui::{Skin, Theme, glass, pill_focus};
-use glass_bench_widgets::effects::{Cost, Weights, expand_stack, replay};
-use glass_bench_widgets::look::{Look, Surface, glass_stack, pill_style};
-use glass_bench_widgets::{Cmd, Fx, Stack, SurfaceStyle, Tone};
 
 fn rect() -> Rect {
     Rect::new(40.0, 30.0, 400.0, 120.0)
@@ -103,7 +103,7 @@ fn expansion_under_every_tier_equals_high_minus_what_the_painter_profile_drops()
     let w = Weights::focused(1.0);
     for q in [Quality::High, Quality::Medium, Quality::Low] {
         let p = q.profile();
-        for s in glass_bench_widgets::look::SURFACES {
+        for s in glass_bench_ui::look::SURFACES {
             let high = run(&Look::cinema(), s, &w, 12.0);
             let expect: Vec<Cmd> = high
                 .into_iter()

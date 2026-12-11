@@ -9,12 +9,12 @@ use glass_bench_core::text_focus::{KeyboardHint, TextFocus};
 use glass_bench_core::{Color, Scale};
 use glass_bench_render::{Painter, TextAlign, TextStyle};
 
-use crate::effects::{Cmd, Cost, Weights, expand_stack};
 use crate::id::Id;
 use crate::layout::{Layout, Measurer, Metrics, Offsets};
-use crate::look::{Look, Surface};
 use crate::response::{Response, Responses};
 use crate::tree::{Kind, NIL, Node, Tree};
+use glass_bench_ui::effects::{Cmd, Cost, Weights, expand_stack};
+use glass_bench_ui::look::{Look, Surface};
 
 #[derive(Clone, Copy, Debug)]
 struct Anim {
@@ -1632,7 +1632,7 @@ impl Ui {
                     );
                     let tw = Weights {
                         focus: w.focus,
-                        pressed: w.press_only(),
+                        pressed: w.pressed,
                         pointer: w.pointer,
                         ..Weights::default()
                     };
@@ -1765,12 +1765,6 @@ impl Ui {
 
 use crate::tree::Role;
 
-impl Weights {
-    fn press_only(&self) -> f32 {
-        self.pressed
-    }
-}
-
 impl Node {
     pub(crate) fn probe() -> Node {
         let mut t = Tree::new();
@@ -1839,7 +1833,7 @@ pub fn replay_ops(ops: &[DrawOp], text: &str, p: &mut Painter, factor: f32) {
     p.push_scale_about(0.0, 0.0, factor);
     for op in ops {
         match *op {
-            DrawOp::Fx(c) => crate::effects::replay(std::slice::from_ref(&c), p),
+            DrawOp::Fx(c) => glass_bench_ui::effects::replay(std::slice::from_ref(&c), p),
             DrawOp::Text { x, y, style, s } => {
                 p.text(x, y, &text[s.0 as usize..(s.0 + s.1) as usize], style);
             }

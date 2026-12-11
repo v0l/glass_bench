@@ -4,10 +4,10 @@ use glass_bench_core::nav::NavStack;
 
 use crate::id::Id;
 use crate::layout::FixedMeasure;
-use crate::look::Look;
 use crate::response::Response;
 use crate::tree::Tree;
 use crate::ui::{FrameInfo, Ui};
+use glass_bench_ui::look::Look;
 
 pub struct Harness {
     pub ui: Ui,

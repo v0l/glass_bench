@@ -3,9 +3,9 @@ use glass_bench_core::settings::{
 };
 
 use crate::id::Id;
-use crate::look::Surface;
 use crate::response::Responses;
 use crate::tree::{Align, Role, Space, Tree};
+use glass_bench_ui::look::Surface;
 
 pub const ROW_DP: f32 = 56.0;
 pub const ROW_GAP_DP: f32 = 6.0;
