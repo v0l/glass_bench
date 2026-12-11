@@ -33,9 +33,8 @@ fn with_dialog(t: &mut Tree, open: bool, dismissable: bool) {
 
 #[test]
 fn dialog_takes_default_focus_and_traps_every_navigation_key() {
-    let mut open = true;
     let mut h = Harness::new(Look::cinema(), 800.0, 600.0);
-    let mut build = |t: &mut Tree, _: &Responses, _: &Query| with_dialog(t, open, false);
+    let mut build = |t: &mut Tree, _: &Responses, _: &Query| with_dialog(t, true, false);
     h.settle(&mut build);
     assert_eq!(h.focus(), Some(Id::new("ok")));
     for k in [
@@ -55,13 +54,10 @@ fn dialog_takes_default_focus_and_traps_every_navigation_key() {
     h.key(KeyName::Left);
     h.step(0.016, &mut build);
     assert_eq!(h.focus(), Some(Id::new("cancel")));
-    open = false;
-    let _ = open;
 }
 
 #[test]
 fn back_closes_the_dialog_before_the_stack_pops_and_focus_returns() {
-    let mut open = true;
     let mut h = Harness::new(Look::cinema(), 800.0, 600.0);
     h.nav.push(1);
     h.settle(&mut |t: &mut Tree, _: &Responses, _: &Query| with_dialog(t, true, false));
@@ -72,8 +68,7 @@ fn back_closes_the_dialog_before_the_stack_pops_and_focus_returns() {
     assert_eq!(info.back, Some(BackKind::Dialog));
     assert!(h.response(Id::new("dlg")).cancelled);
     assert_eq!(h.nav.depth(), 2);
-    open = false;
-    let mut closed = |t: &mut Tree, _: &Responses, _: &Query| with_dialog(t, open, false);
+    let mut closed = |t: &mut Tree, _: &Responses, _: &Query| with_dialog(t, false, false);
     h.settle(&mut closed);
     assert_eq!(h.focus(), Some(Id::new("a")));
     h.back();
