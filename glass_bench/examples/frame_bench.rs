@@ -128,7 +128,7 @@ fn measure(
 ) -> Row {
     r.quality = q;
     let mut prof = q.profile();
-    prof.blur = glass;
+    prof.blur = prof.blur && glass;
     r.profile_override = Some(prof);
     let skin = Skin::new(Theme::cinema());
     let (w, h) = (size.0 as f32, size.1 as f32);
@@ -336,7 +336,7 @@ fn cpu_only() {
     let assets = common_scenes::Assets::new(&mut r);
     r.quality = q;
     let mut prof = q.profile();
-    prof.blur = arg("--glass").is_none_or(|g| g == "on");
+    prof.blur = prof.blur && arg("--glass").is_none_or(|g| g == "on");
     r.profile_override = Some(prof);
     let skin = Skin::new(Theme::cinema());
     let (w, h): (f32, f32) = (sw.parse().unwrap(), sh.parse().unwrap());

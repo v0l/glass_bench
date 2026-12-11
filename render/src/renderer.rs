@@ -65,6 +65,9 @@ impl Quality {
                 ..high
             },
             Quality::Low => QualityProfile {
+                blur: false,
+                shadow: false,
+                glow: false,
                 blur_divisor: 16,
                 blur_passes: 1,
                 ..high

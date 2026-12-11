@@ -201,17 +201,23 @@ impl TextEngine {
             .iter()
             .map(|it| self.ensure(&it.text, &it.style))
             .collect();
+        let scales: Vec<f32> = keys
+            .iter()
+            .zip(items)
+            .map(|(k, it)| ladder_scale(it.style.size, it.scale, self.cache[k].metrics.width))
+            .collect();
         let areas: Vec<TextArea> = keys
             .iter()
             .zip(items)
-            .map(|(k, it)| {
+            .zip(scales)
+            .map(|((k, it), scale)| {
                 let c = it.clip;
                 let big = 1.0e6;
                 TextArea {
                     buffer: &self.cache[k].buffer,
                     left: it.x,
                     top: it.y,
-                    scale: it.scale,
+                    scale,
                     bounds: TextBounds {
                         left: c.x.clamp(-big, big) as i32,
                         top: c.y.clamp(-big, big) as i32,
@@ -238,6 +244,14 @@ impl TextEngine {
             swash,
         )
     }
+}
+
+pub(crate) fn ladder_scale(size: f32, scale: f32, width: f32) -> f32 {
+    if (scale - 1.0).abs() < 1.0e-4 || size <= 0.0 {
+        return scale;
+    }
+    let steps = (width * 2.0).ceil().clamp(2.0, 2048.0);
+    (scale * steps).round().max(1.0) / steps
 }
 
 fn natural_width(fs: &mut FontSystem, text: &str, style: &TextStyle) -> f32 {
@@ -486,6 +500,20 @@ mod tests {
         for l in &narrow {
             assert_eq!(l, l.trim(), "{narrow:?}");
         }
+    }
+
+    #[test]
+    fn ladder_scale_stays_within_half_a_pixel_of_width_and_is_stable() {
+        assert_eq!(ladder_scale(20.0, 1.0, 300.0), 1.0);
+        let width = 300.0;
+        let mut seen = std::collections::BTreeSet::new();
+        for i in 0..1000 {
+            let scale = 1.0 + i as f32 * 0.0001;
+            let snapped = ladder_scale(20.0, scale, width);
+            assert!(width * (snapped - scale).abs() <= 0.25 + 1.0e-3);
+            seen.insert(snapped.to_bits());
+        }
+        assert!(seen.len() <= 70, "{}", seen.len());
     }
 
     #[test]

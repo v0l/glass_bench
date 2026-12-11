@@ -40,20 +40,29 @@ fn stats(quality: Quality, tweak: impl Fn(&mut Renderer)) -> (usize, usize) {
 #[test]
 fn blur_on_runs_the_blur_passes_per_level() {
     let (high, _) = stats(Quality::High, |_| {});
+    let (medium, _) = stats(Quality::Medium, |_| {});
     let (low, _) = stats(Quality::Low, |_| {});
     assert_eq!(high, 3 + 2 * 2 + 1);
-    assert_eq!(low, 3 + 2 + 1);
+    assert_eq!(medium, 3 + 2 + 1);
+    assert_eq!(low, 0);
+}
+
+#[test]
+fn low_drops_blur_shadow_and_glow_quads() {
+    let (_, high) = stats(Quality::High, |_| {});
+    let (_, low) = stats(Quality::Low, |_| {});
+    assert_eq!(low, high - 3);
 }
 
 #[test]
 fn blur_off_skips_every_blur_pass() {
-    let (passes, quads) = stats(Quality::Low, |r| {
+    let (passes, quads) = stats(Quality::Medium, |r| {
         let mut p = r.quality.profile();
         p.blur = false;
         r.profile_override = Some(p);
     });
     assert_eq!(passes, 0);
-    let (_, all) = stats(Quality::Low, |_| {});
+    let (_, all) = stats(Quality::Medium, |_| {});
     assert_eq!(quads, all - 1);
 }
 
