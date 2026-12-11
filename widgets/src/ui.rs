@@ -3,7 +3,7 @@ use glass_bench_core::focus::{Align as FocusAlign, FocusGrid, Jump, Key, RowSpec
 use glass_bench_core::input::{Command, Context, Event, Input as CoreInput, Point};
 use glass_bench_core::motion::{Spring, SpringConfig};
 use glass_bench_core::nav::{BackOutcome, NavStack};
-use glass_bench_core::scroll::{FocusVia, ScrollConfig, ScrollSource, Scroller};
+use glass_bench_core::scroll::{FocusVia, ScrollConfig, ScrollSource, ScrollTarget, Scroller};
 use glass_bench_core::text_field::{Edit, TextField};
 use glass_bench_core::text_focus::{KeyboardHint, TextFocus};
 use glass_bench_core::{Color, Scale};
@@ -229,6 +229,14 @@ pub struct Ui {
 
 const MAX_REBUILDS: u32 = 1;
 
+pub fn row_window(offset: f32, view: f32, count: usize, row_dp: f32) -> (usize, usize) {
+    let first = (offset / row_dp).floor().max(0.0) as usize;
+    let last = ((offset + view) / row_dp).ceil() as usize + 1;
+    let lo = first.saturating_sub(1);
+    let hi = (last + 1).min(count);
+    (lo.min(count), hi)
+}
+
 fn spring_cfg(look: &Look) -> SpringConfig {
     SpringConfig {
         stiffness: look.theme.motion.focus_stiffness,
@@ -349,6 +357,7 @@ impl Ui {
             Some(i) => i,
             None => {
                 let cfg = ScrollConfig {
+                    target: ScrollTarget::new(self.look.theme.spacing.scroll_anchor),
                     reduced: self.reduced,
                     ..ScrollConfig::default()
                 };
@@ -372,10 +381,7 @@ impl Ui {
             .map(|e| e.sc.viewport())
             .filter(|v| *v > 0.0)
             .unwrap_or(self.scale.height_dp);
-        let first = (off / row_dp).floor().max(0.0) as usize;
-        let last = ((off + view) / row_dp).ceil() as usize + 1;
-        let mut lo = first.saturating_sub(1);
-        let hi = (last + 1).min(count);
+        let (mut lo, hi) = row_window(off, view, count, row_dp);
         if let Some((fl, fi)) = self.focus_row
             && fl == list
         {
@@ -385,6 +391,10 @@ impl Ui {
             }
         }
         (lo.min(count), hi)
+    }
+
+    pub fn indicator(&self, id: Id, track: f32, min_thumb: f32) -> Option<(f32, f32)> {
+        self.scroller(id)?.thumb(track, min_thumb)
     }
 
     pub fn focus_row(&mut self, list: Id, index: usize, row_dp: f32) {
@@ -513,7 +523,7 @@ impl Ui {
                     let (content, view) = if n.kind == Kind::Scroll {
                         (n.aux.0, n.aux.1)
                     } else {
-                        (n.value * n.aux.0, n.rect.h)
+                        (n.value * n.aux.0 + self.m_pad_y(&n) * 2.0, n.rect.h)
                     };
                     let id = n.id;
                     let sc = self.scroller_mut(id);
@@ -551,6 +561,10 @@ impl Ui {
             }
         }
         self.update_field_geometry(meas);
+    }
+
+    fn m_pad_y(&self, n: &Node) -> f32 {
+        Metrics::of(&self.look.theme).space(n.pad_y)
     }
 
     fn in_scope(&self, i: u32) -> bool {

@@ -439,16 +439,16 @@ Settings screen from `SettingsScreen` (5 rows, 19 nodes) and the 2000 row virtua
 
 | screen | tier | frame p50 / p99 | paint to ops p50 | renderer CPU p50 | effect passes | allocs per steady frame | share of 16.7 ms (frame plus paint) |
 |---|---|---|---|---|---|---|---|
-| settings | High | 2.0 / 4.0 us | 0.7 us | 21.5 us | 3 | 0 | 0.016% |
-| settings | Medium | 2.0 / 3.5 us | 0.8 us | 21.6 us | 3 | 0 | 0.017% |
-| settings | Low | 2.0 / 2.2 us | 0.7 us | 20.3 us | 0 | 0 | 0.016% |
-| 2000 row list | High | 1.5 / 1.7 us | 1.0 us | 14.6 us | 1 | 0 | 0.015% |
-| 2000 row list | Medium | 1.6 / 1.9 us | 1.0 us | 14.5 us | 1 | 0 | 0.016% |
-| 2000 row list | Low | 1.6 / 1.7 us | 1.0 us | 14.6 us | 0 | 0 | 0.016% |
+| settings | High | 1.9 / 2.6 us | 0.7 us | 21.3 us | 3 | 0 | 0.016% |
+| settings | Medium | 1.8 / 2.4 us | 0.7 us | 19.5 us | 3 | 0 | 0.015% |
+| settings | Low | 2.0 / 2.1 us | 0.7 us | 20.2 us | 0 | 0 | 0.016% |
+| 2000 row list | High | 1.8 / 2.0 us | 1.0 us | 15.0 us | 1 | 0 | 0.017% |
+| 2000 row list | Medium | 1.3 / 2.0 us | 0.6 us | 10.8 us | 1 | 0 | 0.011% |
+| 2000 row list | Low | 1.9 / 2.0 us | 1.0 us | 14.9 us | 0 | 0 | 0.017% |
 
-Low drops all three effect passes and 3 of 24 painter items for the settings screen; the renderer CPU falls from 21.5 to 20.3 us. The settings screen used to allocate 4 times per frame. They were not in `apply` or the number label: `SettingsModel::page` split its path into a `Vec<&str>` on every `row_count` call, and the screen calls it twice per frame. A single segment path now returns the category without splitting, and `widgets/tests/alloc.rs` asserts 0 allocations for the settings screen and the 2000 row list. Times in the table were measured before that change and the frame cost only fell.
+Low drops all three effect passes and 3 of 24 painter items for the settings screen; the renderer CPU falls from 21.3 to 20.2 us. The settings screen used to allocate 4 times per frame. They were not in `apply` or the number label: `SettingsModel::page` split its path into a `Vec<&str>` on every `row_count` call, and the screen calls it twice per frame. A single segment path now returns the category without splitting, and `widgets/tests/alloc.rs` asserts 0 allocations for the settings screen and the 2000 row list. The table was measured again after that change.
 
-Deterministic instruction counts (callgrind, release): startup plus one frame of every tier and screen is 28.8 M instructions; 101 frames is 170.7 M, so one frame of all six tier and screen runs is about 1.4 M instructions, about 0.23 M per run, at one instruction per cycle on a 1 GHz core about 1.4% of the 16.7 M cycle frame for the whole renderer CPU path (widget layer plus Painter submit on the noop GPU). The widget layer alone is under 0.1 M instructions per frame.
+Deterministic instruction counts (callgrind, release, measured again after the allocation fix): 10 frames of every tier and screen is 41.5 M instructions and 110 frames is 183.2 M, so one frame of all six tier and screen runs is 1.42 M instructions (it was 1.40 M before the sweep), about 0.24 M per run, at one instruction per cycle on a 1 GHz core about 1.4% of the 16.7 M cycle frame for the whole renderer CPU path (widget layer plus Painter submit on the noop GPU). The widget layer alone is under 0.1 M instructions per frame.
 
 Text measurement goes through a 1024 slot cache keyed by text, size, weight and width (`Cached` in `ui.rs`), so a steady frame calls the real text engine zero times. That cache is why the settings frame fell from 8.1 us to 2.0 us once measurement was cached.
 
@@ -534,18 +534,32 @@ For one off visuals use `Tree::custom(id, w_dp, h_dp)`: it takes part in layout,
 
 ## Migrating an app that wires the free functions by hand
 
-Do the steps in order. Each one is safe to ship alone, and the older parts keep working beside the layer, so one screen can move at a time.
+Do the steps in order. The order comes from the audit of the first app that adopted the parts: an app with 11 scroll owners (9 private wheel clamps, 4 indicator tracks, one easing inside paint), 15 Back handlers, 14 hand written key press functions, 6 pointer and 5 text routing ladders, 5 text fields with 4 on screen keyboards, 7 row painters, 3 panel kinds and 4 settings row sets. Each step is safe to ship alone, and the older parts keep working beside the layer, so one screen can move at a time.
 
 | step | old hand wiring | becomes | risk |
 |---|---|---|---|
-| 1 | pixel numbers in a screen | `Space` tokens and dp, from the theme and `core::scale` | none, visual only |
-| 2 | `glass`, `pill_focus` calls with hand placed rects | `Tree::panel`, `Tree::button`, `Tree::list_row` with a `Surface` | low, parity tested |
-| 3 | one `Scroller` per list plus offset arithmetic | `Tree::vlist` and `Query::window`, or `Tree::scroll` | low, same anchor rule |
-| 4 | `Hits` registry filled per screen and a click ladder | `Responses` by `Id`: `clicked`, `activated`, `acted` | medium |
-| 5 | `FocusGrid` built per screen, key maps for arrows | focus from placed rects, `.order(n)` and `.default_focus()` where needed | medium |
-| 6 | Back handlers per screen, `TextFocus` and keyboard bookkeeping | `Ui::frame` with the `NavStack`, read `FrameInfo::back` | medium |
-| 7 | text input state, IME and paste glue | `Tree::field`, `Ui::field_text`, `Ui::paste`, `Ui::clipboard_out` | higher |
-| 8 | settings rows and dialogs by hand | `SettingsScreen`, `Tree::dialog`, `Tree::toasts` | higher |
+| 1 | settings rows by hand, one row set per screen | `SettingsModel` and `SettingsScreen` | low, parity tested against `SettingsView` |
+| 2 | toasts and empty states drawn per screen | `Tree::toasts` over `ToastStack`, `Tree::label` with `Role::Hint` in a `Tree::panel` | low |
+| 3 | one private scroll owner per list: wheel clamp, indicator track, easing in paint | `Tree::vlist` and `Query::window`, or `Tree::scroll`, one screen at a time on the shared `Scroller` | low to medium |
+| 4 | Back handlers per screen, `TextFocus` and keyboard bookkeeping | `Ui::frame` with the app's `NavStack`, read `FrameInfo::back` | medium |
+| 5 | hand written key press functions and a `Hits` registry with pointer ladders | `Responses` by `Id` (`clicked`, `activated`, `acted`), focus from placed rects, `.order(n)` and `.default_focus()`; app actions stay in a `keymap` | medium |
+| 6 | text input state, IME, paste, on screen keyboards | `Tree::field`, `Ui::field_text`, `Ui::paste`, `Ui::clipboard_out` | higher |
+| 7 | panel, dialog and row painters with hand placed rects | `Tree::panel`, `Tree::dialog`, `Tree::list_row`, `Tree::card` with a `Surface` | higher, many visual parity checks |
+| 8 | the whole screen | one build function per screen on the widget layer | per screen |
+
+A render scale setting stays in the app. It builds the `Scale` it gives to `Ui::new` or `Ui::scale`, and every size in the tree is dp, so a changed scale moves the whole screen with no per screen code. Pixel numbers in a screen become `Space` tokens and theme tokens (for example `Spacing::toast_max_w`, `Spacing::control_inset`) before any of the steps above.
+
+### Gaps found by the first adopter
+
+| gap | covered today | where |
+|---|---|---|
+| follow focus anchor as a fraction of the viewport, set by the theme | yes, `Spacing::scroll_anchor` feeds every scroll area and list; default 0.35, an app sets 0.38 in its theme | `widgets/tests/adoption.rs` `follow_focus_anchor_is_a_theme_fraction` |
+| indicator painter at the window edge | geometry yes: `Ui::indicator(id, track, min_thumb)` gives the thumb offset and length; the drawing is not a widget | `widgets/tests/adoption.rs` `scroll_indicator_geometry_tracks_the_offset`. Smallest fix: a `Tree::scroll_indicator(id)` leaf that paints a `Surface::Thumb` from that geometry, for apps that do not want to draw it with `Tree::custom` |
+| stateless row window for lists drawn from a slice | yes, `row_window(offset, view, count, row_dp)` is a pure function and `Query::window` calls it | `widgets/tests/adoption.rs` `row_window_is_a_pure_function_of_offset_view_and_count` |
+| flow list drags must not become key presses or activations | yes, a touch drag scrolls the list, activates no row and leaves focus alone | `widgets/tests/adoption.rs` `a_touch_flow_drag_scrolls_and_never_activates_or_presses_keys` |
+| end room and top clearance in a scroll area | yes, vertical padding on a `Tree::scroll` child or on a `Tree::vlist` is both top clearance and end room, so the last row scrolls clear of the edge | `widgets/tests/adoption.rs` `padding_inside_a_scroll_area_adds_top_clearance_and_end_room`, `padding_on_a_virtual_list_gives_top_clearance`, `a_virtual_list_with_padding_can_scroll_its_last_row_clear_of_the_edge` |
+
+One gap remains: the indicator is geometry only, with no drawing widget. A screen that needs the thumb draws it from `Ui::indicator` inside a `Tree::custom` rect until `Tree::scroll_indicator` exists.
 
 For each screen keep the model and the screen enum in the app, build the tree from the model every frame, and apply `Responses` to the model at the top of the build closure.
 

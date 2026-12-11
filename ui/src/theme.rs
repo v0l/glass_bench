@@ -60,6 +60,7 @@ pub struct Spacing {
     pub value_slider_w: f32,
     pub value_slider_narrow_w: f32,
     pub small_radius: f32,
+    pub scroll_anchor: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -553,6 +554,7 @@ impl Theme {
                 value_slider_w: 280.0,
                 value_slider_narrow_w: 140.0,
                 small_radius: 3.0,
+                scroll_anchor: 0.35,
             },
             motion: MotionPreset {
                 focus_stiffness: 380.0,
