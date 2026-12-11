@@ -1,6 +1,10 @@
 use glass_bench::core::nav::NavStack;
+use glass_bench::core::settings::{Category, Row, SettingsModel};
 use glass_bench::render::{Painter, Renderer};
-use glass_bench::widgets::{Align, Id, Look, Query, Responses, Role, Space, Surface, Tree, Ui};
+use glass_bench::widgets::settings::PITCH_DP;
+use glass_bench::widgets::{
+    Align, Id, Look, Query, Responses, Role, SettingsScreen, Space, Tree, Ui,
+};
 use glass_bench::{Rect, Scale};
 
 pub const WIDGET_SIZES: [(&str, f32, f32); 4] = [
@@ -18,47 +22,41 @@ pub fn looks() -> [(&'static str, Look); 3] {
     ]
 }
 
+pub fn model() -> SettingsModel {
+    SettingsModel::new(vec![
+        Category::new(
+            "display",
+            "Display",
+            vec![
+                Row::toggle("hdr", "HDR", true),
+                Row::choice("mode", "Mode", &["Auto", "4K", "1080p"], 0),
+                Row::number("bright", "Brightness", 60.0, 0.0, 100.0, 10.0),
+                Row::text("name", "Device name", "Living room"),
+                Row::action("reset", "Reset display"),
+            ],
+        ),
+        Category::new(
+            "audio",
+            "Audio",
+            vec![Row::choice("out", "Output", &["Speakers", "HDMI"], 0)],
+        ),
+    ])
+}
+
 pub fn settings_screen(t: &mut Tree, narrow: bool, with_dialog: bool) {
-    let title = Id::new("title");
-    t.col().gap(Space::Md).pad(Space::Lg).align(Align::Stretch);
-    t.label("Settings").role(Role::Title).id(title);
-    t.panel().gap(Space::Sm);
-    let row = |t: &mut Tree, id: Id| {
-        if narrow {
-            t.col()
-                .id(id)
-                .focusable()
-                .surface(Surface::Row)
-                .pad(Space::Sm)
-                .gap(Space::Xs);
-        } else {
-            t.list_row(id);
-        }
-    };
-    row(t, Id::new("row-autoplay"));
-    t.label("Autoplay").flex(if narrow { 0.0 } else { 1.0 });
-    t.toggle(Id::new("autoplay"), true)
-        .align_self(Align::Start, Align::Center);
+    let mut s = SettingsScreen::new(model());
+    s.fill = false;
+    s.open("display");
+    let count = s.row_count();
+    t.col().align(Align::Stretch);
+    s.build(t, (0, count));
+    cards(t, narrow);
     t.end();
-    row(t, Id::new("row-quality"));
-    t.label("Quality").flex(if narrow { 0.0 } else { 1.0 });
-    t.segmented(
-        Id::new("quality"),
-        if narrow {
-            "Lo\nMid\nHi"
-        } else {
-            "Low\nMedium\nHigh"
-        },
-        1,
-    )
-    .align_self(Align::Start, Align::Center);
-    t.end();
-    row(t, Id::new("row-volume"));
-    t.label("Volume").flex(if narrow { 0.0 } else { 1.0 });
-    t.slider(Id::new("volume"), 0.6, 0.0, 1.0, 0.1)
-        .w(if narrow { 300.0 } else { 320.0 });
-    t.end();
-    t.end();
+    overlays(t, narrow, with_dialog);
+}
+
+fn cards(t: &mut Tree, narrow: bool) {
+    t.col().gap(Space::Md).pad(Space::Md).align(Align::Stretch);
     t.grid(if narrow { 2 } else { 4 }).gap(Space::Md);
     for i in 0..8u32 {
         t.card(Id::new("card").index(i)).h(96.0).gap(Space::Xs);
@@ -68,6 +66,9 @@ pub fn settings_screen(t: &mut Tree, narrow: bool, with_dialog: bool) {
     }
     t.end();
     t.end();
+}
+
+fn overlays(t: &mut Tree, narrow: bool, with_dialog: bool) {
     if with_dialog {
         t.dialog(Id::new("dlg"));
         t.panel()
@@ -103,8 +104,21 @@ pub fn widgets_scene(r: &mut Renderer, look: Look, w: f32, h: f32, dialog: bool)
     };
     let mut ui = Ui::new(look, sc);
     let mut nav = NavStack::new(0u32);
+    let mut screen = SettingsScreen::new(model());
+    screen.fill = false;
+    screen.open("display");
+    let list = screen.list;
     let narrow = sc.width_dp < 700.0;
-    let mut build = |t: &mut Tree, _: &Responses, _: &Query| settings_screen(t, narrow, dialog);
+    let mut build = |t: &mut Tree, resp: &Responses, q: &Query| {
+        screen.apply(resp);
+        let rows = screen.row_count();
+        let win = q.window(list, rows, PITCH_DP);
+        t.col().align(Align::Stretch);
+        screen.build(t, win);
+        cards(t, narrow);
+        t.end();
+        overlays(t, narrow, dialog);
+    };
     for _ in 0..3 {
         ui.frame(&mut nav, &[], 1.0 / 60.0, r, &mut build);
     }
@@ -120,6 +134,5 @@ pub fn widgets_scene(r: &mut Renderer, look: Look, w: f32, h: f32, dialog: bool)
     );
     p.snapshot_backdrop();
     ui.paint(&mut p);
-    let _ = Surface::Panel;
     p
 }

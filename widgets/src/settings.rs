@@ -29,6 +29,7 @@ pub struct SettingsScreen {
     pub model: SettingsModel,
     pub page: Page,
     pub list: Id,
+    pub fill: bool,
     pub events: Vec<SettingsChange>,
 }
 
@@ -50,6 +51,7 @@ impl SettingsScreen {
             model,
             page: Page::Categories,
             list: Id::new("settings-list"),
+            fill: true,
             events: Vec::new(),
         }
     }
@@ -144,7 +146,7 @@ impl SettingsScreen {
         let count = self.row_count();
         t.vlist(self.list, count, PITCH_DP, window)
             .row_gap(ROW_GAP_DP)
-            .flex(1.0);
+            .flex(if self.fill { 1.0 } else { 0.0 });
         match &self.page {
             Page::Categories => {
                 for i in window.0..window.1.min(count) {
@@ -174,9 +176,12 @@ impl SettingsScreen {
             RowKind::Toggle(on) => {
                 t.toggle(id.child("value"), *on).passive();
             }
-            RowKind::Choice { options, selected } => {
+            RowKind::Choice { options, selected } if !narrow => {
                 let labels = options.join("\n");
                 t.segmented(id.child("value"), &labels, *selected).passive();
+            }
+            RowKind::Choice { .. } => {
+                t.label(&row.summary()).role(Role::Hint).dim();
             }
             RowKind::Number {
                 value,
