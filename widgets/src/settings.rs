@@ -36,6 +36,7 @@ pub struct SettingsScreen {
     pub events: Vec<SettingsChange>,
     pub picker: Option<String>,
     pub columns: bool,
+    pub peek: usize,
 }
 
 pub fn row_id(path: &str) -> Id {
@@ -87,18 +88,32 @@ impl SettingsScreen {
             events: Vec::new(),
             picker: None,
             columns: false,
+            peek: 0,
         }
     }
 
     pub fn set_columns(&mut self, wide: bool) {
         self.columns = wide;
-        if wide
-            && self.picker.is_none()
-            && self.page == Page::Categories
-            && let Some(first) = self.model.categories().first()
-        {
-            self.page = Page::Path(first.id.clone());
+    }
+
+    pub fn set_peek(&mut self, category: usize) {
+        self.peek = category.min(self.model.categories().len().saturating_sub(1));
+    }
+
+    fn shown_page(&self) -> Option<&str> {
+        match &self.page {
+            Page::Path(p) => Some(p),
+            Page::Categories if self.columns => self
+                .model
+                .categories()
+                .get(self.peek)
+                .map(|c| c.id.as_str()),
+            Page::Categories => None,
         }
+    }
+
+    fn previewing(&self) -> bool {
+        self.columns && self.page == Page::Categories && self.picker.is_none()
     }
 
     pub fn category_list_id(&self) -> Id {
@@ -106,7 +121,7 @@ impl SettingsScreen {
     }
 
     pub fn active_category(&self) -> usize {
-        let Page::Path(p) = &self.page else {
+        let Some(p) = self.shown_page() else {
             return 0;
         };
         let top = p.split('/').next().unwrap_or_default();
@@ -134,18 +149,16 @@ impl SettingsScreen {
         self.page = Page::Path(path.to_string());
     }
 
-    fn page_is_nested(&self) -> bool {
-        matches!(&self.page, Page::Path(p) if p.contains('/'))
-    }
-
     pub fn back(&mut self) -> bool {
         if self.picker.take().is_some() {
             return true;
         }
         match self.page.clone() {
             Page::Categories => false,
-            Page::Path(_) if self.columns && !self.page_is_nested() => false,
             Page::Path(p) => {
+                if parent_of(&p).is_none() {
+                    self.peek = self.active_category();
+                }
                 self.page = match parent_of(&p) {
                     Some(parent) => Page::Path(parent.to_string()),
                     None => Page::Categories,
@@ -159,9 +172,9 @@ impl SettingsScreen {
         if self.picker.is_some() {
             return Vec::new();
         }
-        match &self.page {
-            Page::Categories => Vec::new(),
-            Page::Path(p) => match self.model.page(p) {
+        match self.shown_page() {
+            None => Vec::new(),
+            Some(p) => match self.model.page(p) {
                 Some((_, rows)) => rows
                     .iter()
                     .map(|r| (format!("{p}/{}", r.id), r.clone()))
@@ -175,9 +188,9 @@ impl SettingsScreen {
         if self.picker.is_some() {
             return &[];
         }
-        match &self.page {
-            Page::Categories => &[],
-            Page::Path(p) => self.model.page(p).map(|(_, r)| r).unwrap_or(&[]),
+        match self.shown_page() {
+            None => &[],
+            Some(p) => self.model.page(p).map(|(_, r)| r).unwrap_or(&[]),
         }
     }
 
@@ -192,6 +205,9 @@ impl SettingsScreen {
         if self.picker.is_some() {
             return self.options().len();
         }
+        if self.columns {
+            return self.page_rows().len();
+        }
         match &self.page {
             Page::Categories => self.model.categories().len(),
             Page::Path(_) => self.page_rows().len(),
@@ -201,6 +217,12 @@ impl SettingsScreen {
     fn two_line(&self) -> bool {
         if self.picker.is_some() {
             return false;
+        }
+        if self.columns {
+            return self
+                .page_rows()
+                .iter()
+                .any(|r| r.detail.is_some() && !matches!(r.kind, RowKind::Heading));
         }
         match &self.page {
             Page::Categories => self.model.categories().iter().any(|c| c.summary.is_some()),
@@ -331,6 +353,11 @@ impl SettingsScreen {
                 .unwrap_or("");
         }
         match &self.page {
+            Page::Categories if self.columns => self
+                .shown_page()
+                .and_then(|p| self.model.page(p))
+                .map(|(t, _)| t)
+                .unwrap_or(""),
             Page::Categories => "Settings",
             Page::Path(p) => self.model.page(p).map(|(t, _)| t).unwrap_or(""),
         }
@@ -376,14 +403,16 @@ impl SettingsScreen {
             }
         } else {
             match &self.page {
-                Page::Categories => {
+                Page::Categories if !self.columns => {
                     for i in window.0..window.1.min(count) {
                         self.category(t, i, rh);
                     }
                 }
-                Page::Path(page) => {
+                _ => {
+                    let page = self.shown_page().unwrap_or_default();
+                    let preview = self.previewing();
                     for row in self.page_rows().iter().take(window.1).skip(window.0) {
-                        self.row(t, page, row, narrow, rh, custom);
+                        self.row(t, page, row, narrow, rh, preview, custom);
                     }
                 }
             }
@@ -484,6 +513,7 @@ impl SettingsScreen {
         row: &Row,
         narrow: bool,
         rh: f32,
+        preview: bool,
         custom: &mut dyn FnMut(&mut Tree, &Row, Id),
     ) {
         let id = page_id(page, &row.id);
@@ -508,11 +538,15 @@ impl SettingsScreen {
                     .align(Align::Center);
             }
             _ => {
-                t.list_row(id)
+                let b = t
+                    .list_row(id)
                     .h(rh)
                     .gap(Space::Sm)
                     .surface(Surface::Row)
                     .steppable();
+                if preview {
+                    b.passive();
+                }
             }
         }
         match &row.detail {

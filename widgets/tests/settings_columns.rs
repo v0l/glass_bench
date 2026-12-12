@@ -85,7 +85,8 @@ fn a_tinted_category_draws_its_tile_in_that_colour() {
 #[test]
 fn wide_screens_show_the_category_column_beside_the_first_page() {
     let r = rig(1280.0, 720.0);
-    assert_eq!(r.s.page, Page::Path("video".into()));
+    assert_eq!(r.s.page, Page::Categories);
+    assert_eq!(r.s.title(), "Video");
     let cat = r.h.rect(category_id(0));
     let row = r.h.rect(row_id("video/hdr"));
     assert!(cat.right() < row.x, "{cat:?} {row:?}");
