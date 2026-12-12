@@ -333,7 +333,7 @@ mod tests {
 
     #[test]
     fn the_cap_holds_a_linux_path_max_path_and_a_2048_character_url() {
-        assert!(MAX_LEN >= 4096);
+        const { assert!(MAX_LEN >= 4096) };
         let mut k = kb();
         for _ in 0..4000 {
             k.type_char('p');
