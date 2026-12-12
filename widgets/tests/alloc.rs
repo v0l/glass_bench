@@ -132,6 +132,26 @@ fn steady_state_frames_allocate_nothing() {
 }
 
 #[test]
+fn an_end_anchored_list_allocates_nothing_in_steady_state() {
+    let list = Id::new("list");
+    let mut h = Harness::new(Look::cinema(), 1280.0, 720.0);
+    h.ui.set_end_anchor(list, true);
+    let mut build = |t: &mut Tree, _: &Responses, q: &Query| {
+        let (lo, hi) = q.window(list, 2000, 56.0);
+        t.vlist(list, 2000, 56.0, (lo, hi));
+        for _ in lo..hi {
+            t.button(Id::NONE, "Row");
+        }
+        t.end();
+    };
+    let a = run_frames(&mut h, "end_anchor", &mut build);
+    assert!(a[3..].iter().all(|n| *n == 0), "idle allocs {a:?}");
+    h.ui.focus_row(list, 1999, 56.0);
+    let b = run_frames(&mut h, "end_anchor_moving", &mut build);
+    assert!(b[6..].iter().all(|n| *n == 0), "moving allocs {b:?}");
+}
+
+#[test]
 fn settings_screen_with_every_new_kind_allocates_nothing() {
     use glass_bench_core::settings::{Category, Row, Section, SettingsModel};
     let mut s = glass_bench_widgets::SettingsScreen::new(SettingsModel::new(vec![
