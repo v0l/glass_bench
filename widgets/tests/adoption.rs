@@ -98,6 +98,32 @@ fn a_virtual_list_with_padding_can_scroll_its_last_row_clear_of_the_edge() {
 }
 
 #[test]
+fn a_100000_row_list_puts_its_last_row_on_the_anchor_line_with_end_anchor() {
+    let list = Id::new("list");
+    let centre_of_last = |end_anchor: bool| {
+        let mut h = Harness::new(Look::cinema(), 1280.0, 720.0);
+        let mut build = |t: &mut Tree, _: &Responses, q: &Query| {
+            let (lo, hi) = q.window(list, 100000, 60.0);
+            t.vlist(list, 100000, 60.0, (lo, hi));
+            for i in lo..hi {
+                t.button(list.index(i as u32), "row");
+            }
+            t.end();
+        };
+        h.ui.set_end_anchor(list, end_anchor);
+        h.settle(&mut build);
+        h.ui.focus_row(list, 99999, 60.0);
+        h.run_seconds(3.0, &mut build);
+        let r = h.rect(list.index(99999));
+        (r.y + r.h * 0.5) / 720.0
+    };
+    let anchor = Look::cinema().theme.spacing.scroll_anchor;
+    let with = centre_of_last(true);
+    assert!((with - anchor).abs() < 0.01, "{with}");
+    assert!(centre_of_last(false) > anchor + 0.05);
+}
+
+#[test]
 fn follow_focus_anchor_is_a_theme_fraction() {
     let list = Id::new("list");
     let offset_with = |anchor: f32| {

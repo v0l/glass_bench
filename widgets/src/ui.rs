@@ -47,6 +47,7 @@ struct ScrollEntry {
     id: Id,
     sc: Scroller,
     seen: u32,
+    end_anchor: bool,
 }
 
 struct FieldEntry {
@@ -368,6 +369,16 @@ impl Ui {
             .unwrap_or(0.0)
     }
 
+    pub fn set_end_anchor(&mut self, list: Id, on: bool) {
+        self.scroller_mut(list);
+        if let Some(e) = self.scrolls.iter_mut().find(|e| e.id == list) {
+            e.end_anchor = on;
+            if !on {
+                e.sc.set_insets(0.0, 0.0);
+            }
+        }
+    }
+
     pub fn scroller(&self, id: Id) -> Option<&Scroller> {
         self.scrolls.iter().find(|e| e.id == id).map(|e| &e.sc)
     }
@@ -386,6 +397,7 @@ impl Ui {
                     id,
                     sc: Scroller::new(cfg),
                     seen: self.frame_no,
+                    end_anchor: false,
                 });
                 self.scrolls.len() - 1
             }
@@ -737,9 +749,18 @@ impl Ui {
                         (n.value * n.aux.0 + self.m_pad_y(&n) * 2.0, n.rect.h)
                     };
                     let id = n.id;
+                    let row = if n.kind == Kind::VList {
+                        (n.aux.0 - n.step).max(0.0)
+                    } else {
+                        0.0
+                    };
                     let sc = self.scroller_mut(id);
                     sc.set_extent(content, view);
                     if let Some(e) = self.scrolls.iter_mut().find(|e| e.id == id) {
+                        if e.end_anchor {
+                            let trailing = e.sc.config().target.trailing_for(row, view);
+                            e.sc.set_insets(0.0, trailing);
+                        }
                         e.seen = frame;
                     }
                 }

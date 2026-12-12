@@ -60,10 +60,25 @@ impl ScrollTarget {
         self.anchor
     }
 
+    pub fn trailing_for(&self, last_size: f32, viewport: f32) -> f32 {
+        (viewport * (1.0 - self.anchor) - last_size * 0.5).max(0.0)
+    }
+
     pub fn offset_for(&self, start: f32, size: f32, content: f32, viewport: f32) -> f32 {
-        let max = (content - viewport).max(0.0);
+        self.offset_for_insets(start, size, content, viewport, ScrollInsets::default())
+    }
+
+    pub fn offset_for_insets(
+        &self,
+        start: f32,
+        size: f32,
+        content: f32,
+        viewport: f32,
+        insets: ScrollInsets,
+    ) -> f32 {
+        let max = insets.max(content, viewport);
         let wanted = start + size * 0.5 - self.anchor * viewport;
-        fit(wanted, start, size, viewport, max)
+        fit(wanted, start, size, viewport, max, insets.leading)
     }
 
     pub fn reveal_for(
@@ -82,13 +97,30 @@ impl ScrollTarget {
         } else {
             current
         };
-        fit(wanted, start, size, viewport, max)
+        fit(wanted, start, size, viewport, max, 0.0)
     }
 }
 
-fn fit(wanted: f32, start: f32, size: f32, viewport: f32, max: f32) -> f32 {
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct ScrollInsets {
+    pub leading: f32,
+    pub trailing: f32,
+    pub end_room_when_short: bool,
+}
+
+impl ScrollInsets {
+    pub fn max(&self, content: f32, viewport: f32) -> f32 {
+        if content > viewport || self.end_room_when_short {
+            (content - viewport + self.trailing.max(0.0)).max(0.0)
+        } else {
+            0.0
+        }
+    }
+}
+
+fn fit(wanted: f32, start: f32, size: f32, viewport: f32, max: f32, leading: f32) -> f32 {
     let lo = (start + size - viewport).max(0.0);
-    let hi = start.min(max);
+    let hi = (start - leading.max(0.0)).min(max).max(0.0);
     let v = if lo <= hi {
         wanted.clamp(lo, hi)
     } else {
@@ -124,6 +156,7 @@ pub struct ScrollConfig {
     pub fling_min: f32,
     pub velocity_window: f32,
     pub reduced: bool,
+    pub insets: ScrollInsets,
 }
 
 impl Default for ScrollConfig {
@@ -147,6 +180,7 @@ impl Default for ScrollConfig {
             fling_min: 0.4,
             velocity_window: 0.1,
             reduced: false,
+            insets: ScrollInsets::default(),
         }
     }
 }
@@ -206,9 +240,24 @@ impl Scroller {
         }
     }
 
+    pub fn set_insets(&mut self, leading: f32, trailing: f32) {
+        self.cfg.insets.leading = leading.max(0.0);
+        self.cfg.insets.trailing = trailing.max(0.0);
+        self.reclamp();
+    }
+
+    pub fn set_end_room_when_short(&mut self, on: bool) {
+        self.cfg.insets.end_room_when_short = on;
+        self.reclamp();
+    }
+
     pub fn set_extent(&mut self, content: f32, viewport: f32) {
         self.content = content.max(0.0);
         self.viewport = viewport.max(0.0);
+        self.reclamp();
+    }
+
+    fn reclamp(&mut self) {
         let max = self.max();
         self.offset = self.offset.clamp(0.0, max);
         if let Some(g) = &mut self.glide {
@@ -230,7 +279,7 @@ impl Scroller {
     }
 
     pub fn max(&self) -> f32 {
-        (self.content - self.viewport).max(0.0)
+        self.cfg.insets.max(self.content, self.viewport)
     }
 
     pub fn offset(&self) -> f32 {
@@ -341,10 +390,13 @@ impl Scroller {
     pub fn focus_item(&mut self, start: f32, size: f32, via: FocusVia) -> bool {
         let to = match via {
             FocusVia::Hover => return false,
-            FocusVia::Key => self
-                .cfg
-                .target
-                .offset_for(start, size, self.content, self.viewport),
+            FocusVia::Key => self.cfg.target.offset_for_insets(
+                start,
+                size,
+                self.content,
+                self.viewport,
+                self.cfg.insets,
+            ),
             FocusVia::Tap => {
                 self.cfg
                     .target
@@ -465,10 +517,11 @@ impl Scroller {
     }
 
     pub fn thumb(&self, track: f32, min_thumb: f32) -> Option<(f32, f32)> {
-        if self.content <= self.viewport || self.viewport <= 0.0 || track <= 0.0 {
+        if self.max() <= 0.0 || self.viewport <= 0.0 || track <= 0.0 {
             return None;
         }
-        let len = (track * self.viewport / self.content).clamp(min_thumb.min(track), track);
+        let len = (track * self.viewport / (self.content + self.cfg.insets.trailing))
+            .clamp(min_thumb.min(track), track);
         let frac = (self.offset / self.max()).clamp(0.0, 1.0);
         Some(((track - len) * frac, len))
     }
@@ -509,6 +562,84 @@ mod tests {
             self.0 ^= self.0 << 17;
             self.0
         }
+    }
+
+    #[test]
+    fn trailing_inset_puts_the_last_row_on_the_anchor_line() {
+        let anchor = 0.38;
+        let viewport = 400.0;
+        let last = 19.0 * ROW;
+        let mut s = Scroller::new(ScrollConfig {
+            target: ScrollTarget::new(anchor),
+            ..ScrollConfig::default()
+        });
+        s.set_extent(20.0 * ROW, viewport);
+        s.focus_item(last, ROW, FocusVia::Key);
+        settle(&mut s);
+        assert_eq!(s.offset(), 20.0 * ROW - viewport);
+        let bottom_centre = last + ROW * 0.5 - s.offset();
+        assert!(bottom_centre > viewport * anchor + 1.0);
+
+        let trailing = s.config().target.trailing_for(ROW, viewport);
+        s.set_insets(0.0, trailing);
+        s.focus_item(last, ROW, FocusVia::Key);
+        settle(&mut s);
+        let centre = last + ROW * 0.5 - s.offset();
+        assert!((centre - viewport * anchor).abs() < 0.01, "{centre}");
+    }
+
+    #[test]
+    fn a_short_list_does_not_scroll_unless_end_room_is_asked() {
+        let mut s = Scroller::new(ScrollConfig::default());
+        s.set_insets(0.0, 500.0);
+        s.set_extent(3.0 * ROW, 400.0);
+        assert_eq!(s.max(), 0.0);
+        s.focus_item(2.0 * ROW, ROW, FocusVia::Key);
+        settle(&mut s);
+        assert_eq!(s.offset(), 0.0);
+        s.set_end_room_when_short(true);
+        assert_eq!(s.max(), 3.0 * ROW - 400.0 + 500.0);
+    }
+
+    #[test]
+    fn the_first_rows_stay_where_laid_out_with_insets() {
+        let mut s = Scroller::new(ScrollConfig::default());
+        s.set_insets(0.0, 300.0);
+        s.set_extent(40.0 * ROW, 400.0);
+        for row in 0..3 {
+            s.focus_item(row as f32 * ROW, ROW, FocusVia::Key);
+            settle(&mut s);
+            assert_eq!(s.offset(), 0.0, "row {row}");
+        }
+    }
+
+    #[test]
+    fn leading_inset_keeps_clearance_above_the_focused_row() {
+        let t = ScrollTarget::new(0.0);
+        let insets = ScrollInsets {
+            leading: 20.0,
+            trailing: 0.0,
+            end_room_when_short: false,
+        };
+        let v = t.offset_for_insets(500.0, ROW, 2000.0, 400.0, insets);
+        assert_eq!(v, 480.0);
+    }
+
+    #[test]
+    fn reduced_motion_and_glide_settle_on_the_same_offset_with_insets() {
+        let run = |reduced: bool| {
+            let mut s = Scroller::new(ScrollConfig {
+                target: ScrollTarget::new(0.38),
+                reduced,
+                ..ScrollConfig::default()
+            });
+            s.set_insets(0.0, 150.0);
+            s.set_extent(20.0 * ROW, 400.0);
+            s.focus_item(19.0 * ROW, ROW, FocusVia::Key);
+            settle(&mut s);
+            s.offset()
+        };
+        assert!((run(true) - run(false)).abs() < 0.01);
     }
 
     #[test]
