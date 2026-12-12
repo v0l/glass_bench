@@ -7,6 +7,10 @@ use crate::tree::{Align, Kind, NIL, Node, Role, Space, Tree, UNSET};
 
 pub trait Measurer {
     fn measure(&mut self, text: &str, size: f32, weight: u16, max_w: f32) -> (f32, f32);
+
+    fn measure_editing(&mut self, text: &str, size: f32, weight: u16) -> f32 {
+        self.measure(text, size, weight, f32::INFINITY).0
+    }
 }
 
 impl Measurer for Renderer {
@@ -23,6 +27,10 @@ impl Measurer for Renderer {
         }
         let m = self.measure_text(text, &style);
         (m.width, m.height)
+    }
+
+    fn measure_editing(&mut self, text: &str, size: f32, weight: u16) -> f32 {
+        glass_bench_ui::TextMeasure::width(self, text, size, weight)
     }
 }
 
@@ -58,7 +66,7 @@ pub struct MeasureAdapter<'a>(pub &'a mut dyn Measurer);
 
 impl glass_bench_ui::TextMeasure for MeasureAdapter<'_> {
     fn width(&mut self, text: &str, size: f32, weight: u16) -> f32 {
-        self.0.measure(text, size, weight, f32::INFINITY).0
+        self.0.measure_editing(text, size, weight)
     }
 }
 

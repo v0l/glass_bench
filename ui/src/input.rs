@@ -16,7 +16,8 @@ impl TextMeasure for Renderer {
         }
         let style = TextStyle::new(size, weight, glass_bench_core::Color::WHITE)
             .width(100000.0)
-            .lines(1);
+            .lines(1)
+            .keep_edge_spaces();
         self.measure_text(text, &style).width
     }
 }
@@ -320,7 +321,12 @@ pub fn text_input_with(
             + m.width(&display.text[..a], layout.size, th.type_scale.medium);
         let slice = &display.text[a..z];
         let w = m.width(slice, layout.size, th.type_scale.medium) + 4.0;
-        p.text(x, layout.text.y, slice, style.width(w).lines(1));
+        p.text(
+            x,
+            layout.text.y,
+            slice,
+            style.width(w).lines(1).keep_edge_spaces(),
+        );
     }
     if let Some(u) = g.underline {
         p.fill(u, 0.0, ink);

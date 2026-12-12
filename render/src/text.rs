@@ -54,6 +54,7 @@ struct Key {
     width: u32,
     lines: usize,
     align: u8,
+    keep_edge_spaces: bool,
 }
 
 fn key_for(text: &str, s: &TextStyle) -> Key {
@@ -64,6 +65,7 @@ fn key_for(text: &str, s: &TextStyle) -> Key {
         leading: (s.line_height * 1000.0) as u32,
         width: s.max_width.map(|w| (w * 64.0) as u32 + 1).unwrap_or(0),
         lines: s.max_lines,
+        keep_edge_spaces: s.keep_edge_spaces,
         align: match s.align {
             TextAlign::Left => 0,
             TextAlign::Center => 1,
@@ -139,7 +141,7 @@ impl TextEngine {
             TextAlign::Center => Some(Align::Center),
             TextAlign::Right => Some(Align::Right),
         };
-        let lines_vec = if wrap_on {
+        let lines_vec = if wrap_on && !style.keep_edge_spaces {
             break_lines(&mut self.font_system, text, style)
         } else {
             vec![text.to_string()]
@@ -486,6 +488,23 @@ mod tests {
         let mut t = TextEngine::new(false);
         let lines = t.wrap_lines("Salt and Signal", &style(600.0, 2));
         assert_eq!(lines, vec!["Salt and Signal".to_string()]);
+    }
+
+    #[test]
+    fn edge_spaces_grow_the_width_when_kept_for_editing() {
+        let mut t = TextEngine::new(false);
+        let base = style(100000.0, 1);
+        let edit = base.keep_edge_spaces();
+        let a = t.measure("a", &edit).width;
+        let space = t.measure("a b", &edit).width - t.measure("ab", &edit).width;
+        assert!(space > 1.0);
+        for (text, n) in [("a ", 1.0), ("a  ", 2.0), (" a", 1.0), ("   a", 3.0)] {
+            let w = t.measure(text, &edit).width;
+            assert!((w - a - space * n).abs() < 0.01, "{text:?} {w} {a} {space}");
+        }
+        let only = t.measure("    ", &edit).width;
+        assert!((only - 4.0 * space).abs() < 0.01, "{only}");
+        assert_eq!(t.measure("a ", &base).width, a);
     }
 
     #[test]

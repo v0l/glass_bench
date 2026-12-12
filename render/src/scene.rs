@@ -25,6 +25,7 @@ pub struct TextStyle {
     pub max_width: Option<f32>,
     pub max_lines: usize,
     pub align: TextAlign,
+    pub keep_edge_spaces: bool,
 }
 
 impl TextStyle {
@@ -37,7 +38,13 @@ impl TextStyle {
             max_width: None,
             max_lines: 0,
             align: TextAlign::Left,
+            keep_edge_spaces: false,
         }
+    }
+
+    pub fn keep_edge_spaces(mut self) -> Self {
+        self.keep_edge_spaces = true;
+        self
     }
 
     pub fn width(mut self, w: f32) -> Self {

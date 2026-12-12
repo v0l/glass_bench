@@ -81,6 +81,10 @@ struct Cached<'a> {
 }
 
 impl Measurer for Cached<'_> {
+    fn measure_editing(&mut self, text: &str, size: f32, weight: u16) -> f32 {
+        self.inner.measure_editing(text, size, weight)
+    }
+
     fn measure(&mut self, text: &str, size: f32, weight: u16, max_w: f32) -> (f32, f32) {
         let mut h: u32 = 0x811c_9dc5;
         for b in text.as_bytes() {

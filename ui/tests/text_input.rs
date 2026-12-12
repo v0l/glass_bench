@@ -291,3 +291,76 @@ fn no_fill_skips_the_field_background() {
     assert!(bare.item_count() < filled.item_count());
     assert_eq!(bare.text_runs(), filled.text_runs());
 }
+
+mod real_measure {
+    use std::sync::Arc;
+
+    use super::*;
+    use glass_bench_render::{Gpu, Renderer};
+
+    fn field_state(
+        r: &mut Renderer,
+        t: &Theme,
+        l: &TextInputLayout,
+        f: &TextField,
+        s: &mut TextInputState,
+    ) -> TextInputGeometry {
+        s.fit(r, &t.text_input, l, &f.display(), t.type_scale.medium);
+        text_input_geometry(r, t, l, &f.display(), s)
+    }
+
+    fn type_text(f: &mut TextField, s: &str) {
+        f.apply(Edit::Insert(s.to_string()));
+    }
+
+    #[test]
+    fn spaces_move_the_caret_by_the_space_advance_and_selections_cover_them() {
+        let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+        let t = Theme::cinema();
+        let l = text_input_layout(&t, Rect::new(0.0, 0.0, 400.0, 48.0));
+        let mut s = TextInputState::new(&t);
+        let mut f = TextField::new(400);
+        let weight = t.type_scale.medium;
+        let adv = r.width("a b", l.size, weight) - r.width("ab", l.size, weight);
+        assert!(adv > 1.0);
+
+        type_text(&mut f, "a");
+        let a = field_state(&mut r, &t, &l, &f, &mut s).caret.x;
+        type_text(&mut f, " ");
+        let b = field_state(&mut r, &t, &l, &f, &mut s).caret.x;
+        assert!((b - a - adv).abs() < 0.01, "{a} {b} {adv}");
+        type_text(&mut f, "  ");
+        let c = field_state(&mut r, &t, &l, &f, &mut s).caret.x;
+        assert!((c - a - 3.0 * adv).abs() < 0.01, "{a} {c} {adv}");
+
+        f.apply(Edit::SelectAll);
+        let sel = field_state(&mut r, &t, &l, &f, &mut s).selection.unwrap();
+        let full = r.width("a   ", l.size, weight);
+        assert!((sel.w - full).abs() < 0.01, "{} {full}", sel.w);
+
+        let mut lead = TextField::new(400);
+        type_text(&mut lead, " ");
+        let x0 = field_state(&mut r, &t, &l, &lead, &mut s).caret.x;
+        type_text(&mut lead, " ");
+        let x1 = field_state(&mut r, &t, &l, &lead, &mut s).caret.x;
+        assert!((x1 - x0 - adv).abs() < 0.01);
+        assert!((x0 - l.text.x - adv).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_field_scrolls_to_keep_the_caret_visible_after_many_spaces() {
+        let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+        let t = Theme::cinema();
+        let l = text_input_layout(&t, Rect::new(0.0, 0.0, 200.0, 48.0));
+        let mut s = TextInputState::new(&t);
+        let mut f = TextField::new(400);
+        type_text(&mut f, "a");
+        for _ in 0..60 {
+            type_text(&mut f, " ");
+            let g = field_state(&mut r, &t, &l, &f, &mut s);
+            assert!(g.caret.right() <= l.text.right() + 0.01, "{:?}", g.caret);
+            assert!(g.caret.x >= l.text.x - 0.01);
+        }
+        assert!(s.scroll() > 0.0);
+    }
+}
