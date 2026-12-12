@@ -410,9 +410,8 @@ impl SettingsScreen {
                 }
                 _ => {
                     let page = self.shown_page().unwrap_or_default();
-                    let preview = self.previewing();
                     for row in self.page_rows().iter().take(window.1).skip(window.0) {
-                        self.row(t, page, row, narrow, rh, preview, custom);
+                        self.row(t, page, row, narrow, rh, custom);
                     }
                 }
             }
@@ -513,10 +512,10 @@ impl SettingsScreen {
         row: &Row,
         narrow: bool,
         rh: f32,
-        preview: bool,
         custom: &mut dyn FnMut(&mut Tree, &Row, Id),
     ) {
         let id = page_id(page, &row.id);
+        let preview = self.previewing();
         match &row.kind {
             RowKind::Heading => {
                 t.row().h(rh).pad_xy(Space::Md, Space::Xs).align(Align::End);
