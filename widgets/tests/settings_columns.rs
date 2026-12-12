@@ -165,7 +165,7 @@ fn wide_screens_show_the_category_column_beside_the_first_page() {
     let cat = r.h.rect(category_id(0));
     let row = r.h.rect(row_id("video/hdr"));
     assert!(cat.right() < row.x, "{cat:?} {row:?}");
-    assert!(cat.w > 150.0 && cat.w < 400.0);
+    assert!(cat.w > 150.0 && cat.w < 440.0);
     assert!(r.h.rect(category_id(1)).y > cat.y);
 }
 

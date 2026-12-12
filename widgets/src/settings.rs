@@ -376,7 +376,7 @@ impl SettingsScreen {
         let narrow = layout_for_size(t.width, t.height) == Layout::Stack;
         let side = self.columns;
         if side {
-            let cw = (t.width * 0.34).clamp(240.0, 380.0);
+            let cw = (t.width * 0.4).clamp(240.0, 420.0);
             t.row().gap(Space::Md).pad(Space::Md).align(Align::Stretch);
             self.category_column(t, cw);
             t.col().flex(1.0).gap(Space::Md).align(Align::Stretch);
