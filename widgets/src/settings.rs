@@ -67,6 +67,10 @@ fn mark_of(key: &str) -> String {
         .unwrap_or_default()
 }
 
+fn fits_segmented(options: &[String]) -> bool {
+    options.len() <= 5 && options.iter().map(|o| o.chars().count()).sum::<usize>() <= 10
+}
+
 fn parent_of(path: &str) -> Option<&str> {
     path.rfind('/').map(|i| &path[..i])
 }
@@ -324,7 +328,11 @@ impl SettingsScreen {
     }
 
     fn option(&self, t: &mut Tree, i: usize, text: &str, selected: bool, rh: f32) {
-        let mut b = t.list_row(option_id(i)).h(rh).surface(Surface::Row);
+        let mut b = t
+            .list_row(option_id(i))
+            .h(rh)
+            .gap(Space::Sm)
+            .surface(Surface::Row);
         if selected {
             b = b.default_focus();
         }
@@ -338,7 +346,7 @@ impl SettingsScreen {
 
     fn category(&self, t: &mut Tree, i: usize, rh: f32) {
         let c = &self.model.categories()[i];
-        t.list_row(category_id(i)).h(rh);
+        t.list_row(category_id(i)).h(rh).gap(Space::Md);
         if let Some(icon) = &c.icon {
             t.tile(&mark_of(icon));
         }
@@ -384,10 +392,15 @@ impl SettingsScreen {
                 t.row()
                     .h(rh)
                     .pad_xy(Space::Md, Space::Sm)
+                    .gap(Space::Sm)
                     .align(Align::Center);
             }
             _ => {
-                t.list_row(id).h(rh).surface(Surface::Row).steppable();
+                t.list_row(id)
+                    .h(rh)
+                    .gap(Space::Sm)
+                    .surface(Surface::Row)
+                    .steppable();
             }
         }
         match &row.detail {
@@ -405,7 +418,7 @@ impl SettingsScreen {
             RowKind::Toggle(on) => {
                 t.toggle(id.child("value"), *on).passive();
             }
-            RowKind::Choice { options, selected } if !narrow => {
+            RowKind::Choice { options, selected } if !narrow || fits_segmented(options) => {
                 t.segmented_options(id.child("value"), options, *selected)
                     .passive();
             }

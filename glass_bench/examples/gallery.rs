@@ -1,6 +1,8 @@
 mod common;
 #[path = "common/parts.rs"]
 mod parts;
+#[path = "common/rich_scene.rs"]
+mod rich_scene;
 #[path = "common/widgets_scene.rs"]
 #[allow(dead_code)]
 mod widgets_scene;
@@ -620,6 +622,17 @@ fn main() {
             let path = out.join(format!("widgets-browse-{name}-{size}.png"));
             write_png(&path, pw, ph, &rgba).unwrap();
             println!("{}", path.display());
+            if name == "neon" {
+                continue;
+            }
+            for view in rich_scene::VIEWS {
+                let p = rich_scene::scene(&mut r, look, w, h, view);
+                r.render(&p).unwrap();
+                let (pw, ph, rgba) = r.read_rgba().unwrap();
+                let path = out.join(format!("settings-{}-{name}-{size}.png", view.name()));
+                write_png(&path, pw, ph, &rgba).unwrap();
+                println!("{}", path.display());
+            }
         }
     }
     let toasts = [
