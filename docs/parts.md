@@ -41,11 +41,11 @@ Columns: module, crate, what it is, example file and scene function, test files 
 | `theme` | ui | Theme, Skin, tokens | gallery.rs gallery | tests/themes.rs |
 | `toast` | ui | toast stack | gallery.rs toast_scene | tests/toast.rs |
 | `effects` | ui | effect stacks per surface state, blend, expand with the painter profile as the quality ladder | gallery.rs widgets_scene | tests/effects.rs tests/parity.rs tests/toml_themes.rs |
-| `look` | ui | surface slots, cinema flat and neon looks, text and toml loaders | gallery.rs widgets_scene | tests/effects.rs tests/toml_themes.rs |
+| `look` | ui | surface slots, cinema flat and neon looks, glass rows (`glass_row_style`, `Look::with_glass_rows`: tinted ringed rest, paper fill for the active row, ink text on the focus fill through `focus.text_flip`), text and toml loaders | gallery.rs widgets_scene | tests/effects.rs tests/toml_themes.rs |
 | `harness` | widgets | headless driver with scripted input and a fake clock | gallery.rs widgets_scene | tests/input.rs tests/text_field.rs tests/dialog.rs tests/toast.rs |
 | `id` | widgets | u32 widget ids from a path and a key | gallery.rs widgets_scene | self |
 | `layout` | widgets | measure then place containers in dp, wrapped labels through break_lines | gallery.rs widgets_scene | tests/layout.rs |
 | `response` | widgets | per widget Response and the frame's Responses | gallery.rs widgets_scene | tests/input.rs |
-| `settings` | widgets | settings screen from widgets over the core settings model | gallery.rs widgets_scene | tests/settings_parity.rs |
+| `settings` | widgets | settings screen from widgets over the core settings model, two pane layout on wide windows (`set_columns`), tinted icon tiles (`Tree::tint`), active row (`Tree::selected`) | gallery.rs widgets_scene | tests/settings_parity.rs tests/settings_columns.rs |
 | `tree` | widgets | per frame node arena builder, toasts, dialogs, lists, scroll indicator | gallery.rs widgets_scene | tests/layout.rs tests/alloc.rs tests/toast.rs tests/indicator.rs |
 | `ui` | widgets | Ui frame: input routing over core parts, anims, draw ops, field geometry | gallery.rs widgets_scene | tests/input.rs tests/text_field.rs tests/dialog.rs tests/styling.rs |

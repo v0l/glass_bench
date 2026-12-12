@@ -107,6 +107,35 @@ pub fn pill_style(theme: &Theme, rest: f32, glow: f32) -> SurfaceStyle {
         )
 }
 
+pub fn glass_row_style(theme: &Theme) -> SurfaceStyle {
+    let g = &theme.glass;
+    let base = pill_style(theme, theme.list.zebra_alpha, theme.list.focus_glow);
+    let rest = if theme.high_contrast {
+        Stack::new()
+            .with(Fx::Fill {
+                tone: Tone::Ink,
+                a: g.high_contrast_fill,
+            })
+            .with(Fx::Border {
+                tone: Tone::Paper,
+                w: g.high_contrast_ring_width,
+                a: g.high_contrast_ring_alpha,
+                grow: 0.0,
+            })
+    } else {
+        Stack::new().with(paper(g.tint)).with(Fx::Border {
+            tone: Tone::Paper,
+            w: g.ring_width,
+            a: g.ring_alpha,
+            grow: 0.0,
+        })
+    };
+    let mut style = SurfaceStyle::new(rest).active(Stack::new().with(paper(theme.focus.fill)));
+    style.focus = base.focus;
+    style.pointer_focus = base.pointer_focus;
+    style
+}
+
 impl Look {
     pub fn cinema() -> Look {
         Look::from_theme(Theme::cinema())
@@ -306,6 +335,12 @@ impl Look {
 
     pub fn set(&mut self, s: Surface, style: SurfaceStyle) {
         self.styles[s.index()] = style;
+    }
+
+    pub fn with_glass_rows(mut self) -> Look {
+        let style = glass_row_style(&self.theme);
+        self.set(Surface::Row, style);
+        self
     }
 
     pub fn with_quality(mut self, q: Quality) -> Look {

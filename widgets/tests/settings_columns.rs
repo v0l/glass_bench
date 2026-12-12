@@ -1,0 +1,133 @@
+use glass_bench_core::input::KeyName;
+use glass_bench_core::settings::{Category, Row, SettingsModel};
+use glass_bench_widgets::settings::{Page, SettingsScreen, category_id, row_id};
+use glass_bench_widgets::{DrawOp, Harness, Look, Query, Responses, SettingsChange, Tree};
+
+fn model() -> SettingsModel {
+    SettingsModel::new(vec![
+        Category::new(
+            "video",
+            "Video",
+            vec![
+                Row::toggle("hdr", "HDR", true),
+                Row::choice("mode", "Mode", &["Auto", "4K"], 0),
+            ],
+        )
+        .icon("video")
+        .summary("Auto"),
+        Category::new("audio", "Audio", vec![Row::toggle("night", "Night", false)])
+            .icon("audio")
+            .summary("Stereo"),
+    ])
+}
+
+struct Rig {
+    s: SettingsScreen,
+    h: Harness,
+}
+
+fn rig(w: f32, h: f32) -> Rig {
+    let mut s = SettingsScreen::new(model());
+    s.set_columns(true);
+    let mut r = Rig {
+        s,
+        h: Harness::new(Look::cinema().with_glass_rows(), w, h),
+    };
+    r.frames(4);
+    r
+}
+
+impl Rig {
+    fn frames(&mut self, n: usize) {
+        for _ in 0..n {
+            let list = self.s.list_id();
+            let s = &mut self.s;
+            let mut build = |t: &mut Tree, r: &Responses, q: &Query| {
+                s.apply(r);
+                let rows = s.row_count();
+                let win = q.window(list, rows, s.pitch());
+                s.build(t, win);
+            };
+            self.h.step(1.0 / 60.0, &mut build);
+        }
+    }
+}
+
+#[test]
+fn wide_screens_show_the_category_column_beside_the_first_page() {
+    let r = rig(1280.0, 720.0);
+    assert_eq!(r.s.page, Page::Path("video".into()));
+    let cat = r.h.rect(category_id(0));
+    let row = r.h.rect(row_id("video/hdr"));
+    assert!(cat.right() < row.x, "{cat:?} {row:?}");
+    assert!(cat.w > 150.0 && cat.w < 400.0);
+    assert!(r.h.rect(category_id(1)).y > cat.y);
+}
+
+#[test]
+fn tapping_a_category_in_the_column_switches_the_page() {
+    let mut r = rig(1280.0, 720.0);
+    let c = r.h.rect(category_id(1));
+    r.h.touch_tap(c.x + 4.0, c.y + 4.0);
+    r.frames(3);
+    assert_eq!(r.s.page, Page::Path("audio".into()));
+    assert_eq!(r.s.active_category(), 1);
+    assert!(r.s.events.contains(&SettingsChange::Opened("audio".into())));
+    assert!(r.h.rect(row_id("audio/night")).w > 0.0);
+}
+
+#[test]
+fn the_column_stays_off_in_a_narrow_window() {
+    let mut s = SettingsScreen::new(model());
+    s.set_columns(true);
+    let mut h = Harness::new(Look::cinema(), 390.0, 844.0);
+    for _ in 0..4 {
+        let list = s.list_id();
+        let sc = &mut s;
+        let mut build = |t: &mut Tree, r: &Responses, q: &Query| {
+            sc.apply(r);
+            let rows = sc.row_count();
+            let win = q.window(list, rows, sc.pitch());
+            sc.build(t, win);
+        };
+        h.step(1.0 / 60.0, &mut build);
+    }
+    assert_eq!(h.rect(category_id(0)).w, 0.0);
+}
+
+#[test]
+fn the_active_category_row_holds_the_focus_fill_and_ink_text() {
+    let mut r = rig(1280.0, 720.0);
+    r.h.key(KeyName::Down);
+    r.frames(30);
+    r.h.ui.paint_ops();
+    let ink = r.h.ui.look.theme.ink;
+    let dark =
+        |c: glass_bench_core::Color| (c.r - ink.r).abs() < 0.05 && (c.g - ink.g).abs() < 0.05;
+    let video =
+        r.h.ui
+            .ops
+            .iter()
+            .filter_map(|o| match o {
+                DrawOp::Text { style, s, .. } => Some((style.color, *s)),
+                _ => None,
+            })
+            .filter(|(_, s)| &r.h.ui.ops_text[s.0 as usize..(s.0 + s.1) as usize] == "Video")
+            .map(|(c, _)| c)
+            .next()
+            .expect("Video label");
+    assert!(dark(video), "{video:?}");
+    let audio =
+        r.h.ui
+            .ops
+            .iter()
+            .filter_map(|o| match o {
+                DrawOp::Text { style, s, .. } => Some((style.color, *s)),
+                _ => None,
+            })
+            .filter(|(_, s)| &r.h.ui.ops_text[s.0 as usize..(s.0 + s.1) as usize] == "Audio")
+            .map(|(c, _)| c)
+            .next()
+            .expect("Audio label");
+    assert!(!dark(audio), "{audio:?}");
+}

@@ -24,7 +24,7 @@ pub use effects::{Cmd, Colors, Cost, Fx, Stack, SurfaceStyle, Tone, Weights};
 pub use input::*;
 pub use keyboard::*;
 pub use list::*;
-pub use look::{Look, SURFACES, Surface};
+pub use look::{Look, SURFACES, Surface, glass_row_style};
 pub use scroll_view::*;
 pub use segmented::*;
 pub use settings_list::*;

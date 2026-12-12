@@ -34,6 +34,7 @@ pub struct SettingsScreen {
     pub fill: bool,
     pub events: Vec<SettingsChange>,
     pub picker: Option<String>,
+    pub columns: bool,
 }
 
 pub fn row_id(path: &str) -> Id {
@@ -84,6 +85,46 @@ impl SettingsScreen {
             fill: true,
             events: Vec::new(),
             picker: None,
+            columns: false,
+        }
+    }
+
+    pub fn set_columns(&mut self, wide: bool) {
+        self.columns = wide;
+        if wide
+            && self.picker.is_none()
+            && self.page == Page::Categories
+            && let Some(first) = self.model.categories().first()
+        {
+            self.page = Page::Path(first.id.clone());
+        }
+    }
+
+    pub fn category_list_id(&self) -> Id {
+        self.list.child("categories")
+    }
+
+    pub fn active_category(&self) -> usize {
+        let Page::Path(p) = &self.page else {
+            return 0;
+        };
+        let top = p.split('/').next().unwrap_or_default();
+        self.model
+            .categories()
+            .iter()
+            .position(|c| c.id == top)
+            .unwrap_or(0)
+    }
+
+    pub fn category_count(&self) -> usize {
+        self.model.categories().len()
+    }
+
+    pub fn category_pitch(&self) -> f32 {
+        if self.model.categories().iter().any(|c| c.summary.is_some()) {
+            TWO_LINE_PITCH_DP
+        } else {
+            PITCH_DP
         }
     }
 
@@ -92,12 +133,17 @@ impl SettingsScreen {
         self.page = Page::Path(path.to_string());
     }
 
+    fn page_is_nested(&self) -> bool {
+        matches!(&self.page, Page::Path(p) if p.contains('/'))
+    }
+
     pub fn back(&mut self) -> bool {
         if self.picker.take().is_some() {
             return true;
         }
         match self.page.clone() {
             Page::Categories => false,
+            Page::Path(_) if self.columns && !self.page_is_nested() => false,
             Page::Path(p) => {
                 self.page = match parent_of(&p) {
                     Some(parent) => Page::Path(parent.to_string()),
@@ -187,6 +233,16 @@ impl SettingsScreen {
     pub fn apply(&mut self, responses: &Responses) {
         if !responses.any_event() {
             return;
+        }
+        if self.columns && self.picker.is_none() {
+            for i in 0..self.model.categories().len() {
+                if responses.acted(category_id(i)) {
+                    let id = self.model.categories()[i].id.clone();
+                    self.page = Page::Path(id.clone());
+                    self.events.push(SettingsChange::Opened(id));
+                    return;
+                }
+            }
         }
         if let Some(path) = self.picker.clone() {
             for i in 0..self.options().len() {
@@ -290,7 +346,15 @@ impl SettingsScreen {
         custom: &mut dyn FnMut(&mut Tree, &Row, Id),
     ) {
         let narrow = layout_for_size(t.width, t.height) == Layout::Stack;
-        t.col().gap(Space::Md).pad(Space::Md).align(Align::Stretch);
+        let side = self.columns && !narrow;
+        if side {
+            let cw = (t.width * 0.28).clamp(200.0, 360.0);
+            t.row().gap(Space::Md).pad(Space::Md).align(Align::Stretch);
+            self.category_column(t, cw);
+            t.col().flex(1.0).gap(Space::Md).align(Align::Stretch);
+        } else {
+            t.col().gap(Space::Md).pad(Space::Md).align(Align::Stretch);
+        }
         t.label(self.title()).role(Role::Title);
         let count = self.row_count();
         let rh = self.row_h();
@@ -324,6 +388,37 @@ impl SettingsScreen {
             }
         }
         t.end();
+        t.end();
+        if side {
+            t.end();
+        }
+    }
+
+    fn category_column(&self, t: &mut Tree, width: f32) {
+        let active = self.active_category();
+        let rh = self.category_pitch() - ROW_GAP_DP;
+        t.col().w(width).gap(Space::Xs).align(Align::Stretch);
+        for (i, c) in self.model.categories().iter().enumerate() {
+            t.list_row(category_id(i))
+                .h(rh)
+                .gap(Space::Sm)
+                .selected(i == active);
+            if let Some(icon) = &c.icon {
+                t.tile(&mark_of(icon));
+            }
+            match &c.summary {
+                Some(s) => {
+                    t.col().flex(1.0);
+                    t.label(&c.label).role(Role::Button);
+                    t.label(s).role(Role::Hint).dim().wrap_lines(1);
+                    t.end();
+                }
+                None => {
+                    t.label(&c.label).flex(1.0);
+                }
+            }
+            t.end();
+        }
         t.end();
     }
 

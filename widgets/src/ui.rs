@@ -1694,7 +1694,11 @@ impl Ui {
             hover: h,
             focus: f,
             pressed: p,
-            active: if n.kind == Kind::Toggle { n.value } else { 0.0 },
+            active: match n.kind {
+                Kind::Toggle => n.value,
+                Kind::Row if n.surface == Some(Surface::Row) => n.value,
+                _ => 0.0,
+            },
             disabled: if n.disabled() { 1.0 } else { 0.0 },
             pointer: self.pointer,
         }
@@ -1793,12 +1797,38 @@ impl Ui {
         });
     }
 
+    fn flip_at(&self, i: usize) -> Color {
+        let t = &self.look.theme;
+        let mut c = i as u32;
+        let mut depth = 0;
+        while c != NIL && depth < 8 {
+            let n = &self.tree.nodes[c as usize];
+            if n.kind == Kind::Row && n.surface == Some(Surface::Row) && n.focusable() {
+                let f = if self.pointer {
+                    0.0
+                } else {
+                    self.weights(n).focus
+                };
+                let held = if n.value > 0.0 && n.value <= 1.0 {
+                    n.value
+                } else {
+                    0.0
+                };
+                return t
+                    .paper
+                    .mix(t.ink, (f.max(held) * t.focus.text_flip).clamp(0.0, 1.0));
+            }
+            c = n.parent;
+            depth += 1;
+        }
+        t.paper
+    }
+
     pub fn paint_ops(&mut self) {
         self.ops.clear();
         self.ops_text.clear();
         self.cost = Cost::default();
         let m = Metrics::of(&self.look.theme);
-        let paper = self.look.theme.paper;
         let n_nodes = self.tree.nodes.len();
         let mut clip_end = std::mem::take(&mut self.clip_end);
         let mut scale_end = std::mem::take(&mut self.scale_end);
@@ -1838,6 +1868,7 @@ impl Ui {
                 alpha_end.push(n.end);
             }
             let w = self.weights(&n);
+            let paper = self.flip_at(i);
             match n.kind {
                 Kind::Dialog => {
                     self.ops.push(DrawOp::Rect {
@@ -2105,13 +2136,19 @@ impl Ui {
                 });
             }
             _ => {
+                let fill = if n.value > 0.0 {
+                    Color::hex(n.value as u32).alpha(n.alpha)
+                } else {
+                    self.look.theme.accent.alpha(0.28 * n.alpha)
+                };
                 self.ops.push(DrawOp::Rect {
                     rect: r,
                     radius: m.small_radius * 2.0,
-                    color: self.look.theme.accent.alpha(0.28 * n.alpha),
+                    color: fill,
                 });
                 let (size, weight) = m.text(Role::Body);
-                let st = TextStyle::new(size, weight, paper.alpha(0.92 * n.alpha))
+                let tile_ink = if n.value > 0.0 { Color::WHITE } else { paper };
+                let st = TextStyle::new(size, weight, tile_ink.alpha(0.92 * n.alpha))
                     .width(r.w)
                     .lines(1)
                     .align(TextAlign::Center);

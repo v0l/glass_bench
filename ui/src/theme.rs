@@ -25,6 +25,7 @@ pub struct FocusTokens {
     pub button_scale_gain: f32,
     pub high_contrast_ring_width: f32,
     pub high_contrast_ring_grow: f32,
+    pub text_flip: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -332,6 +333,7 @@ impl Theme {
                 button_scale_gain: 0.07,
                 high_contrast_ring_width: 5.0,
                 high_contrast_ring_grow: 6.0,
+                text_flip: 1.0,
             },
             card: CardTokens {
                 focus_scale_gain: 0.11,

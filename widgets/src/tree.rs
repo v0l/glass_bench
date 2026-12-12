@@ -814,6 +814,16 @@ impl<'t> B<'t> {
         self
     }
 
+    pub fn selected(mut self, on: bool) -> Self {
+        self.node().value = if on { 1.0 } else { 0.0 };
+        self
+    }
+
+    pub fn tint(mut self, rgb: u32) -> Self {
+        self.node().value = rgb as f32;
+        self
+    }
+
     pub fn steppable(mut self) -> Self {
         self.node().flags |= STEP;
         self

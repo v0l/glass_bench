@@ -15,9 +15,10 @@ pub const WIDGET_SIZES: [(&str, f32, f32); 4] = [
     ("412x900", 412.0, 900.0),
 ];
 
-pub fn looks() -> [(&'static str, Look); 3] {
+pub fn looks() -> [(&'static str, Look); 4] {
     [
         ("cinema", Look::cinema()),
+        ("cinema-glass", Look::cinema().with_glass_rows()),
         ("flat", Look::flat()),
         ("neon", Look::neon()),
     ]
@@ -171,6 +172,7 @@ pub fn widgets_scene(r: &mut Renderer, look: Look, w: f32, h: f32, dialog: bool)
     let mut nav = NavStack::new(0u32);
     let mut screen = SettingsScreen::new(model());
     screen.fill = false;
+    screen.set_columns(true);
     screen.open("display");
     let list = screen.list;
     let narrow = sc.width_dp < 700.0;
