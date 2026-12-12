@@ -113,6 +113,9 @@ pub trait Surface {
     fn modal(&self) -> bool {
         true
     }
+    fn close_keyboard(&mut self) -> bool {
+        false
+    }
 }
 
 pub type Layers<'a> = [&'a mut dyn Surface];
@@ -261,6 +264,11 @@ pub fn type_ahead(layers: &mut Layers, c: char) -> Routed {
 
 pub fn back<S: Clone>(layers: &mut Layers, nav: &mut NavStack<S>, text: &mut TextFocus) -> Routed {
     if text.close_keyboard() {
+        return Routed::Handled;
+    }
+    if let Some(l) = top(layers)
+        && l.close_keyboard()
+    {
         return Routed::Handled;
     }
     if let Some(l) = top(layers)
@@ -461,6 +469,43 @@ mod tests {
             edit(&mut layers, &mut TextFocus::new(), Edit::SelectAll),
             Routed::Nothing
         );
+    }
+
+    #[test]
+    fn a_layer_that_owns_a_keyboard_closes_it_before_back_reaches_the_stack() {
+        struct Typing {
+            inner: Page,
+            open: bool,
+        }
+        impl Surface for Typing {
+            fn hits(&self) -> &Hits {
+                self.inner.hits()
+            }
+            fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
+                self.inner.focus_at(row, col, via)
+            }
+            fn navigate(&mut self, n: Nav) -> bool {
+                self.inner.navigate(n)
+            }
+            fn press(&mut self, key: Key) -> Reaction {
+                self.inner.press(key)
+            }
+            fn close_keyboard(&mut self) -> bool {
+                std::mem::replace(&mut self.open, false)
+            }
+        }
+        let mut layer = Typing {
+            inner: Page::new(1),
+            open: true,
+        };
+        let mut nav = NavStack::new("home");
+        nav.push("form");
+        let mut t = TextFocus::new();
+        let mut layers: Vec<&mut dyn Surface> = vec![&mut layer];
+        assert_eq!(back(&mut layers, &mut nav, &mut t), Routed::Handled);
+        assert_eq!(nav.depth(), 2);
+        assert_eq!(back(&mut layers, &mut nav, &mut t), Routed::Back);
+        assert_eq!(nav.depth(), 1);
     }
 
     #[test]

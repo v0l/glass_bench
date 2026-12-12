@@ -797,3 +797,70 @@ fn a_cancelled_touch_does_nothing() {
     assert!(touch(&mut i, TouchPhase::Cancelled, p(70.0, 80.0)).is_empty());
     assert!(i.tick(2.0).is_empty());
 }
+
+fn touch_id(i: &mut Input, id: u64, phase: TouchPhase, at: Point) -> Vec<Command> {
+    i.handle(Event::Touch { id, phase, at }, plain())
+}
+
+fn wide() -> Input {
+    let mut i = kb();
+    i.set_width(1000.0);
+    i
+}
+
+#[test]
+fn a_swipe_in_from_the_left_edge_goes_back_once_and_does_not_click() {
+    let mut i = wide();
+    touch(&mut i, TouchPhase::Started, p(10.0, 300.0));
+    assert!(touch(&mut i, TouchPhase::Moved, p(16.0, 303.0)).is_empty());
+    let out = touch(&mut i, TouchPhase::Moved, p(200.0, 310.0));
+    assert_eq!(out, vec![Command::Back]);
+    assert!(touch(&mut i, TouchPhase::Moved, p(400.0, 310.0)).is_empty());
+    assert!(touch(&mut i, TouchPhase::Ended, p(400.0, 310.0)).is_empty());
+}
+
+#[test]
+fn a_swipe_that_starts_off_the_edge_or_goes_down_scrolls_instead() {
+    let mut i = wide();
+    touch(&mut i, TouchPhase::Started, p(300.0, 300.0));
+    let out = touch(&mut i, TouchPhase::Moved, p(500.0, 300.0));
+    assert!(!out.contains(&Command::Back));
+    touch(&mut i, TouchPhase::Ended, p(500.0, 300.0));
+    touch(&mut i, TouchPhase::Started, p(10.0, 300.0));
+    let out = touch(&mut i, TouchPhase::Moved, p(30.0, 600.0));
+    assert!(!out.contains(&Command::Back));
+}
+
+#[test]
+fn without_a_width_the_edge_swipe_is_off() {
+    let mut i = kb();
+    touch(&mut i, TouchPhase::Started, p(1.0, 300.0));
+    let out = touch(&mut i, TouchPhase::Moved, p(400.0, 300.0));
+    assert!(!out.contains(&Command::Back));
+}
+
+#[test]
+fn a_quick_two_finger_tap_goes_back_once_and_does_not_click() {
+    let mut i = wide();
+    touch_id(&mut i, 1, TouchPhase::Started, p(400.0, 300.0));
+    i.tick(0.05);
+    touch_id(&mut i, 2, TouchPhase::Started, p(500.0, 300.0));
+    i.tick(0.05);
+    let out = touch_id(&mut i, 2, TouchPhase::Ended, p(500.0, 300.0));
+    assert_eq!(out, vec![Command::Back]);
+    assert!(touch_id(&mut i, 1, TouchPhase::Ended, p(400.0, 300.0)).is_empty());
+}
+
+#[test]
+fn a_slow_or_moving_two_finger_touch_is_not_back() {
+    let mut i = wide();
+    touch_id(&mut i, 1, TouchPhase::Started, p(400.0, 300.0));
+    touch_id(&mut i, 2, TouchPhase::Started, p(500.0, 300.0));
+    i.tick(0.8);
+    assert!(touch_id(&mut i, 2, TouchPhase::Ended, p(500.0, 300.0)).is_empty());
+    touch_id(&mut i, 1, TouchPhase::Ended, p(400.0, 300.0));
+    touch_id(&mut i, 1, TouchPhase::Started, p(400.0, 300.0));
+    touch_id(&mut i, 2, TouchPhase::Started, p(500.0, 300.0));
+    touch_id(&mut i, 2, TouchPhase::Moved, p(500.0, 400.0));
+    assert!(touch_id(&mut i, 2, TouchPhase::Ended, p(500.0, 400.0)).is_empty());
+}

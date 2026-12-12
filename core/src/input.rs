@@ -190,6 +190,8 @@ pub struct Input {
     typing: bool,
     swallow: Option<String>,
     finger: Option<Finger>,
+    two: Option<TwoTap>,
+    width: f32,
     inertia: Option<Inertia>,
 }
 
@@ -201,7 +203,17 @@ struct Finger {
     dragging: bool,
     horizontal: bool,
     long_fired: bool,
+    from_edge: bool,
+    swiped: bool,
     samples: Vec<(f32, Point)>,
+}
+
+struct TwoTap {
+    fingers: [(u64, Point); 2],
+    remaining: u8,
+    started: f32,
+    moved: bool,
+    fired: bool,
 }
 
 struct Inertia {
@@ -214,6 +226,9 @@ const CLICK_SLOP: f32 = 6.0;
 const DOUBLE_SECS: f32 = 0.4;
 const DOUBLE_DIST: f32 = 12.0;
 const TOUCH_SLOP: f32 = 12.0;
+const EDGE_FRACTION: f32 = 0.04;
+const SWIPE_FRACTION: f32 = 0.12;
+const TWO_TAP_SECS: f32 = 0.5;
 const LONG_PRESS: f32 = 0.6;
 const FLING_MIN: f32 = 120.0;
 const COAST_STOP: f32 = 30.0;
@@ -243,8 +258,14 @@ impl Input {
             typing: false,
             swallow: None,
             finger: None,
+            two: None,
+            width: 0.0,
             inertia: None,
         }
+    }
+
+    pub fn set_width(&mut self, width: f32) {
+        self.width = width;
     }
 
     pub fn set_seek_bar(&mut self, bar: Option<SeekBar>) {
@@ -587,6 +608,64 @@ impl Input {
         }
     }
 
+    fn two_finger(&mut self, id: u64, phase: TouchPhase, at: Point) -> Option<Vec<Command>> {
+        if self.seeking {
+            return None;
+        }
+        let now = self.now;
+        match phase {
+            TouchPhase::Started => {
+                if let Some(t) = &mut self.two {
+                    t.moved = true;
+                    return Some(Vec::new());
+                }
+                let width = self.width;
+                let f = self.finger.as_mut()?;
+                if width <= 0.0 || f.dragging || f.id == id {
+                    return None;
+                }
+                f.long_fired = true;
+                self.two = Some(TwoTap {
+                    fingers: [(f.id, f.start), (id, at)],
+                    remaining: 2,
+                    started: now,
+                    moved: false,
+                    fired: false,
+                });
+                Some(Vec::new())
+            }
+            TouchPhase::Moved => {
+                let t = self.two.as_mut()?;
+                let (_, start) = t.fingers.iter().find(|(i, _)| *i == id)?;
+                if dist(at, *start) >= TOUCH_SLOP {
+                    t.moved = true;
+                }
+                Some(Vec::new())
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                let t = self.two.as_mut()?;
+                if !t.fingers.iter().any(|(i, _)| *i == id) {
+                    return None;
+                }
+                t.remaining -= 1;
+                let fire = phase == TouchPhase::Ended
+                    && !t.moved
+                    && !t.fired
+                    && now - t.started <= TWO_TAP_SECS;
+                if fire {
+                    t.fired = true;
+                }
+                if self.finger.as_ref().is_some_and(|f| f.id == id) {
+                    self.finger = None;
+                }
+                if t.remaining == 0 {
+                    self.two = None;
+                }
+                Some(if fire { vec![Command::Back] } else { Vec::new() })
+            }
+        }
+    }
+
     fn touch(&mut self, id: u64, phase: TouchPhase, at: Point) -> Vec<Command> {
         if self.seeking && self.finger.as_ref().is_some_and(|f| f.id == id) {
             let fraction = self.seek_bar.map(|b| b.fraction(at)).unwrap_or(0.0);
@@ -611,6 +690,9 @@ impl Input {
                 TouchPhase::Started => Vec::new(),
             };
         }
+        if let Some(out) = self.two_finger(id, phase, at) {
+            return out;
+        }
         match phase {
             TouchPhase::Started => {
                 if self.finger.is_some() {
@@ -628,6 +710,8 @@ impl Input {
                         dragging: false,
                         horizontal: false,
                         long_fired: true,
+                        from_edge: false,
+                        swiped: false,
                         samples: Vec::new(),
                     });
                     self.seeking = true;
@@ -644,6 +728,8 @@ impl Input {
                     dragging: false,
                     horizontal: false,
                     long_fired: false,
+                    from_edge: self.width > 0.0 && at.x <= self.width * EDGE_FRACTION,
+                    swiped: false,
                     samples: vec![(self.now, at)],
                 });
                 Vec::new()
@@ -653,6 +739,17 @@ impl Input {
                 let Some(f) = self.finger.as_mut().filter(|f| f.id == id) else {
                     return Vec::new();
                 };
+                if f.swiped {
+                    return Vec::new();
+                }
+                if f.from_edge {
+                    let (dx, dy) = (at.x - f.start.x, at.y - f.start.y);
+                    if dx >= self.width * SWIPE_FRACTION && dx.abs() > dy.abs() * 2.0 {
+                        f.swiped = true;
+                        f.dragging = true;
+                        return vec![Command::Back];
+                    }
+                }
                 if !f.dragging {
                     if dist(at, f.start) < TOUCH_SLOP {
                         return Vec::new();
@@ -680,6 +777,9 @@ impl Input {
                 let Some(f) = self.finger.take().filter(|f| f.id == id) else {
                     return Vec::new();
                 };
+                if f.swiped {
+                    return Vec::new();
+                }
                 if f.dragging {
                     let recent: Vec<&(f32, Point)> = f
                         .samples
