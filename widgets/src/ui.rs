@@ -1803,7 +1803,9 @@ impl Ui {
         let mut depth = 0;
         while c != NIL && depth < 8 {
             let n = &self.tree.nodes[c as usize];
-            if n.kind == Kind::Row && n.surface == Some(Surface::Row) && n.focusable() {
+            let flips = (n.kind == Kind::Row && n.surface == Some(Surface::Row))
+                || (n.kind == Kind::Button && n.surface == Some(Surface::Pill));
+            if flips && n.focusable() {
                 let f = if self.pointer {
                     0.0
                 } else {

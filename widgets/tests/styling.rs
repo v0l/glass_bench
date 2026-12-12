@@ -156,6 +156,30 @@ fn two_buttons(t: &mut Tree) {
 }
 
 #[test]
+fn a_focused_pill_button_draws_its_label_in_ink() {
+    let mut h = Harness::new(Look::cinema(), 900.0, 700.0);
+    let mut build = |t: &mut Tree, _: &Responses, _: &Query| two_buttons(t);
+    h.settle(&mut build);
+    h.run_seconds(1.0, &mut build);
+    h.ui.paint_ops();
+    let ink = h.ui.look.theme.ink;
+    let color_of = |h: &Harness, label: &str| {
+        h.ui.ops.iter().find_map(|o| match o {
+            DrawOp::Text { style, s, .. }
+                if &h.ui.ops_text[s.0 as usize..(s.0 + s.1) as usize] == label =>
+            {
+                Some(style.color)
+            }
+            _ => None,
+        })
+    };
+    let first = color_of(&h, "A").unwrap();
+    let second = color_of(&h, "B").unwrap();
+    assert!((first.r - ink.r).abs() < 0.05, "{first:?}");
+    assert!(second.r > 0.8, "{second:?}");
+}
+
+#[test]
 fn focus_stack_interpolates_over_frames_under_the_fake_clock() {
     let mut h = Harness::new(Look::cinema(), 900.0, 700.0);
     let mut build = |t: &mut Tree, _: &Responses, _: &Query| two_buttons(t);
