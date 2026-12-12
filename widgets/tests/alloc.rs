@@ -195,6 +195,26 @@ fn settings_screen_with_every_new_kind_allocates_nothing() {
 }
 
 #[test]
+fn two_pane_settings_allocates_nothing_in_steady_state() {
+    use glass_bench_core::settings::{Category, Row, SettingsModel};
+    let mut s = glass_bench_widgets::SettingsScreen::new(SettingsModel::new(vec![
+        Category::new("a", "A", vec![Row::toggle("x", "X", true)])
+            .icon("video")
+            .summary("On"),
+        Category::new("b", "B", vec![Row::toggle("y", "Y", false)]).icon("audio"),
+    ]));
+    s.fill = false;
+    s.set_columns(true);
+    let mut h = Harness::new(Look::cinema().with_glass_rows(), 1280.0, 720.0);
+    let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+        let n = s.row_count();
+        s.build(t, (0, n));
+    };
+    let a = run_frames(&mut h, "twopane", &mut build);
+    assert!(a[3..].iter().all(|n| *n == 0), "two pane allocs {a:?}");
+}
+
+#[test]
 fn settings_screen_steady_frames_allocate_nothing() {
     use glass_bench_core::settings::{Category, Row, SettingsModel};
     let mut s = glass_bench_widgets::SettingsScreen::new(SettingsModel::new(vec![Category::new(

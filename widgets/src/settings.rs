@@ -61,11 +61,11 @@ pub fn option_id(i: usize) -> Id {
     Id::new("settings-option").index(i as u32)
 }
 
-fn mark_of(key: &str) -> String {
-    key.chars()
-        .next()
-        .map(|c| c.to_uppercase().collect())
-        .unwrap_or_default()
+fn mark_of<'b>(key: &str, buf: &'b mut [u8; 4]) -> &'b str {
+    match key.chars().next() {
+        Some(c) => c.to_uppercase().next().unwrap_or(c).encode_utf8(buf),
+        None => "",
+    }
 }
 
 fn fits_segmented(options: &[String]) -> bool {
@@ -404,7 +404,8 @@ impl SettingsScreen {
                 .gap(Space::Sm)
                 .selected(i == active);
             if let Some(icon) = &c.icon {
-                t.tile(&mark_of(icon));
+                let mut buf = [0u8; 4];
+                t.tile(mark_of(icon, &mut buf));
             }
             match &c.summary {
                 Some(s) => {
@@ -443,7 +444,8 @@ impl SettingsScreen {
         let c = &self.model.categories()[i];
         t.list_row(category_id(i)).h(rh).gap(Space::Md);
         if let Some(icon) = &c.icon {
-            t.tile(&mark_of(icon));
+            let mut buf = [0u8; 4];
+            t.tile(mark_of(icon, &mut buf));
         }
         match &c.summary {
             Some(s) => {
