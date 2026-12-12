@@ -291,6 +291,11 @@ impl<'a> Layout<'a> {
                 self.m.progress_h,
             ),
             Kind::Custom | Kind::ScrollIndicator => (0.0, 0.0),
+            Kind::Glyph => match n.sel {
+                crate::tree::GLYPH_CHEVRON => (self.m.thumb * 0.4, self.m.thumb * 0.7),
+                crate::tree::GLYPH_DOT => (self.m.thumb * 0.5, self.m.thumb * 0.5),
+                _ => (self.m.thumb * 1.4, self.m.thumb * 1.4),
+            },
             Kind::Scroll => {
                 let first = n.first;
                 let (cw, ch) = if first == NIL {
@@ -328,12 +333,15 @@ impl<'a> Layout<'a> {
             self.tree.nodes[i as usize].aux = (n.text.0 as f32, n.text.1 as f32);
             n.text
         };
-        let text = self.tree.text[orig.0 as usize..(orig.0 + orig.1) as usize].to_string();
-        let (full, _) = self.meas.measure(&text, size, weight, f32::INFINITY);
+        let (full, _) = {
+            let text = &self.tree.text[orig.0 as usize..(orig.0 + orig.1) as usize];
+            self.meas.measure(text, size, weight, f32::INFINITY)
+        };
         if full <= avail {
             self.tree.nodes[i as usize].text = orig;
             return (full, size * self.m.line);
         }
+        let text = self.tree.text[orig.0 as usize..(orig.0 + orig.1) as usize].to_string();
         let lines = glass_bench_ui::break_lines(
             &mut MeasureAdapter(self.meas),
             &text,

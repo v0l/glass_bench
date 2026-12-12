@@ -10,6 +10,8 @@ use glass_bench_ui::look::Surface;
 pub const ROW_DP: f32 = 56.0;
 pub const ROW_GAP_DP: f32 = 6.0;
 pub const PITCH_DP: f32 = ROW_DP + ROW_GAP_DP;
+pub const DETAIL_DP: f32 = 28.0;
+pub const TWO_LINE_PITCH_DP: f32 = PITCH_DP + DETAIL_DP;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -31,6 +33,7 @@ pub struct SettingsScreen {
     pub list: Id,
     pub fill: bool,
     pub events: Vec<SettingsChange>,
+    pub picker: Option<String>,
 }
 
 pub fn row_id(path: &str) -> Id {
@@ -53,6 +56,21 @@ pub fn category_id(i: usize) -> Id {
     Id::new("settings-category").index(i as u32)
 }
 
+pub fn option_id(i: usize) -> Id {
+    Id::new("settings-option").index(i as u32)
+}
+
+fn mark_of(key: &str) -> String {
+    key.chars()
+        .next()
+        .map(|c| c.to_uppercase().collect())
+        .unwrap_or_default()
+}
+
+fn parent_of(path: &str) -> Option<&str> {
+    path.rfind('/').map(|i| &path[..i])
+}
+
 impl SettingsScreen {
     pub fn new(model: SettingsModel) -> Self {
         Self {
@@ -61,14 +79,35 @@ impl SettingsScreen {
             list: Id::new("settings-list"),
             fill: true,
             events: Vec::new(),
+            picker: None,
         }
     }
 
     pub fn open(&mut self, path: &str) {
+        self.picker = None;
         self.page = Page::Path(path.to_string());
     }
 
+    pub fn back(&mut self) -> bool {
+        if self.picker.take().is_some() {
+            return true;
+        }
+        match self.page.clone() {
+            Page::Categories => false,
+            Page::Path(p) => {
+                self.page = match parent_of(&p) {
+                    Some(parent) => Page::Path(parent.to_string()),
+                    None => Page::Categories,
+                };
+                true
+            }
+        }
+    }
+
     pub fn rows(&self) -> Vec<(String, Row)> {
+        if self.picker.is_some() {
+            return Vec::new();
+        }
         match &self.page {
             Page::Categories => Vec::new(),
             Page::Path(p) => match self.model.page(p) {
@@ -82,21 +121,83 @@ impl SettingsScreen {
     }
 
     fn page_rows(&self) -> &[Row] {
+        if self.picker.is_some() {
+            return &[];
+        }
         match &self.page {
             Page::Categories => &[],
             Page::Path(p) => self.model.page(p).map(|(_, r)| r).unwrap_or(&[]),
         }
     }
 
+    fn options(&self) -> &[String] {
+        match &self.picker {
+            Some(p) => self.model.picker(p).map(|(_, o, _)| o).unwrap_or(&[]),
+            None => &[],
+        }
+    }
+
     pub fn row_count(&self) -> usize {
+        if self.picker.is_some() {
+            return self.options().len();
+        }
         match &self.page {
             Page::Categories => self.model.categories().len(),
             Page::Path(_) => self.page_rows().len(),
         }
     }
 
+    fn two_line(&self) -> bool {
+        if self.picker.is_some() {
+            return false;
+        }
+        match &self.page {
+            Page::Categories => self.model.categories().iter().any(|c| c.summary.is_some()),
+            Page::Path(_) => self
+                .page_rows()
+                .iter()
+                .any(|r| r.detail.is_some() && !matches!(r.kind, RowKind::Heading)),
+        }
+    }
+
+    pub fn list_id(&self) -> Id {
+        if self.picker.is_some() {
+            self.list.child("picker")
+        } else {
+            self.list
+        }
+    }
+
+    pub fn pitch(&self) -> f32 {
+        if self.two_line() {
+            TWO_LINE_PITCH_DP
+        } else {
+            PITCH_DP
+        }
+    }
+
+    fn row_h(&self) -> f32 {
+        self.pitch() - ROW_GAP_DP
+    }
+
     pub fn apply(&mut self, responses: &Responses) {
         if !responses.any_event() {
+            return;
+        }
+        if let Some(path) = self.picker.clone() {
+            for i in 0..self.options().len() {
+                if responses.acted(option_id(i)) {
+                    let out = self.model.set(&path, Value::Index(i));
+                    self.picker = None;
+                    if out {
+                        self.events.push(SettingsChange::Changed {
+                            path,
+                            value: Value::Index(i),
+                        });
+                    }
+                    return;
+                }
+            }
             return;
         }
         match self.page.clone() {
@@ -128,7 +229,12 @@ impl SettingsScreen {
                         RowKind::Toggle(_) | RowKind::Choice { .. } if r.acted() => {
                             self.model.activate(&path)
                         }
-                        RowKind::Text(_) | RowKind::Action | RowKind::Link(_) if r.acted() => {
+                        RowKind::Text(_)
+                        | RowKind::Action
+                        | RowKind::Link(_)
+                        | RowKind::Picker { .. }
+                            if r.acted() =>
+                        {
                             self.model.activate(&path)
                         }
                         _ => Outcome::Nothing,
@@ -141,7 +247,11 @@ impl SettingsScreen {
                         Outcome::Run(p) => self.events.push(SettingsChange::Run(p)),
                         Outcome::EditText(p) => self.events.push(SettingsChange::EditText(p)),
                         Outcome::Opened(p) => {
-                            self.page = Page::Path(p.clone());
+                            if self.model.picker(&p).is_some() {
+                                self.picker = Some(p.clone());
+                            } else {
+                                self.page = Page::Path(p.clone());
+                            }
                             self.events.push(SettingsChange::Opened(p));
                         }
                         Outcome::Nothing => {}
@@ -152,6 +262,13 @@ impl SettingsScreen {
     }
 
     pub fn title(&self) -> &str {
+        if let Some(p) = &self.picker {
+            return self
+                .model
+                .picker(p)
+                .map(|(r, _, _)| r.label.as_str())
+                .unwrap_or("");
+        }
         match &self.page {
             Page::Categories => "Settings",
             Page::Path(p) => self.model.page(p).map(|(t, _)| t).unwrap_or(""),
@@ -159,33 +276,46 @@ impl SettingsScreen {
     }
 
     pub fn build(&self, t: &mut Tree, window: (usize, usize)) {
+        self.build_with(t, window, &mut |_, _, _| {});
+    }
+
+    pub fn build_with(
+        &self,
+        t: &mut Tree,
+        window: (usize, usize),
+        custom: &mut dyn FnMut(&mut Tree, &Row, Id),
+    ) {
         let narrow = layout_for_size(t.width, t.height) == Layout::Stack;
         t.col().gap(Space::Md).pad(Space::Md).align(Align::Stretch);
         t.label(self.title()).role(Role::Title);
         let count = self.row_count();
-        t.vlist(self.list, count, PITCH_DP, window)
+        let rh = self.row_h();
+        let list = self.list_id();
+        t.vlist(list, count, self.pitch(), window)
             .row_gap(ROW_GAP_DP)
             .flex(if self.fill { 1.0 } else { 0.0 });
-        match &self.page {
-            Page::Categories => {
-                for i in window.0..window.1.min(count) {
-                    let c = &self.model.categories()[i];
-                    t.list_row(category_id(i)).h(ROW_DP);
-                    t.label(&c.label).flex(1.0);
-                    t.label(">").role(Role::Hint);
-                    t.end();
-                }
-            }
-            Page::Path(page) => {
-                for (i, row) in self
-                    .page_rows()
+        if let Some(path) = &self.picker {
+            if let Some((_, options, selected)) = self.model.picker(path) {
+                for (i, o) in options
                     .iter()
                     .enumerate()
-                    .take(window.1)
+                    .take(window.1.min(count))
                     .skip(window.0)
                 {
-                    let _ = i;
-                    self.row(t, page_id(page, &row.id), row, narrow);
+                    self.option(t, i, o, i == selected, rh);
+                }
+            }
+        } else {
+            match &self.page {
+                Page::Categories => {
+                    for i in window.0..window.1.min(count) {
+                        self.category(t, i, rh);
+                    }
+                }
+                Page::Path(page) => {
+                    for row in self.page_rows().iter().take(window.1).skip(window.0) {
+                        self.row(t, page, row, narrow, rh, custom);
+                    }
                 }
             }
         }
@@ -193,9 +323,84 @@ impl SettingsScreen {
         t.end();
     }
 
-    fn row(&self, t: &mut Tree, id: Id, row: &Row, narrow: bool) {
-        t.list_row(id).h(ROW_DP).surface(Surface::Row).steppable();
-        t.label(&row.label).flex(1.0);
+    fn option(&self, t: &mut Tree, i: usize, text: &str, selected: bool, rh: f32) {
+        let mut b = t.list_row(option_id(i)).h(rh).surface(Surface::Row);
+        if selected {
+            b = b.default_focus();
+        }
+        let _ = b;
+        t.label(text).flex(1.0);
+        if selected {
+            t.dot();
+        }
+        t.end();
+    }
+
+    fn category(&self, t: &mut Tree, i: usize, rh: f32) {
+        let c = &self.model.categories()[i];
+        t.list_row(category_id(i)).h(rh);
+        if let Some(icon) = &c.icon {
+            t.tile(&mark_of(icon));
+        }
+        match &c.summary {
+            Some(s) => {
+                t.col().flex(1.0);
+                t.label(&c.label);
+                t.label(s).role(Role::Hint).dim().wrap_lines(1);
+                t.end();
+            }
+            None => {
+                t.label(&c.label).flex(1.0);
+            }
+        }
+        t.chevron();
+        t.end();
+    }
+
+    fn row(
+        &self,
+        t: &mut Tree,
+        page: &str,
+        row: &Row,
+        narrow: bool,
+        rh: f32,
+        custom: &mut dyn FnMut(&mut Tree, &Row, Id),
+    ) {
+        let id = page_id(page, &row.id);
+        match &row.kind {
+            RowKind::Heading => {
+                t.row().h(rh).pad_xy(Space::Md, Space::Xs).align(Align::End);
+                t.label(&row.label).role(Role::Hint).flex(1.0);
+                t.end();
+                return;
+            }
+            RowKind::Custom => {
+                t.row().h(rh).align(Align::Center);
+                custom(t, row, id);
+                t.end();
+                return;
+            }
+            RowKind::Info(_) => {
+                t.row()
+                    .h(rh)
+                    .pad_xy(Space::Md, Space::Sm)
+                    .align(Align::Center);
+            }
+            _ => {
+                t.list_row(id).h(rh).surface(Surface::Row).steppable();
+            }
+        }
+        match &row.detail {
+            Some(d) => {
+                t.col().flex(1.0);
+                t.label(&row.label);
+                t.label(d).role(Role::Hint).dim().wrap_lines(1);
+                t.end();
+            }
+            None => {
+                t.label(&row.label).flex(1.0);
+            }
+        }
         match &row.kind {
             RowKind::Toggle(on) => {
                 t.toggle(id.child("value"), *on).passive();
@@ -214,6 +419,10 @@ impl SettingsScreen {
                 max,
                 step,
             } => {
+                let unit = row.unit.as_deref().unwrap_or("");
+                t.label_number_unit(*value, *step, unit)
+                    .role(Role::Hint)
+                    .dim();
                 let slider_w = t.value_slider_w[usize::from(narrow)];
                 t.slider(id.child("value"), *value, *min, *max, *step)
                     .w(slider_w)
@@ -222,10 +431,26 @@ impl SettingsScreen {
             RowKind::Text(text) => {
                 t.label(text).role(Role::Hint).dim();
             }
-            RowKind::Action => {}
-            RowKind::Link(_) => {
-                t.label(">").role(Role::Hint);
+            RowKind::Info(text) => {
+                t.label(text).role(Role::Hint).dim();
             }
+            RowKind::Action => {
+                if let Some(v) = &row.value {
+                    t.label(v).role(Role::Hint).dim();
+                }
+            }
+            RowKind::Link(_) => {
+                if let Some(v) = &row.value {
+                    t.label(v).role(Role::Hint).dim();
+                }
+                t.chevron();
+            }
+            RowKind::Picker { options, selected } => {
+                let shown = options.get(*selected).map(String::as_str).unwrap_or("");
+                t.label(shown).role(Role::Hint).dim();
+                t.chevron();
+            }
+            RowKind::Heading | RowKind::Custom => {}
         }
         t.end();
     }

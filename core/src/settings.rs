@@ -22,6 +22,13 @@ pub enum RowKind {
     Text(String),
     Action,
     Link(Vec<Row>),
+    Heading,
+    Info(String),
+    Picker {
+        options: Vec<String>,
+        selected: usize,
+    },
+    Custom,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -29,6 +36,8 @@ pub struct Row {
     pub id: String,
     pub label: String,
     pub detail: Option<String>,
+    pub value: Option<String>,
+    pub unit: Option<String>,
     pub kind: RowKind,
 }
 
@@ -38,6 +47,8 @@ impl Row {
             id: id.into(),
             label: label.into(),
             detail: None,
+            value: None,
+            unit: None,
             kind,
         }
     }
@@ -82,9 +93,46 @@ impl Row {
         Self::new(id, label, RowKind::Link(rows))
     }
 
+    pub fn heading(id: &str, label: &str) -> Self {
+        Self::new(id, label, RowKind::Heading)
+    }
+
+    pub fn info(id: &str, label: &str, value: &str) -> Self {
+        Self::new(id, label, RowKind::Info(value.into()))
+    }
+
+    pub fn picker(id: &str, label: &str, options: &[&str], selected: usize) -> Self {
+        Self::new(
+            id,
+            label,
+            RowKind::Picker {
+                options: options.iter().map(|s| s.to_string()).collect(),
+                selected: selected.min(options.len().saturating_sub(1)),
+            },
+        )
+    }
+
+    pub fn custom(id: &str, label: &str) -> Self {
+        Self::new(id, label, RowKind::Custom)
+    }
+
     pub fn detail(mut self, d: &str) -> Self {
         self.detail = Some(d.into());
         self
+    }
+
+    pub fn value(mut self, v: &str) -> Self {
+        self.value = Some(v.into());
+        self
+    }
+
+    pub fn unit(mut self, u: &str) -> Self {
+        self.unit = Some(u.into());
+        self
+    }
+
+    pub fn focusable(&self) -> bool {
+        !matches!(self.kind, RowKind::Heading | RowKind::Info(_))
     }
 
     pub fn summary(&self) -> String {
@@ -101,8 +149,12 @@ impl Row {
                 }
             }
             RowKind::Text(t) => t.clone(),
-            RowKind::Action => String::new(),
-            RowKind::Link(_) => String::new(),
+            RowKind::Info(v) => v.clone(),
+            RowKind::Picker { options, selected } => {
+                options.get(*selected).cloned().unwrap_or_default()
+            }
+            RowKind::Action | RowKind::Link(_) => self.value.clone().unwrap_or_default(),
+            RowKind::Heading | RowKind::Custom => String::new(),
         }
     }
 }
@@ -112,6 +164,23 @@ pub struct Category {
     pub id: String,
     pub label: String,
     pub rows: Vec<Row>,
+    pub icon: Option<String>,
+    pub summary: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Section {
+    pub title: String,
+    pub rows: Vec<Row>,
+}
+
+impl Section {
+    pub fn new(title: &str, rows: Vec<Row>) -> Self {
+        Self {
+            title: title.into(),
+            rows,
+        }
+    }
 }
 
 impl Category {
@@ -120,7 +189,28 @@ impl Category {
             id: id.into(),
             label: label.into(),
             rows,
+            icon: None,
+            summary: None,
         }
+    }
+
+    pub fn sections(id: &str, label: &str, sections: Vec<Section>) -> Self {
+        let mut rows = Vec::new();
+        for (i, s) in sections.into_iter().enumerate() {
+            rows.push(Row::heading(&format!("section{i}"), &s.title));
+            rows.extend(s.rows);
+        }
+        Self::new(id, label, rows)
+    }
+
+    pub fn icon(mut self, key: &str) -> Self {
+        self.icon = Some(key.into());
+        self
+    }
+
+    pub fn summary(mut self, text: &str) -> Self {
+        self.summary = Some(text.into());
+        self
     }
 }
 
@@ -207,7 +297,8 @@ fn collect(rows: &[Row], base: &str, trail: &str, q: &str, out: &mut Vec<Hit>) {
             r.label.to_lowercase(),
             r.detail.as_deref().unwrap_or("").to_lowercase()
         );
-        if q.split_whitespace().all(|w| hay.contains(w)) {
+        let searchable = !matches!(r.kind, RowKind::Heading);
+        if searchable && q.split_whitespace().all(|w| hay.contains(w)) {
             out.push(Hit {
                 path: path.clone(),
                 label: r.label.clone(),
@@ -252,6 +343,14 @@ impl SettingsModel {
         }
         match &walk(&c.rows, rest)?.kind {
             RowKind::Link(rows) => Some((&walk(&c.rows, rest)?.label, rows)),
+            _ => None,
+        }
+    }
+
+    pub fn picker(&self, path: &str) -> Option<(&Row, &[String], usize)> {
+        let row = self.row(path)?;
+        match &row.kind {
+            RowKind::Picker { options, selected } => Some((row, options, *selected)),
             _ => None,
         }
     }
@@ -305,6 +404,15 @@ impl SettingsModel {
         let Some(c) = self.categories.iter_mut().find(|c| c.id == *cat) else {
             return false;
         };
+        if rest.is_empty() {
+            return match value {
+                Value::Text(s) => {
+                    c.summary = Some(s);
+                    true
+                }
+                _ => false,
+            };
+        }
         let Some(row) = walk_mut(&mut c.rows, rest) else {
             return false;
         };
@@ -320,6 +428,11 @@ impl SettingsModel {
                 Value::Number(n),
             ) => *value = n.clamp(*min, *max),
             (RowKind::Text(t), Value::Text(s)) => *t = s,
+            (RowKind::Info(t), Value::Text(s)) => *t = s,
+            (RowKind::Picker { options, selected }, Value::Index(i)) if i < options.len() => {
+                *selected = i
+            }
+            (RowKind::Link(_) | RowKind::Action, Value::Text(s)) => row.value = Some(s),
             _ => return false,
         }
         true
@@ -338,7 +451,8 @@ impl SettingsModel {
             RowKind::Number { .. } => Outcome::Nothing,
             RowKind::Text(_) => Outcome::EditText(path.into()),
             RowKind::Action => Outcome::Run(path.into()),
-            RowKind::Link(_) => Outcome::Opened(path.into()),
+            RowKind::Link(_) | RowKind::Picker { .. } => Outcome::Opened(path.into()),
+            RowKind::Heading | RowKind::Info(_) | RowKind::Custom => Outcome::Nothing,
         }
     }
 
@@ -555,5 +669,96 @@ mod tests {
         assert_eq!(layout_for(1280.0), Layout::Columns);
         assert_eq!(layout_for(412.0), Layout::Stack);
         assert_eq!(layout_for(WIDE_DP), Layout::Columns);
+    }
+
+    fn rich() -> SettingsModel {
+        SettingsModel::new(vec![
+            Category::sections(
+                "sys",
+                "System",
+                vec![
+                    Section::new(
+                        "About",
+                        vec![
+                            Row::info("ver", "Version", "1.2").detail("Build 40"),
+                            Row::picker("lang", "Language", &["English", "Irish"], 0),
+                        ],
+                    ),
+                    Section::new(
+                        "Update",
+                        vec![
+                            Row::link("upd", "Updates", vec![Row::toggle("auto", "Auto", true)])
+                                .value("Up to date"),
+                            Row::number("vol", "Volume", 5.0, 0.0, 10.0, 1.0).unit("dB"),
+                        ],
+                    ),
+                ],
+            )
+            .icon("gear")
+            .summary("Version and updates"),
+        ])
+    }
+
+    #[test]
+    fn sections_become_headings_that_focus_and_search_skip() {
+        let m = rich();
+        let rows = &m.category("sys").unwrap().rows;
+        assert_eq!(rows.len(), 6);
+        assert_eq!(rows[0].kind, RowKind::Heading);
+        assert_eq!(rows[3].kind, RowKind::Heading);
+        assert!(!rows[0].focusable());
+        assert!(rows[2].focusable());
+        assert!(m.search("about").is_empty());
+        assert_eq!(m.search("version").len(), 1);
+    }
+
+    #[test]
+    fn info_rows_raise_nothing_and_headings_too() {
+        let mut m = rich();
+        assert_eq!(m.activate("sys/ver"), Outcome::Nothing);
+        assert_eq!(m.adjust("sys/ver", 1), Outcome::Nothing);
+        assert_eq!(m.activate("sys/section0"), Outcome::Nothing);
+        assert!(!m.row("sys/ver").unwrap().focusable());
+    }
+
+    #[test]
+    fn a_picker_opens_and_set_picks_an_option() {
+        let mut m = rich();
+        assert_eq!(m.row("sys/lang").unwrap().summary(), "English");
+        assert_eq!(m.activate("sys/lang"), Outcome::Opened("sys/lang".into()));
+        assert!(m.picker("sys/lang").is_some());
+        assert!(m.set("sys/lang", Value::Index(1)));
+        assert_eq!(m.row("sys/lang").unwrap().summary(), "Irish");
+        assert!(!m.set("sys/lang", Value::Index(2)));
+    }
+
+    #[test]
+    fn link_rows_carry_a_live_value_that_set_replaces() {
+        let mut m = rich();
+        assert_eq!(m.row("sys/upd").unwrap().summary(), "Up to date");
+        assert!(m.set("sys/upd", Value::Text("Checking".into())));
+        assert_eq!(m.row("sys/upd").unwrap().value.as_deref(), Some("Checking"));
+        assert!(m.set("sys/ver", Value::Text("1.3".into())));
+        assert_eq!(m.row("sys/ver").unwrap().summary(), "1.3");
+    }
+
+    #[test]
+    fn categories_carry_an_icon_and_a_summary_that_set_replaces() {
+        let mut m = rich();
+        let c = m.category("sys").unwrap();
+        assert_eq!(c.icon.as_deref(), Some("gear"));
+        assert_eq!(c.summary.as_deref(), Some("Version and updates"));
+        assert!(m.set("sys", Value::Text("Update ready".into())));
+        assert_eq!(
+            m.category("sys").unwrap().summary.as_deref(),
+            Some("Update ready")
+        );
+        assert!(!m.set("nope", Value::Text("x".into())));
+    }
+
+    #[test]
+    fn the_unit_label_is_kept_on_number_rows() {
+        let m = rich();
+        assert_eq!(m.row("sys/vol").unwrap().unit.as_deref(), Some("dB"));
     }
 }

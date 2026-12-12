@@ -132,6 +132,49 @@ fn steady_state_frames_allocate_nothing() {
 }
 
 #[test]
+fn settings_screen_with_every_new_kind_allocates_nothing() {
+    use glass_bench_core::settings::{Category, Row, Section, SettingsModel};
+    let mut s = glass_bench_widgets::SettingsScreen::new(SettingsModel::new(vec![
+        Category::sections(
+            "sys",
+            "System",
+            vec![
+                Section::new(
+                    "About",
+                    vec![
+                        Row::info("ver", "Version", "1.2").detail("Build 40"),
+                        Row::picker("lang", "Language", &["English", "Irish"], 0),
+                    ],
+                ),
+                Section::new(
+                    "Update",
+                    vec![
+                        Row::link("upd", "Updates", vec![]).value("Up to date"),
+                        Row::number("vol", "Volume", 5.0, 0.0, 10.0, 1.0).unit("dB"),
+                        Row::custom("card", "Card"),
+                    ],
+                ),
+            ],
+        )
+        .icon("gear")
+        .summary("Version"),
+    ]));
+    s.fill = false;
+    s.open("sys");
+    let mut h = Harness::new(Look::cinema(), 1280.0, 720.0);
+    let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+        let n = s.row_count();
+        s.build_with(t, (0, n), &mut |t, _, id| {
+            t.card(id).h(40.0);
+            t.label("Mine");
+            t.end();
+        });
+    };
+    let a = run_frames(&mut h, "settingsrich", &mut build);
+    assert!(a[3..].iter().all(|n| *n == 0), "rich settings allocs {a:?}");
+}
+
+#[test]
 fn settings_screen_steady_frames_allocate_nothing() {
     use glass_bench_core::settings::{Category, Row, SettingsModel};
     let mut s = glass_bench_widgets::SettingsScreen::new(SettingsModel::new(vec![Category::new(

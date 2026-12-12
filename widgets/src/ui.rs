@@ -1377,14 +1377,37 @@ impl Ui {
         };
         let ln = self.tree.nodes[li as usize];
         let count = ln.value as u32;
-        let next = match k {
-            Key::Down if idx + 1 < count => idx + 1,
-            Key::Up if idx > 0 => idx - 1,
+        let step: i32 = match k {
+            Key::Down => 1,
+            Key::Up => -1,
             _ => return true,
+        };
+        let mut cand = idx as i32 + step;
+        let next = loop {
+            if cand < 0 || cand >= count as i32 {
+                return true;
+            }
+            if self.row_takes_focus(li, cand as u32) {
+                break cand as u32;
+            }
+            cand += step;
         };
         let row = ln.aux.0;
         self.focus_row(list, next as usize, row);
         self.focus_moved_by_key = true;
+        true
+    }
+
+    fn row_takes_focus(&self, list: u32, index: u32) -> bool {
+        let mut c = self.tree.nodes[list as usize].first;
+        while c != NIL {
+            let cn = &self.tree.nodes[c as usize];
+            if cn.sel == index {
+                let end = cn.end.max(c + 1);
+                return (c..end).any(|i| self.tree.nodes[i as usize].focusable());
+            }
+            c = cn.next;
+        }
         true
     }
 
@@ -2013,6 +2036,7 @@ impl Ui {
                         self.ops.push(DrawOp::PopAlpha);
                     }
                 }
+                Kind::Glyph => self.glyph(&n, r, paper, &m),
                 Kind::Spacer | Kind::Custom => {}
             }
         }
@@ -2028,6 +2052,49 @@ impl Ui {
         self.alpha_end = alpha_end;
         self.clip_end = clip_end;
         self.scale_end = scale_end;
+    }
+
+    fn glyph(&mut self, n: &Node, r: Rect, paper: Color, m: &Metrics) {
+        match n.sel {
+            crate::tree::GLYPH_CHEVRON => {
+                let stroke = (r.h * 0.14).max(2.0);
+                let steps = 8;
+                let color = paper.alpha(0.6 * n.alpha);
+                for j in 0..=steps {
+                    let f = j as f32 / steps as f32;
+                    let tri = if f <= 0.5 { f * 2.0 } else { 2.0 - f * 2.0 };
+                    let x = r.x + (r.w - stroke) * tri;
+                    let y = r.y + (r.h - stroke) * f;
+                    self.ops.push(DrawOp::Rect {
+                        rect: Rect::new(x, y, stroke, stroke),
+                        radius: stroke * 0.5,
+                        color,
+                    });
+                }
+            }
+            crate::tree::GLYPH_DOT => {
+                let d = r.w.min(r.h);
+                self.ops.push(DrawOp::Rect {
+                    rect: Rect::new(r.x + (r.w - d) * 0.5, r.y + (r.h - d) * 0.5, d, d),
+                    radius: d * 0.5,
+                    color: self.look.theme.accent.alpha(n.alpha),
+                });
+            }
+            _ => {
+                self.ops.push(DrawOp::Rect {
+                    rect: r,
+                    radius: m.small_radius * 2.0,
+                    color: self.look.theme.accent.alpha(0.28 * n.alpha),
+                });
+                let (size, weight) = m.text(Role::Body);
+                let st = TextStyle::new(size, weight, paper.alpha(0.92 * n.alpha))
+                    .width(r.w)
+                    .lines(1)
+                    .align(TextAlign::Center);
+                let y = r.y + (r.h - size * m.line) * 0.5;
+                self.tree_text_op(r.x, y, n.text, None, st);
+            }
+        }
     }
 
     pub fn paint(&mut self, p: &mut Painter) {

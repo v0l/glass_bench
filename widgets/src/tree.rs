@@ -27,7 +27,12 @@ pub enum Kind {
     Dialog,
     Custom,
     ScrollIndicator,
+    Glyph,
 }
+
+pub const GLYPH_CHEVRON: u32 = 0;
+pub const GLYPH_DOT: u32 = 1;
+pub const GLYPH_TILE: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Align {
@@ -506,12 +511,20 @@ impl Tree {
     }
 
     pub fn label_number(&mut self, value: f32, step: f32) -> B<'_> {
+        self.label_number_unit(value, step, "")
+    }
+
+    pub fn label_number_unit(&mut self, value: f32, step: f32, unit: &str) -> B<'_> {
         use std::fmt::Write;
         let start = self.text.len() as u32;
         if step.fract() == 0.0 && value.fract() == 0.0 {
             let _ = write!(self.text, "{}", value as i64);
         } else {
             let _ = write!(self.text, "{value:.1}");
+        }
+        if !unit.is_empty() {
+            self.text.push(' ');
+            self.text.push_str(unit);
         }
         let len = self.text.len() as u32 - start;
         let mut b = self.push(Kind::Label);
@@ -562,6 +575,27 @@ impl Tree {
 
     pub fn custom(&mut self, id: Id, w_dp: f32, h_dp: f32) -> B<'_> {
         self.push(Kind::Custom).id(id).size(w_dp, h_dp)
+    }
+
+    pub fn chevron(&mut self) -> B<'_> {
+        let mut b = self.push(Kind::Glyph);
+        b.node().sel = GLYPH_CHEVRON;
+        b
+    }
+
+    pub fn dot(&mut self) -> B<'_> {
+        let mut b = self.push(Kind::Glyph);
+        b.node().sel = GLYPH_DOT;
+        b
+    }
+
+    pub fn tile(&mut self, mark: &str) -> B<'_> {
+        let r = self.intern(mark);
+        let mut b = self.push(Kind::Glyph);
+        let n = b.node();
+        n.sel = GLYPH_TILE;
+        n.text = r;
+        b
     }
 
     pub fn scroll_indicator(&mut self, id: Id, target: Id, horizontal: bool) -> B<'_> {
