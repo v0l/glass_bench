@@ -1,6 +1,6 @@
 use glass_bench::core::dialog::Dialog;
 use glass_bench::core::keyboard::Keyboard;
-use glass_bench::core::scroll::{Axis, ScrollSource};
+use glass_bench::core::scroll::{Axis, FocusVia, ScrollSource};
 use glass_bench::core::settings::{Category, Row, SettingsModel};
 use glass_bench::render::{Painter, Renderer, TextStyle};
 use glass_bench::ui::{
@@ -78,6 +78,78 @@ pub fn scroll_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
                 );
             }
         },
+    );
+    p.pop_transform();
+    p
+}
+
+pub fn end_row_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32, inset: bool) -> Painter {
+    let th = skin.theme;
+    let sc = Scale::fit(w, h, 1080.0, 1500.0);
+    let (dw, dh) = (sc.dp(w), sc.dp(h));
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    p.push_scale_about(0.0, 0.0, sc.factor);
+    let pill = back_pill_layout(r, skin, &sc, 24.0, 24.0);
+    back_pill(&mut p, skin, &pill, 0.0);
+    let area = Rect::new(
+        24.0,
+        pill.hit.bottom() + 24.0,
+        dw - 48.0,
+        dh - pill.hit.bottom() - 48.0,
+    );
+    let row_h = 64.0;
+    let rows = 80usize;
+    let last = rows - 1;
+    let mut ctl = ScrollController::new(&th, Axis::Vertical);
+    ctl.set_extent(row_h * rows as f32, area.h);
+    let anchor = ctl.scroller().config().target;
+    if inset {
+        let trailing = anchor.trailing_for(row_h - 6.0, area.h);
+        ctl.scroller_mut().set_insets(0.0, trailing);
+    }
+    ctl.scroller_mut()
+        .focus_item(last as f32 * row_h, row_h - 6.0, FocusVia::Key);
+    for _ in 0..600 {
+        ctl.scroller_mut().step(1.0 / 60.0);
+    }
+    scroll_view(
+        &mut p,
+        skin,
+        area,
+        &ctl,
+        ScrollViewStyle::default(),
+        |p, content| {
+            for i in 0..rows {
+                let rect = Rect::new(
+                    content.x,
+                    content.y + i as f32 * row_h,
+                    content.w,
+                    row_h - 6.0,
+                );
+                let on = i == last;
+                p.fill(
+                    rect,
+                    th.list.row_radius,
+                    skin.paper(if on { th.focus.fill } else { 0.08 }),
+                );
+                let ink = if on { th.ink } else { skin.paper(0.9) };
+                p.text(
+                    rect.x + 20.0,
+                    rect.y + (rect.h - 28.0 * th.type_scale.line_height) * 0.5,
+                    &format!("Row {}", i + 1),
+                    TextStyle::new(28.0, th.type_scale.medium, ink)
+                        .width(rect.w)
+                        .lines(1),
+                );
+            }
+        },
+    );
+    let line_y = area.y + area.h * anchor.anchor();
+    p.fill(
+        Rect::new(area.x, line_y, area.w, 1.0),
+        0.0,
+        th.accent.alpha(0.9),
     );
     p.pop_transform();
     p

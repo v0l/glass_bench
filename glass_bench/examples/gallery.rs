@@ -592,6 +592,14 @@ fn main() {
             let skin = Skin::new(theme);
             let scenes = [
                 ("scroll", parts::scroll_scene(&mut r, &skin, w, h)),
+                (
+                    "end-row-before",
+                    parts::end_row_scene(&mut r, &skin, w, h, false),
+                ),
+                (
+                    "end-row-after",
+                    parts::end_row_scene(&mut r, &skin, w, h, true),
+                ),
                 ("settings", parts::settings_scene(&skin, w, h)),
                 ("keyboard", parts::keyboard_scene(&skin, w, h)),
                 ("dialog", parts::dialog_scene(&mut r, &skin, w, h)),
