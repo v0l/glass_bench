@@ -53,6 +53,46 @@ impl Rig {
 }
 
 #[test]
+fn a_long_category_label_stays_on_one_line_in_the_column() {
+    let mut s = SettingsScreen::new(SettingsModel::new(vec![
+        Category::new(
+            "a",
+            "A category with a label far too long to fit the column",
+            vec![Row::toggle("x", "X", true)],
+        )
+        .icon("video")
+        .summary("On"),
+    ]));
+    s.set_columns(true);
+    let mut h = Harness::new(Look::cinema().with_glass_rows(), 1280.0, 720.0);
+    for _ in 0..4 {
+        let list = s.list_id();
+        let sc = &mut s;
+        let mut build = |t: &mut Tree, r: &Responses, q: &Query| {
+            sc.apply(r);
+            let rows = sc.row_count();
+            let win = q.window(list, rows, sc.pitch());
+            sc.build(t, win);
+        };
+        h.step(1.0 / 60.0, &mut build);
+    }
+    let row = h.rect(category_id(0));
+    let lines: Vec<f32> =
+        h.ui.tree
+            .nodes
+            .iter()
+            .filter(|n| {
+                n.kind == glass_bench_widgets::Kind::Label
+                    && n.rect.x < row.right()
+                    && n.rect.y >= row.y
+                    && n.rect.y < row.y + row.h
+            })
+            .map(|n| n.rect.h)
+            .collect();
+    assert!(lines.iter().all(|h| *h < 41.0), "{lines:?}");
+}
+
+#[test]
 fn a_tinted_category_draws_its_tile_in_that_colour() {
     let mut s = SettingsScreen::new(SettingsModel::new(vec![
         Category::new("a", "A", vec![Row::toggle("x", "X", true)])

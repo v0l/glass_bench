@@ -449,12 +449,12 @@ impl SettingsScreen {
             match (&c.summary, two) {
                 (Some(s), true) => {
                     t.col().flex(1.0);
-                    t.label(&c.label).role(Role::Button);
+                    t.label(&c.label).role(Role::Button).wrap_lines(1);
                     t.label(s).role(Role::Hint).dim().wrap_lines(1);
                     t.end();
                 }
                 _ => {
-                    t.label(&c.label).flex(1.0);
+                    t.label(&c.label).flex(1.0).wrap_lines(1);
                 }
             }
             t.end();
@@ -493,12 +493,12 @@ impl SettingsScreen {
         match &c.summary {
             Some(s) => {
                 t.col().flex(1.0);
-                t.label(&c.label);
+                t.label(&c.label).wrap_lines(1);
                 t.label(s).role(Role::Hint).dim().wrap_lines(1);
                 t.end();
             }
             None => {
-                t.label(&c.label).flex(1.0);
+                t.label(&c.label).flex(1.0).wrap_lines(1);
             }
         }
         t.chevron();
