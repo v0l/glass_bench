@@ -346,7 +346,7 @@ impl SettingsScreen {
         custom: &mut dyn FnMut(&mut Tree, &Row, Id),
     ) {
         let narrow = layout_for_size(t.width, t.height) == Layout::Stack;
-        let side = self.columns && !narrow;
+        let side = self.columns;
         if side {
             let cw = (t.width * 0.28).clamp(200.0, 360.0);
             t.row().gap(Space::Md).pad(Space::Md).align(Align::Stretch);

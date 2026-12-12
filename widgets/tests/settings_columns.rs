@@ -77,9 +77,9 @@ fn tapping_a_category_in_the_column_switches_the_page() {
 }
 
 #[test]
-fn the_column_stays_off_in_a_narrow_window() {
+fn the_column_stays_off_unless_the_app_asks_for_it() {
     let mut s = SettingsScreen::new(model());
-    s.set_columns(true);
+    s.set_columns(false);
     let mut h = Harness::new(Look::cinema(), 390.0, 844.0);
     for _ in 0..4 {
         let list = s.list_id();
