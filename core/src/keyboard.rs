@@ -1,7 +1,7 @@
 use crate::focus::{Action, Align, FocusGrid, Key, Nav, RowSpec};
 use crate::text_field::{Edit, TextField};
 
-pub const MAX_LEN: usize = 128;
+pub const MAX_LEN: usize = 4096;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cell {
@@ -324,11 +324,21 @@ mod tests {
         k.type_char('a');
         k.type_char('\n');
         k.type_char('\u{e9}');
-        for _ in 0..200 {
+        for _ in 0..MAX_LEN + 200 {
             k.type_char('x');
         }
         assert!(k.text().starts_with("a\u{e9}x"));
         assert_eq!(k.text().chars().count(), MAX_LEN);
+    }
+
+    #[test]
+    fn the_cap_holds_a_linux_path_max_path_and_a_2048_character_url() {
+        assert!(MAX_LEN >= 4096);
+        let mut k = kb();
+        for _ in 0..4000 {
+            k.type_char('p');
+        }
+        assert_eq!(k.text().chars().count(), 4000);
     }
 
     #[test]
