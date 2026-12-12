@@ -93,6 +93,42 @@ fn a_long_category_label_stays_on_one_line_in_the_column() {
 }
 
 #[test]
+fn a_category_label_of_eighteen_letters_fits_the_column_at_a_1280_wide_screen() {
+    let mut s = SettingsScreen::new(SettingsModel::new(vec![
+        Category::new("a", "Remote and network", vec![Row::toggle("x", "X", true)])
+            .icon("remote")
+            .summary("On"),
+    ]));
+    s.set_columns(true);
+    let mut h = Harness::new(Look::cinema().with_glass_rows(), 1088.0, 570.0);
+    for _ in 0..4 {
+        let list = s.list_id();
+        let sc = &mut s;
+        let mut build = |t: &mut Tree, r: &Responses, q: &Query| {
+            sc.apply(r);
+            let rows = sc.row_count();
+            let win = q.window(list, rows, sc.pitch());
+            sc.build(t, win);
+        };
+        h.step(1.0 / 60.0, &mut build);
+    }
+    let row = h.rect(category_id(0));
+    let label = h
+        .ui
+        .tree
+        .nodes
+        .iter()
+        .find(|n| {
+            n.kind == glass_bench_widgets::Kind::Label
+                && n.rect.y >= row.y
+                && n.rect.y < row.y + row.h
+                && n.rect.w > 100.0
+        })
+        .expect("label");
+    assert!(label.rect.w >= 215.0, "{:?}", label.rect);
+}
+
+#[test]
 fn a_tinted_category_draws_its_tile_in_that_colour() {
     let mut s = SettingsScreen::new(SettingsModel::new(vec![
         Category::new("a", "A", vec![Row::toggle("x", "X", true)])
