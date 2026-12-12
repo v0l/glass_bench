@@ -128,6 +128,58 @@ fn a_category_label_of_eighteen_letters_fits_the_column_at_a_1280_wide_screen() 
     assert!(label.rect.w >= 215.0, "{:?}", label.rect);
 }
 
+fn column_of(w: f32, h: f32, label: &str) -> (f32, f32, f32) {
+    let mut s = SettingsScreen::new(SettingsModel::new(vec![
+        Category::new("a", label, vec![Row::toggle("x", "X", true)])
+            .icon("remote")
+            .summary("On"),
+        Category::new("b", "Short", vec![Row::toggle("y", "Y", true)]).summary("On"),
+    ]));
+    s.set_columns(true);
+    let mut r = Rig {
+        s,
+        h: Harness::new(Look::cinema().with_glass_rows(), w, h),
+    };
+    r.frames(4);
+    let row = r.h.rect(category_id(0));
+    let shown = r
+        .h
+        .ui
+        .tree
+        .nodes
+        .iter()
+        .find(|n| {
+            n.kind == glass_bench_widgets::Kind::Label
+                && n.rect.y >= row.y
+                && n.rect.y < row.y + row.h
+                && n.rect.x > row.x + 30.0
+        })
+        .expect("label")
+        .rect
+        .w;
+    let size = r.h.ui.metrics().text(glass_bench_widgets::Role::Button).0;
+    let natural = label.chars().count() as f32 * size * r.h.meas.advance;
+    let rows = r.h.rect(row_id("a/x"));
+    (shown, natural, rows.w)
+}
+
+const LONGEST: &str = "Remote control and network devices";
+
+#[test]
+fn the_longest_category_label_is_never_cut_in_the_two_pane_layout() {
+    for (w, h) in [(1088.0, 570.0), (1728.0, 882.0), (1300.0, 700.0)] {
+        let (shown, natural, rows_w) = column_of(w, h, LONGEST);
+        assert!(shown + 0.5 >= natural, "{w}: shown {shown} natural {natural}");
+        assert!(rows_w >= 280.0, "{w}: rows column {rows_w}");
+    }
+}
+
+#[test]
+fn a_label_wider_than_the_share_leaves_the_rows_their_minimum() {
+    let (_, _, rows_w) = column_of(1088.0, 570.0, &"W".repeat(120));
+    assert!(rows_w >= 280.0, "{rows_w}");
+}
+
 #[test]
 fn a_tinted_category_draws_its_tile_in_that_colour() {
     let mut s = SettingsScreen::new(SettingsModel::new(vec![
