@@ -54,6 +54,35 @@ impl Rig {
 }
 
 #[test]
+fn a_tinted_category_draws_its_tile_in_that_colour() {
+    let mut s = SettingsScreen::new(SettingsModel::new(vec![
+        Category::new("a", "A", vec![Row::toggle("x", "X", true)])
+            .icon("video")
+            .tint(0x3d7bb5),
+    ]));
+    s.set_columns(true);
+    let mut h = Harness::new(Look::cinema().with_glass_rows(), 1280.0, 720.0);
+    for _ in 0..4 {
+        let list = s.list_id();
+        let sc = &mut s;
+        let mut build = |t: &mut Tree, r: &Responses, q: &Query| {
+            sc.apply(r);
+            let rows = sc.row_count();
+            let win = q.window(list, rows, sc.pitch());
+            sc.build(t, win);
+        };
+        h.step(1.0 / 60.0, &mut build);
+    }
+    h.ui.paint_ops();
+    let want = glass_bench_core::Color::hex(0x3d7bb5);
+    assert!(
+        h.ui.ops
+            .iter()
+            .any(|o| matches!(o, DrawOp::Rect { color, .. } if *color == want))
+    );
+}
+
+#[test]
 fn wide_screens_show_the_category_column_beside_the_first_page() {
     let r = rig(1280.0, 720.0);
     assert_eq!(r.s.page, Page::Path("video".into()));
@@ -80,7 +109,8 @@ fn tapping_a_category_in_the_column_switches_the_page() {
 fn the_column_stays_off_unless_the_app_asks_for_it() {
     let mut s = SettingsScreen::new(model());
     s.set_columns(false);
-    let mut h = Harness::new(Look::cinema(), 390.0, 844.0);
+    s.open("video");
+    let mut h = Harness::new(Look::cinema(), 1280.0, 720.0);
     for _ in 0..4 {
         let list = s.list_id();
         let sc = &mut s;

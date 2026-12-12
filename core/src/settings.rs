@@ -166,6 +166,7 @@ pub struct Category {
     pub rows: Vec<Row>,
     pub icon: Option<String>,
     pub summary: Option<String>,
+    pub tint: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -191,6 +192,7 @@ impl Category {
             rows,
             icon: None,
             summary: None,
+            tint: None,
         }
     }
 
@@ -201,6 +203,11 @@ impl Category {
             rows.extend(s.rows);
         }
         Self::new(id, label, rows)
+    }
+
+    pub fn tint(mut self, rgb: u32) -> Self {
+        self.tint = Some(rgb);
+        self
     }
 
     pub fn icon(mut self, key: &str) -> Self {

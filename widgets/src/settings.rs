@@ -12,6 +12,7 @@ pub const ROW_GAP_DP: f32 = 6.0;
 pub const PITCH_DP: f32 = ROW_DP + ROW_GAP_DP;
 pub const DETAIL_DP: f32 = 28.0;
 pub const TWO_LINE_PITCH_DP: f32 = PITCH_DP + DETAIL_DP;
+const COLUMN_PAD_DP: f32 = 24.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -396,8 +397,15 @@ impl SettingsScreen {
 
     fn category_column(&self, t: &mut Tree, width: f32) {
         let active = self.active_category();
-        let rh = self.category_pitch() - ROW_GAP_DP;
-        t.col().w(width).gap(Space::Xs).align(Align::Stretch);
+        let count = self.model.categories().len().max(1) as f32;
+        let fit = (t.height - 2.0 * COLUMN_PAD_DP) / count - ROW_GAP_DP;
+        let full = self.category_pitch() - ROW_GAP_DP;
+        let rh = fit.clamp(glass_bench_core::scale::MIN_TOUCH_DP, full);
+        let two = rh >= full - 0.5;
+        t.scroll(self.category_list_id())
+            .w(width)
+            .align(Align::Stretch);
+        t.col().gap(Space::Xs).align(Align::Stretch);
         for (i, c) in self.model.categories().iter().enumerate() {
             t.list_row(category_id(i))
                 .h(rh)
@@ -405,21 +413,25 @@ impl SettingsScreen {
                 .selected(i == active);
             if let Some(icon) = &c.icon {
                 let mut buf = [0u8; 4];
-                t.tile(mark_of(icon, &mut buf));
+                let tile = t.tile(mark_of(icon, &mut buf));
+                if let Some(rgb) = c.tint {
+                    tile.tint(rgb);
+                }
             }
-            match &c.summary {
-                Some(s) => {
+            match (&c.summary, two) {
+                (Some(s), true) => {
                     t.col().flex(1.0);
                     t.label(&c.label).role(Role::Button);
                     t.label(s).role(Role::Hint).dim().wrap_lines(1);
                     t.end();
                 }
-                None => {
+                _ => {
                     t.label(&c.label).flex(1.0);
                 }
             }
             t.end();
         }
+        t.end();
         t.end();
     }
 
@@ -445,7 +457,10 @@ impl SettingsScreen {
         t.list_row(category_id(i)).h(rh).gap(Space::Md);
         if let Some(icon) = &c.icon {
             let mut buf = [0u8; 4];
-            t.tile(mark_of(icon, &mut buf));
+            let tile = t.tile(mark_of(icon, &mut buf));
+            if let Some(rgb) = c.tint {
+                tile.tint(rgb);
+            }
         }
         match &c.summary {
             Some(s) => {
