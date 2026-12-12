@@ -282,7 +282,9 @@ fn input_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
         TextField::new(200).with_text("A very long note that scrolls to keep the caret in view");
     let secret = TextField::new(40).secret().with_text("hunter2");
     let empty = TextField::new(40);
+    let typed = TextField::new(40).with_text("a ");
     let fields = [
+        (&typed, 1.0, "Typed"),
         (&selected, 1.0, "Name"),
         (&composing, 1.0, "Notes"),
         (&long, 1.0, "Long"),
