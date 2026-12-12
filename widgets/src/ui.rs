@@ -758,7 +758,9 @@ impl Ui {
                     } else {
                         0.0
                     };
+                    let anchor = self.look.theme.spacing.scroll_anchor;
                     let sc = self.scroller_mut(id);
+                    sc.set_target(ScrollTarget::new(anchor));
                     sc.set_extent(content, view);
                     if let Some(e) = self.scrolls.iter_mut().find(|e| e.id == id) {
                         if e.end_anchor {

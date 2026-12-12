@@ -226,6 +226,12 @@ impl Scroller {
         &self.cfg
     }
 
+    pub fn set_target(&mut self, target: ScrollTarget) {
+        if self.cfg.target != target {
+            self.cfg.target = target;
+        }
+    }
+
     pub fn set_timed_glide(&mut self, timed: Option<TimedGlide>) {
         self.cfg.timed = timed;
     }
@@ -545,6 +551,19 @@ mod tests {
         let mut s = Scroller::new(ScrollConfig::default());
         s.set_extent(rows as f32 * ROW, viewport);
         s
+    }
+
+    #[test]
+    fn a_new_anchor_moves_where_focus_lands() {
+        let mut low = scroller(40, 400.0);
+        let mut high = scroller(40, 400.0);
+        high.set_target(ScrollTarget::new(0.8));
+        low.set_target(ScrollTarget::new(0.2));
+        low.focus_item(1000.0, ROW, FocusVia::Key);
+        high.focus_item(1000.0, ROW, FocusVia::Key);
+        settle(&mut low);
+        settle(&mut high);
+        assert!(low.offset() > high.offset());
     }
 
     fn settle(s: &mut Scroller) {
