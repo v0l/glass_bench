@@ -172,6 +172,8 @@ pub struct Layout<'a> {
     pub offsets: &'a dyn Offsets,
 }
 
+const TEXT_FIT: f32 = 0.98;
+
 fn set(v: f32) -> bool {
     v != UNSET
 }
@@ -347,7 +349,7 @@ impl<'a> Layout<'a> {
         };
         if full <= avail {
             self.tree.nodes[i as usize].text = orig;
-            return (full, size * self.m.line);
+            return ((full / TEXT_FIT + 0.5).min(avail), size * self.m.line);
         }
         let text = self.tree.text[orig.0 as usize..(orig.0 + orig.1) as usize].to_string();
         let lines = glass_bench_ui::break_lines(

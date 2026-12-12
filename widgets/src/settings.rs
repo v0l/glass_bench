@@ -13,6 +13,7 @@ pub const PITCH_DP: f32 = ROW_DP + ROW_GAP_DP;
 pub const DETAIL_DP: f32 = 28.0;
 pub const TWO_LINE_PITCH_DP: f32 = PITCH_DP + DETAIL_DP;
 const COLUMN_PAD_DP: f32 = 24.0;
+const COLUMN_GAP_DP: f32 = 16.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -376,9 +377,10 @@ impl SettingsScreen {
         let narrow = layout_for_size(t.width, t.height) == Layout::Stack;
         let side = self.columns;
         if side {
-            let cw = (t.width * 0.28).clamp(200.0, 360.0);
+            let rows_min = t.value_slider_w[0];
+            let cap = t.width - 2.0 * COLUMN_PAD_DP - COLUMN_GAP_DP - rows_min;
             t.row().gap(Space::Md).pad(Space::Md).align(Align::Stretch);
-            self.category_column(t, cw);
+            self.category_column(t, cap);
             t.col().flex(1.0).gap(Space::Md).align(Align::Stretch);
         } else {
             t.col().gap(Space::Md).pad(Space::Md).align(Align::Stretch);
@@ -423,7 +425,7 @@ impl SettingsScreen {
         }
     }
 
-    fn category_column(&self, t: &mut Tree, width: f32) {
+    fn category_column(&self, t: &mut Tree, max_width: f32) {
         let active = self.active_category();
         let count = self.model.categories().len().max(1) as f32;
         let fit = (t.height - 2.0 * COLUMN_PAD_DP) / count - ROW_GAP_DP;
@@ -431,7 +433,7 @@ impl SettingsScreen {
         let rh = fit.clamp(glass_bench_core::scale::MIN_TOUCH_DP, full);
         let two = rh >= full - 0.5;
         t.scroll(self.category_list_id())
-            .w(width)
+            .max_w(max_width)
             .align(Align::Stretch);
         t.col().gap(Space::Xs).align(Align::Stretch);
         for (i, c) in self.model.categories().iter().enumerate() {
@@ -448,13 +450,13 @@ impl SettingsScreen {
             }
             match (&c.summary, two) {
                 (Some(s), true) => {
-                    t.col().flex(1.0);
+                    t.col();
                     t.label(&c.label).role(Role::Button).wrap_lines(1);
                     t.label(s).role(Role::Hint).dim().wrap_lines(1);
                     t.end();
                 }
                 _ => {
-                    t.label(&c.label).flex(1.0).wrap_lines(1);
+                    t.label(&c.label).wrap_lines(1);
                 }
             }
             t.end();
