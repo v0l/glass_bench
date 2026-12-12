@@ -84,6 +84,7 @@ fn a_long_category_label_stays_on_one_line_in_the_column() {
             .filter(|n| {
                 n.kind == glass_bench_widgets::Kind::Label
                     && n.rect.x < row.right()
+                    && n.rect.right() <= row.right() + 1.0
                     && n.rect.y >= row.y
                     && n.rect.y < row.y + row.h
             })
