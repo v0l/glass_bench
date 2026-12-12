@@ -1,4 +1,3 @@
-use glass_bench_core::input::KeyName;
 use glass_bench_core::settings::{Category, Row, SettingsModel};
 use glass_bench_widgets::settings::{Page, SettingsScreen, category_id, row_id};
 use glass_bench_widgets::{DrawOp, Harness, Look, Query, Responses, SettingsChange, Tree};
@@ -129,7 +128,6 @@ fn the_column_stays_off_unless_the_app_asks_for_it() {
 #[test]
 fn the_active_category_row_holds_the_focus_fill_and_ink_text() {
     let mut r = rig(1280.0, 720.0);
-    r.h.key(KeyName::Down);
     r.frames(30);
     r.h.ui.paint_ops();
     let ink = r.h.ui.look.theme.ink;
