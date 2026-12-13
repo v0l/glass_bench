@@ -635,6 +635,10 @@ pub struct PanelTokens {
     pub min_w: f32,
     pub min_h: f32,
     pub gap: f32,
+    pub drawer_share: f32,
+    pub drawer_min_w: f32,
+    pub drawer_max_w: f32,
+    pub drawer_glide: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -935,6 +939,10 @@ impl Theme {
                 min_w: 120.0,
                 min_h: 80.0,
                 gap: 16.0,
+                drawer_share: 0.3,
+                drawer_min_w: 280.0,
+                drawer_max_w: 420.0,
+                drawer_glide: 0.32,
             },
             settings: SettingsTokens {
                 row_h: 56.0,

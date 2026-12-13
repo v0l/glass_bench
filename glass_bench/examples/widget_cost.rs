@@ -101,8 +101,31 @@ fn main() {
         }
         t.end();
     };
+    let theme = Look::cinema().theme;
+    let mut drawer = glass_bench::widgets::Drawer::new(Id::new("drawer"));
+    drawer.open(&theme);
+    let mut drawer_build = |t: &mut Tree, _: &Responses, q: &Query| {
+        let spec = glass_bench::widgets::DrawerSpec::new("Queue", 2000, 56.0)
+            .sub_line("Up next")
+            .meter(0.4)
+            .row_gap(6.0);
+        drawer.build(t, q, &theme, &spec, &mut |t, _| {
+            t.list_row(Id::NONE).h(50.0);
+            t.label("Item").flex(1.0);
+            t.end();
+        });
+    };
+    let only = std::env::args().nth(2);
+    let wanted = |n: &str| only.as_deref().is_none_or(|o| o == n);
     for q in [Quality::High, Quality::Medium, Quality::Low] {
-        run("settings", &mut r, q, frames, &mut settings);
-        run("2000 row list", &mut r, q, frames, &mut rows);
+        if wanted("settings") {
+            run("settings", &mut r, q, frames, &mut settings);
+        }
+        if wanted("rows") {
+            run("2000 row list", &mut r, q, frames, &mut rows);
+        }
+        if wanted("drawer") {
+            run("drawer", &mut r, q, frames, &mut drawer_build);
+        }
     }
 }

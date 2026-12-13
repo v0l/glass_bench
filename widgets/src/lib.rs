@@ -1,3 +1,4 @@
+pub mod drawer;
 pub mod harness;
 pub mod id;
 pub mod layout;
@@ -12,6 +13,7 @@ pub use glass_bench_ui::look;
 pub use glass_bench_ui::{
     Cmd, Colors, Cost, Fx, Look, Stack, Surface, SurfaceStyle, Tone, Weights,
 };
+pub use drawer::{Drawer, DrawerSpec, drawer_width};
 pub use harness::Harness;
 pub use id::Id;
 pub use layout::{FixedMeasure, Layout, Measurer, Metrics};

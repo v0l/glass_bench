@@ -625,6 +625,8 @@ impl<'a> Layout<'a> {
     }
 
     pub fn place(&mut self, i: u32, rect: Rect) {
+        let dx = self.tree.nodes[i as usize].dx;
+        let rect = Rect::new(rect.x + dx, rect.y, rect.w, rect.h);
         self.tree.nodes[i as usize].rect = rect;
         let n = self.tree.nodes[i as usize];
         let (px, py) = self.pads(&n);

@@ -43,6 +43,7 @@ Columns: module, crate, what it is, example file and scene function, test files 
 | `toast` | ui | toast stack | gallery.rs toast_scene | tests/toast.rs |
 | `effects` | ui | effect stacks per surface state, blend, expand with the painter profile as the quality ladder | gallery.rs widgets_scene | tests/effects.rs tests/parity.rs tests/toml_themes.rs |
 | `look` | ui | surface slots, cinema flat and neon looks, glass rows (`glass_row_style`, `Look::with_glass_rows`: tinted ringed rest, paper fill for the active row, ink text on the focus fill through `focus.text_flip`), text and toml loaders | gallery.rs widgets_scene | tests/effects.rs tests/toml_themes.rs |
+| `drawer` | widgets | full height left column panel over `Tree::dialog`: title, sub line, header meter, scrolling body on the shared scroller with the end anchor, optional scrim, Back and scrim tap close, focus trap, glide in and out, width from `theme.panel.drawer_*` tokens | gallery.rs drawer_scene | tests/drawer.rs tests/alloc.rs |
 | `harness` | widgets | headless driver with scripted input and a fake clock | gallery.rs widgets_scene | tests/input.rs tests/text_field.rs tests/dialog.rs tests/toast.rs |
 | `id` | widgets | u32 widget ids from a path and a key | gallery.rs widgets_scene | self |
 | `layout` | widgets | measure then place containers in dp, wrapped labels through break_lines | gallery.rs widgets_scene | tests/layout.rs |

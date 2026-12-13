@@ -55,6 +55,8 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 | panel frame | margin to the area edge | 24 | same | `theme.panel.margin` |
 | panel frame | minimum size | 120 by 80 | same | `theme.panel.min_w`, panel min height |
 | dialog | button gap | 16 | same | panel gap, `theme.panel.gap` |
+| drawer | width | 30 percent of width, from 280 to 420 | same | `theme.panel.drawer_share`, `drawer_min_w`, `drawer_max_w` |
+| drawer | glide time | 0.32 s, none with reduced motion | same | `theme.panel.drawer_glide` |
 | dialog | width | 640 | same | code, ui/src/dialog.rs |
 | dialog | stack threshold room | 72 | same | code, ui/src/dialog.rs |
 | dialog | extra height | 120 | same | code, ui/src/dialog.rs |

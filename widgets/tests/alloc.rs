@@ -188,6 +188,36 @@ fn two_pane_settings_allocates_nothing_in_steady_state() {
 }
 
 #[test]
+fn an_open_drawer_allocates_nothing_in_steady_state() {
+    use glass_bench_widgets::{Drawer, DrawerSpec};
+    let mut h = Harness::new(Look::cinema(), 1280.0, 720.0);
+    let mut d = Drawer::new(Id::new("drawer"));
+    let theme = h.ui.look.theme;
+    d.open(&theme);
+    h.ui.set_end_anchor(d.list_id(), true);
+    let mut build = |t: &mut Tree, r: &Responses, q: &Query| {
+        d.apply(r, &theme);
+        let spec = DrawerSpec::new("Queue", 2000, 56.0)
+            .sub_line("Up next")
+            .meter(0.4)
+            .row_gap(6.0);
+        d.build(t, q, &theme, &spec, &mut |t, _| {
+            t.list_row(Id::NONE).h(50.0);
+            t.label("Item").flex(1.0);
+            t.end();
+        });
+    };
+    for _ in 0..60 {
+        h.step(1.0 / 60.0, &mut build);
+    }
+    let a = run_frames(&mut h, "drawer", &mut build);
+    assert!(a[3..].iter().all(|n| *n == 0), "drawer allocs {a:?}");
+    h.wheel(5.0);
+    let b = run_frames(&mut h, "drawer_moving", &mut build);
+    assert!(b[6..].iter().all(|n| *n == 0), "moving drawer allocs {b:?}");
+}
+
+#[test]
 fn settings_screen_steady_frames_allocate_nothing() {
     use glass_bench_core::settings::{Category, Row, SettingsModel};
     let mut s = glass_bench_widgets::SettingsScreen::new(SettingsModel::new(vec![Category::new(

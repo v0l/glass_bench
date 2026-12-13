@@ -205,6 +205,10 @@ impl Query<'_> {
     pub fn offset(&self, id: Id) -> f32 {
         self.ui.offset(id)
     }
+
+    pub fn clock(&self) -> f32 {
+        self.ui.clock
+    }
 }
 
 pub struct Ui {
@@ -1879,11 +1883,13 @@ impl Ui {
             let paper = self.flip_at(i);
             match n.kind {
                 Kind::Dialog => {
-                    self.ops.push(DrawOp::Rect {
-                        rect: Rect::new(0.0, 0.0, self.scale.width_dp, self.scale.height_dp),
-                        radius: 0.0,
-                        color: self.look.theme.ink.alpha(0.55),
-                    });
+                    if n.value > 0.0 {
+                        self.ops.push(DrawOp::Rect {
+                            rect: Rect::new(0.0, 0.0, self.scale.width_dp, self.scale.height_dp),
+                            radius: 0.0,
+                            color: self.look.theme.ink.alpha(0.55 * n.value),
+                        });
+                    }
                 }
                 Kind::Scroll | Kind::VList => {
                     self.ops.push(DrawOp::PushClip(r));

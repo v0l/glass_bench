@@ -4,7 +4,7 @@ use glass_bench::render::{Painter, Renderer};
 use glass_bench::ui::backdrop_gradient;
 use glass_bench::widgets::settings::PITCH_DP;
 use glass_bench::widgets::{
-    Align, Id, Look, Query, Responses, Role, SettingsScreen, Space, Tree, Ui,
+    Align, Drawer, DrawerSpec, Id, Look, Query, Responses, Role, SettingsScreen, Space, Tree, Ui,
 };
 use glass_bench::{Rect, Scale};
 
@@ -145,6 +145,53 @@ pub fn browse_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {
         t.end();
     };
     for _ in 0..3 {
+        ui.frame(&mut nav, &[], 1.0 / 60.0, r, &mut build);
+    }
+    let mut p = Painter::new(w, h);
+    let th = ui.look.theme;
+    backdrop_gradient(
+        &mut p,
+        Rect::new(0.0, 0.0, w, h),
+        th.ink,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    p.snapshot_backdrop();
+    ui.paint(&mut p);
+    p
+}
+
+pub fn drawer_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {
+    let sc = if w < 700.0 {
+        Scale::fit(w, h, h, w)
+    } else {
+        Scale::fit(w, h, 1080.0, 1500.0)
+    };
+    let mut ui = Ui::new(look, sc);
+    let mut nav = NavStack::new(0u32);
+    let narrow = sc.width_dp < 700.0;
+    let theme = ui.look.theme;
+    let mut drawer = Drawer::new(Id::new("drawer"));
+    drawer.open(&theme);
+    ui.set_end_anchor(drawer.list_id(), true);
+    let mut build = |t: &mut Tree, _: &Responses, q: &Query| {
+        t.col().align(Align::Stretch);
+        cards(t, narrow);
+        t.end();
+        let spec = DrawerSpec::new("Up next", 24, 56.0)
+            .sub_line("Playing now")
+            .meter(0.62)
+            .row_gap(6.0);
+        drawer.build(t, q, &theme, &spec, &mut |t, i| {
+            t.list_row(Id::new("drawer-item").index(i as u32)).h(50.0);
+            t.label(if i % 2 == 0 { "Even row" } else { "Odd row" })
+                .flex(1.0);
+            t.label("3:20").role(Role::Hint).dim();
+            t.end();
+        });
+    };
+    for _ in 0..40 {
         ui.frame(&mut nav, &[], 1.0 / 60.0, r, &mut build);
     }
     let mut p = Painter::new(w, h);

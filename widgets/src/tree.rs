@@ -110,6 +110,7 @@ pub struct Node {
     pub memo: (f32, f32),
     pub memo_ok: bool,
     pub aux: (f32, f32),
+    pub dx: f32,
 }
 
 impl Node {
@@ -154,6 +155,7 @@ impl Node {
             memo: (f32::NAN, f32::NAN),
             memo_ok: false,
             aux: (0.0, 0.0),
+            dx: 0.0,
         }
     }
 
@@ -407,6 +409,7 @@ impl Tree {
     pub fn dialog(&mut self, id: Id) -> B<'_> {
         let mut b = self.open_node(Kind::Dialog).id(id);
         b.node().flags |= KEYED;
+        b.node().value = 1.0;
         b.align_self(Align::Stretch, Align::Stretch).surface_none()
     }
 
@@ -826,6 +829,16 @@ impl<'t> B<'t> {
 
     pub fn steppable(mut self) -> Self {
         self.node().flags |= STEP;
+        self
+    }
+
+    pub fn scrim(mut self, amount: f32) -> Self {
+        self.node().value = amount.clamp(0.0, 1.0);
+        self
+    }
+
+    pub fn shift_x(mut self, dp: f32) -> Self {
+        self.node().dx = dp;
         self
     }
 

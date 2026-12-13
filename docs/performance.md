@@ -213,6 +213,7 @@ Instructions per frame, 1280x720, glass on (callgrind), and what each share of t
 | dialog | 155,934 | 0.9% | 185,980 | 1.1% |
 | text_heavy | 2,175,494 | 13.0% | 2,176,004 | 13.0% |
 | toasts | 244,030 | 1.5% | 273,298 | 1.6% |
+| drawer (widgets, 2000 rows, `widget_cost 110 drawer`, all three tiers averaged) | 515,000 | 3.1% | 515,000 | 3.1% |
 | anim_cards | 6,519,852 | 39.0% | 6,663,954 | 39.9% |
 
 The High column fell with the blur reuse (dialog High 427,137 to 185,980) because steady frames no longer encode the chain.
