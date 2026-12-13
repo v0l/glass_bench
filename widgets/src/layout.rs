@@ -707,3 +707,28 @@ pub fn subtree_end(t: &Tree, i: u32) -> u32 {
 fn unused(l: &Layout, i: u32) -> (u32, u32) {
     l.child_ids(i)
 }
+
+pub fn wrap_buttons(theme: &Theme, labels: &[&str], max_w: f32, meas: &mut dyn Measurer) -> Vec<Rect> {
+    let m = Metrics::of(theme);
+    let mut t = Tree::new();
+    t.begin(max_w, f32::INFINITY, [0.0; 4]);
+    t.wrap().gap(Space::Sm);
+    let ids: Vec<Id> = (0..labels.len())
+        .map(|i| Id::new("wrap_button").index(i as u32))
+        .collect();
+    for (id, label) in ids.iter().zip(labels) {
+        t.button(*id, label);
+    }
+    t.end();
+    t.finish();
+    Layout {
+        tree: &mut t,
+        m: &m,
+        meas,
+        offsets: &(),
+    }
+    .run();
+    ids.iter()
+        .map(|id| t.nodes[t.find(*id).unwrap() as usize].rect)
+        .collect()
+}

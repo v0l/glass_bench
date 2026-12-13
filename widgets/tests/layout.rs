@@ -176,6 +176,24 @@ fn wrap_breaks_lines_by_available_width() {
 }
 
 #[test]
+fn wrapped_buttons_come_back_as_rects_that_stay_inside_the_width() {
+    use glass_bench_widgets::layout::wrap_buttons;
+    let theme = Look::cinema().theme;
+    let m = Metrics::of(&theme);
+    let mut meas = FixedMeasure::default();
+    let labels = ["Play", "Mark watched", "Favourite", "Fix match"];
+    let wide = wrap_buttons(&theme, &labels, 10_000.0, &mut meas);
+    assert_eq!(wide.len(), 4);
+    assert!(wide.iter().all(|r| r.y == 0.0 && r.h == m.button_h));
+    assert_eq!(wide[1].x, wide[0].w + m.sm);
+    let narrow_w = wide[2].x + wide[2].w - 1.0;
+    let narrow = wrap_buttons(&theme, &labels, narrow_w, &mut meas);
+    assert!(narrow.iter().all(|r| r.x + r.w <= narrow_w));
+    assert_eq!(narrow[2].y, m.button_h + m.sm);
+    assert_eq!(narrow[2].x, 0.0);
+}
+
+#[test]
 fn card_sizes_from_its_content_in_two_passes() {
     let card = Id::new("card");
     let (t, m) = run(
