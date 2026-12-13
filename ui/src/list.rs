@@ -1,11 +1,12 @@
 use std::ops::Range;
 
+use glass_bench_core::Color;
 use glass_bench_core::Rect;
 use glass_bench_core::focus::FocusGrid;
 use glass_bench_core::input::Command;
 use glass_bench_core::motion::{Spring, SpringConfig, Tween};
 use glass_bench_core::scroll::TimedGlide;
-use glass_bench_render::Painter;
+use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::components::pill_focus;
 use crate::scroll_view::ScrollOffset;
@@ -414,11 +415,47 @@ pub struct RowCtx {
     pub selected: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ListViewOptions {
+    pub row_fill: bool,
+    pub scroll_bar: bool,
+}
+
+impl Default for ListViewOptions {
+    fn default() -> Self {
+        Self {
+            row_fill: true,
+            scroll_bar: true,
+        }
+    }
+}
+
+impl ScrollOffset for f32 {
+    fn offset(&self) -> f32 {
+        *self
+    }
+
+    fn bar_alpha(&self) -> f32 {
+        0.0
+    }
+}
+
 pub fn list_view(
     p: &mut Painter,
     s: &Skin,
     view: &ListView,
     scroll: &impl ScrollOffset,
+    paint_row: impl FnMut(&mut Painter, &RowCtx),
+) -> Range<usize> {
+    list_view_with(p, s, view, scroll, ListViewOptions::default(), paint_row)
+}
+
+pub fn list_view_with(
+    p: &mut Painter,
+    s: &Skin,
+    view: &ListView,
+    scroll: &impl ScrollOffset,
+    options: ListViewOptions,
     mut paint_row: impl FnMut(&mut Painter, &RowCtx),
 ) -> Range<usize> {
     let t = &s.theme.list;
@@ -447,7 +484,9 @@ pub fn list_view(
         if selected {
             p.fill(rect, t.row_radius, s.paper(t.selected_alpha));
         }
-        pill_focus(p, s, rect, t.row_radius, focus, zebra, t.focus_glow);
+        if options.row_fill {
+            pill_focus(p, s, rect, t.row_radius, focus, zebra, t.focus_glow);
+        }
         paint_row(
             p,
             &RowCtx {
@@ -460,13 +499,29 @@ pub fn list_view(
         );
     }
     p.pop_clip();
-    paint_list_scroll_bar(
-        p,
-        s,
-        view.area,
-        &view.metrics,
-        scroll.offset(),
-        scroll.bar_alpha(),
-    );
+    if options.scroll_bar {
+        paint_list_scroll_bar(
+            p,
+            s,
+            view.area,
+            &view.metrics,
+            scroll.offset(),
+            scroll.bar_alpha(),
+        );
+    }
     range
+}
+
+pub fn tile_cell(p: &mut Painter, s: &Skin, rect: Rect, fill: Color, label: &str) {
+    let size = (rect.h * 0.34).round();
+    p.fill(rect, rect.h * 0.22, fill);
+    p.text(
+        rect.x,
+        rect.y + (rect.h - size * s.theme.type_scale.line_height) * 0.5,
+        label,
+        TextStyle::new(size, s.theme.type_scale.bold, Color::WHITE)
+            .width(rect.w)
+            .align(TextAlign::Center)
+            .lines(1),
+    );
 }

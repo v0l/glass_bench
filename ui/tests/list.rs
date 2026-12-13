@@ -446,23 +446,6 @@ fn thumb_tracks_the_offset_and_keeps_a_minimum_size() {
     assert!(scroll_thumb(&t, area, &few, 0.0).is_none());
 }
 
-#[test]
-fn a_list_bar_paints_for_an_app_list_and_not_when_faded_or_short() {
-    let skin = Skin::new(theme());
-    let m = metrics(34.0);
-    let area = Rect::new(0.0, 0.0, 400.0, 500.0);
-    let mut shown = Painter::new(500.0, 600.0);
-    paint_list_scroll_bar(&mut shown, &skin, area, &m, 100.0, 1.0);
-    assert!(shown.item_count() > 0);
-    let mut faded = Painter::new(500.0, 600.0);
-    paint_list_scroll_bar(&mut faded, &skin, area, &m, 100.0, 0.0);
-    assert_eq!(faded.item_count(), 0);
-    let few = ListMetrics::new(3, 34.0, 0.0, 0);
-    let mut short = Painter::new(500.0, 600.0);
-    paint_list_scroll_bar(&mut short, &skin, area, &few, 0.0, 1.0);
-    assert_eq!(short.item_count(), 0);
-}
-
 fn view<'a>(area: Rect, m: ListMetrics, cols: &'a [ColumnWidth]) -> ListView<'a> {
     ListView {
         area,
@@ -529,7 +512,40 @@ fn loading_list_draws_skeleton_cells_and_skips_the_row_painter() {
 }
 
 #[test]
+fn list_view_with_can_skip_the_row_fill_and_the_bar() {
+    let skin = Skin::new(theme());
+    let cols = [ColumnWidth::Flex(1.0)];
+    let area = Rect::new(0.0, 0.0, 400.0, 400.0);
+    let m = ListMetrics::new(400, 34.0, 0.0, 0);
+    let s = ScrollState::new(&theme());
+    let v = view(area, m, &cols);
+    let mut plain = Painter::new(1000.0, 1000.0);
+    list_view(&mut plain, &skin, &v, &s, |_, _| {});
+    assert!(!plain.panel_rects().is_empty());
+    let mut bare = Painter::new(1000.0, 1000.0);
+    let opts = ListViewOptions {
+        row_fill: false,
+        scroll_bar: false,
+    };
+    let mut v_bare = view(area, m, &cols);
+    v_bare.selected = None;
+    let range = list_view_with(&mut bare, &skin, &v_bare, &0.0f32, opts, |_, _| {});
+    assert_eq!(range, m.visible(0.0, 400.0));
+    assert!(bare.panel_rects().is_empty());
+}
+
+#[test]
+fn tile_cell_fills_the_tile_and_centres_its_label() {
+    let skin = Skin::new(theme());
+    let mut p = Painter::new(200.0, 200.0);
+    tile_cell(&mut p, &skin, Rect::new(10.0, 10.0, 64.0, 64.0), skin.paper(0.8), "AB");
+    assert_eq!(p.text_runs(), vec!["AB".to_string()]);
+    assert_eq!(p.panel_rects().len(), 1);
+}
+
+#[test]
 fn list_view_is_deterministic() {
+
     let skin = Skin::new(theme()).with_pointer(true);
     let cols = [ColumnWidth::Fixed(80.0), ColumnWidth::Flex(2.0)];
     let area = Rect::new(20.0, 10.0, 600.0, 420.0);

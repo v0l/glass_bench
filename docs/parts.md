@@ -33,7 +33,7 @@ Columns: module, crate, what it is, example file and scene function, test files 
 | `dialog` | ui | panel frame, scrim, dialog | gallery.rs dialog_scene | tests/dialog.rs |
 | `input` | ui | text input component and measure trait | gallery.rs input_scene | tests/text_input.rs |
 | `keyboard` | ui | key layout and painter | gallery.rs keyboard_scene | tests/keyboard.rs |
-| `list` | ui | virtualised list, columns, scroll state | gallery.rs list_scene | tests/list.rs |
+| `list` | ui | virtualised list, columns, scroll state, row hook with options to skip the row fill and bar, tile cell | gallery.rs list_scene | tests/list.rs |
 | `key_hints` | ui | a row of key caps with labels, dropped from the end when the area is narrow | common/parts.rs key_hints_scene | tests/key_hints.rs |
 | `scroll_view` | ui | clipped scroll area, fades, bar (`scroll_bar` and `bar_fade` for an app that paints its own content), scroll controller | gallery.rs scroll_scene | tests/scroll_nav.rs |
 | `segmented` | ui | segmented control | gallery.rs segmented_scene | tests/segmented.rs |
