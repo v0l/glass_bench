@@ -292,6 +292,133 @@ fn no_fill_skips_the_field_background() {
     assert_eq!(bare.text_runs(), filled.text_runs());
 }
 
+mod caret_token {
+    use std::sync::Arc;
+
+    use super::*;
+    use glass_bench_core::Color;
+    use glass_bench_render::{Gpu, Renderer};
+
+    fn dark_field_theme(caret: CaretColour) -> Theme {
+        let mut t = Theme::cinema();
+        t.ink = Color::hex(0x101014);
+        t.paper = Color::hex(0xf2f2f2);
+        t.text_input.caret = caret;
+        t
+    }
+
+    struct Shot {
+        w: usize,
+        px: Vec<u8>,
+        caret: Rect,
+    }
+
+    impl Shot {
+        fn at(&self, x: f32, y: f32) -> [u8; 3] {
+            let i = (y as usize * self.w + x as usize) * 4;
+            [self.px[i], self.px[i + 1], self.px[i + 2]]
+        }
+
+        fn caret_pixel(&self) -> [u8; 3] {
+            let y = self.caret.center().1;
+            let from = self.caret.x.floor() as usize;
+            (from..=self.caret.right().ceil() as usize)
+                .map(|x| self.at(x as f32, y))
+                .max_by_key(|p| p[0] as u32 + p[1] as u32 + p[2] as u32)
+                .unwrap()
+        }
+
+        fn outside_caret(&self) -> Vec<u8> {
+            let mut out = Vec::new();
+            let h = self.px.len() / 4 / self.w;
+            for y in 0..h {
+                for x in 0..self.w {
+                    let inside = (x as f32) >= self.caret.x - 1.0
+                        && (x as f32) <= self.caret.right() + 1.0
+                        && (y as f32) >= self.caret.y - 1.0
+                        && (y as f32) <= self.caret.bottom() + 1.0;
+                    if !inside {
+                        let i = (y * self.w + x) * 4;
+                        out.extend_from_slice(&self.px[i..i + 4]);
+                    }
+                }
+            }
+            out
+        }
+    }
+
+    fn shot(r: &mut Renderer, t: Theme) -> Shot {
+        shot_with(r, t, "")
+    }
+
+    fn shot_with(r: &mut Renderer, t: Theme, text: &str) -> Shot {
+        let l = text_input_layout(&t, Rect::new(10.0, 10.0, 300.0, 48.0));
+        let f = TextField::new(20).with_text(text);
+        let mut s = TextInputState::new(&t);
+        s.fit(r, &t.text_input, &l, &f.display(), t.type_scale.medium);
+        let caret = text_input_caret_rect(r, &t, &l, &f, &s);
+        let mut p = Painter::new(320.0, 70.0);
+        p.fill(Rect::new(0.0, 0.0, 320.0, 70.0), 0.0, Color::hex(0x101014));
+        text_input_with(
+            &mut p,
+            &Skin::new(t),
+            r,
+            &l,
+            &f,
+            &s,
+            1.0,
+            "",
+            TextInputOptions { fill: false },
+        );
+        r.render(&p).unwrap();
+        let (w, _, px) = r.read_rgba().unwrap();
+        Shot {
+            w: w as usize,
+            px,
+            caret,
+        }
+    }
+
+    fn lum(c: [u8; 3]) -> u32 {
+        c[0] as u32 + c[1] as u32 + c[2] as u32
+    }
+
+    #[test]
+    fn the_default_caret_token_is_the_theme_ink() {
+        let t = Theme::cinema();
+        assert_eq!(t.text_input.caret, CaretColour::Ink);
+        assert_eq!(text_input_caret_color(&t), t.ink.alpha(1.0));
+    }
+
+    #[test]
+    fn the_paper_caret_is_light_on_a_dark_field_and_the_default_is_not() {
+        let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+        let default = shot(&mut r, dark_field_theme(CaretColour::Ink));
+        let paper = shot(&mut r, dark_field_theme(CaretColour::Paper));
+        assert!(lum(paper.caret_pixel()) > 600, "{:?}", paper.caret_pixel());
+        assert!(lum(default.caret_pixel()) < 200, "{:?}", default.caret_pixel());
+    }
+
+    #[test]
+    fn an_explicit_caret_colour_is_drawn_as_given() {
+        let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+        let s = shot(
+            &mut r,
+            dark_field_theme(CaretColour::Explicit(Color::hex(0xff0000))),
+        );
+        let p = s.caret_pixel();
+        assert!(p[0] > 200 && p[1] < 60 && p[2] < 60, "{p:?}");
+    }
+
+    #[test]
+    fn the_caret_token_leaves_the_text_and_field_pixels_alone() {
+        let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+        let default = shot_with(&mut r, dark_field_theme(CaretColour::Ink), "abc");
+        let paper = shot_with(&mut r, dark_field_theme(CaretColour::Paper), "abc");
+        assert_eq!(default.outside_caret(), paper.outside_caret());
+    }
+}
+
 mod real_measure {
     use std::sync::Arc;
 

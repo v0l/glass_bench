@@ -197,7 +197,7 @@ pub fn register_text_input(hits: &mut glass_bench_core::router::Hits, layout: &T
 }
 
 pub fn text_input_caret_color(theme: &Theme) -> Color {
-    theme.ink.alpha(1.0)
+    theme.text_input.caret.resolve(theme.ink, theme.paper)
 }
 
 pub fn text_input_focused_fill(theme: &Theme) -> Color {

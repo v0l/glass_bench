@@ -33,7 +33,7 @@ pub use settings_list::*;
 pub use slider::*;
 pub use theme::{
     ChartTokens, FrameOverrides, FrameStyle, FrameStyleOverride, Framed, Insets, ListTokens,
-    PanelTokens, SegmentedTokens, SettingsTokens, Skin, SliderTokens, TextInputTokens, Theme,
+    CaretColour, PanelTokens, SegmentedTokens, SettingsTokens, Skin, SliderTokens, TextInputTokens, Theme,
     ToastTokens, default_theme, set_default_frame, set_default_theme, with_default_theme,
 };
 pub use toast::*;

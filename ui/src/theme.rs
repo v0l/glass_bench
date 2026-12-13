@@ -658,8 +658,28 @@ pub struct ToastTokens {
     pub pad: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum CaretColour {
+    #[default]
+    Ink,
+    Paper,
+    Explicit(Color),
+}
+
+impl CaretColour {
+    pub fn resolve(self, ink: Color, paper: Color) -> Color {
+        match self {
+            CaretColour::Ink => ink,
+            CaretColour::Paper => paper,
+            CaretColour::Explicit(c) => c,
+        }
+        .alpha(1.0)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextInputTokens {
+    pub caret: CaretColour,
     pub min_height: f32,
     pub pad: f32,
     pub radius: f32,
@@ -893,6 +913,7 @@ impl Theme {
                 pad: 16.0,
                 radius: 24.0,
                 text_size: 24.0,
+                caret: CaretColour::Ink,
                 caret_width: 2.0,
                 caret_margin: 4.0,
                 blink_period: 1.06,

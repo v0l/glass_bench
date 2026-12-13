@@ -14,7 +14,7 @@ use glass_bench::core::text_field::{Edit, TextField};
 use glass_bench::render::image_out::write_png;
 use glass_bench::ui::{ChartData, ChartKind, bar_chart, chart_layout, line_chart};
 use glass_bench::ui::{
-    ColumnWidth, ListMetrics, ListView, Overflow, ScrollState, Segment, SegmentWidth,
+    CaretColour, ColumnWidth, ListMetrics, ListView, Overflow, ScrollState, Segment, SegmentWidth,
     SegmentedConfig, SegmentedState, SliderSpec, SliderState, StepperState, TextInputOptions,
     TextInputState, ToastConfig, ToastSpec, ToastStack, backdrop_gradient, blur_ramp, button,
     column_rects, glass, layout_segments, layout_toasts_broken, list_view, measure_segments,
@@ -320,6 +320,14 @@ fn input_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
         "Search",
         TextInputOptions { fill: false },
     );
+    y += 80.0;
+    let mut light_caret = *skin;
+    light_caret.theme.text_input.caret = CaretColour::Paper;
+    let light = TextField::new(40).with_text("Light caret");
+    let l = text_input_layout(&th, Rect::new(pad, y, w - pad * 2.0, 56.0));
+    let mut st = TextInputState::new(&th);
+    st.fit(r, &th.text_input, &l, &light.display(), th.type_scale.medium);
+    text_input(&mut p, &light_caret, r, &l, &light, &st, 1.0, "");
     p
 }
 
