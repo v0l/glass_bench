@@ -388,3 +388,26 @@ pub fn dialog_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     dialog(&mut p, skin, &d, &l, 1.0);
     p
 }
+
+pub fn holes_scene(skin: &Skin, w: f32, h: f32) -> (Painter, Vec<(u32, Rect)>) {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    let pad = (w.min(h) * 0.08).round();
+    let side = ((w - pad * 3.0) / 2.0).min(h - pad * 2.0).max(8.0);
+    let top = ((h - side) / 2.0).round();
+    let left = Rect::new(pad, top, side, side);
+    let right = Rect::new(pad * 2.0 + side, top, side, side);
+    let strips = [
+        Rect::new(0.0, 0.0, w, top),
+        Rect::new(0.0, top + side, w, h - top - side),
+        Rect::new(0.0, top, pad, side),
+        Rect::new(pad + side, top, pad, side),
+        Rect::new(pad * 2.0 + side * 2.0, top, w - pad * 2.0 - side * 2.0, side),
+    ];
+    for s in strips {
+        p.fill(s, 0.0, th.accent.alpha(0.35));
+    }
+    let badge = Rect::new(left.x + 12.0, left.y + 12.0, side * 0.4, 28.0);
+    p.fill(badge, 14.0, th.accent.alpha(0.85));
+    (p, vec![(1, left), (2, right)])
+}

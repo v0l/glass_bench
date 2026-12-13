@@ -638,6 +638,14 @@ fn main() {
                 write_png(&path, pw, ph, &rgba).unwrap();
                 println!("{}", path.display());
             }
+            let (p, holes) = parts::holes_scene(&skin, w, h);
+            r.set_holes(&holes);
+            r.render(&p).unwrap();
+            r.set_holes(&[]);
+            let (pw, ph, rgba) = r.read_rgba().unwrap();
+            let path = out.join(format!("parts-holes-{}-{size}.png", theme.name));
+            write_png(&path, pw, ph, &rgba).unwrap();
+            println!("{}", path.display());
         }
     }
     for (name, text) in [

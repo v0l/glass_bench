@@ -4,7 +4,10 @@ use anyhow::{Context, Result};
 use glyphon::{Cache, ColorMode, SwashCache, TextAtlas, TextRenderer, Viewport};
 use wgpu::util::DeviceExt;
 
+use glass_bench_core::geom::Rect;
+
 use crate::gpu_timer::{GpuTimer, PassTime};
+use crate::hole::HoleLayer;
 use crate::scene::{Instance, Item, Painter, TextItem, TextureId};
 use crate::text::TextEngine;
 
@@ -346,6 +349,8 @@ pub struct Renderer {
     pub pass_times: Vec<PassTime>,
     timer: Option<GpuTimer>,
     video: Option<std::sync::Arc<dyn VideoLayer + Send + Sync>>,
+    holes: Vec<(u32, Rect)>,
+    hole_layer: Option<HoleLayer>,
     hdr_peak: Option<f32>,
     #[cfg(feature = "hdr")]
     hdr_video: Option<Target>,
@@ -649,6 +654,8 @@ impl Renderer {
             pass_times: Vec::new(),
             timer: None,
             video: None,
+            holes: Vec::new(),
+            hole_layer: None,
             hdr_peak: None,
             #[cfg(feature = "hdr")]
             hdr_video: None,
@@ -809,6 +816,25 @@ impl Renderer {
 
     pub fn set_video(&mut self, layer: Option<std::sync::Arc<dyn VideoLayer + Send + Sync>>) {
         self.video = layer;
+    }
+
+    pub fn set_holes(&mut self, holes: &[(u32, Rect)]) {
+        if self.holes != holes {
+            self.holes.clear();
+            self.holes.extend_from_slice(holes);
+            self.glass_key = None;
+        }
+        if !self.holes.is_empty() && self.hole_layer.is_none() {
+            self.hole_layer = Some(HoleLayer::new(&self.gpu.device, SCENE_FORMAT));
+        }
+    }
+
+    pub fn holes(&self) -> &[(u32, Rect)] {
+        &self.holes
+    }
+
+    fn layered(&self) -> bool {
+        self.video.is_some() || !self.holes.is_empty()
     }
 
     pub fn set_hdr_output(&mut self, display_peak_nits: Option<f32>) {
@@ -1075,7 +1101,7 @@ impl Renderer {
             ),
             flags,
         );
-        if self.video.is_none() && self.glass_key == Some(key) {
+        if !self.layered() && self.glass_key == Some(key) {
             return;
         }
         self.glass_key = Some(key);
@@ -1252,7 +1278,7 @@ impl Renderer {
         let started = std::time::Instant::now();
         let w = painter.width.round().max(1.0) as u32;
         let h = painter.height.round().max(1.0) as u32;
-        let scale = if self.video.is_some() {
+        let scale = if self.layered() {
             1.0
         } else {
             self.render_scale.clamp(0.25, 1.0)
@@ -1266,7 +1292,7 @@ impl Renderer {
             )
         };
         self.ensure_target(tw, th);
-        let samples = if self.video.is_some() {
+        let samples = if self.layered() {
             1
         } else {
             self.msaa_override.unwrap_or(self.profile().msaa_samples)
@@ -1418,7 +1444,13 @@ impl Renderer {
             wgpu::Color::BLACK
         };
         let mut first = true;
-        if let Some(video) = self.video.clone() {
+        if self.layered() {
+            let video = self.video.clone();
+            let layer_clear = if video.is_some() {
+                wgpu::Color::BLACK
+            } else {
+                wgpu::Color::TRANSPARENT
+            };
             let target = if hdr_path {
                 #[cfg(feature = "hdr")]
                 {
@@ -1439,7 +1471,7 @@ impl Renderer {
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        load: wgpu::LoadOp::Clear(layer_clear),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -1450,14 +1482,21 @@ impl Renderer {
             });
             if hdr_path {
                 #[cfg(feature = "hdr")]
-                video.draw_hdr(
-                    &mut pass,
-                    w as f32,
-                    h as f32,
-                    self.hdr_peak.unwrap_or(1000.0),
-                );
+                if let Some(video) = &video {
+                    video.draw_hdr(
+                        &mut pass,
+                        w as f32,
+                        h as f32,
+                        self.hdr_peak.unwrap_or(1000.0),
+                    );
+                }
             } else {
-                video.draw(&mut pass, w as f32, h as f32);
+                if let Some(video) = &video {
+                    video.draw(&mut pass, w as f32, h as f32);
+                }
+                if let Some(layer) = &self.hole_layer {
+                    layer.draw(&mut pass, &self.holes, w as f32, h as f32);
+                }
                 first = false;
             }
         }

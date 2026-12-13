@@ -1,6 +1,7 @@
 pub mod governor;
 pub mod gpu_timer;
 pub mod mips;
+mod hole;
 mod renderer;
 mod scene;
 mod text;
@@ -21,6 +22,7 @@ pub mod tonemap;
 
 pub use glass_bench_core::geom::{Color, Rect};
 pub use gpu_timer::PassTime;
+pub use hole::hole_scissor;
 pub use renderer::{
     FrameStats, Gpu, Quality, QualityProfile, Renderer, SCENE_FORMAT, VideoLayer,
     request_gpu_timestamps,
