@@ -548,7 +548,13 @@ pub fn toast(
         h,
     );
     p.push_alpha(alpha);
-    glass(p, s, rect, corner(s.theme.toast.radius, h * 0.5).min(h * 0.5), 0.35);
+    glass(
+        p,
+        s,
+        rect,
+        corner(s.theme.toast.radius, h * 0.5).min(h * 0.5),
+        0.35,
+    );
     p.text(
         rect.x + pad,
         rect.y + (h - t.hint * t.line_height) * 0.5,

@@ -21,11 +21,20 @@ fn load(text: &str) -> Theme {
 
 fn tokens(t: &Theme, part: Framed) -> Vec<f32> {
     match part {
-        Framed::Panel => vec![t.radii.panel, t.panel.pad_min, t.panel.gap, t.glass.ring_width],
+        Framed::Panel => vec![
+            t.radii.panel,
+            t.panel.pad_min,
+            t.panel.gap,
+            t.glass.ring_width,
+        ],
         Framed::Card => vec![t.radii.card, t.card.chip_inset, t.card.pill_gap],
         Framed::Skeleton => vec![t.radii.skeleton],
         Framed::ListRow => vec![t.list.row_radius, t.list.cell_pad, t.list.cell_gap],
-        Framed::TextInput => vec![t.text_input.radius, t.text_input.pad, t.text_input.min_height],
+        Framed::TextInput => vec![
+            t.text_input.radius,
+            t.text_input.pad,
+            t.text_input.min_height,
+        ],
         Framed::Segmented => vec![t.segmented.radius, t.segmented.pad, t.segmented.gap],
         Framed::SliderTrack => vec![t.slider.track_radius, t.slider.gap],
         Framed::Toast => vec![t.toast.radius, t.toast.pad],

@@ -618,7 +618,10 @@ fn main() {
     }
     for (name, text) in [
         ("flat", include_str!("../../ui/tests/themes/flat.toml")),
-        ("rounded", include_str!("../../ui/tests/themes/rounded.toml")),
+        (
+            "rounded",
+            include_str!("../../ui/tests/themes/rounded.toml"),
+        ),
         ("cinema", ""),
     ] {
         let mut theme = Theme::from_toml(Theme::cinema(), text).unwrap();

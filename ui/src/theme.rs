@@ -325,9 +325,7 @@ pub fn with_default_theme<R>(theme: Theme, f: impl FnOnce() -> R) -> R {
     let _lock = if HOLDING.with(|h| h.get()) {
         None
     } else {
-        let g = DEFAULT_THEME_TEST
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let g = DEFAULT_THEME_TEST.lock().unwrap_or_else(|e| e.into_inner());
         HOLDING.with(|h| h.set(true));
         Some(Held(g))
     };

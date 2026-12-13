@@ -5,13 +5,13 @@ use glass_bench::core::settings::{Category, Row, SettingsModel};
 use glass_bench::core::text_field::TextField;
 use glass_bench::render::{Painter, Renderer, TextStyle};
 use glass_bench::ui::{
-    CardArt, CardLook, ColumnWidth, Hint, ListMetrics, ListView, ScrollController,
-    ScrollViewStyle, Segment, SegmentedConfig, SegmentedState, SettingsView, SliderSpec,
-    SliderState, TextInputState, ToastConfig, ToastSpec, ToastStack, back_pill, back_pill_layout,
-    backdrop_gradient, card, dialog, dialog_layout, focus_key, hint_bar, hint_bar_layout,
-    keyboard, keyboard_layout, layout_segments, layout_toasts, list_view, measure_segments,
-    measure_toasts, panel, panel_frame_with, scroll_view, segmented_control, skeleton_row,
-    slider, slider_layout, text_input, text_input_layout, toast_stack,
+    CardArt, CardLook, ColumnWidth, Hint, ListMetrics, ListView, ScrollController, ScrollViewStyle,
+    Segment, SegmentedConfig, SegmentedState, SettingsView, SliderSpec, SliderState,
+    TextInputState, ToastConfig, ToastSpec, ToastStack, back_pill, back_pill_layout,
+    backdrop_gradient, card, dialog, dialog_layout, focus_key, hint_bar, hint_bar_layout, keyboard,
+    keyboard_layout, layout_segments, layout_toasts, list_view, measure_segments, measure_toasts,
+    panel, panel_frame_with, scroll_view, segmented_control, skeleton_row, slider, slider_layout,
+    text_input, text_input_layout, toast_stack,
 };
 use glass_bench::{Rect, Scale, Skin};
 
@@ -331,7 +331,11 @@ pub fn frames_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     let st = TextInputState::new(&th);
     text_input(&mut p, skin, r, &l, &field, &st, 1.0, "");
     y += l.bounds.h + th.frame.gap * 2.0;
-    let segs = [Segment::new("One"), Segment::new("Two"), Segment::new("Three")];
+    let segs = [
+        Segment::new("One"),
+        Segment::new("Two"),
+        Segment::new("Three"),
+    ];
     let cfg = SegmentedConfig::default();
     let sm = measure_segments(r, skin, &segs, &cfg);
     let sl = layout_segments(&th.segmented, &sm, Rect::new(x, y, col, 0.0), &cfg);

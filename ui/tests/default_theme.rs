@@ -109,7 +109,10 @@ fn a_daylight_test_beside_a_cinema_test_sees_daylight() {
 fn explicit_themes_win_over_the_global() {
     with_default_theme(Theme::daylight(), || {
         assert_eq!(Theme::cinema().radii.panel, 44.0);
-        assert_eq!(glass_bench_ui::Skin::new(Theme::cinema()).theme.name, "cinema");
+        assert_eq!(
+            glass_bench_ui::Skin::new(Theme::cinema()).theme.name,
+            "cinema"
+        );
         assert_eq!(glass_bench_ui::Skin::default().theme.name, "daylight");
         assert_eq!(glass_bench_ui::Look::default().theme.name, "daylight");
     });
