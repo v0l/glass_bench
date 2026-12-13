@@ -1,0 +1,7 @@
+# prefix, then the one file that may define functions with that prefix
+paint_list ui/src/list.rs
+paint_entry ui/src/settings_list.rs
+paint_row ui/src/settings_list.rs
+paint_keyboard ui/src/keyboard.rs
+draw_keyboard ui/src/keyboard.rs
+ensure_visible core/src/scroll.rs

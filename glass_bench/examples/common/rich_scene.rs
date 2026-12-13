@@ -1,9 +1,8 @@
+use glass_bench::Scale;
 use glass_bench::core::nav::NavStack;
 use glass_bench::core::settings::{Category, Row, Section, SettingsModel};
 use glass_bench::render::{Painter, Renderer};
-use glass_bench::ui::backdrop_gradient;
 use glass_bench::widgets::{Look, Query, Responses, Role, SettingsScreen, Space, Tree, Ui};
-use glass_bench::{Rect, Scale};
 
 pub fn model() -> SettingsModel {
     SettingsModel::new(vec![
@@ -111,17 +110,5 @@ pub fn scene(r: &mut Renderer, look: Look, w: f32, h: f32, view: View) -> Painte
     for _ in 0..3 {
         ui.frame(&mut nav, &[], 1.0 / 60.0, r, &mut build);
     }
-    let mut p = Painter::new(w, h);
-    let th = ui.look.theme;
-    backdrop_gradient(
-        &mut p,
-        Rect::new(0.0, 0.0, w, h),
-        th.ink,
-        th.accent.alpha(0.35),
-        th.ink,
-        100.0,
-    );
-    p.snapshot_backdrop();
-    ui.paint(&mut p);
-    p
+    crate::widgets_scene::paint_over_backdrop(&mut ui, w, h)
 }

@@ -1,0 +1,12 @@
+[package]
+name = "dupcheck"
+description = "Token based clone, role and shadowed export check for Rust workspaces"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository = "https://github.com/v0l/glass_bench"
+publish = false
+
+[lints]
+workspace = true
