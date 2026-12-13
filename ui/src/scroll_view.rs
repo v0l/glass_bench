@@ -166,8 +166,7 @@ impl ScrollOffset for ScrollController {
         if self.scroller.max() <= 0.0 {
             return 0.0;
         }
-        let t = &self.tokens;
-        (1.0 - (self.idle - t.bar_hold) / t.bar_fade).clamp(0.0, 1.0)
+        bar_fade(&self.tokens, self.idle)
     }
 }
 
@@ -239,7 +238,14 @@ fn edge_fades(p: &mut Painter, s: &Skin, area: Rect, axis: Axis, off: f32, max: 
     }
 }
 
-fn scroll_bar(p: &mut Painter, s: &Skin, area: Rect, axis: Axis, sc: &Scroller, alpha: f32) {
+pub fn bar_fade(t: &ListTokens, idle: f32) -> f32 {
+    (1.0 - (idle - t.bar_hold) / t.bar_fade).clamp(0.0, 1.0)
+}
+
+pub fn scroll_bar(p: &mut Painter, s: &Skin, area: Rect, axis: Axis, sc: &Scroller, alpha: f32) {
+    if alpha <= 0.0 {
+        return;
+    }
     let t = &s.theme.list;
     let track = match axis {
         Axis::Vertical => area.h,

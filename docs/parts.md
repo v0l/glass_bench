@@ -34,7 +34,7 @@ Columns: module, crate, what it is, example file and scene function, test files 
 | `input` | ui | text input component and measure trait | gallery.rs input_scene | tests/text_input.rs |
 | `keyboard` | ui | key layout and painter | gallery.rs keyboard_scene | tests/keyboard.rs |
 | `list` | ui | virtualised list, columns, scroll state | gallery.rs list_scene | tests/list.rs |
-| `scroll_view` | ui | clipped scroll area, fades, bar, scroll controller | gallery.rs scroll_scene | tests/scroll_nav.rs |
+| `scroll_view` | ui | clipped scroll area, fades, bar (`scroll_bar` and `bar_fade` for an app that paints its own content), scroll controller | gallery.rs scroll_scene | tests/scroll_nav.rs |
 | `segmented` | ui | segmented control | gallery.rs segmented_scene | tests/segmented.rs |
 | `settings_list` | ui | settings list with category column or stack | gallery.rs settings_scene | tests/settings_list.rs |
 | `slider` | ui | slider and stepper | gallery.rs controls_scene | tests/slider.rs |

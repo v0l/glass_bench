@@ -172,6 +172,31 @@ fn scroll_view_clips_and_shifts_the_content() {
 }
 
 #[test]
+fn a_bar_can_be_drawn_over_content_the_app_paints_itself() {
+    let skin = Skin::new(Theme::cinema());
+    let mut c = ctl(Axis::Vertical);
+    c.scroller_mut()
+        .scroll_by(glass_bench_core::scroll::ScrollSource::Wheel, 250.0);
+    let area = Rect::new(0.0, 0.0, 300.0, 400.0);
+    let mut shown = Painter::new(400.0, 500.0);
+    scroll_bar(&mut shown, &skin, area, Axis::Vertical, c.scroller(), 1.0);
+    let mut hidden = Painter::new(400.0, 500.0);
+    scroll_bar(&mut hidden, &skin, area, Axis::Vertical, c.scroller(), 0.0);
+    assert!(shown.item_count() > 0);
+    assert_eq!(hidden.item_count(), 0);
+}
+
+#[test]
+fn the_bar_fade_holds_then_fades_with_the_theme_timing() {
+    let t = Theme::cinema().list;
+    assert_eq!(bar_fade(&t, 0.0), 1.0);
+    assert_eq!(bar_fade(&t, t.bar_hold), 1.0);
+    let mid = bar_fade(&t, t.bar_hold + t.bar_fade * 0.5);
+    assert!(mid > 0.4 && mid < 0.6);
+    assert_eq!(bar_fade(&t, t.bar_hold + t.bar_fade * 2.0), 0.0);
+}
+
+#[test]
 fn the_overscroll_shifts_the_drawn_content_past_the_edge() {
     let skin = Skin::new(Theme::cinema());
     let mut c = ctl(Axis::Vertical);
