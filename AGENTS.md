@@ -15,6 +15,7 @@ A UI concern lives once in `core` or `ui`, with a test. An app screen composes p
 - No fonts bundled by default.
 - No code comments. Names, tests and `docs/` carry the explanation.
 - Pixel sizes come from the theme and `core::scale` (dp), never invented per screen. Touch targets are at least `MIN_TOUCH_DP`.
+- A new component takes its radius, padding and gap from `theme.frame` (through a `Framed` entry), see `docs/theming.md`.
 - Hover never scrolls and never moves focus under a stationary cursor. A tap activates with no hover first. Back always goes through `NavStack::back`.
 - Public API changes are additive. A break bumps the version on purpose and says so.
 - Check every GUI change at 1280x720, 1920x1080, 390x844 and 412x900 with the software renderer:

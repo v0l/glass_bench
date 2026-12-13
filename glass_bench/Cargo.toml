@@ -32,7 +32,7 @@ glass_bench_widgets = { version = "0.1.0", path = "../widgets" }
 anyhow = "1"
 
 [dev-dependencies]
-glass_bench = { path = ".", features = ["bundled-fonts", "kit", "winit", "noop"] }
+glass_bench = { path = ".", features = ["bundled-fonts", "kit", "winit", "noop", "toml"] }
 winit = "0.30"
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
 pollster = "0.4"

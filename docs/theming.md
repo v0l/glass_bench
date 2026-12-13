@@ -1,65 +1,109 @@
 # Theming
 
-A `Theme` holds every colour, size and motion number the components read. Two themes ship: `Theme::cinema()` and `Theme::daylight()`. This page lists the radius, padding and gap numbers each component uses today and where each lives.
+A `Theme` holds every colour, size and motion number the components read. Two themes ship: `Theme::cinema()` and `Theme::daylight()`.
+
+## One frame style
+
+`theme.frame` is a `FrameStyle`: radius, pad (an `Insets` per side), gap, border width and min height, all in dp. It is the default for every framed component. `theme.frames` holds one `FrameStyleOverride` per `Framed` part (panel, card, skeleton, list_row, text_input, segmented, slider_track, toast, settings, chart_bar). Each field is an `Option`, and a part with nothing set reads `theme.frame` as it is.
+
+`Theme::resolve` writes the resolved frames into the component tokens the painters read (`radii.panel`, `list.row_radius`, `text_input.pad` and the rest), so drawing reads plain numbers and never looks at the frame tables per draw call. `with_frame` and `with_frame_override` resolve for you. A radius of `PILL` (in TOML, `"pill"`) means half the height of the shape.
+
+```rust
+let theme = Theme::cinema()
+    .with_frame(FrameStyle { radius: 0.0, pad: Insets::all(6.0), gap: 2.0, border: 1.0, min_height: 44.0 })
+    .with_frame_override(Framed::Card, FrameStyleOverride { radius: Some(12.0), ..FrameStyleOverride::NONE });
+```
+
+The cinema overrides carry the numbers each component used before the frame existed, so cinema and daylight draw exactly as before. `with_frame` clears every override, so one frame changes every framed component.
+
+## From a file
+
+With the `toml` feature, `Theme::from_toml(base, text)` reads a `[frame]` table and one `[part.frame]` table per part. A key in `[frame]` clears the same key in every part override of the base, then the part tables apply on top. `pad` takes one number, `[vertical, horizontal]` or `[top, right, bottom, left]`.
+
+```toml
+[frame]
+radius = 28
+pad = 40
+gap = 24
+border = 3
+min_height = 72
+
+[card.frame]
+radius = 36
+
+[toast.frame]
+radius = "pill"
+```
+
+The two fixtures in `ui/tests/themes/` (flat and rounded) are drawn by the gallery as `theme-flat-*` and `theme-rounded-*` stills at 1280x720 and 412x900.
+
+## The global default
+
+`Theme::default()`, `Skin::default()` and `Look::default()` read a process wide default that starts as cinema. Set it once at app start up with `set_default_theme(theme)` or `set_default_frame(frame)`. An explicit theme always wins: every constructor that takes a `Theme` ignores the global, and a `Skin` or `Look` copies the theme when it is built, so the global is never read or locked while drawing.
+
+Tests pass explicit themes. A test that needs the global wraps its body in `with_default_theme(theme, || ...)`, which holds a process wide lock for the call, restores the previous global afterwards (also on panic) and nests on one thread. That keeps it safe under `cargo test`, where tests share a process, and under nextest, where each test has its own.
 
 ## Radius, padding and gap per component
 
-Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the shape it rounds. Rows marked "code" are numbers written in the component, not read from the theme.
+Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the shape it rounds. Rows marked "code" are numbers written in the component, not read from the theme. Rows that start with a part name resolve through that `Framed` part.
 
 | component | number | cinema value | daylight | where |
 |---|---|---|---|---|
-| glass panel (dialog, bench panels) | radius | 44 | 24 | `theme.radii.panel`, ui/src/dialog.rs:47 |
-| glass panel | ring width | 1.5 | 1.5 | `theme.glass.ring_width`, ui/src/look.rs:78 |
-| panel frame | padding | 5 percent of width, clamped 16 to 36 | same | code, ui/src/dialog.rs:27 |
-| panel frame | margin to the area edge | 24 | same | code, ui/src/dialog.rs:19 |
-| panel frame | minimum size | 120 by 80 | same | code, ui/src/dialog.rs:19 |
-| dialog | button gap | 16 | same | code, ui/src/dialog.rs:76 |
-| dialog | width | 640 | same | code, ui/src/dialog.rs:83 |
-| dialog | stack threshold room | 72 | same | code, ui/src/dialog.rs:84 |
-| dialog | extra height | 120 | same | code, ui/src/dialog.rs:92 |
-| dialog | body offset, stacked buttons offset | 8, 20 | same | code, ui/src/dialog.rs:94 and 97 |
-| dialog button | radius | pill | pill | code, ui/src/dialog.rs:140 |
-| card | radius | 20 | 12 | `theme.radii.card`, ui/src/card.rs:44 |
-| card | edge ring width | 3 | 3 | `theme.card.edge_ring_width` |
-| card | chip padding, chip inset | 14, 14 | same | `theme.card.chip_pad`, `chip_inset` |
-| card | pill inset, pill gap | 14, 8 | same | `theme.card.pill_inset`, `pill_gap` |
+| glass panel (dialog, bench panels) | radius | 44 | 24 | panel radius, `theme.radii.panel` |
+| glass panel | ring width | 1.5 | 1.5 | panel border, `theme.glass.ring_width` |
+| panel frame | padding | 5 percent of width, from 16 to 36 | same | panel pad, `theme.panel.pad_share`, `pad_min`, `pad_grow` |
+| panel frame | margin to the area edge | 24 | same | `theme.panel.margin` |
+| panel frame | minimum size | 120 by 80 | same | `theme.panel.min_w`, panel min height |
+| dialog | button gap | 16 | same | panel gap, `theme.panel.gap` |
+| dialog | width | 640 | same | code, ui/src/dialog.rs |
+| dialog | stack threshold room | 72 | same | code, ui/src/dialog.rs |
+| dialog | extra height | 120 | same | code, ui/src/dialog.rs |
+| dialog | body offset, stacked buttons offset | 8, 20 | same | code, ui/src/dialog.rs |
+| dialog button | radius | pill | pill | code, ui/src/dialog.rs |
+| card | radius | 20 | 12 | card radius, `theme.radii.card` |
+| card | edge ring width | 3 | 3 | card border, `theme.card.edge_ring_width` |
+| card | chip inset, pill inset | 14, 14 | same | card pad, `theme.card.chip_inset`, `pill_inset` |
+| card | pill gap | 8 | 8 | card gap, `theme.card.pill_gap` |
+| card | chip padding | 14 | same | `theme.card.chip_pad` |
 | card | title gap | 20 | same | `theme.card.title_gap` |
-| skeleton | radius | 20 | 12 | `theme.radii.skeleton`, ui/src/components.rs:467 |
-| list row | radius | 8 | 8 | `theme.list.row_radius`, ui/src/list.rs:470 |
-| list row | cell padding | 14 | 14 | `theme.list.cell_pad`, ui/src/list.rs:466 |
-| list row | cell gap | 10 | 10 | `theme.list.cell_gap` |
-| list tile cell | radius | 22 percent of the height | same | code, ui/src/list.rs:517 |
+| skeleton | radius | 20 | 12 | skeleton radius, `theme.radii.skeleton` |
+| list row | radius | 8 | 8 | list_row radius, `theme.list.row_radius` |
+| list row | cell padding | 14 | 14 | list_row pad, `theme.list.cell_pad` |
+| list row | cell gap | 10 | 10 | list_row gap, `theme.list.cell_gap` |
+| list tile cell | radius | 22 percent of the height | same | code, ui/src/list.rs |
 | list scroll bar | inset | 4 | 4 | `theme.list.bar_inset` |
-| text input | radius | 24 | 12 | `theme.text_input.radius`, ui/src/input.rs:286 |
-| text input | padding | 16 | 16 | `theme.text_input.pad`, ui/src/input.rs:39 |
-| text input | minimum height | 48 | 48 | `theme.text_input.min_height` |
-| segmented | cell radius | pill (28) | pill | code, ui/src/segmented.rs:495 |
-| segmented | track radius | pill plus track padding (32) | same | code, ui/src/segmented.rs:485 |
-| segmented | cell padding | 24 | 24 | `theme.segmented.pad` |
-| segmented | gap, row gap | 4, 8 | same | `theme.segmented.gap`, `row_gap` |
-| segmented | track padding | 4 | 4 | `theme.segmented.track_pad` |
+| text input | radius | 24 | 12 | text_input radius, `theme.text_input.radius` |
+| text input | padding | 16 | 16 | text_input pad, `theme.text_input.pad` |
+| text input | minimum height | 48 | 48 | text_input min height |
+| segmented | cell radius | pill | pill | segmented radius, `theme.segmented.radius` |
+| segmented | track radius | cell radius plus track padding | same | segmented radius |
+| segmented | ring width | 1.5 | 1.5 | segmented border, `theme.segmented.border` |
+| segmented | cell padding | 24 | 24 | segmented pad, `theme.segmented.pad` |
+| segmented | gap | 4 | 4 | segmented gap, `theme.segmented.gap` |
+| segmented | height | 56 | 56 | segmented min height, `theme.segmented.height` |
+| segmented | row gap, track padding | 8, 4 | same | `theme.segmented.row_gap`, `track_pad` |
 | segmented | icon gap, count gap | 10, 10 | same | `theme.segmented.icon_gap`, `count_gap` |
-| slider | track radius | pill (4) | pill (3) | code, ui/src/slider.rs:508 |
-| slider | label gap | 12 | 12 | `theme.slider.gap`, ui/src/slider.rs:218 |
-| slider | minimum height | 44 | 44 | `theme.slider.min_height` |
+| slider | track radius | pill | pill | slider_track radius, `theme.slider.track_radius` |
+| slider | label gap | 12 | 12 | slider_track gap, `theme.slider.gap` |
+| slider | minimum height | 44 | 44 | slider_track min height |
 | stepper | gap, button inset | 8, 4 | same | `theme.slider.stepper_gap`, `button_inset` |
-| toast | radius | pill | pill | code, ui/src/toast.rs:474 |
-| toast | padding | 32 | 28 | `theme.spacing.tab_pad`, ui/src/toast.rs:400 |
-| toast | gap between toasts | 10 | 10 | `ToastConfig::gap`, ui/src/toast.rs:24 |
-| settings | row height | 56 | 56 | code, ui/src/settings_list.rs:27 |
-| settings | row gap | 6 | 6 | code, ui/src/settings_list.rs:28 |
-| settings | column share | 28 percent, clamped 200 to 360 | same | code, ui/src/settings_list.rs:31 |
-| settings | gap between columns | 24 | 24 | code, ui/src/settings_list.rs:35 |
-| settings | search field gap | 12 | 12 | code, ui/src/settings_list.rs:367 |
-| settings row | radius, padding | 8, 14 | same | `theme.list.row_radius`, `cell_pad` |
-| chart | bar radius | 8 | 4 | `theme.chart.bar_radius`, ui/src/chart.rs:456 |
+| toast | radius | pill | pill | toast radius, `theme.toast.radius` |
+| toast | padding | 32 | 28 | toast pad, `theme.toast.pad` |
+| toast | gap between toasts | 10 | 10 | `ToastConfig::gap` |
+| settings | row height | 56 | 56 | settings min height, `theme.settings.row_h` |
+| settings | row gap | 6 | 6 | settings gap, `theme.settings.gap` |
+| settings | column share | 28 percent, from 200 to 360 | same | `theme.settings.column_share`, `column_min`, `column_max` |
+| settings | gap between columns | 24 | 24 | `theme.settings.column_gap` |
+| settings | search field gap | 12 | 12 | `theme.settings.search_gap` |
+| settings row | radius, padding | 8, 14 | same | list_row |
+| chart | bar radius | 8 | 4 | chart_bar radius, `theme.chart.bar_radius` |
 | chart | gap | 10 | 10 | `theme.chart.gap` |
 | tab bar | padding, gap | 32, 12 | 28, 12 | `theme.spacing.tab_pad`, `tab_gap` |
-| tab pill | radius | pill | pill | code, ui/src/components.rs:157 |
+| tab pill | radius | pill | pill | code, ui/src/components.rs |
 | button | padding | 48 | 48 | `theme.spacing.button_pad` |
-| back pill | radius | pill | pill | code, ui/src/back_pill.rs:49 |
-| key hint bar | radius | pill | pill | code, ui/src/key_hints.rs:89 |
-| key hint bar | cap padding, cap gap, cell gap, bar padding | 28, 12, 36, 24 | same | code, ui/src/key_hints.rs:30 |
-| key cap | radius | 12 | 12 | code, ui/src/key_hints.rs:91 |
-| on screen keyboard key | radius | 28 percent of the key height | same | code, ui/src/keyboard.rs:104 |
+| back pill | radius | pill | pill | code, ui/src/back_pill.rs |
+| key hint bar | radius | pill | pill | code, ui/src/key_hints.rs |
+| key hint bar | cap padding, cap gap, cell gap, bar padding | 28, 12, 36, 24 | same | code, ui/src/key_hints.rs |
+| key cap | radius | 12 | 12 | code, ui/src/key_hints.rs |
+| on screen keyboard key | radius | 28 percent of the key height | same | code, ui/src/keyboard.rs |
 | widgets layout | small radius | 3 | 3 | `theme.spacing.small_radius` |

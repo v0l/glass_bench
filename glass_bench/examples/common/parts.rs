@@ -2,11 +2,16 @@ use glass_bench::core::dialog::Dialog;
 use glass_bench::core::keyboard::Keyboard;
 use glass_bench::core::scroll::{Axis, FocusVia, ScrollSource};
 use glass_bench::core::settings::{Category, Row, SettingsModel};
+use glass_bench::core::text_field::TextField;
 use glass_bench::render::{Painter, Renderer, TextStyle};
 use glass_bench::ui::{
-    Hint, ScrollController, ScrollViewStyle, SettingsView, back_pill, back_pill_layout,
-    backdrop_gradient, dialog, dialog_layout, focus_key, hint_bar, hint_bar_layout, keyboard,
-    keyboard_layout, scroll_view,
+    CardArt, CardLook, ColumnWidth, Hint, ListMetrics, ListView, ScrollController,
+    ScrollViewStyle, Segment, SegmentedConfig, SegmentedState, SettingsView, SliderSpec,
+    SliderState, TextInputState, ToastConfig, ToastSpec, ToastStack, back_pill, back_pill_layout,
+    backdrop_gradient, card, dialog, dialog_layout, focus_key, hint_bar, hint_bar_layout,
+    keyboard, keyboard_layout, layout_segments, layout_toasts, list_view, measure_segments,
+    measure_toasts, panel, panel_frame_with, scroll_view, segmented_control, skeleton_row,
+    slider, slider_layout, text_input, text_input_layout, toast_stack,
 };
 use glass_bench::{Rect, Scale, Skin};
 
@@ -249,6 +254,119 @@ pub fn key_hints_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter
     let area = Rect::new(0.0, 0.0, w, h);
     let layout = hint_bar_layout(r, skin, &hints, area, h - 92.0);
     hint_bar(&mut p, skin, &hints, &layout, 1.0);
+    p
+}
+
+pub fn frames_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let sc = Scale::fit(w, h, 1080.0, 1500.0);
+    let (dw, dh) = (sc.dp(w), sc.dp(h));
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    p.snapshot_backdrop();
+    p.push_scale_about(0.0, 0.0, sc.factor);
+    let pad = 32.0;
+    let col = dw - pad * 2.0;
+    let frame = panel_frame_with(&th.panel, Rect::new(0.0, 0.0, dw, dh), dw, dh, 40.0);
+    panel(&mut p, skin, &frame, Some(th.name));
+    let x = frame.inner.x;
+    let col = col.min(frame.inner.w);
+    let mut y = frame.inner.y + 8.0;
+    let card_w = (col * 0.4).min(240.0);
+    let art = CardArt {
+        title: "Card",
+        from: th.accent,
+        to: th.ink,
+        image: None,
+        progress: Some(0.4),
+        tag: Some("New"),
+    };
+    let card_rect = Rect::new(x, y, card_w, card_w * 0.6);
+    card(
+        r,
+        &mut p,
+        skin,
+        card_rect,
+        &art,
+        &CardLook::new(skin, 0.0),
+        0.0,
+        &mut |_, _| {},
+    );
+    skeleton_row(
+        &mut p,
+        skin,
+        card_rect.right() + th.frame.gap * 2.0,
+        y,
+        card_w * 0.5,
+        card_w * 0.6,
+        card_w * 0.5 + th.frame.gap,
+        2,
+        0.0,
+    );
+    y += card_w * 0.6 + th.card.title_gap + 40.0;
+    let cols = [ColumnWidth::Flex(2.0), ColumnWidth::Flex(1.0)];
+    let m = ListMetrics::new(3, 56.0, th.frame.gap, 0);
+    let view = ListView {
+        area: Rect::new(x, y, col, m.content_height()),
+        metrics: m,
+        columns: &cols,
+        focus: Some((1, 1.0)),
+        selected: Some(0),
+        loading: None,
+    };
+    list_view(&mut p, skin, &view, &0.0_f32, |p, row| {
+        let ink = skin.txt(0.9).mix(th.ink, row.focus);
+        for (c, t) in row.cells.iter().zip(["Row", "On"]) {
+            p.text(
+                c.x,
+                c.y + (c.h - 24.0 * th.type_scale.line_height) * 0.5,
+                t,
+                TextStyle::new(24.0, th.type_scale.medium, ink).width(c.w),
+            );
+        }
+    });
+    y += m.content_height() + th.frame.gap * 2.0;
+    let field = TextField::new(40).with_text("Text");
+    let l = text_input_layout(&th, Rect::new(x, y, col, th.text_input.min_height));
+    let st = TextInputState::new(&th);
+    text_input(&mut p, skin, r, &l, &field, &st, 1.0, "");
+    y += l.bounds.h + th.frame.gap * 2.0;
+    let segs = [Segment::new("One"), Segment::new("Two"), Segment::new("Three")];
+    let cfg = SegmentedConfig::default();
+    let sm = measure_segments(r, skin, &segs, &cfg);
+    let sl = layout_segments(&th.segmented, &sm, Rect::new(x, y, col, 0.0), &cfg);
+    let mut ss = SegmentedState::new(&th, segs.len(), 1);
+    ss.fit(&sl);
+    for _ in 0..120 {
+        ss.step(1.0 / 60.0);
+    }
+    segmented_control(&mut p, skin, &segs, &sl, &ss);
+    let sx = sl.track.right() + th.frame.gap * 2.0;
+    let side = x + col - sx >= 200.0;
+    let area = if side {
+        Rect::new(sx, y, x + col - sx, sl.track.h)
+    } else {
+        Rect::new(x, y + sl.track.h + th.frame.gap, col, th.slider.min_height)
+    };
+    let l = slider_layout(&th.slider, area);
+    let s = SliderState::new(&th, SliderSpec::new(0.0, 100.0, 10.0), 60.0);
+    slider(&mut p, skin, &l, &s, 0.0, "60%");
+    p.pop_transform();
+    let mut st = ToastStack::new(&th, ToastConfig::default());
+    st.push(ToastSpec::new("Saved").action("Undo"));
+    for _ in 0..120 {
+        st.step(1.0 / 60.0);
+    }
+    let views = st.views();
+    let m = measure_toasts(r, skin, &views);
+    let tl = layout_toasts(
+        &th,
+        &ToastConfig::default(),
+        &views,
+        &m,
+        Rect::new(0.0, 0.0, w, h),
+    );
+    toast_stack(&mut p, skin, &views, &tl);
     p
 }
 

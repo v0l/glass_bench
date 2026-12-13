@@ -616,6 +616,29 @@ fn main() {
             }
         }
     }
+    for (name, text) in [
+        ("flat", include_str!("../../ui/tests/themes/flat.toml")),
+        ("rounded", include_str!("../../ui/tests/themes/rounded.toml")),
+        ("cinema", ""),
+    ] {
+        let mut theme = Theme::from_toml(Theme::cinema(), text).unwrap();
+        theme.name = name;
+        let skin = Skin::new(theme);
+        for (size, w, h) in [("1280x720", 1280.0, 720.0), ("412x900", 412.0, 900.0)] {
+            let scenes = [
+                ("frames", parts::frames_scene(&mut r, &skin, w, h)),
+                ("dialog", parts::dialog_scene(&mut r, &skin, w, h)),
+                ("settings", parts::settings_scene(&skin, w, h)),
+            ];
+            for (scene, p) in scenes {
+                r.render(&p).unwrap();
+                let (pw, ph, rgba) = r.read_rgba().unwrap();
+                let path = out.join(format!("theme-{name}-{scene}-{size}.png"));
+                write_png(&path, pw, ph, &rgba).unwrap();
+                println!("{}", path.display());
+            }
+        }
+    }
     for (size, w, h) in widgets_scene::WIDGET_SIZES {
         for (name, look) in widgets_scene::looks() {
             for dialog in [false, true] {
