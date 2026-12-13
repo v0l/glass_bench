@@ -4,7 +4,7 @@ use glass_bench_core::motion::{Spring, SpringConfig};
 use glass_bench_render::{Painter, Renderer, TextAlign, TextStyle};
 
 use crate::components::glass;
-use crate::theme::{Skin, Theme};
+use crate::theme::{Skin, Theme, corner};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ToastConfig {
@@ -282,7 +282,7 @@ pub struct ToastLayout {
 
 pub fn toast_height(theme: &Theme) -> f32 {
     let t = &theme.type_scale;
-    t.hint * t.line_height + theme.spacing.tab_pad * 1.6
+    t.hint * t.line_height + theme.toast.pad * 1.6
 }
 
 pub fn measure_toasts_with(
@@ -397,7 +397,7 @@ fn layout_inner(
     bounds: Rect,
     mut breaker: Option<&mut dyn crate::input::TextMeasure>,
 ) -> ToastLayout {
-    let pad = theme.spacing.tab_pad;
+    let pad = theme.toast.pad;
     let h = toast_height(theme);
     let line_h = theme.type_scale.hint * theme.type_scale.line_height;
     let max_lines = cfg.max_lines.max(1);
@@ -465,13 +465,15 @@ fn layout_inner(
 
 pub fn toast_stack(p: &mut Painter, s: &Skin, views: &[ToastView], layout: &ToastLayout) {
     let t = &s.theme.type_scale;
-    let pad = s.theme.spacing.tab_pad;
+    let pad = s.theme.toast.pad;
     let line_h = t.hint * t.line_height;
     for (v, item) in views.iter().zip(&layout.items) {
         let rect = item.rect;
         let lines = item.lines.max(1);
         p.push_alpha(item.alpha);
-        glass(p, s, rect, (layout.height * 0.5).min(rect.h * 0.5), 0.35);
+        let pill = (layout.height * 0.5).min(rect.h * 0.5);
+        let radius = corner(s.theme.toast.radius, pill).min(rect.h * 0.5);
+        glass(p, s, rect, radius, 0.35);
         let ty = rect.y + (rect.h - line_h * lines as f32) * 0.5;
         let text_w = rect.w - pad * 2.0 - item.action.map(|a| a.w).unwrap_or(0.0);
         if item.broken.is_empty() {

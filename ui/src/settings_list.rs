@@ -11,7 +11,7 @@ use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::components::pill_focus;
 use crate::scroll_view::{ScrollController, ScrollOffset, ScrollViewStyle, scroll_view};
-use crate::theme::Skin;
+use crate::theme::{SettingsTokens, Skin, Theme};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SettingsFrame {
@@ -23,16 +23,21 @@ pub struct SettingsFrame {
 }
 
 pub fn settings_frame(area: Rect) -> SettingsFrame {
+    settings_frame_with(&Theme::cinema().settings, area)
+}
+
+pub fn settings_frame_with(t: &SettingsTokens, area: Rect) -> SettingsFrame {
     let layout = layout_for_size(area.w, area.h);
-    let row_h = 56.0_f32.max(glass_bench_core::scale::MIN_TOUCH_DP);
-    let gap = 6.0;
+    let row_h = t.row_h.max(glass_bench_core::scale::MIN_TOUCH_DP);
+    let gap = t.gap;
     match layout {
         Layout::Columns => {
-            let cw = (area.w * 0.28).clamp(200.0, 360.0);
+            let cw = (area.w * t.column_share).clamp(t.column_min, t.column_max);
+            let cg = t.column_gap;
             SettingsFrame {
                 layout,
                 categories: Rect::new(area.x, area.y, cw, area.h),
-                rows: Rect::new(area.x + cw + 24.0, area.y, area.w - cw - 24.0, area.h),
+                rows: Rect::new(area.x + cw + cg, area.y, area.w - cw - cg, area.h),
                 row_h,
                 gap,
             }
@@ -351,7 +356,7 @@ impl SettingsView {
     }
 
     pub fn paint(&mut self, p: &mut Painter, s: &Skin, area: Rect) {
-        let frame = settings_frame(area);
+        let frame = settings_frame_with(&s.theme.settings, area);
         self.frame = Some(frame);
         if frame.layout == Layout::Columns && matches!(self.nav.current(), Screen::Categories) {
             self.open_category(0);
@@ -364,9 +369,9 @@ impl SettingsView {
             Layout::Columns => frame.rows,
             Layout::Stack => Rect::new(
                 area.x,
-                area.y + frame.row_h + 12.0,
+                area.y + frame.row_h + s.theme.settings.search_gap,
                 area.w,
-                area.h - frame.row_h - 12.0,
+                area.h - frame.row_h - s.theme.settings.search_gap,
             ),
         };
         let size = (frame.row_h * 0.38).round();

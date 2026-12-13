@@ -4,7 +4,7 @@ use glass_bench_core::input::{Command, LINE_PX};
 use glass_bench_core::motion::{Spring, SpringConfig, time};
 use glass_bench_render::{Painter, TextAlign, TextStyle};
 
-use crate::theme::{Skin, SliderTokens, Theme};
+use crate::theme::{Skin, SliderTokens, Theme, corner};
 
 const MAX_TIER: u32 = 2;
 
@@ -505,11 +505,12 @@ pub fn slider(
     let f = focus.clamp(0.0, 1.0);
     let frac = state.thumb_fraction().clamp(0.0, 1.0);
     let track = layout.track;
-    p.fill(track, track.h * 0.5, s.paper(t.track_alpha));
+    let track_r = corner(t.track_radius, track.h * 0.5).min(track.h * 0.5);
+    p.fill(track, track_r, s.paper(t.track_alpha));
     let (cx, _) = layout.thumb_center(frac);
     let filled = Rect::new(track.x, track.y, (cx - track.x).max(0.0), track.h);
     if filled.w > 0.0 {
-        p.fill(filled, track.h * 0.5, s.paper(t.fill_alpha));
+        p.fill(filled, track_r, s.paper(t.fill_alpha));
     }
     let thumb = layout.thumb_rect(frac);
     if f > 0.02 {

@@ -5,7 +5,7 @@ use glass_bench_core::motion::{Spring, SpringConfig};
 use glass_bench_render::{Painter, Renderer, TextStyle};
 
 use crate::components::pill_focus;
-use crate::theme::{SegmentedTokens, Skin, Theme};
+use crate::theme::{SegmentedTokens, Skin, Theme, corner};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SegmentWidth {
@@ -482,9 +482,9 @@ pub fn segmented_control(
     let th = &s.theme;
     let t = &th.segmented;
     if layout.has_track() {
-        let radius = t.height * 0.5 + t.track_pad;
+        let radius = corner(t.radius, t.height * 0.5) + t.track_pad;
         p.fill(layout.track, radius, s.ink(t.track_dark));
-        p.ring(layout.track, radius, th.glass.ring_width, s.paper(0.12));
+        p.ring(layout.track, radius, t.border, s.paper(0.12));
     }
     let scrolling = layout.is_scrollable();
     let offset = state.offset();
@@ -492,7 +492,7 @@ pub fn segmented_control(
         p.push_clip(layout.viewport);
         p.push_translate(-offset, 0.0);
     }
-    let cell_radius = t.height * 0.5;
+    let cell_radius = corner(t.radius, t.height * 0.5);
     let text_size = t.text_size;
     let count_size = text_size * t.count_scale;
     for (i, seg) in segments.iter().enumerate() {
@@ -510,7 +510,7 @@ pub fn segmented_control(
             p.ring(
                 *rect,
                 cell_radius,
-                th.glass.ring_width,
+                t.border,
                 s.paper(t.selected_ring_alpha * sel * (1.0 - f)),
             );
         }

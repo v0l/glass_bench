@@ -5,7 +5,7 @@ use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::components::{glass, pill_focus};
 use crate::input::TextMeasure;
-use crate::theme::Skin;
+use crate::theme::{PanelTokens, Skin, Theme};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PanelFrame {
@@ -16,15 +16,25 @@ pub struct PanelFrame {
 }
 
 pub fn panel_frame(area: Rect, width: f32, height: f32, title_h: f32) -> PanelFrame {
-    let w = width.min(area.w - 24.0).max(120.0);
-    let h = height.min(area.h - 24.0).max(80.0);
+    panel_frame_with(&Theme::cinema().panel, area, width, height, title_h)
+}
+
+pub fn panel_frame_with(
+    t: &PanelTokens,
+    area: Rect,
+    width: f32,
+    height: f32,
+    title_h: f32,
+) -> PanelFrame {
+    let w = width.min(area.w - t.margin).max(t.min_w);
+    let h = height.min(area.h - t.margin).max(t.min_h);
     let outer = Rect::new(
         area.x + (area.w - w) * 0.5,
         area.y + (area.h - h) * 0.5,
         w,
         h,
     );
-    let pad = (w * 0.05).clamp(16.0, 36.0);
+    let pad = (w * t.pad_share).clamp(t.pad_min, t.pad_min + t.pad_grow);
     PanelFrame {
         outer,
         inner: Rect::new(
@@ -73,14 +83,14 @@ pub fn dialog_layout(m: &mut dyn TextMeasure, s: &Skin, d: &Dialog, area: Rect) 
         .button_height
         .max(glass_bench_core::scale::MIN_TOUCH_DP);
     let size = th.type_scale.button;
-    let gap = 16.0;
+    let gap = th.panel.gap;
     let widths: Vec<f32> = d
         .buttons
         .iter()
         .map(|b| m.width(b, size, th.type_scale.bold) + th.spacing.button_pad * 2.0)
         .collect();
     let row_w: f32 = widths.iter().sum::<f32>() + gap * (widths.len().saturating_sub(1)) as f32;
-    let width = 640.0_f32.min(area.w - 24.0);
+    let width = 640.0_f32.min(area.w - th.panel.margin);
     let stacked = row_w > width * 0.9 - 72.0;
     let body_h = th.type_scale.hint * th.type_scale.line_height * 3.0;
     let btn_block = if stacked {
@@ -90,7 +100,7 @@ pub fn dialog_layout(m: &mut dyn TextMeasure, s: &Skin, d: &Dialog, area: Rect) 
     };
     let title_h = th.type_scale.title * 0.7 * th.type_scale.line_height;
     let height = title_h + body_h + btn_block + 120.0;
-    let frame = panel_frame(area, width, height, title_h);
+    let frame = panel_frame_with(&th.panel, area, width, height, title_h);
     let body = Rect::new(frame.inner.x, frame.inner.y + 8.0, frame.inner.w, body_h);
     let mut buttons = Vec::new();
     if stacked {

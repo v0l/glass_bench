@@ -6,7 +6,7 @@ use glass_bench_core::focus::{Focus, FocusGrid};
 use glass_bench_core::motion::{Spring, SpringConfig, curve, spring_cfg, time};
 use glass_bench_render::{Painter, Renderer, TextAlign, TextStyle};
 
-use crate::theme::{Skin, Theme};
+use crate::theme::{Skin, Theme, corner};
 
 pub fn glass(p: &mut Painter, s: &Skin, rect: Rect, radius: f32, dark: f32) {
     let g = &s.theme.glass;
@@ -538,7 +538,7 @@ pub fn toast(
     let t = &s.theme.type_scale;
     let style = TextStyle::new(t.hint, t.medium, s.txt(0.95)).lines(1);
     let tw = r.measure_text(text, &style.width(bounds.w * 0.8)).width;
-    let pad = s.theme.spacing.tab_pad;
+    let pad = s.theme.toast.pad;
     let h = t.hint * t.line_height + pad;
     let w = (tw + pad * 2.0).min(bounds.w);
     let rect = Rect::new(
@@ -548,7 +548,7 @@ pub fn toast(
         h,
     );
     p.push_alpha(alpha);
-    glass(p, s, rect, h * 0.5, 0.35);
+    glass(p, s, rect, corner(s.theme.toast.radius, h * 0.5).min(h * 0.5), 0.35);
     p.text(
         rect.x + pad,
         rect.y + (h - t.hint * t.line_height) * 0.5,
