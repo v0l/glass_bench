@@ -1,38 +1,15 @@
 #![allow(unsafe_code)]
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use glass_bench_widgets::{Align, Harness, Id, Look, Query, Responses, Space, Tree};
 
-struct Counting;
-
-static ALLOCS: AtomicU64 = AtomicU64::new(0);
-static TRACE: AtomicU64 = AtomicU64::new(0);
-
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-        ALLOCS.fetch_add(1, Ordering::Relaxed);
-        if TRACE.swap(0, Ordering::Relaxed) == 1 {
-            eprintln!("{}", std::backtrace::Backtrace::force_capture());
-        }
-        unsafe { System.alloc(l) }
-    }
-    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
-        unsafe { System.dealloc(p, l) }
-    }
-    unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
-        ALLOCS.fetch_add(1, Ordering::Relaxed);
-        unsafe { System.realloc(p, l, n) }
-    }
+#[allow(dead_code)]
+mod counting {
+    include!("../../glass_bench/examples/common/counting.rs");
 }
+use counting::{Counting, allocs};
 
 #[global_allocator]
 static A: Counting = Counting;
-
-fn allocs() -> u64 {
-    ALLOCS.load(Ordering::Relaxed)
-}
 
 fn settings(t: &mut Tree) {
     t.col().gap(Space::Md).pad(Space::Lg).align(Align::Start);
@@ -68,19 +45,15 @@ fn settings(t: &mut Tree) {
 
 fn run_frames(
     h: &mut Harness,
-    name: &str,
+    _name: &str,
     build: &mut dyn FnMut(&mut Tree, &Responses, &Query),
 ) -> Vec<u64> {
     let mut per = Vec::new();
-    for i in 0..12 {
+    for _ in 0..12 {
         let before = allocs();
-        if i == 8 && std::env::var("TRACE_ALLOC").is_ok_and(|v| v == name) {
-            TRACE.store(1, Ordering::Relaxed);
-        }
         h.step(1.0 / 60.0, build);
         h.ui.paint_ops();
         per.push(allocs() - before);
-        TRACE.store(0, Ordering::Relaxed);
     }
     per
 }
