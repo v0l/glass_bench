@@ -1,0 +1,12 @@
+[frame]
+radius = 28
+pad = 40
+gap = 24
+border = 3
+min_height = 72
+
+[card.frame]
+radius = 36
+
+[toast.frame]
+radius = "pill"

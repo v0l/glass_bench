@@ -1,0 +1,6 @@
+[frame]
+radius = 0
+pad = 6
+gap = 2
+border = 1
+min_height = 44

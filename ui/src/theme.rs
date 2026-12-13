@@ -189,6 +189,110 @@ impl FrameOverrides {
 
 pub const PILL: f32 = f32::INFINITY;
 
+impl FrameStyleOverride {
+    pub fn clear_where_set(self, by: FrameStyleOverride) -> FrameStyleOverride {
+        FrameStyleOverride {
+            radius: self.radius.filter(|_| by.radius.is_none()),
+            pad: self.pad.filter(|_| by.pad.is_none()),
+            gap: self.gap.filter(|_| by.gap.is_none()),
+            border: self.border.filter(|_| by.border.is_none()),
+            min_height: self.min_height.filter(|_| by.min_height.is_none()),
+        }
+    }
+}
+
+#[cfg(feature = "toml")]
+fn toml_num(v: &toml::Value, at: &str) -> Result<f32, String> {
+    v.as_float()
+        .map(|f| f as f32)
+        .or_else(|| v.as_integer().map(|i| i as f32))
+        .ok_or_else(|| format!("{at} must be a number"))
+}
+
+#[cfg(feature = "toml")]
+fn toml_frame(t: &toml::Table, at: &str) -> Result<FrameStyleOverride, String> {
+    let mut o = FrameStyleOverride::NONE;
+    for (k, v) in t {
+        let key = format!("{at}.{k}");
+        match k.as_str() {
+            "radius" => {
+                o.radius = Some(if v.as_str() == Some("pill") {
+                    PILL
+                } else {
+                    toml_num(v, &key)?
+                })
+            }
+            "pad" => {
+                o.pad = Some(match v.as_array() {
+                    Some(a) => {
+                        let n: Vec<f32> = a
+                            .iter()
+                            .map(|x| toml_num(x, &key))
+                            .collect::<Result<_, _>>()?;
+                        match n[..] {
+                            [all] => Insets::all(all),
+                            [vertical, horizontal] => Insets::symmetric(horizontal, vertical),
+                            [top, right, bottom, left] => Insets {
+                                top,
+                                right,
+                                bottom,
+                                left,
+                            },
+                            _ => return Err(format!("{key} takes 1, 2 or 4 numbers")),
+                        }
+                    }
+                    None => Insets::all(toml_num(v, &key)?),
+                })
+            }
+            "gap" => o.gap = Some(toml_num(v, &key)?),
+            "border" => o.border = Some(toml_num(v, &key)?),
+            "min_height" => o.min_height = Some(toml_num(v, &key)?),
+            other => return Err(format!("{at}: unknown key {other}")),
+        }
+    }
+    Ok(o)
+}
+
+impl Theme {
+    #[cfg(feature = "toml")]
+    pub fn from_toml(base: Theme, text: &str) -> Result<Theme, String> {
+        let doc: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+        let mut theme = base;
+        if let Some(body) = doc.get("frame") {
+            let table = body
+                .as_table()
+                .ok_or_else(|| "frame must be a table".to_string())?;
+            let o = toml_frame(table, "frame")?;
+            theme.frame = theme.frame.override_with(o);
+            for part in Framed::ALL {
+                let slot = theme.frames.get_mut(part);
+                *slot = slot.clear_where_set(o);
+            }
+        }
+        for (name, body) in &doc {
+            if name == "frame" {
+                continue;
+            }
+            let table = body
+                .as_table()
+                .ok_or_else(|| format!("{name} must be a table"))?;
+            let part = Framed::parse(name).ok_or_else(|| format!("unknown component {name}"))?;
+            for (k, v) in table {
+                if k != "frame" {
+                    return Err(format!("{name}: unknown key {k}"));
+                }
+                let t = v
+                    .as_table()
+                    .ok_or_else(|| format!("{name}.frame must be a table"))?;
+                let o = toml_frame(t, &format!("{name}.frame"))?;
+                let slot = theme.frames.get_mut(part);
+                *slot = slot.then(o);
+            }
+        }
+        Ok(theme.resolve())
+    }
+}
+
 pub fn corner(radius: f32, pill: f32) -> f32 {
     if radius.is_infinite() { pill } else { radius }
 }
