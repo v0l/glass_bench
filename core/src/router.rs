@@ -19,14 +19,85 @@ pub struct Slot {
     pub target: Target,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct FieldGeom {
+    pub rect: Rect,
+    pub text_x: f32,
+    pub caret_x: f32,
+    pub edges: Vec<(usize, f32)>,
+}
+
+impl FieldGeom {
+    pub fn display_index_at(&self, x: f32) -> usize {
+        let rel = x - self.text_x;
+        let mut best = (0usize, f32::MAX);
+        for (byte, edge) in &self.edges {
+            let d = (edge - rel).abs();
+            if d < best.1 {
+                best = (*byte, d);
+            }
+        }
+        best.0
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Hits {
     slots: Vec<Slot>,
+    field_geom: Option<FieldGeom>,
+    held: std::cell::Cell<bool>,
 }
 
 impl Hits {
     pub fn begin(&mut self) {
         self.slots.clear();
+        self.field_geom = None;
+    }
+
+    pub fn set_field(&mut self, geom: FieldGeom) {
+        self.push(geom.rect, None, Target::Field);
+        self.field_geom = Some(geom);
+    }
+
+    pub fn field_geom(&self) -> Option<&FieldGeom> {
+        self.field_geom.as_ref()
+    }
+
+    pub fn hold_scroll(&self) {
+        self.held.set(true);
+    }
+
+    pub fn follow_focus(&self) {
+        self.held.set(false);
+    }
+
+    pub fn held(&self) -> bool {
+        self.held.get()
+    }
+
+    pub fn row_at(&self, y: f32) -> Option<usize> {
+        self.slots.iter().rev().find_map(|s| match s.target {
+            Target::Item(r, _) if y >= s.rect.y && y <= s.rect.bottom() => Some(r),
+            _ => None,
+        })
+    }
+
+    pub fn first_row(&self) -> Option<usize> {
+        self.items().map(|(r, _, _)| r).min()
+    }
+
+    pub fn items(&self) -> impl Iterator<Item = (usize, usize, Rect)> + '_ {
+        self.slots.iter().filter_map(|s| match s.target {
+            Target::Item(r, c) => Some((r, c, s.rect)),
+            _ => None,
+        })
+    }
+
+    pub fn tabs(&self) -> impl Iterator<Item = (usize, Rect)> + '_ {
+        self.slots.iter().filter_map(|s| match s.target {
+            Target::Tab(i) => Some((i, s.rect)),
+            _ => None,
+        })
     }
 
     pub fn item(&mut self, rect: Rect, clip: Option<Rect>, row: usize, col: usize) {
@@ -564,6 +635,40 @@ mod tests {
         assert_eq!(h.at(5.0, 30.0), Some(Target::Item(0, 0)));
         assert_eq!(h.at(5.0, 60.0), None);
         assert_eq!(h.rect_of(0, 0).unwrap().h, 40.0);
+    }
+
+    #[test]
+    fn hits_carry_caret_edges_row_lookup_and_the_hold_flag() {
+        let mut h = Hits::default();
+        h.item(Rect::new(0.0, 100.0, 50.0, 40.0), None, 3, 0);
+        h.item(Rect::new(60.0, 100.0, 50.0, 40.0), None, 3, 1);
+        h.item(Rect::new(0.0, 150.0, 50.0, 40.0), None, 4, 0);
+        h.tab(Rect::new(0.0, 0.0, 30.0, 20.0), 1);
+        assert_eq!(h.row_at(120.0), Some(3));
+        assert_eq!(h.row_at(400.0), None);
+        assert_eq!(h.first_row(), Some(3));
+        assert_eq!(h.items().count(), 3);
+        assert_eq!(h.tabs().count(), 1);
+        assert!(!h.held());
+        h.hold_scroll();
+        assert!(h.held());
+        h.follow_focus();
+        assert!(!h.held());
+        let geom = FieldGeom {
+            rect: Rect::new(0.0, 300.0, 200.0, 40.0),
+            text_x: 10.0,
+            caret_x: 30.0,
+            edges: vec![(0, 0.0), (1, 12.0), (2, 25.0)],
+        };
+        h.set_field(geom.clone());
+        assert_eq!(h.at(5.0, 310.0), Some(Target::Field));
+        assert_eq!(h.field_geom(), Some(&geom));
+        assert_eq!(geom.display_index_at(10.0 + 13.0), 1);
+        assert_eq!(geom.display_index_at(500.0), 2);
+        h.begin();
+        assert!(h.field_geom().is_none());
+        assert!(h.is_empty());
+        assert_eq!(h.first_row(), None);
     }
 
     #[test]
