@@ -4,8 +4,9 @@ use glass_bench::core::scroll::{Axis, FocusVia, ScrollSource};
 use glass_bench::core::settings::{Category, Row, SettingsModel};
 use glass_bench::render::{Painter, Renderer, TextStyle};
 use glass_bench::ui::{
-    ScrollController, ScrollViewStyle, SettingsView, back_pill, back_pill_layout,
-    backdrop_gradient, dialog, dialog_layout, focus_key, keyboard, keyboard_layout, scroll_view,
+    Hint, ScrollController, ScrollViewStyle, SettingsView, back_pill, back_pill_layout,
+    backdrop_gradient, dialog, dialog_layout, focus_key, hint_bar, hint_bar_layout, keyboard,
+    keyboard_layout, scroll_view,
 };
 use glass_bench::{Rect, Scale, Skin};
 
@@ -216,6 +217,38 @@ pub fn keyboard_scene(skin: &Skin, w: f32, h: f32) -> Painter {
             skin.paper(0.95),
         ),
     );
+    p
+}
+
+pub fn key_hints_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    p.snapshot_backdrop();
+    let hints = [
+        Hint {
+            key: "Arrows",
+            label: "move",
+        },
+        Hint {
+            key: "Enter",
+            label: "select",
+        },
+        Hint {
+            key: "Esc",
+            label: "back",
+        },
+        Hint {
+            key: "Tab",
+            label: "next",
+        },
+        Hint {
+            key: "F11",
+            label: "fullscreen",
+        },
+    ];
+    let area = Rect::new(0.0, 0.0, w, h);
+    let layout = hint_bar_layout(r, skin, &hints, area, h - 92.0);
+    hint_bar(&mut p, skin, &hints, &layout, 1.0);
     p
 }
 
