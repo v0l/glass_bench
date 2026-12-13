@@ -1,5 +1,75 @@
 use glass_bench_core::Color;
 
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Insets {
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+    pub left: f32,
+}
+
+impl Insets {
+    pub const fn all(v: f32) -> Insets {
+        Insets {
+            top: v,
+            right: v,
+            bottom: v,
+            left: v,
+        }
+    }
+
+    pub const fn symmetric(horizontal: f32, vertical: f32) -> Insets {
+        Insets {
+            top: vertical,
+            right: horizontal,
+            bottom: vertical,
+            left: horizontal,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FrameStyle {
+    pub radius: f32,
+    pub pad: Insets,
+    pub gap: f32,
+    pub border: f32,
+    pub min_height: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct FrameStyleOverride {
+    pub radius: Option<f32>,
+    pub pad: Option<Insets>,
+    pub gap: Option<f32>,
+    pub border: Option<f32>,
+    pub min_height: Option<f32>,
+}
+
+impl FrameStyle {
+    pub fn override_with(self, o: FrameStyleOverride) -> FrameStyle {
+        FrameStyle {
+            radius: o.radius.unwrap_or(self.radius),
+            pad: o.pad.unwrap_or(self.pad),
+            gap: o.gap.unwrap_or(self.gap),
+            border: o.border.unwrap_or(self.border),
+            min_height: o.min_height.unwrap_or(self.min_height),
+        }
+    }
+}
+
+impl FrameStyleOverride {
+    pub fn then(self, o: FrameStyleOverride) -> FrameStyleOverride {
+        FrameStyleOverride {
+            radius: o.radius.or(self.radius),
+            pad: o.pad.or(self.pad),
+            gap: o.gap.or(self.gap),
+            border: o.border.or(self.border),
+            min_height: o.min_height.or(self.min_height),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GlassTokens {
     pub tint: f32,
