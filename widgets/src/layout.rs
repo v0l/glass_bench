@@ -708,8 +708,24 @@ fn unused(l: &Layout, i: u32) -> (u32, u32) {
     l.child_ids(i)
 }
 
+struct BoldMeasure<'a> {
+    inner: &'a mut dyn Measurer,
+    weight: u16,
+}
+
+impl Measurer for BoldMeasure<'_> {
+    fn measure(&mut self, text: &str, size: f32, _weight: u16, max_w: f32) -> (f32, f32) {
+        self.inner.measure(text, size, self.weight, max_w)
+    }
+}
+
 pub fn wrap_buttons(theme: &Theme, labels: &[&str], max_w: f32, meas: &mut dyn Measurer) -> Vec<Rect> {
     let m = Metrics::of(theme);
+    let mut bold = BoldMeasure {
+        inner: meas,
+        weight: m.bold,
+    };
+    let meas: &mut dyn Measurer = &mut bold;
     let mut t = Tree::new();
     t.begin(max_w, f32::INFINITY, [0.0; 4]);
     t.wrap().gap(Space::Sm);
