@@ -2,7 +2,7 @@ use crate::focus::{Key, Nav};
 use crate::geom::Rect;
 use crate::input::{Command, Point};
 use crate::nav::{BackOutcome, NavStack};
-use crate::scroll::FocusVia;
+use crate::scroll::{FocusVia, ScrollConfig, ScrollSnapshot, ScrollSource, Scroller, TimedGlide};
 use crate::text_field::{Edit, TextField};
 use crate::text_focus::TextFocus;
 
@@ -41,14 +41,70 @@ impl FieldGeom {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Hits {
     slots: Vec<Slot>,
     field_geom: Option<FieldGeom>,
     held: std::cell::Cell<bool>,
+    rows: std::cell::RefCell<Scroller>,
+}
+
+impl Default for Hits {
+    fn default() -> Self {
+        Self::with_scroller(Scroller::new(ScrollConfig::default()))
+    }
 }
 
 impl Hits {
+    pub fn with_scroller(rows: Scroller) -> Self {
+        Self {
+            slots: Vec::new(),
+            field_geom: None,
+            held: std::cell::Cell::new(false),
+            rows: std::cell::RefCell::new(rows),
+        }
+    }
+
+    pub fn row_scroller(&self) -> std::cell::RefMut<'_, Scroller> {
+        self.rows.borrow_mut()
+    }
+
+    pub fn row_offset(&self) -> f32 {
+        self.rows.borrow().offset()
+    }
+
+    pub fn follow_rows(&self, target: f32, count: usize, shown: usize, reduced: bool) -> f32 {
+        let mut s = self.rows.borrow_mut();
+        s.set_reduced(reduced);
+        s.set_extent(count as f32, shown as f32);
+        if !self.held.get() {
+            s.scroll_to(target);
+        }
+        s.offset()
+    }
+
+    pub fn scroll_rows(&self, delta_rows: f32, touch: bool, wheel: Option<TimedGlide>) -> bool {
+        let mut s = self.rows.borrow_mut();
+        self.held.set(true);
+        if touch {
+            return s.scroll_by(ScrollSource::TouchDrag, delta_rows);
+        }
+        let before = s.target();
+        s.scroll_to_with(before + delta_rows, wheel);
+        s.target() != before
+    }
+
+    pub fn step_rows(&self, dt: f32) {
+        self.rows.borrow_mut().step(dt);
+    }
+
+    pub fn reset_rows(&self) {
+        self.rows
+            .borrow_mut()
+            .restore(ScrollSnapshot { offset: 0.0 });
+        self.held.set(false);
+    }
+
     pub fn begin(&mut self) {
         self.slots.clear();
         self.field_geom = None;
@@ -669,6 +725,26 @@ mod tests {
         assert!(h.field_geom().is_none());
         assert!(h.is_empty());
         assert_eq!(h.first_row(), None);
+    }
+
+    #[test]
+    fn hits_own_the_row_scroller_and_a_wheel_or_drag_holds_it() {
+        let h = Hits::default();
+        assert_eq!(h.follow_rows(34.0, 40, 6, true), 34.0);
+        assert_eq!(h.follow_rows(34.0, 10, 6, true), 4.0);
+        assert!(h.scroll_rows(-2.0, true, None));
+        assert!(h.held());
+        assert_eq!(h.row_offset(), 2.0);
+        assert_eq!(h.follow_rows(0.0, 80, 6, true), 2.0);
+        assert!(h.scroll_rows(500.0, false, None));
+        assert_eq!(h.row_scroller().target(), 74.0);
+        assert!(!h.scroll_rows(10.0, false, None));
+        h.reset_rows();
+        assert!(!h.held());
+        assert_eq!(h.row_offset(), 0.0);
+        h.follow_rows(30.0, 80, 6, true);
+        h.step_rows(0.1);
+        assert_eq!(h.row_offset(), 30.0);
     }
 
     #[test]
