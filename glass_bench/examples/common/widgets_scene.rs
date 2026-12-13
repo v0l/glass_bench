@@ -98,6 +98,22 @@ fn overlays(t: &mut Tree, narrow: bool, with_dialog: bool) {
     t.end();
 }
 
+pub fn paint_over_backdrop(ui: &mut Ui, w: f32, h: f32) -> Painter {
+    let mut p = Painter::new(w, h);
+    let th = ui.look.theme;
+    backdrop_gradient(
+        &mut p,
+        Rect::new(0.0, 0.0, w, h),
+        th.ink,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    p.snapshot_backdrop();
+    ui.paint(&mut p);
+    p
+}
+
 pub fn browse_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {
     let sc = if w < 700.0 {
         Scale::fit(w, h, h, w)
@@ -147,19 +163,7 @@ pub fn browse_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {
     for _ in 0..3 {
         ui.frame(&mut nav, &[], 1.0 / 60.0, r, &mut build);
     }
-    let mut p = Painter::new(w, h);
-    let th = ui.look.theme;
-    backdrop_gradient(
-        &mut p,
-        Rect::new(0.0, 0.0, w, h),
-        th.ink,
-        th.accent.alpha(0.35),
-        th.ink,
-        100.0,
-    );
-    p.snapshot_backdrop();
-    ui.paint(&mut p);
-    p
+    paint_over_backdrop(&mut ui, w, h)
 }
 
 pub fn drawer_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {
@@ -236,17 +240,5 @@ pub fn widgets_scene(r: &mut Renderer, look: Look, w: f32, h: f32, dialog: bool)
     for _ in 0..3 {
         ui.frame(&mut nav, &[], 1.0 / 60.0, r, &mut build);
     }
-    let mut p = Painter::new(w, h);
-    let th = ui.look.theme;
-    backdrop_gradient(
-        &mut p,
-        Rect::new(0.0, 0.0, w, h),
-        th.ink,
-        th.accent.alpha(0.35),
-        th.ink,
-        100.0,
-    );
-    p.snapshot_backdrop();
-    ui.paint(&mut p);
-    p
+    paint_over_backdrop(&mut ui, w, h)
 }

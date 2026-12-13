@@ -31,4 +31,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features -- --test-threads=1
 bash scripts/check-parts.sh
+bash scripts/check-duplicates.sh
 ```
+
+`scripts/check-duplicates.sh` blocks new clones and second definitions of a role, see `docs/dupcheck.md`. The baseline in `scripts/duplicates/` may only shrink.
