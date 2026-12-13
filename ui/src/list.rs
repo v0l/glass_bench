@@ -159,6 +159,22 @@ pub fn scroll_thumb(
     ))
 }
 
+pub fn paint_list_scroll_bar(
+    p: &mut Painter,
+    s: &Skin,
+    area: Rect,
+    metrics: &ListMetrics,
+    offset: f32,
+    alpha: f32,
+) {
+    let t = &s.theme.list;
+    if alpha > 0.0
+        && let Some(thumb) = scroll_thumb(t, area, metrics, offset)
+    {
+        p.fill(thumb, thumb.w * 0.5, s.paper(t.bar_alpha * alpha));
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct ScrollState {
     tokens: ListTokens,
@@ -444,11 +460,6 @@ pub fn list_view(
         );
     }
     p.pop_clip();
-    let fade = scroll.bar_alpha();
-    if fade > 0.0
-        && let Some(thumb) = scroll_thumb(t, view.area, &view.metrics, scroll.offset())
-    {
-        p.fill(thumb, thumb.w * 0.5, s.paper(t.bar_alpha * fade));
-    }
+    paint_list_scroll_bar(p, s, view.area, &view.metrics, scroll.offset(), scroll.bar_alpha());
     range
 }

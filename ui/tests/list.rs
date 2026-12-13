@@ -446,6 +446,23 @@ fn thumb_tracks_the_offset_and_keeps_a_minimum_size() {
     assert!(scroll_thumb(&t, area, &few, 0.0).is_none());
 }
 
+#[test]
+fn a_list_bar_paints_for_an_app_list_and_not_when_faded_or_short() {
+    let skin = Skin::new(theme());
+    let m = metrics(34.0);
+    let area = Rect::new(0.0, 0.0, 400.0, 500.0);
+    let mut shown = Painter::new(500.0, 600.0);
+    paint_list_scroll_bar(&mut shown, &skin, area, &m, 100.0, 1.0);
+    assert!(shown.item_count() > 0);
+    let mut faded = Painter::new(500.0, 600.0);
+    paint_list_scroll_bar(&mut faded, &skin, area, &m, 100.0, 0.0);
+    assert_eq!(faded.item_count(), 0);
+    let few = ListMetrics::new(3, 34.0, 0.0, 0);
+    let mut short = Painter::new(500.0, 600.0);
+    paint_list_scroll_bar(&mut short, &skin, area, &few, 0.0, 1.0);
+    assert_eq!(short.item_count(), 0);
+}
+
 fn view<'a>(area: Rect, m: ListMetrics, cols: &'a [ColumnWidth]) -> ListView<'a> {
     ListView {
         area,
