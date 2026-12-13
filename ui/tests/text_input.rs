@@ -53,6 +53,21 @@ fn the_caret_reaches_three_to_one_against_the_focused_fill_in_every_theme() {
 }
 
 #[test]
+fn paper_and_ink_are_opaque_in_every_shipped_theme() {
+    let flat = include_str!("themes/flat.toml");
+    let rounded = include_str!("themes/rounded.toml");
+    for t in [
+        Theme::cinema(),
+        Theme::daylight(),
+        Theme::from_toml(Theme::cinema(), flat).unwrap(),
+        Theme::from_toml(Theme::cinema(), rounded).unwrap(),
+    ] {
+        assert_eq!(t.paper.a, 1.0, "{}", t.name);
+        assert_eq!(t.ink.a, 1.0, "{}", t.name);
+    }
+}
+
+#[test]
 fn caret_blinks_and_resets_on_typing() {
     let t = Theme::cinema();
     let mut s = TextInputState::new(&t);
@@ -386,17 +401,21 @@ mod caret_token {
     #[test]
     fn the_default_caret_token_is_the_theme_ink() {
         let t = Theme::cinema();
-        assert_eq!(t.text_input.caret, CaretColour::Ink);
+        assert_eq!(t.text_input.caret, CaretColour::Auto);
         assert_eq!(text_input_caret_color(&t), t.ink.alpha(1.0));
     }
 
     #[test]
     fn the_paper_caret_is_light_on_a_dark_field_and_the_default_is_not() {
         let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
-        let default = shot(&mut r, dark_field_theme(CaretColour::Ink));
+        let default = shot(&mut r, dark_field_theme(CaretColour::Auto));
         let paper = shot(&mut r, dark_field_theme(CaretColour::Paper));
         assert!(lum(paper.caret_pixel()) > 600, "{:?}", paper.caret_pixel());
-        assert!(lum(default.caret_pixel()) < 200, "{:?}", default.caret_pixel());
+        assert!(
+            lum(default.caret_pixel()) < 200,
+            "{:?}",
+            default.caret_pixel()
+        );
     }
 
     #[test]

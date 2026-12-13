@@ -661,19 +661,20 @@ pub struct ToastTokens {
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum CaretColour {
     #[default]
+    Auto,
     Ink,
     Paper,
     Explicit(Color),
 }
 
 impl CaretColour {
-    pub fn resolve(self, ink: Color, paper: Color) -> Color {
+    pub fn resolve(self, auto: Color, ink: Color, paper: Color) -> Color {
         match self {
+            CaretColour::Auto => auto,
             CaretColour::Ink => ink,
             CaretColour::Paper => paper,
             CaretColour::Explicit(c) => c,
         }
-        .alpha(1.0)
     }
 }
 
@@ -913,7 +914,7 @@ impl Theme {
                 pad: 16.0,
                 radius: 24.0,
                 text_size: 24.0,
-                caret: CaretColour::Ink,
+                caret: CaretColour::Auto,
                 caret_width: 2.0,
                 caret_margin: 4.0,
                 blink_period: 1.06,

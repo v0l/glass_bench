@@ -2060,12 +2060,11 @@ impl Ui {
                                 self.ops.push(DrawOp::Rect {
                                     rect: g.caret,
                                     radius: 1.0,
-                                    color: self
-                                        .look
-                                        .theme
-                                        .text_input
-                                        .caret
-                                        .resolve(self.look.theme.paper, self.look.theme.paper),
+                                    color: self.look.theme.text_input.caret.resolve(
+                                        self.look.theme.paper,
+                                        self.look.theme.ink,
+                                        self.look.theme.paper,
+                                    ),
                                 });
                             }
                             self.ops.push(DrawOp::PopClip);
@@ -2079,12 +2078,11 @@ impl Ui {
                                 self.ops.push(DrawOp::Rect {
                                     rect: g.caret,
                                     radius: 1.0,
-                                    color: self
-                                        .look
-                                        .theme
-                                        .text_input
-                                        .caret
-                                        .resolve(self.look.theme.paper, self.look.theme.paper),
+                                    color: self.look.theme.text_input.caret.resolve(
+                                        self.look.theme.paper,
+                                        self.look.theme.ink,
+                                        self.look.theme.paper,
+                                    ),
                                 });
                             }
                         }

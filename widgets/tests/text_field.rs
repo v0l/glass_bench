@@ -191,3 +191,57 @@ fn typing_letters_in_a_field_never_triggers_type_ahead_focus() {
     assert_eq!(h.focus(), Some(Id::new("name")));
     assert_eq!(h.ui.field_text(Id::new("name")), "z");
 }
+
+mod caret_token {
+    use super::*;
+    use glass_bench_core::Color;
+    use glass_bench_ui::CaretColour;
+    use glass_bench_widgets::DrawOp;
+
+    fn caret_colour(caret: CaretColour) -> (Color, Color, Color) {
+        let mut look = Look::cinema();
+        look.theme.text_input.caret = caret;
+        let (ink, paper) = (look.theme.ink, look.theme.paper);
+        let mut h = Harness::new(look, 900.0, 700.0);
+        let mut build = |t: &mut Tree, _: &Responses, _: &Query| field_screen(t);
+        h.settle(&mut build);
+        h.key(KeyName::Down);
+        h.step(0.016, &mut build);
+        h.key(KeyName::Enter);
+        h.step(0.016, &mut build);
+        h.type_text("abc");
+        h.step(0.016, &mut build);
+        h.ui.paint_ops();
+        let caret = h.ui.field_geometry(name()).unwrap().caret;
+        let c =
+            h.ui.ops
+                .iter()
+                .find_map(|o| match o {
+                    DrawOp::Rect { rect, color, .. } if *rect == caret => Some(*color),
+                    _ => None,
+                })
+                .expect("caret op");
+        (c, ink, paper)
+    }
+
+    #[test]
+    fn auto_draws_the_paper_caret_on_the_dark_field() {
+        let (c, _, paper) = caret_colour(CaretColour::Auto);
+        assert_eq!(c, paper.alpha(1.0));
+    }
+
+    #[test]
+    fn paper_and_ink_mean_the_same_colour_as_on_the_free_function_path() {
+        let (c, _, paper) = caret_colour(CaretColour::Paper);
+        assert_eq!(c, paper.alpha(1.0));
+        let (c, ink, _) = caret_colour(CaretColour::Ink);
+        assert_eq!(c, ink.alpha(1.0));
+    }
+
+    #[test]
+    fn an_explicit_caret_colour_is_drawn_as_given() {
+        let red = Color::hex(0xff0000);
+        let (c, _, _) = caret_colour(CaretColour::Explicit(red));
+        assert_eq!(c, red.alpha(1.0));
+    }
+}

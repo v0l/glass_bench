@@ -77,7 +77,7 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 | text input | radius | 24 | 12 | text_input radius, `theme.text_input.radius` |
 | text input | padding | 16 | 16 | text_input pad, `theme.text_input.pad` |
 | text input | minimum height | 48 | 48 | text_input min height |
-| text input | caret colour | theme ink | theme ink | `theme.text_input.caret`, a `CaretColour` (`Ink`, `Paper` or `Explicit`), never changes the text colour |
+| text input | caret colour | `Auto` | `Auto` | `theme.text_input.caret`, a `CaretColour`. `Auto` is the colour each path drew before: the theme ink on the free function field (light field), the theme paper on the widget layer field (dark field). `Ink`, `Paper` and `Explicit` mean the same colour on both paths. It never changes the text colour |
 | segmented | cell radius | pill | pill | segmented radius, `theme.segmented.radius` |
 | segmented | track radius | cell radius plus track padding | same | segmented radius |
 | segmented | ring width | 1.5 | 1.5 | segmented border, `theme.segmented.border` |
