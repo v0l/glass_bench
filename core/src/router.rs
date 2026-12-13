@@ -231,6 +231,15 @@ pub trait Surface {
     fn field_mut(&mut self) -> Option<&mut TextField> {
         None
     }
+    fn edit(&mut self, e: Edit) -> bool {
+        match self.field_mut() {
+            Some(f) => {
+                f.apply(e);
+                true
+            }
+            None => false,
+        }
+    }
     fn submit(&mut self) -> Reaction {
         Reaction::Ignored
     }
@@ -357,8 +366,8 @@ pub fn scroll(layers: &mut Layers, at: Point, dx: f32, dy: f32, touch: bool) -> 
 pub fn edit(layers: &mut Layers, text: &mut TextFocus, e: Edit) -> Routed {
     let _ = text;
     for l in layers.iter_mut() {
-        if let Some(f) = l.field_mut() {
-            f.apply(e);
+        if l.field().is_some() {
+            l.edit(e);
             return Routed::Handled;
         }
         if l.modal() {
@@ -745,6 +754,39 @@ mod tests {
         h.follow_rows(30.0, 80, 6, true);
         h.step_rows(0.1);
         assert_eq!(h.row_offset(), 30.0);
+    }
+
+    #[test]
+    fn an_edit_reaches_the_surface_that_owns_the_field_through_its_edit_hook() {
+        struct Owner(Vec<Edit>, TextField, Hits);
+        impl Surface for Owner {
+            fn hits(&self) -> &Hits {
+                &self.2
+            }
+            fn focus_at(&mut self, _: usize, _: usize, _: FocusVia) -> bool {
+                false
+            }
+            fn navigate(&mut self, _: Nav) -> bool {
+                false
+            }
+            fn press(&mut self, _: Key) -> Reaction {
+                Reaction::Ignored
+            }
+            fn field(&self) -> Option<&TextField> {
+                Some(&self.1)
+            }
+            fn edit(&mut self, e: Edit) -> bool {
+                self.0.push(e);
+                true
+            }
+        }
+        let mut o = Owner(Vec::new(), TextField::new(5), Hits::default());
+        {
+            let mut layers: Vec<&mut dyn Surface> = vec![&mut o];
+            let r = edit(&mut layers, &mut TextFocus::new(), Edit::SelectAll);
+            assert_eq!(r, Routed::Handled);
+        }
+        assert_eq!(o.0, vec![Edit::SelectAll]);
     }
 
     #[test]
