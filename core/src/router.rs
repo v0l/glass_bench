@@ -394,6 +394,56 @@ pub fn submit(layers: &mut Layers) -> Routed {
     Routed::Nothing
 }
 
+fn field_index_at(layer: &dyn Surface, p: Point) -> Option<usize> {
+    let geom = layer.hits().field_geom()?;
+    let field = layer.field()?;
+    Some(field.index_from_display(geom.display_index_at(p.x)))
+}
+
+fn field_layer<'a, 'b>(layers: &'a mut Layers<'b>) -> Option<&'a mut (dyn Surface + 'b)> {
+    layers
+        .iter_mut()
+        .find(|l| l.field().is_some())
+        .map(|l| &mut **l)
+}
+
+pub fn field_press(layers: &mut Layers, p: Point, clicks: u8) -> Routed {
+    let Some(l) = field_layer(layers) else {
+        return Routed::Nothing;
+    };
+    let inside = l
+        .hits()
+        .field_geom()
+        .is_some_and(|g| g.rect.contains(p.x, p.y));
+    let Some(index) = field_index_at(&*l, p).filter(|_| inside) else {
+        return Routed::Nothing;
+    };
+    l.edit(Edit::Caret {
+        index,
+        extend: false,
+    });
+    match clicks {
+        2 => l.edit(Edit::SelectWord),
+        3 => l.edit(Edit::SelectAll),
+        _ => false,
+    };
+    Routed::Handled
+}
+
+pub fn field_drag(layers: &mut Layers, p: Point) -> Routed {
+    let Some(l) = field_layer(layers) else {
+        return Routed::Nothing;
+    };
+    let Some(index) = field_index_at(&*l, p) else {
+        return Routed::Nothing;
+    };
+    l.edit(Edit::Caret {
+        index,
+        extend: true,
+    });
+    Routed::Handled
+}
+
 pub fn type_ahead(layers: &mut Layers, c: char) -> Routed {
     handled(top(layers).map(|l| l.type_ahead(c)))
 }
@@ -595,6 +645,43 @@ mod tests {
             assert_eq!(submit(&mut layers), Routed::Submitted);
         }
         assert!(page.field.is_none());
+    }
+
+    #[test]
+    fn a_press_in_the_field_places_the_caret_and_a_double_press_selects_a_word() {
+        let mut page = Page::new(1);
+        let mut f = TextField::new(40);
+        f.set_text("abc def");
+        page.field = Some(f);
+        page.hits.set_field(FieldGeom {
+            rect: Rect::new(0.0, 300.0, 200.0, 40.0),
+            text_x: 10.0,
+            caret_x: 10.0,
+            edges: (0..=7).map(|i| (i, i as f32 * 10.0)).collect(),
+        });
+        let mut layers: Vec<&mut dyn Surface> = vec![&mut page];
+        assert_eq!(
+            field_press(&mut layers, pt(500.0, 310.0), 1),
+            Routed::Nothing
+        );
+        assert_eq!(
+            field_press(&mut layers, pt(10.0 + 51.0, 310.0), 1),
+            Routed::Handled
+        );
+        assert_eq!(layers[0].field().unwrap().caret(), 5);
+        assert_eq!(
+            field_press(&mut layers, pt(10.0 + 51.0, 310.0), 2),
+            Routed::Handled
+        );
+        assert_eq!(
+            layers[0].field().unwrap().copy_text().as_deref(),
+            Some("def")
+        );
+        assert_eq!(
+            field_drag(&mut layers, pt(10.0 + 71.0, 310.0)),
+            Routed::Handled
+        );
+        assert_eq!(layers[0].field().unwrap().caret(), 7);
     }
 
     #[test]

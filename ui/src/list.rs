@@ -460,6 +460,13 @@ pub fn list_view(
         );
     }
     p.pop_clip();
-    paint_list_scroll_bar(p, s, view.area, &view.metrics, scroll.offset(), scroll.bar_alpha());
+    paint_list_scroll_bar(
+        p,
+        s,
+        view.area,
+        &view.metrics,
+        scroll.offset(),
+        scroll.bar_alpha(),
+    );
     range
 }
