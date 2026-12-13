@@ -136,6 +136,12 @@ pub fn glass_row_style(theme: &Theme) -> SurfaceStyle {
     style
 }
 
+impl Default for Look {
+    fn default() -> Look {
+        Look::from_theme(crate::theme::default_theme())
+    }
+}
+
 impl Look {
     pub fn cinema() -> Look {
         Look::from_theme(Theme::cinema())

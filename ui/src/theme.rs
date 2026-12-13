@@ -1,3 +1,5 @@
+use std::sync::{LazyLock, Mutex, RwLock};
+
 use glass_bench_core::Color;
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -59,6 +61,14 @@ impl FrameStyle {
 }
 
 impl FrameStyleOverride {
+    pub const NONE: FrameStyleOverride = FrameStyleOverride {
+        radius: None,
+        pad: None,
+        gap: None,
+        border: None,
+        min_height: None,
+    };
+
     pub fn then(self, o: FrameStyleOverride) -> FrameStyleOverride {
         FrameStyleOverride {
             radius: o.radius.or(self.radius),
@@ -67,6 +77,182 @@ impl FrameStyleOverride {
             border: o.border.or(self.border),
             min_height: o.min_height.or(self.min_height),
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Framed {
+    Panel,
+    Card,
+    Skeleton,
+    ListRow,
+    TextInput,
+    Segmented,
+    SliderTrack,
+    Toast,
+    Settings,
+    ChartBar,
+}
+
+impl Framed {
+    pub const ALL: [Framed; 10] = [
+        Framed::Panel,
+        Framed::Card,
+        Framed::Skeleton,
+        Framed::ListRow,
+        Framed::TextInput,
+        Framed::Segmented,
+        Framed::SliderTrack,
+        Framed::Toast,
+        Framed::Settings,
+        Framed::ChartBar,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Framed::Panel => "panel",
+            Framed::Card => "card",
+            Framed::Skeleton => "skeleton",
+            Framed::ListRow => "list_row",
+            Framed::TextInput => "text_input",
+            Framed::Segmented => "segmented",
+            Framed::SliderTrack => "slider_track",
+            Framed::Toast => "toast",
+            Framed::Settings => "settings",
+            Framed::ChartBar => "chart_bar",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Framed> {
+        Framed::ALL.iter().copied().find(|f| f.name() == s)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct FrameOverrides {
+    pub panel: FrameStyleOverride,
+    pub card: FrameStyleOverride,
+    pub skeleton: FrameStyleOverride,
+    pub list_row: FrameStyleOverride,
+    pub text_input: FrameStyleOverride,
+    pub segmented: FrameStyleOverride,
+    pub slider_track: FrameStyleOverride,
+    pub toast: FrameStyleOverride,
+    pub settings: FrameStyleOverride,
+    pub chart_bar: FrameStyleOverride,
+}
+
+impl FrameOverrides {
+    pub const NONE: FrameOverrides = FrameOverrides {
+        panel: FrameStyleOverride::NONE,
+        card: FrameStyleOverride::NONE,
+        skeleton: FrameStyleOverride::NONE,
+        list_row: FrameStyleOverride::NONE,
+        text_input: FrameStyleOverride::NONE,
+        segmented: FrameStyleOverride::NONE,
+        slider_track: FrameStyleOverride::NONE,
+        toast: FrameStyleOverride::NONE,
+        settings: FrameStyleOverride::NONE,
+        chart_bar: FrameStyleOverride::NONE,
+    };
+
+    pub fn get(&self, part: Framed) -> &FrameStyleOverride {
+        match part {
+            Framed::Panel => &self.panel,
+            Framed::Card => &self.card,
+            Framed::Skeleton => &self.skeleton,
+            Framed::ListRow => &self.list_row,
+            Framed::TextInput => &self.text_input,
+            Framed::Segmented => &self.segmented,
+            Framed::SliderTrack => &self.slider_track,
+            Framed::Toast => &self.toast,
+            Framed::Settings => &self.settings,
+            Framed::ChartBar => &self.chart_bar,
+        }
+    }
+
+    pub fn get_mut(&mut self, part: Framed) -> &mut FrameStyleOverride {
+        match part {
+            Framed::Panel => &mut self.panel,
+            Framed::Card => &mut self.card,
+            Framed::Skeleton => &mut self.skeleton,
+            Framed::ListRow => &mut self.list_row,
+            Framed::TextInput => &mut self.text_input,
+            Framed::Segmented => &mut self.segmented,
+            Framed::SliderTrack => &mut self.slider_track,
+            Framed::Toast => &mut self.toast,
+            Framed::Settings => &mut self.settings,
+            Framed::ChartBar => &mut self.chart_bar,
+        }
+    }
+}
+
+pub const PILL: f32 = f32::INFINITY;
+
+pub fn corner(radius: f32, pill: f32) -> f32 {
+    if radius.is_infinite() { pill } else { radius }
+}
+
+static DEFAULT_THEME: LazyLock<RwLock<Theme>> = LazyLock::new(|| RwLock::new(Theme::cinema()));
+static DEFAULT_THEME_TEST: Mutex<()> = Mutex::new(());
+
+pub fn default_theme() -> Theme {
+    *DEFAULT_THEME.read().unwrap_or_else(|e| e.into_inner())
+}
+
+pub fn set_default_theme(theme: Theme) {
+    *DEFAULT_THEME.write().unwrap_or_else(|e| e.into_inner()) = theme;
+}
+
+pub fn set_default_frame(frame: FrameStyle) {
+    let mut g = DEFAULT_THEME.write().unwrap_or_else(|e| e.into_inner());
+    *g = g.with_frame(frame);
+}
+
+struct Restore(Theme);
+
+impl Drop for Restore {
+    fn drop(&mut self) {
+        set_default_theme(self.0);
+    }
+}
+
+pub fn with_default_theme<R>(theme: Theme, f: impl FnOnce() -> R) -> R {
+    let _lock = if HOLDING.with(|h| h.get()) {
+        None
+    } else {
+        let g = DEFAULT_THEME_TEST
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        HOLDING.with(|h| h.set(true));
+        Some(Held(g))
+    };
+    let _restore = Restore(default_theme());
+    set_default_theme(theme);
+    f()
+}
+
+thread_local! {
+    static HOLDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+struct Held(#[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        HOLDING.with(|h| h.set(false));
+    }
+}
+
+impl Default for Theme {
+    fn default() -> Theme {
+        default_theme()
+    }
+}
+
+impl Default for Skin {
+    fn default() -> Skin {
+        Skin::new(default_theme())
     }
 }
 
@@ -270,12 +456,15 @@ pub struct SegmentedTokens {
     pub select_damping: f32,
     pub scroll_stiffness: f32,
     pub scroll_damping: f32,
+    pub radius: f32,
+    pub border: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SliderTokens {
     pub min_height: f32,
     pub track_h: f32,
+    pub track_radius: f32,
     pub thumb_d: f32,
     pub ring_grow: f32,
     pub ring_width: f32,
@@ -336,6 +525,34 @@ pub struct ChartTokens {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PanelTokens {
+    pub pad_share: f32,
+    pub pad_min: f32,
+    pub pad_grow: f32,
+    pub margin: f32,
+    pub min_w: f32,
+    pub min_h: f32,
+    pub gap: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SettingsTokens {
+    pub row_h: f32,
+    pub gap: f32,
+    pub column_share: f32,
+    pub column_min: f32,
+    pub column_max: f32,
+    pub column_gap: f32,
+    pub search_gap: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ToastTokens {
+    pub radius: f32,
+    pub pad: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextInputTokens {
     pub min_height: f32,
     pub pad: f32,
@@ -366,6 +583,11 @@ pub struct Theme {
     pub slider: SliderTokens,
     pub text_input: TextInputTokens,
     pub chart: ChartTokens,
+    pub panel: PanelTokens,
+    pub settings: SettingsTokens,
+    pub toast: ToastTokens,
+    pub frame: FrameStyle,
+    pub frames: FrameOverrides,
     pub radii: Radii,
     pub type_scale: TypeScale,
     pub spacing: Spacing,
@@ -526,10 +748,13 @@ impl Theme {
                 select_damping: 34.0,
                 scroll_stiffness: 320.0,
                 scroll_damping: 36.0,
+                radius: PILL,
+                border: 1.5,
             },
             slider: SliderTokens {
                 min_height: 44.0,
                 track_h: 8.0,
+                track_radius: PILL,
                 thumb_d: 28.0,
                 ring_grow: 6.0,
                 ring_width: 3.0,
@@ -600,6 +825,86 @@ impl Theme {
                 bar_radius: 8.0,
                 bar_alpha: 0.7,
             },
+            panel: PanelTokens {
+                pad_share: 0.05,
+                pad_min: 16.0,
+                pad_grow: 20.0,
+                margin: 24.0,
+                min_w: 120.0,
+                min_h: 80.0,
+                gap: 16.0,
+            },
+            settings: SettingsTokens {
+                row_h: 56.0,
+                gap: 6.0,
+                column_share: 0.28,
+                column_min: 200.0,
+                column_max: 360.0,
+                column_gap: 24.0,
+                search_gap: 12.0,
+            },
+            toast: ToastTokens {
+                radius: PILL,
+                pad: 32.0,
+            },
+            frame: FrameStyle {
+                radius: 8.0,
+                pad: Insets::all(14.0),
+                gap: 10.0,
+                border: 1.5,
+                min_height: 44.0,
+            },
+            frames: FrameOverrides {
+                panel: FrameStyleOverride {
+                    radius: Some(44.0),
+                    pad: Some(Insets::all(16.0)),
+                    gap: Some(16.0),
+                    border: None,
+                    min_height: Some(80.0),
+                },
+                card: FrameStyleOverride {
+                    radius: Some(20.0),
+                    pad: None,
+                    gap: Some(8.0),
+                    border: Some(3.0),
+                    min_height: None,
+                },
+                skeleton: FrameStyleOverride {
+                    radius: Some(20.0),
+                    ..FrameStyleOverride::NONE
+                },
+                list_row: FrameStyleOverride::NONE,
+                text_input: FrameStyleOverride {
+                    radius: Some(24.0),
+                    pad: Some(Insets::all(16.0)),
+                    gap: None,
+                    border: None,
+                    min_height: Some(48.0),
+                },
+                segmented: FrameStyleOverride {
+                    radius: Some(PILL),
+                    pad: Some(Insets::all(24.0)),
+                    gap: Some(4.0),
+                    border: None,
+                    min_height: Some(56.0),
+                },
+                slider_track: FrameStyleOverride {
+                    radius: Some(PILL),
+                    gap: Some(12.0),
+                    ..FrameStyleOverride::NONE
+                },
+                toast: FrameStyleOverride {
+                    radius: Some(PILL),
+                    pad: Some(Insets::all(32.0)),
+                    ..FrameStyleOverride::NONE
+                },
+                settings: FrameStyleOverride {
+                    gap: Some(6.0),
+                    min_height: Some(56.0),
+                    ..FrameStyleOverride::NONE
+                },
+                chart_bar: FrameStyleOverride::NONE,
+            },
             radii: Radii {
                 panel: 44.0,
                 card: 20.0,
@@ -660,6 +965,7 @@ impl Theme {
         t.card.dim = 0.12;
         t.hero.body_alpha = 0.85;
         t.spacing.tab_pad = 28.0;
+        t.toast.pad = 28.0;
         t.slider.track_h = 6.0;
         t.slider.thumb_d = 24.0;
         t.slider.fill_alpha = 0.85;
@@ -669,7 +975,74 @@ impl Theme {
         t.chart.grid_alpha = 0.14;
         t.text_input.radius = 12.0;
         t.text_input.selection_alpha = 0.5;
+        t.frames.panel.radius = Some(24.0);
+        t.frames.card.radius = Some(12.0);
+        t.frames.skeleton.radius = Some(12.0);
+        t.frames.text_input.radius = Some(12.0);
+        t.frames.toast.pad = Some(Insets::all(28.0));
+        t.frames.chart_bar.radius = Some(4.0);
         t
+    }
+
+    pub fn with_frame(mut self, frame: FrameStyle) -> Theme {
+        self.frame = frame;
+        self.frames = FrameOverrides::NONE;
+        self.resolve()
+    }
+
+    pub fn with_frame_override(mut self, part: Framed, o: FrameStyleOverride) -> Theme {
+        let slot = self.frames.get_mut(part);
+        *slot = slot.then(o);
+        self.resolve()
+    }
+
+    pub fn frame_for(&self, part: Framed) -> FrameStyle {
+        self.frame.override_with(*self.frames.get(part))
+    }
+
+    pub fn resolve(mut self) -> Theme {
+        let f = |p: Framed| self.frame_for(p);
+        let panel = f(Framed::Panel);
+        let card = f(Framed::Card);
+        let skeleton = f(Framed::Skeleton);
+        let row = f(Framed::ListRow);
+        let input = f(Framed::TextInput);
+        let seg = f(Framed::Segmented);
+        let track = f(Framed::SliderTrack);
+        let toast = f(Framed::Toast);
+        let settings = f(Framed::Settings);
+        let bar = f(Framed::ChartBar);
+        self.radii.panel = panel.radius;
+        self.panel.pad_min = panel.pad.left;
+        self.panel.gap = panel.gap;
+        self.panel.min_h = panel.min_height;
+        self.glass.ring_width = panel.border;
+        self.radii.card = card.radius;
+        self.card.chip_inset = card.pad.left;
+        self.card.pill_inset = card.pad.left;
+        self.card.pill_gap = card.gap;
+        self.card.edge_ring_width = card.border;
+        self.radii.skeleton = skeleton.radius;
+        self.list.row_radius = row.radius;
+        self.list.cell_pad = row.pad.left;
+        self.list.cell_gap = row.gap;
+        self.text_input.radius = input.radius;
+        self.text_input.pad = input.pad.left;
+        self.text_input.min_height = input.min_height;
+        self.segmented.radius = seg.radius;
+        self.segmented.pad = seg.pad.left;
+        self.segmented.gap = seg.gap;
+        self.segmented.border = seg.border;
+        self.segmented.height = seg.min_height;
+        self.slider.track_radius = track.radius;
+        self.slider.gap = track.gap;
+        self.slider.min_height = track.min_height;
+        self.toast.radius = toast.radius;
+        self.toast.pad = toast.pad.left;
+        self.settings.gap = settings.gap;
+        self.settings.row_h = settings.min_height;
+        self.chart.bar_radius = bar.radius;
+        self
     }
 
     pub fn with_high_contrast(mut self, on: bool) -> Theme {
