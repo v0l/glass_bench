@@ -1,5 +1,8 @@
-use std::sync::{LazyLock, Mutex, RwLock};
+use glass_bench_core::prelude::*;
+#[cfg(feature = "std")]
+use std::sync::Mutex;
 
+use crate::sync::{Lazy, Shared};
 use glass_bench_core::Color;
 
 use crate::effects::{Colors, Tone};
@@ -520,20 +523,21 @@ struct Defaults {
     look: Option<Look>,
 }
 
-static DEFAULT_THEME: LazyLock<RwLock<Defaults>> = LazyLock::new(|| {
-    RwLock::new(Defaults {
+static DEFAULT_THEME: Lazy<Shared<Defaults>> = Lazy::new(|| {
+    Shared::new(Defaults {
         theme: Theme::cinema(),
         look: None,
     })
 });
+#[cfg(feature = "std")]
 static DEFAULT_THEME_TEST: Mutex<()> = Mutex::new(());
 
 fn defaults() -> Defaults {
-    *DEFAULT_THEME.read().unwrap_or_else(|e| e.into_inner())
+    *DEFAULT_THEME.read()
 }
 
 fn set_defaults(d: Defaults) {
-    *DEFAULT_THEME.write().unwrap_or_else(|e| e.into_inner()) = d;
+    *DEFAULT_THEME.write() = d;
 }
 
 pub fn default_theme() -> Theme {
@@ -541,10 +545,7 @@ pub fn default_theme() -> Theme {
 }
 
 pub fn read_default_theme<R>(f: impl FnOnce(&Theme) -> R) -> R {
-    f(&DEFAULT_THEME
-        .read()
-        .unwrap_or_else(|e| e.into_inner())
-        .theme)
+    f(&DEFAULT_THEME.read().theme)
 }
 
 pub fn default_look() -> Look {
@@ -568,7 +569,7 @@ pub fn set_default_look(look: Look) {
 }
 
 pub fn set_default_frame(frame: FrameStyle) {
-    let mut g = DEFAULT_THEME.write().unwrap_or_else(|e| e.into_inner());
+    let mut g = DEFAULT_THEME.write();
     let theme = g.theme.with_frame(frame);
     g.theme = theme;
     if let Some(look) = g.look.as_mut() {
@@ -584,6 +585,7 @@ impl Drop for Restore {
     }
 }
 
+#[cfg(feature = "std")]
 fn with_defaults<R>(d: Defaults, f: impl FnOnce() -> R) -> R {
     let _lock = if HOLDING.with(|h| h.get()) {
         None
@@ -592,6 +594,13 @@ fn with_defaults<R>(d: Defaults, f: impl FnOnce() -> R) -> R {
         HOLDING.with(|h| h.set(true));
         Some(Held(g))
     };
+    let _restore = Restore(defaults());
+    set_defaults(d);
+    f()
+}
+
+#[cfg(not(feature = "std"))]
+fn with_defaults<R>(d: Defaults, f: impl FnOnce() -> R) -> R {
     let _restore = Restore(defaults());
     set_defaults(d);
     f()
@@ -611,12 +620,15 @@ pub fn with_default_look<R>(look: Look, f: impl FnOnce() -> R) -> R {
     )
 }
 
-thread_local! {
+#[cfg(feature = "std")]
+std::thread_local! {
     static HOLDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+#[cfg(feature = "std")]
 struct Held(#[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
 
+#[cfg(feature = "std")]
 impl Drop for Held {
     fn drop(&mut self) {
         HOLDING.with(|h| h.set(false));

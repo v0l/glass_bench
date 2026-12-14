@@ -1,5 +1,6 @@
+use glass_bench_core::prelude::*;
 use glass_bench_core::{Color, Rect};
-use glass_bench_render::{Painter, Renderer, TextAlign, TextStyle, TextureId};
+use glass_bench_paint::{Painter, TextMeasurer, TextAlign, TextStyle, TextureId};
 
 use crate::components::pill;
 use crate::theme::Skin;
@@ -53,14 +54,14 @@ impl CardLook {
 
 #[allow(clippy::too_many_arguments)]
 pub fn card(
-    r: &mut Renderer,
+    r: &mut dyn TextMeasurer,
     p: &mut Painter,
     s: &Skin,
     rect: Rect,
     art: &CardArt,
     look: &CardLook,
     clock: f32,
-    extra: &mut dyn FnMut(&mut Renderer, &mut Painter),
+    extra: &mut dyn FnMut(&mut dyn TextMeasurer, &mut Painter),
 ) {
     let c = &s.theme.card;
     let ts = &s.theme.type_scale;
@@ -301,7 +302,7 @@ pub fn card(
 }
 
 pub fn corner_pills(
-    r: &mut Renderer,
+    r: &mut dyn TextMeasurer,
     p: &mut Painter,
     s: &Skin,
     rect: Rect,
@@ -351,11 +352,11 @@ pub struct HeroArgs<'a> {
 }
 
 pub fn hero_text(
-    r: &mut Renderer,
+    r: &mut dyn TextMeasurer,
     p: &mut Painter,
     s: &Skin,
     a: &HeroArgs,
-    extra: &mut dyn FnMut(&mut Renderer, &mut Painter, f32) -> f32,
+    extra: &mut dyn FnMut(&mut dyn TextMeasurer, &mut Painter, f32) -> f32,
 ) -> f32 {
     let h = &s.theme.hero;
     let ts = &s.theme.type_scale;

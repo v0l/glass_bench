@@ -1,3 +1,4 @@
+use glass_bench_core::prelude::*;
 use glass_bench_core::Rect;
 use glass_bench_core::focus::{Align as FocusAlign, FocusGrid, Jump, Key, RowSpec};
 use glass_bench_core::input::{Command, Context, Event, Input as CoreInput, Point};
@@ -10,7 +11,7 @@ use glass_bench_core::scroll::{
 use glass_bench_core::text_field::{Edit, TextField};
 use glass_bench_core::text_focus::{KeyboardHint, TextFocus};
 use glass_bench_core::{Color, Scale};
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextAlign, TextStyle};
 
 use crate::id::Id;
 use crate::layout::{Layout, Measurer, Metrics, Offsets};
@@ -704,7 +705,7 @@ impl Ui {
         meas: &mut dyn Measurer,
         build: &mut dyn FnMut(&mut Tree, &Responses, &Query),
     ) {
-        let mut tree = std::mem::take(&mut self.tree);
+        let mut tree = core::mem::take(&mut self.tree);
         let (w, h) = (self.scale.width_dp, self.scale.height_dp);
         tree.begin(w, h, self.safe);
         let sp = &self.look.theme.spacing;
@@ -1842,9 +1843,9 @@ impl Ui {
         self.cost = Cost::default();
         let m = Metrics::of(&self.look.theme);
         let n_nodes = self.tree.nodes.len();
-        let mut clip_end = std::mem::take(&mut self.clip_end);
-        let mut scale_end = std::mem::take(&mut self.scale_end);
-        let mut alpha_end = std::mem::take(&mut self.alpha_end);
+        let mut clip_end = core::mem::take(&mut self.clip_end);
+        let mut scale_end = core::mem::take(&mut self.scale_end);
+        let mut alpha_end = core::mem::take(&mut self.alpha_end);
         clip_end.clear();
         scale_end.clear();
         alpha_end.clear();
@@ -2313,7 +2314,7 @@ pub fn replay_ops(ops: &[DrawOp], text: &str, p: &mut Painter, factor: f32) {
     p.push_scale_about(0.0, 0.0, factor);
     for op in ops {
         match *op {
-            DrawOp::Fx(c) => glass_bench_ui::effects::replay(std::slice::from_ref(&c), p),
+            DrawOp::Fx(c) => glass_bench_ui::effects::replay(core::slice::from_ref(&c), p),
             DrawOp::Text { x, y, style, s } => {
                 p.text(x, y, &text[s.0 as usize..(s.0 + s.1) as usize], style);
             }

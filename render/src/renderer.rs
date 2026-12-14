@@ -29,6 +29,16 @@ pub trait VideoLayer {
     }
 }
 
+impl glass_bench_paint::TextMeasurer for Renderer {
+    fn measure_text(
+        &mut self,
+        text: &str,
+        style: &glass_bench_paint::TextStyle,
+    ) -> glass_bench_paint::TextMetrics {
+        Renderer::measure_text(self, text, style)
+    }
+}
+
 static GPU_TIMESTAMPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn request_gpu_timestamps(on: bool) {

@@ -1,7 +1,8 @@
+use glass_bench_core::prelude::*;
 use glass_bench_core::Rect;
 use glass_bench_core::input::Command;
 use glass_bench_core::motion::{Spring, SpringConfig};
-use glass_bench_render::{Painter, Renderer, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextMeasurer, TextAlign, TextStyle};
 
 use crate::components::glass;
 use crate::theme::{Skin, Theme, corner};
@@ -176,7 +177,7 @@ impl ToastStack {
     }
 
     pub fn take_events(&mut self) -> Vec<ToastEvent> {
-        std::mem::take(&mut self.events)
+        core::mem::take(&mut self.events)
     }
 
     pub fn step(&mut self, dt: f32) {
@@ -305,7 +306,7 @@ pub fn measure_toasts_with(
         .collect()
 }
 
-pub fn measure_toasts(r: &mut Renderer, s: &Skin, views: &[ToastView]) -> Vec<(f32, f32)> {
+pub fn measure_toasts(r: &mut dyn TextMeasurer, s: &Skin, views: &[ToastView]) -> Vec<(f32, f32)> {
     let t = &s.theme.type_scale;
     let style = TextStyle::new(t.hint, t.medium, s.txt(0.95)).lines(1);
     let bold = TextStyle::new(t.hint, t.bold, s.theme.accent).lines(1);
@@ -345,13 +346,13 @@ pub fn break_lines(
             continue;
         }
         if !cur.is_empty() {
-            lines.push(std::mem::take(&mut cur));
+            lines.push(core::mem::take(&mut cur));
         }
         for ch in word.chars() {
             let mut next = cur.clone();
             next.push(ch);
             if !cur.is_empty() && m.width(&next, size, weight) > avail {
-                lines.push(std::mem::take(&mut cur));
+                lines.push(core::mem::take(&mut cur));
                 cur.push(ch);
             } else {
                 cur = next;

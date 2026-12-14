@@ -1,6 +1,6 @@
 use glass_bench_core::text_field::{Display, TextField};
 use glass_bench_core::{Color, Rect};
-use glass_bench_render::{Painter, Renderer, TextStyle};
+use glass_bench_paint::{Painter, TextMeasurer, TextStyle};
 
 use crate::components::pill_focus;
 use crate::theme::{Skin, TextInputTokens, Theme};
@@ -9,7 +9,7 @@ pub trait TextMeasure {
     fn width(&mut self, text: &str, size: f32, weight: u16) -> f32;
 }
 
-impl TextMeasure for Renderer {
+impl<T: TextMeasurer + ?Sized> TextMeasure for T {
     fn width(&mut self, text: &str, size: f32, weight: u16) -> f32 {
         if text.is_empty() {
             return 0.0;

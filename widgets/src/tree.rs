@@ -1,3 +1,4 @@
+use glass_bench_core::prelude::*;
 use glass_bench_core::Rect;
 
 use crate::id::Id;
@@ -531,7 +532,7 @@ impl Tree {
     }
 
     pub fn label_number_unit(&mut self, value: f32, step: f32, unit: &str) -> B<'_> {
-        use std::fmt::Write;
+        use core::fmt::Write;
         let start = self.text.len() as u32;
         if step.fract() == 0.0 && value.fract() == 0.0 {
             let _ = write!(self.text, "{}", value as i64);

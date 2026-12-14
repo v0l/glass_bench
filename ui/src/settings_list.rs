@@ -1,3 +1,4 @@
+use glass_bench_core::prelude::*;
 use glass_bench_core::Rect;
 use glass_bench_core::focus::Key;
 use glass_bench_core::nav::{BackOutcome, NavStack};
@@ -7,7 +8,7 @@ use glass_bench_core::settings::{
     Category, Hit, Layout, Outcome, Row, RowKind, SettingsModel, Value, layout_for_size,
 };
 use glass_bench_core::text_focus::TextFocus;
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextAlign, TextStyle};
 
 use crate::components::pill_focus;
 use crate::scroll_view::{ScrollController, ScrollOffset, ScrollViewStyle, scroll_view};
@@ -127,7 +128,7 @@ impl SettingsView {
     }
 
     pub fn take_events(&mut self) -> Vec<SettingsEvent> {
-        std::mem::take(&mut self.events)
+        core::mem::take(&mut self.events)
     }
 
     fn wide(&self) -> bool {

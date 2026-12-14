@@ -1,5 +1,6 @@
+use glass_bench_core::prelude::*;
 use glass_bench_core::Rect;
-use glass_bench_render::Renderer;
+use glass_bench_paint::TextMeasurer;
 use glass_bench_ui::Theme;
 
 use crate::id::Id;
@@ -13,13 +14,13 @@ pub trait Measurer {
     }
 }
 
-impl Measurer for Renderer {
+impl<T: TextMeasurer> Measurer for T {
     fn measure(&mut self, text: &str, size: f32, weight: u16, max_w: f32) -> (f32, f32) {
         if text.is_empty() {
             return (0.0, 0.0);
         }
         let mut style =
-            glass_bench_render::TextStyle::new(size, weight, glass_bench_core::Color::WHITE);
+            glass_bench_paint::TextStyle::new(size, weight, glass_bench_core::Color::WHITE);
         if max_w.is_finite() {
             style = style.width(max_w);
         } else {

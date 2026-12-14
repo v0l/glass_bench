@@ -1,3 +1,4 @@
+use glass_bench_core::prelude::*;
 use glass_bench_core::settings::{
     Layout, Outcome, Row, RowKind, SettingsModel, Value, layout_for_size,
 };

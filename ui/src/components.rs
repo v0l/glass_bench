@@ -1,10 +1,11 @@
-use std::collections::HashMap;
+use glass_bench_core::prelude::*;
+use alloc::collections::BTreeMap;
 
 use glass_bench_core::Color;
 use glass_bench_core::Rect;
 use glass_bench_core::focus::{Focus, FocusGrid};
 use glass_bench_core::motion::{Spring, SpringConfig, curve, spring_cfg, time};
-use glass_bench_render::{Painter, Renderer, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextMeasurer, TextAlign, TextStyle};
 
 use crate::theme::{Skin, Theme, corner};
 
@@ -31,7 +32,7 @@ pub fn glass(p: &mut Painter, s: &Skin, rect: Rect, radius: f32, dark: f32) {
             ink: s.theme.ink,
             accent: s.theme.accent,
         },
-        glass_bench_render::Quality::High,
+        glass_bench_paint::Quality::High,
     );
 }
 
@@ -124,7 +125,7 @@ pub fn contrast_ratio(a: Color, b: Color) -> f32 {
 
 #[allow(clippy::too_many_arguments)]
 pub fn tab_bar(
-    r: &mut Renderer,
+    r: &mut dyn TextMeasurer,
     p: &mut Painter,
     s: &Skin,
     tabs: &[&str],
@@ -223,7 +224,7 @@ pub fn tab_bar(
 
 #[allow(clippy::too_many_arguments)]
 pub fn button(
-    r: &mut Renderer,
+    r: &mut dyn TextMeasurer,
     p: &mut Painter,
     s: &Skin,
     label: &str,
@@ -323,7 +324,7 @@ pub fn button(
     w
 }
 
-pub fn pill_width(r: &mut Renderer, s: &Skin, text: &str, size: f32) -> f32 {
+pub fn pill_width(r: &mut dyn TextMeasurer, s: &Skin, text: &str, size: f32) -> f32 {
     let style = TextStyle::new(size, s.theme.type_scale.bold, s.theme.paper)
         .width(2000.0)
         .lines(1);
@@ -346,7 +347,7 @@ pub fn pill_colors(s: &Skin, solid: bool) -> (Color, Color, Color) {
 
 #[allow(clippy::too_many_arguments)]
 pub fn pill(
-    r: &mut Renderer,
+    r: &mut dyn TextMeasurer,
     p: &mut Painter,
     s: &Skin,
     x: f32,
@@ -380,7 +381,7 @@ pub fn pill(
 
 #[allow(clippy::too_many_arguments)]
 pub fn message_fit(
-    r: &mut Renderer,
+    r: &mut dyn TextMeasurer,
     p: &mut Painter,
     s: &Skin,
     x: f32,
@@ -528,7 +529,7 @@ pub fn skeleton_row(
 }
 
 pub fn toast(
-    r: &mut Renderer,
+    r: &mut dyn TextMeasurer,
     p: &mut Painter,
     s: &Skin,
     bounds: Rect,
@@ -600,8 +601,8 @@ pub fn list_rects(area: Rect, count: usize, row_h: f32, gap: f32, scroll: f32) -
 
 #[derive(Default)]
 pub struct FocusAnim {
-    springs: HashMap<(usize, usize), Spring>,
-    shine: HashMap<(usize, usize), f32>,
+    springs: BTreeMap<(usize, usize), Spring>,
+    shine: BTreeMap<(usize, usize), f32>,
     cfg: Option<SpringConfig>,
     shine_seconds: Option<f32>,
     reduced: bool,

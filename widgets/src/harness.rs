@@ -1,3 +1,4 @@
+use glass_bench_core::prelude::*;
 use glass_bench_core::Scale;
 use glass_bench_core::input::{Button, Event, Ime, KeyName, Mods, Point};
 use glass_bench_core::nav::NavStack;
@@ -40,7 +41,7 @@ impl Harness {
         dt: f32,
         build: &mut dyn FnMut(&mut Tree, &crate::response::Responses, &crate::ui::Query),
     ) -> FrameInfo {
-        let events = std::mem::take(&mut self.queue);
+        let events = core::mem::take(&mut self.queue);
         self.last = self
             .ui
             .frame(&mut self.nav, &events, dt, &mut self.meas, build);

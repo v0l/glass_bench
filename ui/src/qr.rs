@@ -1,5 +1,6 @@
+use glass_bench_core::prelude::*;
 use glass_bench_core::{Color, Rect};
-use glass_bench_render::Painter;
+use glass_bench_paint::Painter;
 use qrcode::{Color as Module, EcLevel, QrCode};
 
 pub const QUIET_MODULES: usize = 4;

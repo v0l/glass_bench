@@ -14,9 +14,14 @@ readme = "README.md"
 workspace = true
 
 [dependencies]
-glass_bench_core = { version = "0.1.0", path = "../core" }
-glass_bench_render = { version = "0.1.0", path = "../render" }
-glass_bench_ui = { version = "0.1.0", path = "../ui" }
+glass_bench_core = { version = "0.1.0", path = "../core", default-features = false }
+glass_bench_paint = { version = "0.1.0", path = "../paint", default-features = false }
+glass_bench_ui = { version = "0.1.0", path = "../ui", default-features = false }
+
+[features]
+default = ["std", "qr"]
+std = ["glass_bench_core/std", "glass_bench_paint/std", "glass_bench_ui/std"]
+qr = ["glass_bench_ui/qr"]
 
 [dev-dependencies]
 glass_bench_render = { path = "../render", features = ["bundled-fonts", "kit"] }
