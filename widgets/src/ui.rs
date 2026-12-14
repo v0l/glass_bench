@@ -2270,12 +2270,25 @@ impl Ui {
                 } else {
                     self.look.theme.accent.alpha(0.28 * n.alpha)
                 };
+                let scaled = n.flags & crate::tree::SCALED != 0;
+                let radius = if scaled {
+                    r.h * 0.22
+                } else {
+                    m.small_radius * 2.0
+                };
                 self.ops.push(DrawOp::Rect {
                     rect: r,
-                    radius: m.small_radius * 2.0,
+                    radius,
                     color: fill,
                 });
-                let (size, weight) = m.text(Role::Body);
+                let (size, weight) = if scaled {
+                    (
+                        (r.h * 0.34).round().max(m.text(Role::Hint).0),
+                        m.text(Role::Display).1,
+                    )
+                } else {
+                    m.text(Role::Body)
+                };
                 let tile_ink = if n.value > 0.0 { Color::WHITE } else { paper };
                 let st = TextStyle::new(size, weight, tile_ink.alpha(0.92 * n.alpha))
                     .width(r.w)

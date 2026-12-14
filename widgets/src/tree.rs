@@ -84,6 +84,7 @@ pub const STEP: u16 = 128;
 pub const STEPPER: u16 = 256;
 pub const OFFSET: u16 = 512;
 pub const BADGE: u16 = 1024;
+pub const SCALED: u16 = 2048;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
@@ -894,6 +895,11 @@ impl<'t> B<'t> {
         let n = self.node();
         n.flags |= OFFSET;
         n.value = dp.max(0.0);
+        self
+    }
+
+    pub fn scaled(mut self) -> Self {
+        self.node().flags |= SCALED;
         self
     }
 
