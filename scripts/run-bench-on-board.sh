@@ -9,8 +9,8 @@ remote=/tmp/frame_bench_$$
 scp -q "$bin" "$host:$remote"
 ssh "$host" "chmod +x $remote"
 snapshot() {
+    ssh "$host" "echo '--- $1'"
     ssh "$host" '
-        echo "--- $1"
         for f in /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor \
                  /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq \
                  /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq \
@@ -19,7 +19,7 @@ snapshot() {
         done
         command -v vcgencmd >/dev/null && { vcgencmd get_throttled; vcgencmd measure_temp; vcgencmd measure_clock arm; }
         true
-    ' _ "$1"
+    '
 }
 echo "=== cpuinfo"
 ssh "$host" 'grep -E "model name|Model|Hardware|CPU part|Features|BogoMIPS" /proc/cpuinfo | sort -u; uname -a; nproc'
