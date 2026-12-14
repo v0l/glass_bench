@@ -231,7 +231,14 @@ fn chart_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     ];
     let totals = [120.0, 85.0, 64.0, 32.0, 18.0];
     let rooms = ["Kitchen", "Hall", "Garage", "Study", "Attic"];
-    let line = ChartData::new(&over_time, &months);
+    let line_values = {
+        let mut ring = glass_bench::core::samples::SampleRing::new(over_time.len());
+        for v in over_time {
+            ring.push(v);
+        }
+        ring.ordered()
+    };
+    let line = ChartData::new(&line_values, &months);
     let bars = ChartData::new(&totals, &rooms);
     let a = Rect::new(pad, pad, w - pad * 2.0, half);
     let l = chart_layout(&th, ChartKind::Line, &line, a);

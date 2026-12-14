@@ -28,6 +28,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `nav` | core | screen stack, the one Back rule, focus and scroll restore | gallery.rs scroll_scene | self |
 | `router` | core | hit registry and routing of commands to the top layer | gallery.rs keyboard_scene | self |
 | `scale` | core | dp scale, touch slop, minimum touch target | gallery.rs gallery | self |
+| `samples` | core | ring buffer of samples for live charts | gallery.rs chart_scene | self |
 | `scroll` | core | scroller, anchor rule, leading and trailing insets so the last row reaches the anchor line, overscroll, inertia, snapshot | gallery.rs scroll_scene | self tests/scroll_insets.rs |
 | `settings` | core | settings rows, search, deep link paths | gallery.rs settings_scene | self |
 | `text_field` | core | text, caret, selection, IME, clipboard hooks | gallery.rs input_scene | src/text_field_tests.rs |
