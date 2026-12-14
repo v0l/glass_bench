@@ -225,6 +225,40 @@ pub fn keyboard_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+pub fn transport_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    use glass_bench::ui::{
+        ChipState, SeekSpec, bubble, bubble_rect, chip, chip_label, seek_bar, seek_times,
+    };
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    let pad = (w * 0.04).min(48.0);
+    let side = (w * 0.1).min(104.0);
+    let track = Rect::new(
+        pad + side + 12.0,
+        h * 0.6,
+        w - (pad + side + 12.0) * 2.0,
+        10.0,
+    );
+    let spec = SeekSpec {
+        shown: 0.4,
+        marks: &[0.2, 0.7],
+        accent: skin.theme.accent,
+        focus: true,
+    };
+    let knob = seek_bar(&mut p, skin, track, &spec);
+    seek_times(&mut p, skin, track, "12:04", "-18:30", 26.0, side, 12.0);
+    let rect = bubble_rect(track, track.y, knob.x + knob.w * 0.5, 120.0, 56.0, 40.0);
+    bubble(&mut p, skin, rect, "12:04", 56.0, 30.0);
+    let states = [ChipState::Rest, ChipState::Focus, ChipState::Open];
+    let labels = ["Pause", "Subs", "Audio"];
+    for (i, (state, label)) in states.into_iter().zip(labels).enumerate() {
+        let r = Rect::new(pad + i as f32 * 98.0, h * 0.75, 88.0, 56.0);
+        chip(&mut p, skin, r, state, skin.theme.accent);
+        chip_label(&mut p, skin, r, label, 22.0, state);
+    }
+    p
+}
+
 pub fn key_hints_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     let mut p = Painter::new(w, h);
     backdrop(&mut p, skin, w, h);

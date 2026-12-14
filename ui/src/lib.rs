@@ -16,6 +16,7 @@ pub mod settings_list;
 pub mod slider;
 pub mod theme;
 pub mod toast;
+pub mod transport;
 
 pub use back_pill::*;
 pub use card::*;
@@ -41,3 +42,4 @@ pub use theme::{
     set_default_theme, with_default_look, with_default_theme,
 };
 pub use toast::*;
+pub use transport::*;

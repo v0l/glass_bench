@@ -49,6 +49,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `settings_list` | ui | settings list with category column or stack | gallery.rs settings_scene | tests/settings_list.rs |
 | `slider` | ui | slider and stepper | gallery.rs controls_scene | tests/slider.rs |
 | `theme` | ui | Theme, Skin, tokens, one `FrameStyle` (radius, pad, gap, border, min height) every framed component resolves through `Framed` overrides, the global default theme (`set_default_theme`, `with_default_theme` for tests), `Theme::from_toml` with `[frame]` and `[part.frame]` tables | gallery.rs gallery | tests/themes.rs tests/frame.rs tests/default_theme.rs tests/frame_toml.rs |
+| `transport` | ui | player transport parts: seek track with marks and knob (`seek_bar`, `seek_knob`, `seek_times`), round chip with rest, open and focus states (`chip`, `chip_label`), level bar, scrub bubble (`bubble_rect`, `bubble`) | gallery.rs transport_scene | self |
 | `toast` | ui | toast stack | gallery.rs toast_scene | tests/toast.rs |
 | `effects` | ui | effect stacks per surface state, blend, expand with the painter profile as the quality ladder | gallery.rs widgets_scene | tests/effects.rs tests/parity.rs tests/toml_themes.rs |
 | `look` | ui | surface slots, cinema flat and neon looks, glass rows (`glass_row_style`, `Look::with_glass_rows`: tinted ringed rest, paper fill for the active row, ink text on the focus fill through `focus.text_flip`), text and toml loaders | gallery.rs widgets_scene | tests/effects.rs tests/toml_themes.rs |
