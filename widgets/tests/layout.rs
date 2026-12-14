@@ -297,6 +297,56 @@ fn scroll_offsets_children_and_reports_content_height() {
 }
 
 #[test]
+fn an_app_driven_scroll_offset_shifts_the_content_and_wins_over_the_scroller() {
+    let s = Id::new("s");
+    let a = Id::new("a");
+    let m = Metrics::of(&Look::cinema().theme);
+    let mut t = Tree::new();
+    t.begin(300.0, 200.0, [0.0; 4]);
+    t.scroll(s).scroll_offset(75.0);
+    t.col().align(Align::Start);
+    t.custom(a, 100.0, 500.0);
+    t.end();
+    t.end();
+    t.finish();
+    let mut meas = FixedMeasure::default();
+    Layout {
+        tree: &mut t,
+        m: &m,
+        meas: &mut meas,
+        offsets: &Fixed(120.0),
+    }
+    .run();
+    assert_eq!(rect_of(&t, a).y, -75.0);
+    let sn = t.nodes[t.find(s).unwrap() as usize];
+    assert_eq!(sn.aux, (500.0, 200.0));
+}
+
+#[test]
+fn a_negative_app_scroll_offset_is_clamped_to_the_top() {
+    let s = Id::new("s");
+    let a = Id::new("a");
+    let m = Metrics::of(&Look::cinema().theme);
+    let mut t = Tree::new();
+    t.begin(300.0, 200.0, [0.0; 4]);
+    t.scroll(s).scroll_offset(-40.0);
+    t.col().align(Align::Start);
+    t.custom(a, 100.0, 500.0);
+    t.end();
+    t.end();
+    t.finish();
+    let mut meas = FixedMeasure::default();
+    Layout {
+        tree: &mut t,
+        m: &m,
+        meas: &mut meas,
+        offsets: &(),
+    }
+    .run();
+    assert_eq!(rect_of(&t, a).y, 0.0);
+}
+
+#[test]
 fn layout_is_the_same_under_two_looks() {
     let ids: Vec<Id> = (0..3).map(|i| Id::new("c").index(i)).collect();
     let go = |look: Look| {

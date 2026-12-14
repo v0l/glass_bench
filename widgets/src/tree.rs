@@ -82,6 +82,8 @@ pub const DISMISS: u16 = 32;
 pub const WRAP: u16 = 64;
 pub const STEP: u16 = 128;
 pub const STEPPER: u16 = 256;
+pub const OFFSET: u16 = 512;
+pub const BADGE: u16 = 1024;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
@@ -466,6 +468,14 @@ impl Tree {
         let r = self.intern(text);
         let mut b = self.push(Kind::Label);
         b.node().text = r;
+        b
+    }
+
+    pub fn badge(&mut self, text: &str) -> B<'_> {
+        let mut b = self.label(text);
+        let n = b.node();
+        n.flags |= BADGE;
+        n.role = Role::Button;
         b
     }
 
@@ -877,6 +887,13 @@ impl<'t> B<'t> {
 
     pub fn scrim(mut self, amount: f32) -> Self {
         self.node().value = amount.clamp(0.0, 1.0);
+        self
+    }
+
+    pub fn scroll_offset(mut self, dp: f32) -> Self {
+        let n = self.node();
+        n.flags |= OFFSET;
+        n.value = dp.max(0.0);
         self
     }
 

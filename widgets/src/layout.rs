@@ -258,6 +258,12 @@ impl<'a> Layout<'a> {
                 }
                 let text = &self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize];
                 let (w, h) = self.meas.measure(text, size, weight, iw);
+                if n.flags & crate::tree::BADGE != 0 {
+                    return (
+                        w + self.m.md * 2.0,
+                        h.max(size * self.m.line) + self.m.xs * 2.0,
+                    );
+                }
                 (w, h.max(size * self.m.line))
             }
             Kind::Button => {
@@ -670,7 +676,11 @@ impl<'a> Layout<'a> {
             Kind::Scroll => {
                 if n.first != NIL {
                     let (cw, ch) = self.measure(n.first, inner.w, f32::INFINITY);
-                    let off = self.offsets.offset(n.id);
+                    let off = if n.flags & crate::tree::OFFSET != 0 {
+                        n.value
+                    } else {
+                        self.offsets.offset(n.id)
+                    };
                     self.tree.nodes[i as usize].aux = (ch, inner.h);
                     self.place(
                         n.first,

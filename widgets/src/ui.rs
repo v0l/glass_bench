@@ -1912,21 +1912,41 @@ impl Ui {
                 }
                 Kind::Label => {
                     let (size, weight) = m.text(n.role);
-                    let a = if n.flags & crate::tree::DIM != 0 {
-                        0.6
+                    if n.flags & crate::tree::BADGE != 0 {
+                        let fill = if n.value >= 1.0 {
+                            Color::hex(n.value as u32)
+                        } else {
+                            self.look.theme.accent
+                        };
+                        self.ops.push(DrawOp::Rect {
+                            rect: r,
+                            radius: r.h * 0.5,
+                            color: fill.alpha(n.alpha),
+                        });
+                        let st = TextStyle::new(size, weight, self.look.theme.ink.alpha(n.alpha))
+                            .width(r.w)
+                            .lines(1)
+                            .align(TextAlign::Center);
+                        let y = r.y + (r.h - size * m.line) * 0.5;
+                        self.tree_text_op(r.x, y, n.text, None, st);
                     } else {
-                        0.92
-                    };
-                    let ink = if n.value >= 1.0 {
-                        Color::hex(n.value as u32)
-                    } else {
-                        paper
-                    };
-                    let mut st = TextStyle::new(size, weight, ink.alpha(a * n.alpha)).width(r.w);
-                    if n.flags & crate::tree::WRAP != 0 {
-                        st = st.lines(n.count.max(1) as usize);
+                        let a = if n.flags & crate::tree::DIM != 0 {
+                            0.6
+                        } else {
+                            0.92
+                        };
+                        let ink = if n.value >= 1.0 {
+                            Color::hex(n.value as u32)
+                        } else {
+                            paper
+                        };
+                        let mut st =
+                            TextStyle::new(size, weight, ink.alpha(a * n.alpha)).width(r.w);
+                        if n.flags & crate::tree::WRAP != 0 {
+                            st = st.lines(n.count.max(1) as usize);
+                        }
+                        self.tree_text_op(r.x, r.y, n.text, None, st);
                     }
-                    self.tree_text_op(r.x, r.y, n.text, None, st);
                 }
                 Kind::Button => {
                     self.surface(&n, r, &w);

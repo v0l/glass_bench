@@ -1,5 +1,5 @@
 use glass_bench_core::{Color, Rect};
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, Renderer, TextAlign, TextStyle};
 
 use crate::theme::Skin;
 
@@ -160,6 +160,48 @@ pub fn bubble(p: &mut Painter, s: &Skin, rect: Rect, label: &str, label_h: f32, 
     );
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct CaptionSpec<'a> {
+    pub text: &'a str,
+    pub size: f32,
+    pub weight: u16,
+    pub color: Color,
+    pub x: f32,
+    pub w: f32,
+    pub bottom: f32,
+    pub lines: usize,
+    pub plate: f32,
+}
+
+pub fn caption_plate(text_w: f32, text_h: f32, x: f32, y: f32, w: f32) -> Rect {
+    let pad = 18.0;
+    let tw = text_w.min(w);
+    Rect::new(
+        x + (w - tw) * 0.5 - pad,
+        y - pad * 0.5,
+        tw + pad * 2.0,
+        text_h + pad,
+    )
+}
+
+pub fn caption(r: &mut Renderer, p: &mut Painter, s: &Skin, spec: &CaptionSpec) -> Option<Rect> {
+    if spec.text.is_empty() {
+        return None;
+    }
+    let style = TextStyle::new(spec.size, spec.weight, spec.color)
+        .width(spec.w)
+        .lines(spec.lines)
+        .align(TextAlign::Center);
+    let m = r.measure_text(spec.text, &style);
+    let y = spec.bottom - m.height;
+    let plate = (spec.plate > 0.01).then(|| caption_plate(m.width, m.height, spec.x, y, spec.w));
+    if let Some(rect) = plate {
+        p.fill(rect, 16.0, s.theme.ink.alpha(spec.plate));
+    }
+    p.text(spec.x, y, spec.text, style);
+    plate
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -296,6 +338,22 @@ mod tests {
         let n = |l| items(|p| level_bar(p, &skin(), track, l));
         assert_eq!(n(0.5), 2);
         assert_eq!(n(7.0), n(1.0));
+    }
+
+    #[test]
+    fn a_caption_plate_is_centred_on_the_text_with_padding() {
+        let r = caption_plate(400.0, 60.0, 100.0, 300.0, 800.0);
+        assert_eq!(r.x, 100.0 + 200.0 - 18.0);
+        assert_eq!(r.w, 436.0);
+        assert_eq!(r.y, 291.0);
+        assert_eq!(r.h, 78.0);
+    }
+
+    #[test]
+    fn a_caption_plate_never_exceeds_the_caption_width() {
+        let r = caption_plate(2000.0, 60.0, 100.0, 300.0, 800.0);
+        assert_eq!(r.w, 836.0);
+        assert_eq!(r.x, 82.0);
     }
 
     #[test]
