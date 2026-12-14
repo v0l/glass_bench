@@ -371,12 +371,21 @@ impl<'a> Layout<'a> {
         );
         let mut widest = 0.0f32;
         for l in &lines {
-            widest = widest.max(self.meas.measure(l, size, weight, f32::INFINITY).0);
+            widest = widest.max(
+                self.meas
+                    .measure(&text[l.clone()], size, weight, f32::INFINITY)
+                    .0,
+            );
         }
         let start = self.tree.text.len() as u32;
-        let joined = lines.join("\n");
-        self.tree.text.push_str(&joined);
-        self.tree.nodes[i as usize].text = (start, joined.len() as u32);
+        for (k, l) in lines.iter().enumerate() {
+            if k > 0 {
+                self.tree.text.push('\n');
+            }
+            self.tree.text.push_str(&text[l.clone()]);
+        }
+        let joined_len = self.tree.text.len() as u32 - start;
+        self.tree.nodes[i as usize].text = (start, joined_len);
         (widest.min(avail), lines.len() as f32 * size * self.m.line)
     }
 

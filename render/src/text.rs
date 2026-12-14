@@ -45,9 +45,8 @@ pub struct TextMetrics {
     pub truncated: bool,
 }
 
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Key {
-    text: String,
     size: u32,
     weight: u16,
     leading: u32,
@@ -57,9 +56,8 @@ struct Key {
     keep_edge_spaces: bool,
 }
 
-fn key_for(text: &str, s: &TextStyle) -> Key {
+fn key_for(s: &TextStyle) -> Key {
     Key {
-        text: text.to_string(),
         size: (s.size * 64.0) as u32,
         weight: s.weight,
         leading: (s.line_height * 1000.0) as u32,
@@ -82,7 +80,7 @@ struct Entry {
 
 pub struct TextEngine {
     pub(crate) font_system: FontSystem,
-    cache: HashMap<Key, Entry>,
+    cache: HashMap<Key, HashMap<String, Entry>>,
     generation: u64,
 }
 
@@ -115,15 +113,18 @@ impl TextEngine {
 
     pub fn begin_frame(&mut self) {
         self.generation += 1;
-        if self.cache.len() > 2048 {
+        if self.cache.values().map(HashMap::len).sum::<usize>() > 2048 {
             let g = self.generation;
-            self.cache.retain(|_, e| g - e.used < 120);
+            for entries in self.cache.values_mut() {
+                entries.retain(|_, e| g - e.used < 120);
+            }
+            self.cache.retain(|_, entries| !entries.is_empty());
         }
     }
 
     fn ensure(&mut self, text: &str, style: &TextStyle) -> Key {
-        let key = key_for(text, style);
-        if let Some(e) = self.cache.get_mut(&key) {
+        let key = key_for(style);
+        if let Some(e) = self.cache.get_mut(&key).and_then(|m| m.get_mut(text)) {
             e.used = self.generation;
             return key;
         }
@@ -160,8 +161,8 @@ impl TextEngine {
             let natural = natural_width(&mut self.font_system, text, style);
             natural > style.max_width.unwrap_or(f32::MAX) * style.max_lines as f32 * 0.98
         };
-        self.cache.insert(
-            key.clone(),
+        self.cache.entry(key).or_default().insert(
+            text.to_string(),
             Entry {
                 buffer,
                 metrics: TextMetrics {
@@ -185,7 +186,7 @@ impl TextEngine {
 
     pub fn measure(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
         let key = self.ensure(text, style);
-        self.cache[&key].metrics
+        self.cache[&key][text].metrics
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -203,10 +204,17 @@ impl TextEngine {
             .iter()
             .map(|it| self.ensure(&it.text, &it.style))
             .collect();
+        let cache = &self.cache;
         let scales: Vec<f32> = keys
             .iter()
             .zip(items)
-            .map(|(k, it)| ladder_scale(it.style.size, it.scale, self.cache[k].metrics.width))
+            .map(|(k, it)| {
+                ladder_scale(
+                    it.style.size,
+                    it.scale,
+                    cache[k][it.text.as_str()].metrics.width,
+                )
+            })
             .collect();
         let areas: Vec<TextArea> = keys
             .iter()
@@ -216,7 +224,7 @@ impl TextEngine {
                 let c = it.clip;
                 let big = 1.0e6;
                 TextArea {
-                    buffer: &self.cache[k].buffer,
+                    buffer: &cache[k][it.text.as_str()].buffer,
                     left: it.x,
                     top: it.y,
                     scale,

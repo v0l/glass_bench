@@ -101,7 +101,8 @@ fn long_toast_text_wraps_through_the_shared_breaker() {
         3,
     );
     assert!(expect.len() > 1);
-    assert_eq!(shown, expect.join("\n"));
+    let expected_text: Vec<&str> = expect.iter().map(|r| &long[r.clone()]).collect();
+    assert_eq!(shown, expected_text.join("\n"));
     assert!((label.rect.h - expect.len() as f32 * m.text_body * m.line).abs() < 0.01);
 }
 

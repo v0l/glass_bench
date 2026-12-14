@@ -271,7 +271,7 @@ pub struct ToastItem {
     pub action: Option<Rect>,
     pub alpha: f32,
     pub lines: usize,
-    pub broken: Vec<String>,
+    pub broken: Vec<std::ops::Range<usize>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -330,39 +330,46 @@ pub fn break_lines(
     weight: u16,
     avail: f32,
     max_lines: usize,
-) -> Vec<String> {
+) -> Vec<std::ops::Range<usize>> {
     let max_lines = max_lines.max(1);
-    let mut lines: Vec<String> = Vec::new();
-    let mut cur = String::new();
+    let mut lines: Vec<std::ops::Range<usize>> = Vec::with_capacity(max_lines.min(8));
+    let mut open: Option<usize> = None;
+    let mut end = 0;
     for word in text.split_whitespace() {
-        let keep = cur.len();
-        if keep > 0 {
-            cur.push(' ');
-        }
-        cur.push_str(word);
-        if m.width(&cur, size, weight) <= avail {
+        let word_start = word.as_ptr() as usize - text.as_ptr() as usize;
+        let word_end = word_start + word.len();
+        let line_start = open.unwrap_or(word_start);
+        if m.width(&text[line_start..word_end], size, weight) <= avail {
+            open = Some(line_start);
+            end = word_end;
             continue;
         }
-        cur.truncate(keep);
-        if !cur.is_empty() {
-            lines.push(std::mem::take(&mut cur));
+        if let Some(start) = open.take() {
+            lines.push(start..end);
         }
-        for ch in word.chars() {
-            let keep = cur.len();
-            cur.push(ch);
-            if keep > 0 && m.width(&cur, size, weight) > avail {
-                cur.truncate(keep);
-                lines.push(std::mem::take(&mut cur));
-                cur.push(ch);
+        let mut piece = word_start;
+        for (offset, ch) in word.char_indices() {
+            let at = word_start + offset;
+            let next = at + ch.len_utf8();
+            if at > piece && m.width(&text[piece..next], size, weight) > avail {
+                lines.push(piece..at);
+                piece = at;
             }
         }
+        open = Some(piece);
+        end = word_end;
     }
-    if !cur.is_empty() || lines.is_empty() {
-        lines.push(cur);
+    if let Some(start) = open {
+        lines.push(start..end);
+    }
+    if lines.is_empty() {
+        lines.push(0..0);
     }
     if lines.len() > max_lines {
-        let rest = lines.split_off(max_lines - 1).join(" ");
-        lines.push(rest);
+        let from = lines[max_lines - 1].start;
+        let to = lines[lines.len() - 1].end;
+        lines.truncate(max_lines - 1);
+        lines.push(from..to);
     }
     lines
 }
@@ -487,7 +494,8 @@ pub fn toast_stack(p: &mut Painter, s: &Skin, views: &[ToastView], layout: &Toas
                     .align(TextAlign::Left),
             );
         } else {
-            for (k, line) in item.broken.iter().enumerate() {
+            for (k, range) in item.broken.iter().enumerate() {
+                let line = &v.text[range.clone()];
                 p.text(
                     rect.x + pad,
                     ty + k as f32 * line_h,
