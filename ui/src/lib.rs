@@ -20,7 +20,7 @@ pub mod scroll_view;
 pub mod segmented;
 pub mod settings_list;
 pub mod slider;
-pub mod sync;
+mod sync;
 pub mod theme;
 pub mod toast;
 

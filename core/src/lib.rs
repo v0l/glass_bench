@@ -3,6 +3,7 @@ extern crate alloc;
 #[cfg(any(test, feature = "std"))]
 extern crate std;
 
+#[doc(hidden)]
 pub mod prelude;
 
 pub mod dialog;
