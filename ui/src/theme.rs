@@ -522,7 +522,7 @@ impl Theme {
             }
         }
         for (name, body) in doc {
-            if matches!(name.as_str(), "frame" | "colors" | "palette" | "look") {
+            if matches!(name.as_str(), "frame" | "colors" | "palette" | "look" | "style") {
                 continue;
             }
             let table = body

@@ -160,6 +160,37 @@ fn restyle_keeps_the_app_palette_and_takes_the_preset_look() {
 }
 
 #[test]
+fn load_styled_applies_the_style_table_after_the_preset() {
+    let text = r##"
+[palette]
+base = "#161f33"
+brand = "#6b5bd6"
+
+[style.flat.palette]
+base = "mix ink #3b4f8a 0.1"
+
+[style.flat.look.pill.rest]
+fx = ["fill ink 0.5"]
+"##;
+    let cinema = Look::load_styled(Look::cinema(), text, "cinema").unwrap();
+    assert_eq!(cinema.theme.color("base"), Some(Color::hex(0x161f33)));
+    assert_eq!(cinema, Look::load_toml(Look::cinema(), text).unwrap());
+    let flat = Look::load_styled(Look::cinema(), text, "flat").unwrap();
+    let ink = Look::flat().theme.ink;
+    assert_eq!(
+        flat.theme.color("base"),
+        Some(ink.mix(Color::hex(0x3b4f8a), 0.1))
+    );
+    assert_eq!(flat.theme.color("brand"), Some(Color::hex(0x6b5bd6)));
+    assert_eq!(flat.style(Surface::Pill).rest.len(), 1);
+    assert_eq!(flat.style(Surface::Panel), Look::flat().style(Surface::Panel));
+    let neon = Look::load_styled(Look::cinema(), text, "neon").unwrap();
+    assert_eq!(neon.theme.color("base"), Some(Color::hex(0x161f33)));
+    assert!(Look::load_styled(Look::cinema(), text, "nope").is_err());
+    assert!(Look::load_styled(Look::cinema(), "[style.nope.palette]\nx = \"ink\"\n", "cinema").is_err());
+}
+
+#[test]
 fn look_toml_reads_the_theme_and_a_look_table_from_one_file() {
     let text = r##"
 [palette]

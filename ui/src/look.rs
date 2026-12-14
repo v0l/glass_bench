@@ -389,8 +389,39 @@ impl Look {
     #[cfg(feature = "toml")]
     pub fn load_toml(base: Look, text: &str) -> Result<Look, String> {
         let doc: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+        Look::load_table(base, &doc)
+    }
+
+    #[cfg(feature = "toml")]
+    pub fn load_styled(base: Look, text: &str, style: &str) -> Result<Look, String> {
+        let doc: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+        let styles = match doc.get("style") {
+            Some(v) => Some(v.as_table().ok_or_else(|| "style must be a table".to_string())?),
+            None => None,
+        };
+        for name in styles.iter().flat_map(|t| t.keys()) {
+            if Look::preset(name).is_none() {
+                return Err(format!("style.{name}: unknown style, use one of {PRESETS:?}"));
+            }
+        }
+        let look = Look::load_table(base, &doc)?
+            .restyle(style)
+            .ok_or_else(|| format!("unknown style {style}, use one of {PRESETS:?}"))?;
+        match styles.and_then(|t| t.get(style)) {
+            Some(body) => Look::load_table(
+                look,
+                body.as_table()
+                    .ok_or_else(|| format!("style.{style} must be a table"))?,
+            )
+            .map_err(|e| format!("style.{style}: {e}")),
+            None => Ok(look),
+        }
+    }
+
+    #[cfg(feature = "toml")]
+    fn load_table(base: Look, doc: &toml::Table) -> Result<Look, String> {
         let mut look = base;
-        look.theme = Theme::from_table(base.theme, &doc)?;
+        look.theme = Theme::from_table(base.theme, doc)?;
         match doc.get("look") {
             Some(body) => Look::from_table(
                 look,

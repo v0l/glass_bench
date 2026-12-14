@@ -43,7 +43,7 @@ The two fixtures in `ui/tests/themes/` (flat and rounded) are drawn by the galle
 
 ## Looks from one file
 
-`Look::load_toml(base, text)` reads the theme tables above and a `[look.<surface>.<state>]` table of effect stacks from the same file. `Look::restyle(name)` swaps a whole preset in (`PRESETS`: cinema, flat, neon) while keeping the app's palette, frames and quality: the preset's paper, ink, accent and surface stacks win, and flat also takes `FLAT_FRAME`.
+`Look::load_toml(base, text)` reads the theme tables above and a `[look.<surface>.<state>]` table of effect stacks from the same file. `Look::restyle(name)` swaps a whole preset in (`PRESETS`: cinema, flat, neon) while keeping the app's palette, frames and quality: the preset's paper, ink, accent and surface stacks win, and flat also takes `FLAT_FRAME`. `Look::load_styled(base, text, name)` loads the file, restyles to `name`, then applies a `[style.<name>]` table (the same tables again, such as `[style.flat.palette]`) so an app can tune a palette entry per preset.
 
 ## The global default
 
