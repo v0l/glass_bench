@@ -2,6 +2,153 @@ use std::sync::{LazyLock, Mutex, RwLock};
 
 use glass_bench_core::Color;
 
+use crate::effects::{Colors, Tone};
+use crate::look::Look;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Paint {
+    Color(Color),
+    Tone(Tone),
+}
+
+impl Paint {
+    pub fn resolve(self, c: &Colors) -> Color {
+        match self {
+            Paint::Color(color) => color,
+            Paint::Tone(t) => c.tone(t),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Swatch {
+    pub from: Paint,
+    pub to: Paint,
+    pub t: f32,
+    pub alpha: Option<f32>,
+}
+
+impl Swatch {
+    pub const fn solid(p: Paint) -> Swatch {
+        Swatch {
+            from: p,
+            to: p,
+            t: 0.0,
+            alpha: None,
+        }
+    }
+
+    pub fn resolve(self, c: &Colors) -> Color {
+        let a = self.from.resolve(c);
+        let mixed = if self.t == 0.0 {
+            a
+        } else {
+            a.mix(self.to.resolve(c), self.t)
+        };
+        match self.alpha {
+            Some(alpha) => mixed.alpha(alpha),
+            None => mixed,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PaletteSlot {
+    name: [u8; Palette::NAME_MAX],
+    len: u8,
+    swatch: Swatch,
+}
+
+const EMPTY_SLOT: PaletteSlot = PaletteSlot {
+    name: [0; Palette::NAME_MAX],
+    len: 0,
+    swatch: Swatch::solid(Paint::Color(Color::TRANSPARENT)),
+};
+
+impl PaletteSlot {
+    fn name(&self) -> &str {
+        std::str::from_utf8(&self.name[..self.len as usize]).unwrap_or("")
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Palette {
+    slots: [PaletteSlot; Palette::CAPACITY],
+    len: usize,
+}
+
+impl Default for Palette {
+    fn default() -> Palette {
+        Palette::EMPTY
+    }
+}
+
+impl Palette {
+    pub const CAPACITY: usize = 64;
+    pub const NAME_MAX: usize = 20;
+    pub const EMPTY: Palette = Palette {
+        slots: [EMPTY_SLOT; Palette::CAPACITY],
+        len: 0,
+    };
+
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.slots[..self.len].iter().map(|s| s.name())
+    }
+
+    pub fn swatch(&self, name: &str) -> Option<Swatch> {
+        self.slots[..self.len]
+            .iter()
+            .find(|s| s.name() == name)
+            .map(|s| s.swatch)
+    }
+
+    pub fn set(&mut self, name: &str, color: Color) -> Result<(), String> {
+        self.set_swatch(name, Swatch::solid(Paint::Color(color)))
+    }
+
+    pub fn set_swatch(&mut self, name: &str, swatch: Swatch) -> Result<(), String> {
+        if let Some(s) = self.slots[..self.len].iter_mut().find(|s| s.name() == name) {
+            s.swatch = swatch;
+            return Ok(());
+        }
+        if name.is_empty() || name.len() > Palette::NAME_MAX {
+            return Err(format!(
+                "palette name {name} must be 1 to {} bytes",
+                Palette::NAME_MAX
+            ));
+        }
+        if self.len == Palette::CAPACITY {
+            return Err(format!(
+                "palette is full ({} entries), cannot add {name}",
+                Palette::CAPACITY
+            ));
+        }
+        let slot = &mut self.slots[self.len];
+        slot.name = [0; Palette::NAME_MAX];
+        slot.name[..name.len()].copy_from_slice(name.as_bytes());
+        slot.len = name.len() as u8;
+        slot.swatch = swatch;
+        self.len += 1;
+        Ok(())
+    }
+}
+
+pub const FLAT_FRAME: FrameStyle = FrameStyle {
+    radius: 0.0,
+    pad: Insets::all(6.0),
+    gap: 2.0,
+    border: 1.0,
+    min_height: 44.0,
+};
+
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Insets {
     pub top: f32,
@@ -253,11 +400,116 @@ fn toml_frame(t: &toml::Table, at: &str) -> Result<FrameStyleOverride, String> {
     Ok(o)
 }
 
+fn parse_hex(s: &str) -> Option<Color> {
+    let h = s.strip_prefix('#')?;
+    let n = u32::from_str_radix(h, 16).ok()?;
+    match h.len() {
+        6 => Some(Color::hex(n)),
+        8 => Some(Color::hex(n >> 8).alpha((n & 0xff) as f32 / 255.0)),
+        _ => None,
+    }
+}
+
+fn parse_paint(s: &str) -> Option<Paint> {
+    if s.starts_with('#') {
+        parse_hex(s).map(Paint::Color)
+    } else {
+        Tone::parse(s).map(Paint::Tone)
+    }
+}
+
+pub fn parse_swatch(s: &str) -> Result<Swatch, String> {
+    let words: Vec<&str> = s.split_whitespace().collect();
+    let paint = |w: &str| parse_paint(w).ok_or_else(|| format!("{w} is not a #hex colour or a tone"));
+    let num = |t: &str| t.parse::<f32>().map_err(|e| format!("{t}: {e}"));
+    match words[..] {
+        [one] => Ok(Swatch::solid(paint(one)?)),
+        [one, a] => Ok(Swatch {
+            alpha: Some(num(a)?),
+            ..Swatch::solid(paint(one)?)
+        }),
+        ["mix", a, b, t] => Ok(Swatch {
+            from: paint(a)?,
+            to: paint(b)?,
+            t: num(t)?,
+            alpha: None,
+        }),
+        ["mix", a, b, t, alpha] => Ok(Swatch {
+            from: paint(a)?,
+            to: paint(b)?,
+            t: num(t)?,
+            alpha: Some(num(alpha)?),
+        }),
+        _ => Err(format!(
+            "{s}: expected #rrggbb, #rrggbbaa or a tone, then an optional alpha, or mix A B t [alpha]"
+        )),
+    }
+}
+
+#[cfg(feature = "toml")]
+fn toml_swatch(v: &toml::Value, at: &str) -> Result<Swatch, String> {
+    if let Some(s) = v.as_str() {
+        return parse_swatch(s).map_err(|e| format!("{at}: {e}"));
+    }
+    let n: Vec<f32> = v
+        .as_array()
+        .ok_or_else(|| format!("{at} must be a string or an array"))?
+        .iter()
+        .map(|x| toml_num(x, at))
+        .collect::<Result<_, _>>()?;
+    match n[..] {
+        [r, g, b] => Ok(Swatch::solid(Paint::Color(Color::new(r, g, b, 1.0)))),
+        [r, g, b, a] => Ok(Swatch::solid(Paint::Color(Color::new(r, g, b, a)))),
+        _ => Err(format!("{at} takes 3 or 4 numbers")),
+    }
+}
+
+#[cfg(feature = "toml")]
+fn toml_table<'a>(v: &'a toml::Value, at: &str) -> Result<&'a toml::Table, String> {
+    v.as_table().ok_or_else(|| format!("{at} must be a table"))
+}
+
 impl Theme {
+    pub fn colors(&self) -> Colors {
+        Colors {
+            paper: self.paper,
+            ink: self.ink,
+            accent: self.accent,
+        }
+    }
+
+    pub fn color(&self, name: &str) -> Option<Color> {
+        self.palette.swatch(name).map(|s| s.resolve(&self.colors()))
+    }
+
     #[cfg(feature = "toml")]
     pub fn from_toml(base: Theme, text: &str) -> Result<Theme, String> {
         let doc: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+        Theme::from_table(base, &doc)
+    }
+
+    #[cfg(feature = "toml")]
+    pub(crate) fn from_table(base: Theme, doc: &toml::Table) -> Result<Theme, String> {
         let mut theme = base;
+        if let Some(body) = doc.get("colors") {
+            for (k, v) in toml_table(body, "colors")? {
+                let at = format!("colors.{k}");
+                let c = toml_swatch(v, &at)?.resolve(&theme.colors());
+                match k.as_str() {
+                    "paper" => theme.paper = c,
+                    "ink" => theme.ink = c,
+                    "accent" => theme.accent = c,
+                    _ => return Err(format!("{at}: unknown colour, use paper, ink or accent")),
+                }
+            }
+        }
+        if let Some(body) = doc.get("palette") {
+            for (k, v) in toml_table(body, "palette")? {
+                let at = format!("palette.{k}");
+                let s = toml_swatch(v, &at)?;
+                theme.palette.set_swatch(k, s).map_err(|e| format!("{at}: {e}"))?;
+            }
+        }
         if let Some(body) = doc.get("frame") {
             let table = body
                 .as_table()
@@ -269,8 +521,8 @@ impl Theme {
                 *slot = slot.clear_where_set(o);
             }
         }
-        for (name, body) in &doc {
-            if name == "frame" {
+        for (name, body) in doc {
+            if matches!(name.as_str(), "frame" | "colors" | "palette" | "look") {
                 continue;
             }
             let table = body
@@ -297,31 +549,74 @@ pub fn corner(radius: f32, pill: f32) -> f32 {
     if radius.is_infinite() { pill } else { radius }
 }
 
-static DEFAULT_THEME: LazyLock<RwLock<Theme>> = LazyLock::new(|| RwLock::new(Theme::cinema()));
+#[derive(Clone, Copy)]
+struct Defaults {
+    theme: Theme,
+    look: Option<Look>,
+}
+
+static DEFAULT_THEME: LazyLock<RwLock<Defaults>> = LazyLock::new(|| {
+    RwLock::new(Defaults {
+        theme: Theme::cinema(),
+        look: None,
+    })
+});
 static DEFAULT_THEME_TEST: Mutex<()> = Mutex::new(());
 
-pub fn default_theme() -> Theme {
+fn defaults() -> Defaults {
     *DEFAULT_THEME.read().unwrap_or_else(|e| e.into_inner())
 }
 
+fn set_defaults(d: Defaults) {
+    *DEFAULT_THEME.write().unwrap_or_else(|e| e.into_inner()) = d;
+}
+
+pub fn default_theme() -> Theme {
+    defaults().theme
+}
+
+pub fn read_default_theme<R>(f: impl FnOnce(&Theme) -> R) -> R {
+    f(&DEFAULT_THEME.read().unwrap_or_else(|e| e.into_inner()).theme)
+}
+
+pub fn default_look() -> Look {
+    let d = defaults();
+    d.look.unwrap_or_else(|| Look::from_theme(d.theme))
+}
+
+pub fn palette_color(name: &str) -> Option<Color> {
+    read_default_theme(|t| t.color(name))
+}
+
 pub fn set_default_theme(theme: Theme) {
-    *DEFAULT_THEME.write().unwrap_or_else(|e| e.into_inner()) = theme;
+    set_defaults(Defaults { theme, look: None });
+}
+
+pub fn set_default_look(look: Look) {
+    set_defaults(Defaults {
+        theme: look.theme,
+        look: Some(look),
+    });
 }
 
 pub fn set_default_frame(frame: FrameStyle) {
     let mut g = DEFAULT_THEME.write().unwrap_or_else(|e| e.into_inner());
-    *g = g.with_frame(frame);
-}
-
-struct Restore(Theme);
-
-impl Drop for Restore {
-    fn drop(&mut self) {
-        set_default_theme(self.0);
+    let theme = g.theme.with_frame(frame);
+    g.theme = theme;
+    if let Some(look) = g.look.as_mut() {
+        look.theme = theme;
     }
 }
 
-pub fn with_default_theme<R>(theme: Theme, f: impl FnOnce() -> R) -> R {
+struct Restore(Defaults);
+
+impl Drop for Restore {
+    fn drop(&mut self) {
+        set_defaults(self.0);
+    }
+}
+
+fn with_defaults<R>(d: Defaults, f: impl FnOnce() -> R) -> R {
     let _lock = if HOLDING.with(|h| h.get()) {
         None
     } else {
@@ -329,9 +624,23 @@ pub fn with_default_theme<R>(theme: Theme, f: impl FnOnce() -> R) -> R {
         HOLDING.with(|h| h.set(true));
         Some(Held(g))
     };
-    let _restore = Restore(default_theme());
-    set_default_theme(theme);
+    let _restore = Restore(defaults());
+    set_defaults(d);
     f()
+}
+
+pub fn with_default_theme<R>(theme: Theme, f: impl FnOnce() -> R) -> R {
+    with_defaults(Defaults { theme, look: None }, f)
+}
+
+pub fn with_default_look<R>(look: Look, f: impl FnOnce() -> R) -> R {
+    with_defaults(
+        Defaults {
+            theme: look.theme,
+            look: Some(look),
+        },
+        f,
+    )
 }
 
 thread_local! {
@@ -713,6 +1022,7 @@ pub struct Theme {
     pub panel: PanelTokens,
     pub settings: SettingsTokens,
     pub toast: ToastTokens,
+    pub palette: Palette,
     pub frame: FrameStyle,
     pub frames: FrameOverrides,
     pub radii: Radii,
@@ -1073,6 +1383,7 @@ impl Theme {
                 shine_seconds: 0.9,
                 focus_move_seconds: 0.22,
             },
+            palette: Palette::EMPTY,
             high_contrast: false,
             reduced_motion: false,
         }
