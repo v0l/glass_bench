@@ -335,26 +335,25 @@ pub fn break_lines(
     let mut lines: Vec<String> = Vec::new();
     let mut cur = String::new();
     for word in text.split_whitespace() {
-        let joined = if cur.is_empty() {
-            word.to_string()
-        } else {
-            format!("{cur} {word}")
-        };
-        if m.width(&joined, size, weight) <= avail {
-            cur = joined;
+        let keep = cur.len();
+        if keep > 0 {
+            cur.push(' ');
+        }
+        cur.push_str(word);
+        if m.width(&cur, size, weight) <= avail {
             continue;
         }
+        cur.truncate(keep);
         if !cur.is_empty() {
             lines.push(std::mem::take(&mut cur));
         }
         for ch in word.chars() {
-            let mut next = cur.clone();
-            next.push(ch);
-            if !cur.is_empty() && m.width(&next, size, weight) > avail {
+            let keep = cur.len();
+            cur.push(ch);
+            if keep > 0 && m.width(&cur, size, weight) > avail {
+                cur.truncate(keep);
                 lines.push(std::mem::take(&mut cur));
                 cur.push(ch);
-            } else {
-                cur = next;
             }
         }
     }
@@ -417,7 +416,7 @@ fn layout_inner(
                 let b = break_lines(m, &v.text, t.hint, t.medium, avail, max_lines);
                 (b.len(), b)
             }
-            Some(_) => (1, vec![v.text.clone()]),
+            Some(_) => (1, Vec::new()),
             None if *tw > avail => (
                 ((tw * 1.1 / avail).ceil() as usize).clamp(1, max_lines),
                 Vec::new(),
@@ -436,7 +435,8 @@ fn layout_inner(
     }
     let mut items = Vec::with_capacity(views.len());
     for (i, (v, (_, aw))) in views.iter().zip(measures).enumerate() {
-        let (w, item_h, lines, broken) = sized[i].clone();
+        let (w, item_h, lines) = (sized[i].0, sized[i].1, sized[i].2);
+        let broken = std::mem::take(&mut sized[i].3);
         let offset = if v.slot < 0.0 {
             v.slot * (item_h + cfg.gap)
         } else {
