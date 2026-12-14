@@ -232,11 +232,12 @@ pub fn transport_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let mut p = Painter::new(w, h);
     backdrop(&mut p, skin, w, h);
     let pad = (w * 0.04).min(48.0);
-    let side = (w * 0.1).min(104.0);
+    let time_size = if w < 500.0 { 20.0 } else { 26.0 };
+    let side = (w * 0.1).clamp(72.0, 104.0);
     let track = Rect::new(
         pad + side + 12.0,
         h * 0.6,
-        w - (pad + side + 12.0) * 2.0,
+        (w - (pad + side + 12.0) * 2.0).max(40.0),
         10.0,
     );
     let spec = SeekSpec {
@@ -246,7 +247,9 @@ pub fn transport_scene(skin: &Skin, w: f32, h: f32) -> Painter {
         focus: true,
     };
     let knob = seek_bar(&mut p, skin, track, &spec);
-    seek_times(&mut p, skin, track, "12:04", "-18:30", 26.0, side, 12.0);
+    seek_times(
+        &mut p, skin, track, "12:04", "-18:30", time_size, side, 12.0,
+    );
     let rect = bubble_rect(track, track.y, knob.x + knob.w * 0.5, 120.0, 56.0, 40.0);
     bubble(&mut p, skin, rect, "12:04", 56.0, 30.0);
     let states = [ChipState::Rest, ChipState::Focus, ChipState::Open];
