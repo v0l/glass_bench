@@ -197,6 +197,19 @@ fn the_bar_fade_holds_then_fades_with_the_theme_timing() {
 }
 
 #[test]
+fn edge_fades_draw_a_gradient_at_each_end_of_the_axis() {
+    let skin = Skin::new(Theme::cinema());
+    let area = Rect::new(0.0, 0.0, 300.0, 400.0);
+    let n = |axis| {
+        let mut p = Painter::new(400.0, 500.0);
+        edge_fades(&mut p, &skin, area, axis, 50.0, 100.0, 28.0);
+        p.item_count()
+    };
+    assert_eq!(n(Axis::Vertical), 2);
+    assert_eq!(n(Axis::Horizontal), 2);
+}
+
+#[test]
 fn the_overscroll_shifts_the_drawn_content_past_the_edge() {
     let skin = Skin::new(Theme::cinema());
     let mut c = ctl(Axis::Vertical);

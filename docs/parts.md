@@ -44,7 +44,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `list` | ui | virtualised list, columns, scroll state, row hook with options to skip the row fill and bar, tile cell | gallery.rs list_scene | tests/list.rs |
 | `key_hints` | ui | a row of key caps with labels, dropped from the end when the area is narrow | common/parts.rs key_hints_scene | tests/key_hints.rs |
 | `qr` | ui | QR code modules from text, painted as whole pixel cells on a white quiet zone | gallery.rs gallery | tests/qr.rs |
-| `scroll_view` | ui | clipped scroll area, fades, bar (`scroll_bar` and `bar_fade` for an app that paints its own content), scroll controller | gallery.rs scroll_scene | tests/scroll_nav.rs |
+| `scroll_view` | ui | clipped scroll area, fades, bar (`scroll_bar` and `bar_fade` for an app that paints its own content, `edge_fades`), scroll controller | gallery.rs scroll_scene | tests/scroll_nav.rs |
 | `segmented` | ui | segmented control | gallery.rs segmented_scene | tests/segmented.rs |
 | `settings_list` | ui | settings list with category column or stack | gallery.rs settings_scene | tests/settings_list.rs |
 | `slider` | ui | slider and stepper | gallery.rs controls_scene | tests/slider.rs |
