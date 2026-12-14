@@ -35,8 +35,12 @@ impl QrModules {
         self.width + QUIET_MODULES * 2
     }
 
-    pub fn fit(&self, side: f32) -> f32 {
-        (side / self.side_with_quiet_zone() as f32).floor().max(1.0)
+    pub fn fit(&self, side: f32, device_px_per_unit: f32) -> f32 {
+        let k = device_px_per_unit.max(f32::EPSILON);
+        let px = (side * k / self.side_with_quiet_zone() as f32)
+            .floor()
+            .max(1.0);
+        px / k
     }
 
     pub fn runs(&self) -> Vec<(usize, usize, usize)> {
@@ -71,12 +75,18 @@ impl QrModules {
     }
 }
 
-pub fn qr_size(qr: &QrModules, side: f32) -> f32 {
-    qr.fit(side) * qr.side_with_quiet_zone() as f32
+pub fn qr_size(qr: &QrModules, side: f32, device_px_per_unit: f32) -> f32 {
+    qr.fit(side, device_px_per_unit) * qr.side_with_quiet_zone() as f32
 }
 
-pub fn paint_qr(p: &mut Painter, qr: &QrModules, at: (f32, f32), side: f32) -> Rect {
-    let cell = qr.fit(side);
+pub fn paint_qr(
+    p: &mut Painter,
+    qr: &QrModules,
+    at: (f32, f32),
+    side: f32,
+    device_px_per_unit: f32,
+) -> Rect {
+    let cell = qr.fit(side, device_px_per_unit);
     let total = cell * qr.side_with_quiet_zone() as f32;
     let rect = Rect::new(at.0, at.1, total, total);
     p.fill(rect, 0.0, Color::WHITE);
