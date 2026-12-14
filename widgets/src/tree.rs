@@ -82,6 +82,7 @@ pub const DISMISS: u16 = 32;
 pub const WRAP: u16 = 64;
 pub const STEP: u16 = 128;
 pub const STEPPER: u16 = 256;
+pub const OFFSET: u16 = 512;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
@@ -877,6 +878,13 @@ impl<'t> B<'t> {
 
     pub fn scrim(mut self, amount: f32) -> Self {
         self.node().value = amount.clamp(0.0, 1.0);
+        self
+    }
+
+    pub fn scroll_offset(mut self, dp: f32) -> Self {
+        let n = self.node();
+        n.flags |= OFFSET;
+        n.value = dp.max(0.0);
         self
     }
 

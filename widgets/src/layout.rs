@@ -661,7 +661,11 @@ impl<'a> Layout<'a> {
             Kind::Scroll => {
                 if n.first != NIL {
                     let (cw, ch) = self.measure(n.first, inner.w, f32::INFINITY);
-                    let off = self.offsets.offset(n.id);
+                    let off = if n.flags & crate::tree::OFFSET != 0 {
+                        n.value
+                    } else {
+                        self.offsets.offset(n.id)
+                    };
                     self.tree.nodes[i as usize].aux = (ch, inner.h);
                     self.place(
                         n.first,
