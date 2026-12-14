@@ -25,6 +25,9 @@ pub trait VideoLayer {
     ) -> bool {
         false
     }
+    fn active(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +47,7 @@ pub struct QualityProfile {
     pub msaa_samples: u32,
     pub anisotropy: u16,
     pub mips: bool,
+    pub ambient_motion: bool,
 }
 
 impl Quality {
@@ -59,6 +63,7 @@ impl Quality {
             msaa_samples: 1,
             anisotropy: 4,
             mips: true,
+            ambient_motion: true,
         };
         match self {
             Quality::High => high,
@@ -73,6 +78,7 @@ impl Quality {
                 glow: false,
                 blur_divisor: 16,
                 blur_passes: 1,
+                ambient_motion: false,
                 ..high
             },
         }
@@ -337,6 +343,7 @@ pub struct Renderer {
     textures: HashMap<TextureId, Tex>,
     next_tex: u32,
     glass_key: Option<u64>,
+    texture_generation: u64,
     target: Option<Target>,
     glass: Option<Glass>,
     blur_layout: wgpu::BindGroupLayout,
@@ -642,6 +649,7 @@ impl Renderer {
             textures: HashMap::new(),
             next_tex: 1,
             glass_key: None,
+            texture_generation: 0,
             target: None,
             glass: None,
             blur_layout,
@@ -688,6 +696,7 @@ impl Renderer {
 
     fn upload_with_id(&mut self, id: TextureId, w: u32, h: u32, rgba: &[u8]) -> TextureId {
         self.glass_key = None;
+        self.texture_generation += 1;
         let mips = if self.mipmaps && self.profile().mips && w > 1 && h > 1 {
             crate::mips::mip_count(w, h)
         } else {
@@ -744,6 +753,7 @@ impl Renderer {
 
     pub fn remove_texture(&mut self, id: TextureId) {
         self.glass_key = None;
+        self.texture_generation += 1;
         if id != TextureId::WHITE {
             self.textures.remove(&id);
         }
@@ -834,7 +844,44 @@ impl Renderer {
     }
 
     fn layered(&self) -> bool {
-        self.video.is_some() || !self.holes.is_empty()
+        self.video_active() || !self.holes.is_empty()
+    }
+
+    fn video_active(&self) -> bool {
+        self.video.as_ref().is_some_and(|v| v.active())
+    }
+
+    pub fn frame_key(&self, painter: &Painter) -> Option<u64> {
+        if self.video_active() {
+            return None;
+        }
+        let p = self.profile();
+        let mut h = hash_items(&painter.items);
+        for v in [
+            painter.width.to_bits() as u64,
+            painter.height.to_bits() as u64,
+            self.render_scale.to_bits() as u64,
+            self.texture_generation,
+            self.hdr_peak
+                .map(|n| n.to_bits() as u64)
+                .unwrap_or(u64::MAX),
+            p.blur as u64
+                | (p.shadow as u64) << 1
+                | (p.glow as u64) << 2
+                | (p.mips as u64) << 3
+                | (p.ambient_motion as u64) << 4,
+            p.blur_divisor as u64 | (p.blur_passes as u64) << 16 | (p.msaa_samples as u64) << 32,
+            self.msaa_override.map(|m| m as u64).unwrap_or(u64::MAX),
+        ] {
+            h = mix(h, v);
+        }
+        for (id, r) in &self.holes {
+            h = mix(h, *id as u64);
+            for f in [r.x, r.y, r.w, r.h] {
+                h = mix(h, f.to_bits() as u64);
+            }
+        }
+        Some(h)
     }
 
     pub fn set_hdr_output(&mut self, display_peak_nits: Option<f32>) {
@@ -1270,6 +1317,28 @@ impl Renderer {
         self.render_to(painter, None)
     }
 
+    pub fn target_size(&self, width: f32, height: f32) -> (u32, u32) {
+        let w = width.round().max(1.0) as u32;
+        let h = height.round().max(1.0) as u32;
+        let scale = self.effective_scale();
+        if scale >= 1.0 {
+            (w, h)
+        } else {
+            (
+                ((w as f32 * scale).round() as u32).max(1),
+                ((h as f32 * scale).round() as u32).max(1),
+            )
+        }
+    }
+
+    fn effective_scale(&self) -> f32 {
+        if self.layered() {
+            1.0
+        } else {
+            self.render_scale.clamp(0.25, 1.0)
+        }
+    }
+
     pub fn render_to(
         &mut self,
         painter: &Painter,
@@ -1278,19 +1347,8 @@ impl Renderer {
         let started = std::time::Instant::now();
         let w = painter.width.round().max(1.0) as u32;
         let h = painter.height.round().max(1.0) as u32;
-        let scale = if self.layered() {
-            1.0
-        } else {
-            self.render_scale.clamp(0.25, 1.0)
-        };
-        let (tw, th) = if scale >= 1.0 {
-            (w, h)
-        } else {
-            (
-                ((w as f32 * scale).round() as u32).max(1),
-                ((h as f32 * scale).round() as u32).max(1),
-            )
-        };
+        let scale = self.effective_scale();
+        let (tw, th) = self.target_size(painter.width, painter.height);
         self.ensure_target(tw, th);
         let samples = if self.layered() {
             1
@@ -1424,7 +1482,7 @@ impl Renderer {
         });
         #[cfg(feature = "hdr")]
         let hdr_path = self.hdr_peak.is_some()
-            && self.video.is_some()
+            && self.video_active()
             && present.is_some_and(|(_, f)| f == crate::tonemap::HDR_OUTPUT_FORMAT);
         #[cfg(not(feature = "hdr"))]
         let hdr_path = false;

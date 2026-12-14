@@ -81,6 +81,7 @@ pub const DIM: u16 = 16;
 pub const DISMISS: u16 = 32;
 pub const WRAP: u16 = 64;
 pub const STEP: u16 = 128;
+pub const STEPPER: u16 = 256;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
@@ -505,6 +506,15 @@ impl Tree {
         n.sel = selected as u32;
         n.count = labels.split('\n').count() as u32;
         n.surface = Some(Surface::Track);
+        b
+    }
+
+    pub fn stepper(&mut self, id: Id, labels: &str, done: usize, current: Option<usize>) -> B<'_> {
+        let mut b = self.segmented(id, labels, current.unwrap_or(usize::MAX));
+        b = b.passive();
+        let n = b.node();
+        n.flags |= STEPPER;
+        n.aux = (done as f32, current.is_some() as u32 as f32);
         b
     }
 

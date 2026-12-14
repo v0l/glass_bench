@@ -40,7 +40,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `components` | ui | glass panel, pill focus, tabs, button, message, skeleton, toast, backdrop gradient | gallery.rs gallery | tests/components.rs tests/adoption.rs |
 | `dialog` | ui | panel frame, scrim, dialog | gallery.rs dialog_scene | tests/dialog.rs |
 | `input` | ui | text input component and measure trait | gallery.rs input_scene | tests/text_input.rs |
-| `keyboard` | ui | key layout and painter | gallery.rs keyboard_scene | tests/keyboard.rs |
+| `keyboard` | ui | key layout, one key painter (`key`, `KeyTone`) and the board painter | gallery.rs keyboard_scene | tests/keyboard.rs |
 | `list` | ui | virtualised list, columns, scroll state, row hook with options to skip the row fill and bar, tile cell | gallery.rs list_scene | tests/list.rs |
 | `key_hints` | ui | a row of key caps with labels, dropped from the end when the area is narrow | common/parts.rs key_hints_scene | tests/key_hints.rs |
 | `qr` | ui | QR code modules from text, painted as whole pixel cells on a white quiet zone | gallery.rs gallery | tests/qr.rs |
@@ -49,6 +49,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `settings_list` | ui | settings list with category column or stack | gallery.rs settings_scene | tests/settings_list.rs |
 | `slider` | ui | slider and stepper | gallery.rs controls_scene | tests/slider.rs |
 | `theme` | ui | Theme, Skin, tokens, one `FrameStyle` (radius, pad, gap, border, min height) every framed component resolves through `Framed` overrides, the global default theme (`set_default_theme`, `with_default_theme` for tests), `Theme::from_toml` with `[frame]` and `[part.frame]` tables | gallery.rs gallery | tests/themes.rs tests/frame.rs tests/default_theme.rs tests/frame_toml.rs |
+| `transport` | ui | player transport parts: seek track with marks and knob (`seek_bar`, `seek_knob`, `seek_times`), round chip with rest, open and focus states (`chip`, `chip_label`), level bar, scrub bubble (`bubble_rect`, `bubble`) | gallery.rs transport_scene | self |
 | `toast` | ui | toast stack | gallery.rs toast_scene | tests/toast.rs |
 | `effects` | ui | effect stacks per surface state, blend, expand with the painter profile as the quality ladder | gallery.rs widgets_scene | tests/effects.rs tests/parity.rs tests/toml_themes.rs |
 | `look` | ui | surface slots, cinema flat and neon looks, glass rows (`glass_row_style`, `Look::with_glass_rows`: tinted ringed rest, paper fill for the active row, ink text on the focus fill through `focus.text_flip`), text and toml loaders | gallery.rs widgets_scene | tests/effects.rs tests/toml_themes.rs |
@@ -58,5 +59,5 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `layout` | widgets | measure then place containers in dp, wrapped labels through break_lines | gallery.rs widgets_scene | tests/layout.rs |
 | `response` | widgets | per widget Response and the frame's Responses | gallery.rs widgets_scene | tests/input.rs |
 | `settings` | widgets | settings screen from widgets over the core settings model, two pane layout on wide windows (`set_columns`), tinted icon tiles (`Tree::tint`), active row (`Tree::selected`) | gallery.rs widgets_scene | tests/settings_parity.rs tests/settings_columns.rs |
-| `tree` | widgets | per frame node arena builder, toasts, dialogs, lists, scroll indicator, label roles (body, hint, title, button, display) with an optional tint, signal meter glyph (`meter`, `meter_lit`) | gallery.rs widgets_scene | tests/layout.rs tests/alloc.rs tests/toast.rs tests/indicator.rs tests/label_roles.rs |
+| `tree` | widgets | per frame node arena builder, toasts, dialogs, lists, scroll indicator, label roles (body, hint, title, button, display) with an optional tint, signal meter glyph (`meter`, `meter_lit`), busy dots and indeterminate bar (`busy`, `progress_busy`), read-only stepper with done cells (`stepper`) | gallery.rs widgets_scene | tests/layout.rs tests/alloc.rs tests/toast.rs tests/indicator.rs tests/label_roles.rs tests/stepper.rs |
 | `ui` | widgets | Ui frame: input routing over core parts, anims, draw ops, field geometry | gallery.rs widgets_scene | tests/input.rs tests/text_field.rs tests/dialog.rs tests/styling.rs |

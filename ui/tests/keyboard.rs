@@ -86,6 +86,35 @@ fn the_painter_draws_a_label_per_key_and_the_shift_state() {
 }
 
 #[test]
+fn a_single_key_draws_its_label_and_lights_with_focus() {
+    let skin = Skin::new(Theme::cinema());
+    let rect = Rect::new(10.0, 10.0, 96.0, 80.0);
+    let mut rest = Painter::new(200.0, 120.0);
+    key(&mut rest, &skin, rect, "q", 0.0, KeyTone::Plain);
+    assert_eq!(rest.text_runs(), vec!["q".to_string()]);
+    let mut lit = Painter::new(200.0, 120.0);
+    key(&mut lit, &skin, rect, "q", 1.0, KeyTone::Plain);
+    assert!(lit.item_count() > rest.item_count());
+}
+
+#[test]
+fn the_keyboard_draws_each_key_through_the_single_key_part() {
+    let skin = Skin::new(Theme::cinema());
+    let k = kb();
+    let l = keyboard_layout(&k, Rect::new(0.0, 0.0, 800.0, 360.0), 96.0, 28.0);
+    let mut whole = Painter::new(800.0, 360.0);
+    keyboard(&mut whole, &skin, &k, &l, None);
+    let mut parts = Painter::new(800.0, 360.0);
+    for kr in &l.keys {
+        let cell = k.cell(kr.row, kr.col).unwrap();
+        let tone = KeyTone::of(cell, k.shift);
+        key(&mut parts, &skin, kr.rect, &k.label(cell), 0.0, tone);
+    }
+    assert_eq!(whole.item_count(), parts.item_count());
+    assert_eq!(whole.text_runs(), parts.text_runs());
+}
+
+#[test]
 fn a_digit_layout_lays_out_with_the_same_function() {
     let k = Keyboard::new(glass_bench_core::keyboard::KeyLayout::digits(), false, "Go");
     let l = keyboard_layout(&k, Rect::new(0.0, 0.0, 390.0, 400.0), 96.0, 28.0);

@@ -1987,10 +1987,12 @@ impl Ui {
                     self.surface_at(Surface::Thumb, n.ov, thumb, &tw);
                 }
                 Kind::Segmented => {
+                    let stepper = n.flags & crate::tree::STEPPER != 0;
                     let cells = n.count.max(1) as f32;
                     let rest = Weights::rest();
                     self.surface(&n, r, &rest);
                     let cw = r.w / cells;
+                    let has_current = !stepper || n.aux.1 > 0.0;
                     let sel = self.anim_val(n.id, n.sel as f32);
                     let cell = Rect::new(
                         r.x + cw * sel + m.inset * 0.5,
@@ -2000,22 +2002,50 @@ impl Ui {
                     );
                     let sw = Weights {
                         active: 1.0,
-                        focus: w.focus,
-                        pointer: w.pointer,
+                        focus: if stepper { 1.0 } else { w.focus },
+                        pointer: if stepper { false } else { w.pointer },
                         ..Weights::default()
                     };
-                    self.surface_at(Surface::Pill, n.ov, cell, &sw);
+                    if has_current {
+                        self.surface_at(Surface::Pill, n.ov, cell, &sw);
+                    }
                     let (size, weight) = m.text(Role::Button);
                     let mut off = 0u32;
                     for k in 0..n.count {
                         let tail = &self.tree.text
                             [(n.text.0 + off) as usize..(n.text.0 + n.text.1) as usize];
                         let len = tail.find('\n').unwrap_or(tail.len()) as u32;
-                        let st = TextStyle::new(size, weight, paper.alpha(0.95))
+                        let part = &tail[..len as usize];
+                        let done = stepper && (k as f32) < n.aux.0;
+                        let current = has_current && k == n.sel;
+                        let a = if stepper && !current {
+                            if done { 0.9 } else { 0.5 }
+                        } else {
+                            0.95
+                        };
+                        let ink = if stepper && current {
+                            self.look.theme.ink
+                        } else {
+                            paper
+                        };
+                        let st = TextStyle::new(size, weight, ink.alpha(a))
                             .width(cw)
                             .align(TextAlign::Center);
                         let y = r.y + (r.h - size * m.line) * 0.5;
-                        self.tree_text_op(r.x + cw * k as f32, y, n.text, Some((off, len)), st);
+                        if stepper && done && !current {
+                            let start = self.ops_text.len() as u32;
+                            self.ops_text.push_str(part);
+                            self.ops_text.push_str(" done");
+                            let total = self.ops_text.len() as u32 - start;
+                            self.ops.push(DrawOp::Text {
+                                x: r.x + cw * k as f32,
+                                y,
+                                style: st,
+                                s: (start, total),
+                            });
+                        } else {
+                            self.tree_text_op(r.x + cw * k as f32, y, n.text, Some((off, len)), st);
+                        }
                         off += len + 1;
                     }
                 }

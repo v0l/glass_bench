@@ -19,6 +19,28 @@ fn shot(r: &mut Renderer, scale: f32) -> (u32, u32, Vec<u8>) {
     r.read_rgba().unwrap()
 }
 
+struct Idle(bool);
+
+impl glass_bench_render::VideoLayer for Idle {
+    fn draw(&self, _pass: &mut wgpu::RenderPass<'_>, _width: f32, _height: f32) {}
+    fn active(&self) -> bool {
+        self.0
+    }
+}
+
+#[test]
+fn an_attached_video_layer_with_no_picture_keeps_the_render_scale() {
+    let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+    r.set_video(Some(Arc::new(Idle(false))));
+    let (w, h, _) = shot(&mut r, 0.5);
+    assert_eq!((w, h), (320, 180));
+    assert_eq!(r.target_size(640.0, 360.0), (320, 180));
+    r.set_video(Some(Arc::new(Idle(true))));
+    let (w, h, _) = shot(&mut r, 0.5);
+    assert_eq!((w, h), (640, 360));
+    assert_eq!(r.target_size(640.0, 360.0), (640, 360));
+}
+
 #[test]
 fn full_scale_is_unchanged_by_the_scale_setting() {
     let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
