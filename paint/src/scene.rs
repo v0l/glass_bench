@@ -1,7 +1,7 @@
+use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
-use alloc::format;
 use glass_bench_core::geom::{Color, Rect};
 #[cfg(not(feature = "std"))]
 use glass_bench_core::prelude::F32Math;
