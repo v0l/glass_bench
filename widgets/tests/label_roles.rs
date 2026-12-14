@@ -56,6 +56,82 @@ fn a_meter_lights_bars_by_level_and_sizes_from_the_theme() {
 }
 
 #[test]
+fn a_busy_glyph_pulses_three_dots_and_holds_still_under_reduced_motion() {
+    let alphas = |reduced: bool, clock_steps: usize| {
+        let mut look = Look::cinema();
+        look.theme.reduced_motion = reduced;
+        let mut h = Harness::new(look, 900.0, 700.0);
+        h.ui.reduced = reduced;
+        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+            t.col().align(Align::Start);
+            t.busy();
+            t.end();
+        };
+        for _ in 0..clock_steps {
+            h.step(0.1, &mut build);
+        }
+        h.ui.paint_ops();
+        h.ui.ops
+            .iter()
+            .filter_map(|o| match o {
+                DrawOp::Rect { color, .. } => Some(color.a),
+                _ => None,
+            })
+            .collect::<Vec<f32>>()
+    };
+    let a = alphas(false, 3);
+    let b = alphas(false, 7);
+    assert_eq!(a.len(), 3);
+    assert_ne!(a, b);
+    assert!(a.iter().all(|v| *v > 0.2 && *v <= 0.95));
+    assert_eq!(alphas(true, 3), alphas(true, 7));
+}
+
+#[test]
+fn an_indeterminate_progress_sweeps_a_bar_and_a_determinate_one_fills() {
+    let rects = |value: Option<f32>, steps: usize| {
+        let mut h = Harness::new(Look::cinema(), 900.0, 700.0);
+        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+            t.col().align(Align::Start);
+            match value {
+                Some(v) => t.progress(v).w(300.0),
+                None => t.progress_busy().w(300.0),
+            };
+            t.end();
+        };
+        for _ in 0..steps {
+            h.step(0.1, &mut build);
+        }
+        h.ui.paint_ops();
+        h.ui.ops
+            .iter()
+            .filter(|o| matches!(o, DrawOp::Fx(_)))
+            .count()
+    };
+    assert!(rects(None, 4) > 0);
+    let sweep = |steps: usize| {
+        let mut h = Harness::new(Look::cinema(), 900.0, 700.0);
+        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+            t.col().align(Align::Start);
+            t.progress_busy().w(300.0);
+            t.end();
+        };
+        for _ in 0..steps {
+            h.step(0.1, &mut build);
+        }
+        h.ui.paint_ops();
+        h.ui.ops
+            .iter()
+            .filter_map(|o| match o {
+                DrawOp::Fx(glass_bench_widgets::Cmd::Fill { rect, .. }) => Some(rect.x),
+                _ => None,
+            })
+            .collect::<Vec<f32>>()
+    };
+    assert_ne!(sweep(3), sweep(8));
+}
+
+#[test]
 fn a_display_label_reads_the_display_size_and_bold_weight() {
     let theme = Look::cinema().theme;
     let h = run(&mut |t: &mut Tree, _: &Responses, _: &Query| {

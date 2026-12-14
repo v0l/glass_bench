@@ -308,6 +308,7 @@ impl<'a> Layout<'a> {
                 crate::tree::GLYPH_CHEVRON => (self.m.thumb * 0.4, self.m.thumb * 0.7),
                 crate::tree::GLYPH_DOT => (self.m.thumb * 0.5, self.m.thumb * 0.5),
                 crate::tree::GLYPH_METER => (self.m.thumb * 2.0, self.m.thumb),
+                crate::tree::GLYPH_BUSY => (self.m.thumb * 2.4, self.m.thumb * 0.6),
                 _ => (self.m.thumb * 1.4, self.m.thumb * 1.4),
             },
             Kind::Scroll => {

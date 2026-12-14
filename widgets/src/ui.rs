@@ -2096,10 +2096,26 @@ impl Ui {
                 Kind::Progress => {
                     let rest = Weights::rest();
                     self.surface(&n, r, &rest);
-                    let fill = Rect::new(r.x, r.y, r.w * n.value.clamp(0.0, 1.0), r.h);
                     let mut aw = rest;
                     aw.active = 1.0;
-                    self.surface(&n, fill, &aw);
+                    if n.value == crate::tree::BUSY {
+                        let bar = if self.reduced {
+                            Rect::new(r.x, r.y, r.w * 0.4, r.h)
+                        } else {
+                            let sweep = (self.clock * 0.7).rem_euclid(1.6) / 1.6;
+                            let w = r.w * 0.32;
+                            let x = r.x - w + (r.w + w) * sweep;
+                            let left = x.max(r.x);
+                            let right = (x + w).min(r.right());
+                            Rect::new(left, r.y, (right - left).max(0.0), r.h)
+                        };
+                        if bar.w > 0.0 {
+                            self.surface(&n, bar, &aw);
+                        }
+                    } else {
+                        let fill = Rect::new(r.x, r.y, r.w * n.value.clamp(0.0, 1.0), r.h);
+                        self.surface(&n, fill, &aw);
+                    }
                 }
                 Kind::ScrollIndicator => {
                     let alpha = self.fade_alpha(n.id) * n.alpha;
@@ -2151,6 +2167,27 @@ impl Ui {
                         rect: Rect::new(x, y, stroke, stroke),
                         radius: stroke * 0.5,
                         color,
+                    });
+                }
+            }
+            crate::tree::GLYPH_BUSY => {
+                let d = r.h.min(r.w / 3.0 * 0.7);
+                let slot = r.w / 3.0;
+                for i in 0..3 {
+                    let phase = if self.reduced {
+                        0.6
+                    } else {
+                        0.5 + 0.5 * (self.clock * 4.0 - i as f32 * 0.9).sin()
+                    };
+                    self.ops.push(DrawOp::Rect {
+                        rect: Rect::new(
+                            r.x + slot * i as f32 + (slot - d) * 0.5,
+                            r.y + (r.h - d) * 0.5,
+                            d,
+                            d,
+                        ),
+                        radius: d * 0.5,
+                        color: paper.alpha((0.25 + 0.7 * phase) * n.alpha),
                     });
                 }
             }

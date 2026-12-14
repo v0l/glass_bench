@@ -34,6 +34,8 @@ pub const GLYPH_CHEVRON: u32 = 0;
 pub const GLYPH_DOT: u32 = 1;
 pub const GLYPH_TILE: u32 = 2;
 pub const GLYPH_METER: u32 = 3;
+pub const GLYPH_BUSY: u32 = 4;
+pub const BUSY: f32 = -1.0;
 pub const METER_BARS: usize = 4;
 
 pub fn meter_lit(level: f32) -> usize {
@@ -609,6 +611,18 @@ impl Tree {
         let n = b.node();
         n.sel = GLYPH_TILE;
         n.text = r;
+        b
+    }
+
+    pub fn busy(&mut self) -> B<'_> {
+        let mut b = self.push(Kind::Glyph);
+        b.node().sel = GLYPH_BUSY;
+        b
+    }
+
+    pub fn progress_busy(&mut self) -> B<'_> {
+        let mut b = self.progress(0.0);
+        b.node().value = BUSY;
         b
     }
 
