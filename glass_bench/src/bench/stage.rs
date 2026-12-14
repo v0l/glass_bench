@@ -266,6 +266,8 @@ impl Widgets {
                 image: None,
                 progress: Some(0.2 + 0.2 * i as f32),
                 tag: Some("NEW"),
+                tag_fill: None,
+                note: None,
             };
             let look = CardLook::new(skin, if i == 0 { 1.0 } else { 0.0 });
             card(r, &mut p, skin, rect, &art, &look, clock, &mut |_, _| {});
@@ -564,6 +566,8 @@ impl Scroll {
                 image: None,
                 progress: None,
                 tag: None,
+                tag_fill: None,
+                note: None,
             };
             let look = CardLook::new(skin, 0.0);
             card(r, &mut p, skin, rect, &art, &look, clock, &mut |_, _| {});
@@ -654,6 +658,8 @@ impl Tabs {
                     image: None,
                     progress: None,
                     tag: None,
+                    tag_fill: None,
+                    note: None,
                 };
                 let focus =
                     if self.grid.focus().row == 1 && row == 0 && self.grid.focus().col == col {

@@ -3,10 +3,9 @@ use glass_bench::core::settings::{Category, Row, SettingsModel};
 use glass_bench::render::showcase::checker_texture;
 use glass_bench::render::{Painter, Renderer, TextAlign, TextStyle, TextureId};
 use glass_bench::ui::{
-    backdrop_gradient,
     CardArt, CardImage, CardLook, ColumnWidth, ListMetrics, ListView, ScrollState, SettingsView,
-    ToastConfig, ToastSpec, ToastStack, card, column_rects, dialog, dialog_layout, glass,
-    layout_toasts_broken, list_view, measure_toasts, tab_bar, toast_stack,
+    ToastConfig, ToastSpec, ToastStack, backdrop_gradient, card, column_rects, dialog,
+    dialog_layout, glass, layout_toasts_broken, list_view, measure_toasts, tab_bar, toast_stack,
 };
 use glass_bench::{Color, FocusAnim, Rect, Scale, Skin};
 
@@ -148,6 +147,8 @@ fn cards(
                 }),
                 progress: (i % 5 == 0).then_some(0.4),
                 tag: (i % 3 == 0).then_some("4K"),
+                tag_fill: None,
+                note: None,
             };
             let mut look = CardLook::new(skin, focus);
             look.shine = (moving && i % 4 == 0).then_some((clock * 0.7).fract());
@@ -176,7 +177,11 @@ fn settings(skin: &Skin, w: f32, h: f32) -> Painter {
             ],
         ),
         Category::new("audio", "Audio", vec![Row::toggle("mute", "Mute", false)]),
-        Category::new("network", "Network", vec![Row::toggle("wifi", "Wifi", true)]),
+        Category::new(
+            "network",
+            "Network",
+            vec![Row::toggle("wifi", "Wifi", true)],
+        ),
     ]);
     let mut v = SettingsView::new(&skin.theme, model);
     let mut p = Painter::new(w, h);

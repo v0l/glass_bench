@@ -280,6 +280,8 @@ pub fn frames_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
         image: None,
         progress: Some(0.4),
         tag: Some("New"),
+        tag_fill: None,
+        note: None,
     };
     let card_rect = Rect::new(x, y, card_w, card_w * 0.6);
     card(

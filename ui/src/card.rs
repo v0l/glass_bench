@@ -20,6 +20,8 @@ pub struct CardArt<'a> {
     pub image: Option<CardImage>,
     pub progress: Option<f32>,
     pub tag: Option<&'a str>,
+    pub tag_fill: Option<Color>,
+    pub note: Option<&'a str>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -29,6 +31,7 @@ pub struct CardLook {
     pub dim: f32,
     pub drift: (f32, f32),
     pub title_below: bool,
+    pub title_inside: bool,
     pub radius: f32,
     pub badges: bool,
 }
@@ -41,6 +44,7 @@ impl CardLook {
             dim: s.theme.card.dim,
             drift: (0.0, 0.0),
             title_below: true,
+            title_inside: false,
             radius: s.theme.radii.card,
             badges: true,
         }
@@ -111,7 +115,7 @@ pub fn card(
         .map(|ch| ch.to_string())
         .unwrap_or_default();
     let letter_a = c.initial_alpha * (1.0 - art.image.map(|i| i.fade).unwrap_or(0.0));
-    if letter_a > 0.004 {
+    if letter_a > 0.004 && !look.title_inside {
         p.text(
             rect.x,
             rect.y + rect.h * c.initial_top,
@@ -190,7 +194,11 @@ pub fn card(
             tw + c.chip_pad * 2.0,
             c.chip_height,
         );
-        p.fill(chip, c.chip_height * 0.5, s.ink(c.chip_fill_alpha));
+        p.fill(
+            chip,
+            c.chip_height * 0.5,
+            art.tag_fill.unwrap_or(s.ink(c.chip_fill_alpha)),
+        );
         p.ring(
             chip,
             c.chip_height * 0.5,
@@ -233,6 +241,45 @@ pub fn card(
     }
     if let Some(sh) = look.shine {
         p.shine(rect, radius, sh, s.paper(c.shine_alpha));
+    }
+    if look.title_inside {
+        p.gradient(
+            Rect::new(
+                rect.x,
+                rect.bottom() - c.progress_fade_height,
+                rect.w,
+                c.progress_fade_height,
+            ),
+            radius,
+            s.ink(0.0),
+            s.ink(c.progress_fade_alpha),
+            180.0,
+        );
+        let size = c.title_size + 6.0;
+        p.text(
+            rect.x + c.chip_inset + 6.0,
+            rect.bottom() - c.chip_inset - size * ts.line_height,
+            art.title,
+            TextStyle::new(size, ts.bold, s.txt(0.98))
+                .width(rect.w - (c.chip_inset + 6.0) * 2.0)
+                .lines(1),
+        );
+    }
+    if let Some(note) = art.note
+        && fc > 0.6
+    {
+        p.text(
+            rect.x + 2.0,
+            rect.bottom() + c.title_gap + c.title_focus_lift * fc,
+            note,
+            TextStyle::new(
+                c.chip_size + 2.0,
+                ts.medium,
+                s.txt(c.title_rest_alpha + (1.0 - c.title_rest_alpha) * fc),
+            )
+            .width(rect.w * 1.4)
+            .lines(3),
+        );
     }
     if look.title_below {
         let a = c.title_rest_alpha + (1.0 - c.title_rest_alpha) * fc;

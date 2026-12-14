@@ -101,6 +101,8 @@ fn everything(r: &mut Renderer, skin: &Skin) -> (Painter, Regions) {
         image: None,
         progress: Some(0.4),
         tag: Some("96 min"),
+        tag_fill: None,
+        note: None,
     };
     let look = CardLook::new(skin, 1.0);
     card(r, &mut p, skin, card_rect, &art, &look, 0.3, &mut |r, p| {
@@ -444,6 +446,78 @@ fn a_pointer_hover_button_gets_a_ring_not_a_fill_swap() {
 }
 
 #[test]
+fn a_card_can_put_its_title_inside_tint_its_tag_and_show_a_note_on_focus() {
+    let mut r = renderer();
+    let skin = Skin::new(Theme::cinema());
+    let rect = Rect::new(100.0, 100.0, 320.0, 200.0);
+    let red = Color::new(0.55, 0.12, 0.10, 0.82);
+    let art = CardArt {
+        title: "Kodi",
+        from: Color::BLACK,
+        to: Color::WHITE,
+        image: None,
+        progress: None,
+        tag: Some("Not available"),
+        tag_fill: Some(red),
+        note: Some("Plays your files"),
+    };
+    let mut look = CardLook::new(&skin, 1.0);
+    look.title_below = false;
+    look.title_inside = true;
+    let mut p = Painter::new(600.0, 600.0);
+    card(
+        &mut r,
+        &mut p,
+        &skin,
+        rect,
+        &art,
+        &look,
+        0.0,
+        &mut |_, _| {},
+    );
+    let boxes = r.measured_text_boxes(&p);
+    let title = boxes.iter().find(|b| b.0 == "Kodi").unwrap();
+    assert!(title.2 > rect.y + rect.h * 0.5 && title.2 < rect.bottom());
+    assert!(!boxes.iter().any(|b| b.0 == "K"));
+    let note = boxes.iter().find(|b| b.0 == "Plays your files").unwrap();
+    assert!(note.2 > rect.bottom());
+    let mut plain = Painter::new(600.0, 600.0);
+    let untinted = CardArt {
+        tag_fill: None,
+        ..art
+    };
+    card(
+        &mut r,
+        &mut plain,
+        &skin,
+        rect,
+        &untinted,
+        &look,
+        0.0,
+        &mut |_, _| {},
+    );
+    let chip_area = Rect::new(rect.x + 10.0, rect.y + 10.0, 40.0, 30.0);
+    assert!(differing(&pixels(&mut r, &p), &pixels(&mut r, &plain), chip_area) > 100);
+    look.focus = 0.0;
+    let mut rest = Painter::new(600.0, 600.0);
+    card(
+        &mut r,
+        &mut rest,
+        &skin,
+        rect,
+        &art,
+        &look,
+        0.0,
+        &mut |_, _| {},
+    );
+    assert!(
+        !r.measured_text_boxes(&rest)
+            .iter()
+            .any(|b| b.0 == "Plays your files")
+    );
+}
+
+#[test]
 fn the_card_and_hero_follow_the_theme_radius_and_type() {
     let mut r = renderer();
     let mut small = Theme::cinema();
@@ -458,6 +532,8 @@ fn the_card_and_hero_follow_the_theme_radius_and_type() {
         image: None,
         progress: None,
         tag: None,
+        tag_fill: None,
+        note: None,
     };
     for (p, theme) in [(&mut p1, Theme::cinema()), (&mut p2, small)] {
         let skin = Skin::new(theme);
