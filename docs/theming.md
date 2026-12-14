@@ -39,7 +39,7 @@ The two fixtures in `ui/tests/themes/` (flat and rounded) are drawn by the galle
 
 ## Colours and the palette
 
-`[colors]` sets `paper`, `ink` and `accent`. `[palette]` names any colour an app needs (an error red, a live dot, a brand tint) so the app reads `theme.color("error")` instead of writing a literal. A value is `"#rrggbb"`, `"#rrggbbaa"`, `[r, g, b]`, `[r, g, b, a]`, a tone (`paper`, `ink`, `accent`, `black`, `white`), or `"mix A B t"`, each with an optional alpha after it (`"#3b4f8a 0.26"`, `"mix ink paper 0.5 0.25"`). Tones and mixes resolve at read time against the theme's own colours, so a palette entry written as `ink` follows a look that changes ink. The palette holds up to `Palette::CAPACITY` names of up to `Palette::NAME_MAX` bytes.
+`[colors]` sets `paper`, `ink` and `accent`. `[palette]` names any colour an app needs (an error red, a live dot, a brand tint) so the app reads `theme.color("error")` instead of writing a literal. A value is `"#rrggbb"`, `"#rrggbbaa"`, `[r, g, b]`, `[r, g, b, a]`, a tone (`paper`, `ink`, `accent`, `black`, `white`), or `"mix A B t"`, each with an optional alpha after it (`"#3b4f8a 0.26"`, `"mix ink paper 0.5 0.25"`). Tones and mixes resolve at read time against the theme's own colours, so a palette entry written as `ink` follows a look that changes ink. The palette is a shared slice, so a `Theme` stays small and `Copy`; loading a file allocates it once.
 
 ## Looks from one file
 

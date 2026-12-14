@@ -82,23 +82,19 @@ fn bad_palette_values_are_refused_with_the_key() {
 }
 
 #[test]
-fn palette_holds_every_entry_up_to_its_capacity() {
+fn palette_set_replaces_by_name_and_keeps_order_and_theme_small() {
     let mut p = Palette::EMPTY;
-    for i in 0..Palette::CAPACITY {
-        p.set(&format!("c{i}"), Color::new(i as f32, 0.0, 0.0, 1.0))
-            .unwrap();
+    for i in 0..80 {
+        p.set(&format!("c{i}"), Color::new(i as f32, 0.0, 0.0, 1.0));
     }
-    assert_eq!(p.len(), Palette::CAPACITY);
-    assert!(p.set("one_more", Color::WHITE).is_err());
-    p.set("c3", Color::BLACK).unwrap();
+    assert_eq!(p.len(), 80);
+    p.set("c3", Color::BLACK);
+    assert_eq!(p.len(), 80);
     let mut t = Theme::cinema();
     t.palette = p;
     assert_eq!(t.color("c3"), Some(Color::BLACK));
-    assert_eq!(p.names().count(), Palette::CAPACITY);
-    assert!(
-        p.set(&"n".repeat(Palette::NAME_MAX + 1), Color::BLACK)
-            .is_err()
-    );
+    assert_eq!(p.names().nth(3), Some("c3"));
+    assert!(std::mem::size_of::<Palette>() <= 16);
 }
 
 #[test]

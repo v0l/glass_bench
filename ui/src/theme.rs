@@ -52,92 +52,53 @@ impl Swatch {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct PaletteSlot {
-    name: [u8; Palette::NAME_MAX],
-    len: u8,
-    swatch: Swatch,
-}
-
-const EMPTY_SLOT: PaletteSlot = PaletteSlot {
-    name: [0; Palette::NAME_MAX],
-    len: 0,
-    swatch: Swatch::solid(Paint::Color(Color::TRANSPARENT)),
-};
-
-impl PaletteSlot {
-    fn name(&self) -> &str {
-        std::str::from_utf8(&self.name[..self.len as usize]).unwrap_or("")
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Palette {
-    slots: [PaletteSlot; Palette::CAPACITY],
-    len: usize,
-}
-
-impl Default for Palette {
-    fn default() -> Palette {
-        Palette::EMPTY
-    }
+    entries: &'static [(&'static str, Swatch)],
 }
 
 impl Palette {
-    pub const CAPACITY: usize = 64;
-    pub const NAME_MAX: usize = 20;
-    pub const EMPTY: Palette = Palette {
-        slots: [EMPTY_SLOT; Palette::CAPACITY],
-        len: 0,
-    };
+    pub const EMPTY: Palette = Palette { entries: &[] };
 
     pub fn len(&self) -> usize {
-        self.len
+        self.entries.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.len == 0
+        self.entries.is_empty()
     }
 
-    pub fn names(&self) -> impl Iterator<Item = &str> {
-        self.slots[..self.len].iter().map(|s| s.name())
+    pub fn names(&self) -> impl Iterator<Item = &'static str> {
+        self.entries.iter().map(|(n, _)| *n)
     }
 
     pub fn swatch(&self, name: &str) -> Option<Swatch> {
-        self.slots[..self.len]
+        self.entries
             .iter()
-            .find(|s| s.name() == name)
-            .map(|s| s.swatch)
+            .find(|(n, _)| *n == name)
+            .map(|(_, s)| *s)
     }
 
-    pub fn set(&mut self, name: &str, color: Color) -> Result<(), String> {
+    pub fn set(&mut self, name: &str, color: Color) {
         self.set_swatch(name, Swatch::solid(Paint::Color(color)))
     }
 
-    pub fn set_swatch(&mut self, name: &str, swatch: Swatch) -> Result<(), String> {
-        if let Some(s) = self.slots[..self.len].iter_mut().find(|s| s.name() == name) {
-            s.swatch = swatch;
-            return Ok(());
+    pub fn set_swatch(&mut self, name: &str, swatch: Swatch) {
+        self.set_all(&[(name, swatch)]);
+    }
+
+    pub fn set_all(&mut self, add: &[(&str, Swatch)]) {
+        if add.is_empty() {
+            return;
         }
-        if name.is_empty() || name.len() > Palette::NAME_MAX {
-            return Err(format!(
-                "palette name {name} must be 1 to {} bytes",
-                Palette::NAME_MAX
-            ));
+        let mut v: Vec<(&'static str, Swatch)> = self.entries.to_vec();
+        for (name, swatch) in add {
+            match v.iter_mut().find(|(n, _)| n == name) {
+                Some(slot) => slot.1 = *swatch,
+                None => v.push((Box::leak(name.to_string().into_boxed_str()), *swatch)),
+            }
         }
-        if self.len == Palette::CAPACITY {
-            return Err(format!(
-                "palette is full ({} entries), cannot add {name}",
-                Palette::CAPACITY
-            ));
-        }
-        let slot = &mut self.slots[self.len];
-        slot.name = [0; Palette::NAME_MAX];
-        slot.name[..name.len()].copy_from_slice(name.as_bytes());
-        slot.len = name.len() as u8;
-        slot.swatch = swatch;
-        self.len += 1;
-        Ok(())
+        self.entries = Box::leak(v.into_boxed_slice());
     }
 }
 
@@ -504,11 +465,11 @@ impl Theme {
             }
         }
         if let Some(body) = doc.get("palette") {
+            let mut add = Vec::new();
             for (k, v) in toml_table(body, "palette")? {
-                let at = format!("palette.{k}");
-                let s = toml_swatch(v, &at)?;
-                theme.palette.set_swatch(k, s).map_err(|e| format!("{at}: {e}"))?;
+                add.push((k.as_str(), toml_swatch(v, &format!("palette.{k}"))?));
             }
+            theme.palette.set_all(&add);
         }
         if let Some(body) = doc.get("frame") {
             let table = body
