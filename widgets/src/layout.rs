@@ -280,7 +280,11 @@ impl<'a> Layout<'a> {
                 let (size, weight) = self.m.text(Role::Button);
                 let mut w = 0.0f32;
                 for part in text.split('\n') {
-                    let (tw, _) = self.meas.measure(part, size, weight, f32::INFINITY);
+                    let (mut tw, _) = self.meas.measure(part, size, weight, f32::INFINITY);
+                    if n.flags & crate::tree::STEPPER != 0 {
+                        let (dw, _) = self.meas.measure(" done", size, weight, f32::INFINITY);
+                        tw += dw;
+                    }
                     w = w.max(tw + self.m.seg_pad * 2.0);
                 }
                 let w =
