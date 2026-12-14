@@ -37,11 +37,19 @@ radius = "pill"
 
 The two fixtures in `ui/tests/themes/` (flat and rounded) are drawn by the gallery as `theme-flat-*` and `theme-rounded-*` stills at 1280x720 and 412x900.
 
+## Colours and the palette
+
+`[colors]` sets `paper`, `ink` and `accent`. `[palette]` names any colour an app needs (an error red, a live dot, a brand tint) so the app reads `theme.color("error")` instead of writing a literal. A value is `"#rrggbb"`, `"#rrggbbaa"`, `[r, g, b]`, `[r, g, b, a]`, a tone (`paper`, `ink`, `accent`, `black`, `white`), or `"mix A B t"`, each with an optional alpha after it (`"#3b4f8a 0.26"`, `"mix ink paper 0.5 0.25"`). Tones and mixes resolve at read time against the theme's own colours, so a palette entry written as `ink` follows a look that changes ink. The palette is a shared slice, so a `Theme` stays small and `Copy`; loading a file allocates it once.
+
+## Looks from one file
+
+`Look::load_toml(base, text)` reads the theme tables above and a `[look.<surface>.<state>]` table of effect stacks from the same file. `Look::restyle(name)` swaps a whole preset in (`PRESETS`: cinema, flat, neon) while keeping the app's palette, frames and quality: the preset's paper, ink, accent and surface stacks win, and flat also takes `FLAT_FRAME`. `Look::load_styled(base, text, name)` loads the file, restyles to `name`, then applies a `[style.<name>]` table (the same tables again, such as `[style.flat.palette]`) so an app can tune a palette entry per preset.
+
 ## The global default
 
-`Theme::default()`, `Skin::default()` and `Look::default()` read a process wide default that starts as cinema. Set it once at app start up with `set_default_theme(theme)` or `set_default_frame(frame)`. An explicit theme always wins: every constructor that takes a `Theme` ignores the global, and a `Skin` or `Look` copies the theme when it is built, so the global is never read or locked while drawing.
+`Theme::default()`, `Skin::default()` and `Look::default()` read a process wide default that starts as cinema. Set it once at app start up with `set_default_theme(theme)`, `set_default_look(look)` or `set_default_frame(frame)`; a look set this way is what `Look::default()` returns, and `palette_color(name)` reads the global palette without copying the theme. An explicit theme always wins: every constructor that takes a `Theme` ignores the global, and a `Skin` or `Look` copies the theme when it is built, so the global is never read or locked while drawing.
 
-Tests pass explicit themes. A test that needs the global wraps its body in `with_default_theme(theme, || ...)`, which holds a process wide lock for the call, restores the previous global afterwards (also on panic) and nests on one thread. That keeps it safe under `cargo test`, where tests share a process, and under nextest, where each test has its own.
+Tests pass explicit themes. A test that needs the global wraps its body in `with_default_theme(theme, || ...)` or `with_default_look(look, || ...)`, which holds a process wide lock for the call, restores the previous global afterwards (also on panic) and nests on one thread. That keeps it safe under `cargo test`, where tests share a process, and under nextest, where each test has its own.
 
 ## Radius, padding and gap per component
 

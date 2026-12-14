@@ -138,9 +138,11 @@ pub fn glass_row_style(theme: &Theme) -> SurfaceStyle {
 
 impl Default for Look {
     fn default() -> Look {
-        Look::from_theme(crate::theme::default_theme())
+        crate::theme::default_look()
     }
 }
+
+pub const PRESETS: [&str; 3] = ["cinema", "flat", "neon"];
 
 impl Look {
     pub fn cinema() -> Look {
@@ -354,11 +356,92 @@ impl Look {
         self
     }
 
+    pub fn preset(name: &str) -> Option<Look> {
+        match name {
+            "cinema" => Some(Look::cinema()),
+            "flat" => Some(Look::flat()),
+            "neon" => Some(Look::neon()),
+            _ => None,
+        }
+    }
+
+    pub fn restyle(&self, name: &str) -> Option<Look> {
+        if name == "cinema" {
+            return Some(*self);
+        }
+        let preset = Look::preset(name)?;
+        let mut look = *self;
+        look.theme.paper = preset.theme.paper;
+        look.theme.ink = preset.theme.ink;
+        look.theme.accent = preset.theme.accent;
+        if name == "flat" {
+            look.theme = look.theme.with_frame(crate::theme::FLAT_FRAME);
+        }
+        let cinema = Look::cinema();
+        for s in SURFACES {
+            if preset.style(s) != cinema.style(s) {
+                look.set(s, *preset.style(s));
+            }
+        }
+        Some(look)
+    }
+
+    #[cfg(feature = "toml")]
+    pub fn load_toml(base: Look, text: &str) -> Result<Look, String> {
+        let doc: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+        Look::load_table(base, &doc)
+    }
+
+    #[cfg(feature = "toml")]
+    pub fn load_styled(base: Look, text: &str, style: &str) -> Result<Look, String> {
+        let doc: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+        let styles = match doc.get("style") {
+            Some(v) => Some(v.as_table().ok_or_else(|| "style must be a table".to_string())?),
+            None => None,
+        };
+        for name in styles.iter().flat_map(|t| t.keys()) {
+            if Look::preset(name).is_none() {
+                return Err(format!("style.{name}: unknown style, use one of {PRESETS:?}"));
+            }
+        }
+        let look = Look::load_table(base, &doc)?
+            .restyle(style)
+            .ok_or_else(|| format!("unknown style {style}, use one of {PRESETS:?}"))?;
+        match styles.and_then(|t| t.get(style)) {
+            Some(body) => Look::load_table(
+                look,
+                body.as_table()
+                    .ok_or_else(|| format!("style.{style} must be a table"))?,
+            )
+            .map_err(|e| format!("style.{style}: {e}")),
+            None => Ok(look),
+        }
+    }
+
+    #[cfg(feature = "toml")]
+    fn load_table(base: Look, doc: &toml::Table) -> Result<Look, String> {
+        let mut look = base;
+        look.theme = Theme::from_table(base.theme, doc)?;
+        match doc.get("look") {
+            Some(body) => Look::from_table(
+                look,
+                body.as_table()
+                    .ok_or_else(|| "look must be a table".to_string())?,
+            ),
+            None => Ok(look),
+        }
+    }
+
     #[cfg(feature = "toml")]
     pub fn from_toml(base: Look, text: &str) -> Result<Look, String> {
         let doc: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+        Look::from_table(base, &doc)
+    }
+
+    #[cfg(feature = "toml")]
+    fn from_table(base: Look, doc: &toml::Table) -> Result<Look, String> {
         let mut look = base;
-        for (surface, states) in &doc {
+        for (surface, states) in doc {
             let surf =
                 Surface::parse(surface).ok_or_else(|| format!("unknown surface {surface}"))?;
             let states = states

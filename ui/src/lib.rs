@@ -27,7 +27,7 @@ pub use input::*;
 pub use key_hints::*;
 pub use keyboard::*;
 pub use list::*;
-pub use look::{Look, SURFACES, Surface, glass_row_style};
+pub use look::{Look, PRESETS, SURFACES, Surface, glass_row_style};
 pub use qr::*;
 pub use scroll_view::*;
 pub use segmented::*;
@@ -37,5 +37,7 @@ pub use theme::{
     ChartTokens, FrameOverrides, FrameStyle, FrameStyleOverride, Framed, Insets, ListTokens,
     CaretColour, PanelTokens, SegmentedTokens, SettingsTokens, Skin, SliderTokens, TextInputTokens, Theme,
     ToastTokens, default_theme, set_default_frame, set_default_theme, with_default_theme,
+    FLAT_FRAME, Paint, Palette, Swatch, default_look, palette_color, parse_swatch, read_default_theme,
+    set_default_look, with_default_look,
 };
 pub use toast::*;
