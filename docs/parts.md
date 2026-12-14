@@ -40,7 +40,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `components` | ui | glass panel, pill focus, tabs, button, message, skeleton, toast, backdrop gradient | gallery.rs gallery | tests/components.rs tests/adoption.rs |
 | `dialog` | ui | panel frame, scrim, dialog | gallery.rs dialog_scene | tests/dialog.rs |
 | `input` | ui | text input component and measure trait | gallery.rs input_scene | tests/text_input.rs |
-| `keyboard` | ui | key layout and painter | gallery.rs keyboard_scene | tests/keyboard.rs |
+| `keyboard` | ui | key layout, one key painter (`key`, `KeyTone`) and the board painter | gallery.rs keyboard_scene | tests/keyboard.rs |
 | `list` | ui | virtualised list, columns, scroll state, row hook with options to skip the row fill and bar, tile cell | gallery.rs list_scene | tests/list.rs |
 | `key_hints` | ui | a row of key caps with labels, dropped from the end when the area is narrow | common/parts.rs key_hints_scene | tests/key_hints.rs |
 | `qr` | ui | QR code modules from text, painted as whole pixel cells on a white quiet zone | gallery.rs gallery | tests/qr.rs |
