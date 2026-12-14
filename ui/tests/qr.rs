@@ -14,7 +14,7 @@ fn decode(qr: &QrModules, scale: usize) -> Vec<String> {
 fn modules_decode_back_to_the_exact_text() {
     for text in [
         "bitcoin:bc1qyvvskf9ym8hdtt7944rkwjy6czw92fcyq8qlg3",
-        "https://github.com/v0l/tvbench",
+        "https://example.org/repo",
         "a",
     ] {
         let qr = QrModules::new(text).expect("fits");
@@ -29,7 +29,7 @@ fn text_too_long_for_a_code_is_refused() {
 
 #[test]
 fn painted_code_uses_whole_device_pixel_cells_inside_the_asked_square() {
-    let qr = QrModules::new("https://github.com/v0l/tvbench").unwrap();
+    let qr = QrModules::new("https://example.org/repo").unwrap();
     for k in [0.5_f32, 1.0, 1.5, 2.0, 3.0] {
         for side in [120.0, 233.0, 390.0, 700.0, 1400.0] {
             let mut p = Painter::new(2000.0, 2000.0);
@@ -46,6 +46,6 @@ fn painted_code_uses_whole_device_pixel_cells_inside_the_asked_square() {
 
 #[test]
 fn a_code_never_draws_smaller_than_one_device_pixel_per_module() {
-    let qr = QrModules::new("https://github.com/v0l/tvbench").unwrap();
+    let qr = QrModules::new("https://example.org/repo").unwrap();
     assert!(qr.fit(1.0, 2.0) >= 0.5);
 }
