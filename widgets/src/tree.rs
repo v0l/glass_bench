@@ -881,6 +881,11 @@ impl<'t> B<'t> {
         self
     }
 
+    pub fn text_size(mut self, px: f32) -> Self {
+        self.node().lo = px.max(0.0);
+        self
+    }
+
     pub fn steppable(mut self) -> Self {
         self.node().flags |= STEP;
         self

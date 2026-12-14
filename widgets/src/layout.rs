@@ -252,7 +252,8 @@ impl<'a> Layout<'a> {
             Kind::Wrap => self.wrap(i, n, iw, ih, None),
             Kind::Spacer => (0.0, 0.0),
             Kind::Label => {
-                let (size, weight) = self.m.text(n.role);
+                let (role_size, weight) = self.m.text(n.role);
+                let size = if n.lo > 0.0 { n.lo } else { role_size };
                 if n.flags & crate::tree::WRAP != 0 && iw.is_finite() {
                     return self.wrapped_label(i, n, iw, size, weight);
                 }

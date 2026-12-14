@@ -1911,7 +1911,8 @@ impl Ui {
                     }
                 }
                 Kind::Label => {
-                    let (size, weight) = m.text(n.role);
+                    let (role_size, weight) = m.text(n.role);
+                    let size = if n.lo > 0.0 { n.lo } else { role_size };
                     if n.flags & crate::tree::BADGE != 0 {
                         let fill = if n.value >= 1.0 {
                             Color::hex(n.value as u32)
