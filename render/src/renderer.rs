@@ -47,6 +47,7 @@ pub struct QualityProfile {
     pub msaa_samples: u32,
     pub anisotropy: u16,
     pub mips: bool,
+    pub ambient_motion: bool,
 }
 
 impl Quality {
@@ -62,6 +63,7 @@ impl Quality {
             msaa_samples: 1,
             anisotropy: 4,
             mips: true,
+            ambient_motion: true,
         };
         match self {
             Quality::High => high,
@@ -76,6 +78,7 @@ impl Quality {
                 glow: false,
                 blur_divisor: 16,
                 blur_passes: 1,
+                ambient_motion: false,
                 ..high
             },
         }
@@ -862,7 +865,11 @@ impl Renderer {
             self.hdr_peak
                 .map(|n| n.to_bits() as u64)
                 .unwrap_or(u64::MAX),
-            p.blur as u64 | (p.shadow as u64) << 1 | (p.glow as u64) << 2 | (p.mips as u64) << 3,
+            p.blur as u64
+                | (p.shadow as u64) << 1
+                | (p.glow as u64) << 2
+                | (p.mips as u64) << 3
+                | (p.ambient_motion as u64) << 4,
             p.blur_divisor as u64 | (p.blur_passes as u64) << 16 | (p.msaa_samples as u64) << 32,
             self.msaa_override.map(|m| m as u64).unwrap_or(u64::MAX),
         ] {

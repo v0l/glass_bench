@@ -181,6 +181,7 @@ mod tests {
             assert_eq!(p.blur, q != Quality::Low);
             assert_eq!(p.shadow, q != Quality::Low);
             assert_eq!(p.glow, q != Quality::Low);
+            assert_eq!(p.ambient_motion, q != Quality::Low);
             assert_eq!(p.msaa_samples, 1);
             assert_eq!(p.anisotropy, 4);
             if let Some(prev) = last {
