@@ -25,6 +25,9 @@ pub trait VideoLayer {
     ) -> bool {
         false
     }
+    fn active(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -834,7 +837,11 @@ impl Renderer {
     }
 
     fn layered(&self) -> bool {
-        self.video.is_some() || !self.holes.is_empty()
+        self.video_active() || !self.holes.is_empty()
+    }
+
+    fn video_active(&self) -> bool {
+        self.video.as_ref().is_some_and(|v| v.active())
     }
 
     pub fn set_hdr_output(&mut self, display_peak_nits: Option<f32>) {
@@ -1424,7 +1431,7 @@ impl Renderer {
         });
         #[cfg(feature = "hdr")]
         let hdr_path = self.hdr_peak.is_some()
-            && self.video.is_some()
+            && self.video_active()
             && present.is_some_and(|(_, f)| f == crate::tonemap::HDR_OUTPUT_FORMAT);
         #[cfg(not(feature = "hdr"))]
         let hdr_path = false;
