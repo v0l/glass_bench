@@ -1646,7 +1646,7 @@ impl Ui {
             if n.surface.is_none() && n.flags & crate::tree::FOCUSABLE == 0 {
                 continue;
             }
-            let a = find_anim(anims, cursor, n.id, frame, cfg, n);
+            let a = find_anim(anims, cursor, n.id, frame, cfg, n, focus == Some(n.id));
             let t = |on: bool| if on { 1.0 } else { 0.0 };
             a.hover.set_target(t(hovered == n.id));
             a.focus.set_target(t(focus == Some(n.id)));
@@ -2334,6 +2334,7 @@ fn find_anim<'a>(
     frame: u32,
     cfg: SpringConfig,
     n: &Node,
+    focused: bool,
 ) -> &'a mut Anim {
     let hit = if anims.get(*cursor).is_some_and(|a| a.id == id) {
         Some(*cursor)
@@ -2352,7 +2353,7 @@ fn find_anim<'a>(
                 id,
                 seen: frame,
                 hover: Spring::new(0.0, cfg),
-                focus: Spring::new(0.0, cfg),
+                focus: Spring::new(if focused { 1.0 } else { 0.0 }, cfg),
                 press: Spring::new(0.0, cfg),
                 val: Spring::new(v, cfg),
             });
