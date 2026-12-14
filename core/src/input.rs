@@ -65,6 +65,51 @@ pub enum KeyName {
     Other,
 }
 
+impl KeyName {
+    pub const NAMED: [KeyName; 17] = [
+        KeyName::Up,
+        KeyName::Down,
+        KeyName::Left,
+        KeyName::Right,
+        KeyName::Enter,
+        KeyName::Space,
+        KeyName::Escape,
+        KeyName::Backspace,
+        KeyName::Delete,
+        KeyName::Tab,
+        KeyName::Home,
+        KeyName::End,
+        KeyName::PageUp,
+        KeyName::PageDown,
+        KeyName::F11,
+        KeyName::Info,
+        KeyName::DebugOverlay,
+    ];
+
+    pub const fn named_index(self) -> Option<usize> {
+        Some(match self {
+            KeyName::Up => 0,
+            KeyName::Down => 1,
+            KeyName::Left => 2,
+            KeyName::Right => 3,
+            KeyName::Enter => 4,
+            KeyName::Space => 5,
+            KeyName::Escape => 6,
+            KeyName::Backspace => 7,
+            KeyName::Delete => 8,
+            KeyName::Tab => 9,
+            KeyName::Home => 10,
+            KeyName::End => 11,
+            KeyName::PageUp => 12,
+            KeyName::PageDown => 13,
+            KeyName::F11 => 14,
+            KeyName::Info => 15,
+            KeyName::DebugOverlay => 16,
+            KeyName::Char(_) | KeyName::Other => return None,
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ime {
     Preedit {

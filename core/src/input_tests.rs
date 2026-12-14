@@ -436,6 +436,15 @@ fn debug_overlay_key_toggles_the_overlay_once() {
 }
 
 #[test]
+fn named_keys_list_every_named_variant_in_order() {
+    for (i, k) in KeyName::NAMED.iter().enumerate() {
+        assert_eq!(k.named_index(), Some(i), "{k:?}");
+    }
+    assert_eq!(KeyName::Char('a').named_index(), None);
+    assert_eq!(KeyName::Other.named_index(), None);
+}
+
+#[test]
 fn ctrl_q_quits_outside_kiosk_mode_only() {
     let mut i = kb();
     assert_eq!(
