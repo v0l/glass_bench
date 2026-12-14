@@ -1,3 +1,10 @@
+#![no_std]
+extern crate alloc;
+#[cfg(any(test, feature = "std"))]
+extern crate std;
+
+pub mod prelude;
+
 pub mod dialog;
 pub mod focus;
 pub mod geom;

@@ -1,3 +1,4 @@
+use crate::prelude::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum KeyboardHint {
     #[default]
@@ -88,7 +89,7 @@ impl TextFocus {
     }
 
     pub fn drain_requests(&mut self) -> Vec<KeyboardRequest> {
-        std::mem::take(&mut self.requests)
+        core::mem::take(&mut self.requests)
     }
 
     pub fn mode(&self) -> crate::keymap::Mode {

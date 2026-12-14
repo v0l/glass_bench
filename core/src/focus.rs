@@ -1,3 +1,4 @@
+use crate::prelude::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
     Up,
@@ -117,7 +118,7 @@ impl RowSpec {
             .min_by(|a, b| {
                 gap(*a)
                     .partial_cmp(&gap(*b))
-                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .unwrap_or(core::cmp::Ordering::Equal)
             })
             .unwrap_or(0)
     }

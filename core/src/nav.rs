@@ -1,3 +1,4 @@
+use crate::prelude::*;
 use crate::focus::Focus;
 use crate::scroll::ScrollSnapshot;
 use crate::text_focus::TextFocus;
@@ -151,7 +152,7 @@ impl<S: Clone> NavStack<S> {
     }
 
     pub fn drain_events(&mut self) -> Vec<NavEvent<S>> {
-        std::mem::take(&mut self.events)
+        core::mem::take(&mut self.events)
     }
 }
 

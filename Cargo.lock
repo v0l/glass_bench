@@ -727,6 +727,7 @@ dependencies = [
 name = "glass_bench_core"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "serde",
  "unicode-segmentation",
 ]
