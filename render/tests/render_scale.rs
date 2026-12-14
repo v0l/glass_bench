@@ -34,9 +34,11 @@ fn an_attached_video_layer_with_no_picture_keeps_the_render_scale() {
     r.set_video(Some(Arc::new(Idle(false))));
     let (w, h, _) = shot(&mut r, 0.5);
     assert_eq!((w, h), (320, 180));
+    assert_eq!(r.target_size(640.0, 360.0), (320, 180));
     r.set_video(Some(Arc::new(Idle(true))));
     let (w, h, _) = shot(&mut r, 0.5);
     assert_eq!((w, h), (640, 360));
+    assert_eq!(r.target_size(640.0, 360.0), (640, 360));
 }
 
 #[test]

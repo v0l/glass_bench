@@ -1310,6 +1310,28 @@ impl Renderer {
         self.render_to(painter, None)
     }
 
+    pub fn target_size(&self, width: f32, height: f32) -> (u32, u32) {
+        let w = width.round().max(1.0) as u32;
+        let h = height.round().max(1.0) as u32;
+        let scale = self.effective_scale();
+        if scale >= 1.0 {
+            (w, h)
+        } else {
+            (
+                ((w as f32 * scale).round() as u32).max(1),
+                ((h as f32 * scale).round() as u32).max(1),
+            )
+        }
+    }
+
+    fn effective_scale(&self) -> f32 {
+        if self.layered() {
+            1.0
+        } else {
+            self.render_scale.clamp(0.25, 1.0)
+        }
+    }
+
     pub fn render_to(
         &mut self,
         painter: &Painter,
@@ -1318,19 +1340,8 @@ impl Renderer {
         let started = std::time::Instant::now();
         let w = painter.width.round().max(1.0) as u32;
         let h = painter.height.round().max(1.0) as u32;
-        let scale = if self.layered() {
-            1.0
-        } else {
-            self.render_scale.clamp(0.25, 1.0)
-        };
-        let (tw, th) = if scale >= 1.0 {
-            (w, h)
-        } else {
-            (
-                ((w as f32 * scale).round() as u32).max(1),
-                ((h as f32 * scale).round() as u32).max(1),
-            )
-        };
+        let scale = self.effective_scale();
+        let (tw, th) = self.target_size(painter.width, painter.height);
         self.ensure_target(tw, th);
         let samples = if self.layered() {
             1
