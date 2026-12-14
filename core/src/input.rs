@@ -60,6 +60,7 @@ pub enum KeyName {
     PageDown,
     F11,
     Info,
+    DebugOverlay,
     Char(char),
     Other,
 }
@@ -145,6 +146,7 @@ pub enum Command {
     Quit,
     OpenSearch,
     ToggleInfo,
+    ToggleDebugOverlay,
     Seek {
         fraction: f32,
         released: bool,
@@ -500,6 +502,7 @@ impl Input {
         match key {
             KeyName::F11 => once(repeat, Command::Fullscreen),
             KeyName::Info => once(repeat, Command::ToggleInfo),
+            KeyName::DebugOverlay => once(repeat, Command::ToggleDebugOverlay),
             KeyName::Char('i') if !field && !mods.ctrl && !mods.alt => {
                 once(repeat, Command::ToggleInfo)
             }

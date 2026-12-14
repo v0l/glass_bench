@@ -427,6 +427,15 @@ fn f11_and_alt_enter_toggle_fullscreen() {
 }
 
 #[test]
+fn debug_overlay_key_toggles_the_overlay_once() {
+    let mut i = kb();
+    assert_eq!(
+        key(&mut i, KeyName::DebugOverlay, Mods::default(), plain()),
+        vec![Command::ToggleDebugOverlay]
+    );
+}
+
+#[test]
 fn ctrl_q_quits_outside_kiosk_mode_only() {
     let mut i = kb();
     assert_eq!(
