@@ -1,11 +1,17 @@
+use alloc::string::{String, ToString};
+use alloc::vec;
+use alloc::vec::Vec;
+use alloc::format;
 use glass_bench_core::geom::{Color, Rect};
+#[cfg(not(feature = "std"))]
+use glass_bench_core::prelude::F32Math;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TextureId(pub u32);
 
 impl TextureId {
     pub const WHITE: TextureId = TextureId(0);
-    pub(crate) const GLASS: TextureId = TextureId(u32::MAX);
+    pub const GLASS: TextureId = TextureId(u32::MAX);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -79,7 +85,7 @@ impl TextStyle {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Transform {
+pub struct Transform {
     pub s: f32,
     pub tx: f32,
     pub ty: f32,
@@ -104,7 +110,7 @@ impl Transform {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
-pub(crate) struct Instance {
+pub struct Instance {
     pub rect: [f32; 4],
     pub c0: [f32; 4],
     pub c1: [f32; 4],
@@ -114,16 +120,16 @@ pub(crate) struct Instance {
     pub misc: [f32; 4],
 }
 
-pub(crate) const KIND_FILL: f32 = 0.0;
-pub(crate) const KIND_SHADOW: f32 = 1.0;
-pub(crate) const KIND_RING: f32 = 2.0;
-pub(crate) const KIND_IMAGE: f32 = 3.0;
-pub(crate) const KIND_SHINE: f32 = 4.0;
-pub(crate) const KIND_RADIAL: f32 = 5.0;
-pub(crate) const GLOW_MARK: f32 = 1.0;
+pub const KIND_FILL: f32 = 0.0;
+pub const KIND_SHADOW: f32 = 1.0;
+pub const KIND_RING: f32 = 2.0;
+pub const KIND_IMAGE: f32 = 3.0;
+pub const KIND_SHINE: f32 = 4.0;
+pub const KIND_RADIAL: f32 = 5.0;
+pub const GLOW_MARK: f32 = 1.0;
 
 #[derive(Clone, Debug)]
-pub(crate) struct TextItem {
+pub struct TextItem {
     pub text: String,
     pub style: TextStyle,
     pub x: f32,
@@ -133,7 +139,7 @@ pub(crate) struct TextItem {
 }
 
 impl TextItem {
-    pub(crate) fn scaled(&self, s: f32) -> TextItem {
+    pub fn scaled(&self, s: f32) -> TextItem {
         let c = self.clip;
         let big = 1.0e5;
         let k = |v: f32| if v.abs() > big { v } else { v * s };
@@ -149,7 +155,7 @@ impl TextItem {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) enum Item {
+pub enum Item {
     Quad(Instance, TextureId),
     Text(TextItem),
     Snapshot,
@@ -171,9 +177,9 @@ pub fn cover_uv(tex_size: (u32, u32), dest_aspect: f32, focus: (f32, f32)) -> Re
 }
 
 pub struct Painter {
-    pub(crate) items: Vec<Item>,
-    pub(crate) width: f32,
-    pub(crate) height: f32,
+    pub items: Vec<Item>,
+    pub width: f32,
+    pub height: f32,
     transforms: Vec<Transform>,
     clips: Vec<Rect>,
     alphas: Vec<f32>,
@@ -287,7 +293,7 @@ impl Painter {
         let mut m = misc;
         m[0] *= t.s;
         let kind = misc[2];
-        if kind == crate::scene::KIND_SHADOW || kind == crate::scene::KIND_RING {
+        if kind == KIND_SHADOW || kind == KIND_RING {
             m[1] *= t.s;
         }
         let c = self.clip();

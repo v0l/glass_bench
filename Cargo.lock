@@ -737,6 +737,14 @@ name = "glass_bench_fonts"
 version = "0.1.0"
 
 [[package]]
+name = "glass_bench_paint"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glass_bench_core",
+]
+
+[[package]]
 name = "glass_bench_render"
 version = "0.1.0"
 dependencies = [
@@ -745,6 +753,7 @@ dependencies = [
  "dolby_vision",
  "glass_bench_core",
  "glass_bench_fonts",
+ "glass_bench_paint",
  "glass_bench_render",
  "glyphon",
  "log",

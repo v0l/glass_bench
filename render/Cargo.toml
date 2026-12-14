@@ -22,6 +22,7 @@ noop = ["wgpu/noop"]
 
 [dependencies]
 glass_bench_core = { version = "0.1.0", path = "../core" }
+glass_bench_paint = { version = "0.1.0", path = "../paint" }
 glass_bench_fonts = { version = "0.1.0", path = "../fonts", optional = true }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
 glyphon = "0.12"

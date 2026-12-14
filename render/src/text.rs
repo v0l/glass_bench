@@ -6,7 +6,7 @@ use glyphon::{
     cosmic_text::{Align, fontdb},
 };
 
-use crate::scene::{TextAlign, TextItem, TextStyle};
+use glass_bench_paint::{TextAlign, TextItem, TextMetrics, TextStyle};
 
 #[derive(Clone, Debug, Default)]
 pub struct FontSet {
@@ -35,14 +35,6 @@ impl FontSet {
         }
         set
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TextMetrics {
-    pub width: f32,
-    pub height: f32,
-    pub lines: usize,
-    pub truncated: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
