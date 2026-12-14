@@ -1,0 +1,94 @@
+use glass_bench_core::Color;
+use glass_bench_widgets::{Align, DrawOp, Harness, Look, Query, Responses, Role, Space, Tree};
+
+fn text_ops(h: &Harness) -> Vec<(f32, u16, Color)> {
+    h.ui.ops
+        .iter()
+        .filter_map(|o| match o {
+            DrawOp::Text { style, .. } => Some((style.size, style.weight, style.color)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn run(build: &mut dyn FnMut(&mut Tree, &Responses, &Query)) -> Harness {
+    let mut h = Harness::new(Look::cinema(), 900.0, 700.0);
+    h.settle(build);
+    h.ui.paint_ops();
+    h
+}
+
+#[test]
+fn a_meter_lights_bars_by_level_and_sizes_from_the_theme() {
+    let theme = Look::cinema().theme;
+    let h = run(&mut |t: &mut Tree, _: &Responses, _: &Query| {
+        t.row().gap(Space::Sm).align(Align::Start);
+        t.meter(0.0);
+        t.meter(0.3);
+        t.meter(1.0);
+        t.end();
+    });
+    let bars: Vec<Vec<Color>> = {
+        let mut out = Vec::new();
+        let mut cur = Vec::new();
+        for o in &h.ui.ops {
+            if let DrawOp::Rect { color, .. } = o {
+                cur.push(*color);
+                if cur.len() == 4 {
+                    out.push(std::mem::take(&mut cur));
+                }
+            }
+        }
+        out
+    };
+    assert_eq!(bars.len(), 3);
+    let lit = |v: &Vec<Color>| v.iter().filter(|c| c.a > 0.5).count();
+    assert_eq!(lit(&bars[0]), 0);
+    assert_eq!(lit(&bars[1]), 2);
+    assert_eq!(lit(&bars[2]), 4);
+    let node =
+        h.ui.tree
+            .nodes
+            .iter()
+            .find(|n| n.kind == glass_bench_widgets::Kind::Glyph)
+            .unwrap();
+    assert!(node.rect.w > 0.0 && node.rect.h >= theme.slider.thumb_d * 0.9);
+}
+
+#[test]
+fn a_display_label_reads_the_display_size_and_bold_weight() {
+    let theme = Look::cinema().theme;
+    let h = run(&mut |t: &mut Tree, _: &Responses, _: &Query| {
+        t.col().gap(Space::Sm).align(Align::Start);
+        t.label("Heading").role(Role::Display);
+        t.label("Title").role(Role::Title);
+        t.end();
+    });
+    let ops = text_ops(&h);
+    assert_eq!(ops[0].0, theme.type_scale.display);
+    assert_eq!(ops[0].1, theme.type_scale.bold);
+    assert!(theme.type_scale.display > theme.type_scale.title);
+    let tall =
+        h.ui.tree
+            .nodes
+            .iter()
+            .find(|n| n.role == Role::Display)
+            .unwrap();
+    assert!(tall.rect.h >= theme.type_scale.display * theme.type_scale.line_height - 0.5);
+}
+
+#[test]
+fn a_tinted_label_draws_in_its_tint_and_keeps_its_alpha() {
+    let h = run(&mut |t: &mut Tree, _: &Responses, _: &Query| {
+        t.col().align(Align::Start);
+        t.label("Plain");
+        t.label("Error").tint(0xff9a8a);
+        t.label("Dim error").tint(0xff9a8a).dim();
+        t.end();
+    });
+    let ops = text_ops(&h);
+    let paper = Look::cinema().theme.paper;
+    assert_eq!(ops[0].2, paper.alpha(0.92));
+    assert_eq!(ops[1].2, Color::hex(0xff9a8a).alpha(0.92));
+    assert_eq!(ops[2].2, Color::hex(0xff9a8a).alpha(0.6));
+}

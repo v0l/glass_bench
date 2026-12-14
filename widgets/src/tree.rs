@@ -33,6 +33,16 @@ pub enum Kind {
 pub const GLYPH_CHEVRON: u32 = 0;
 pub const GLYPH_DOT: u32 = 1;
 pub const GLYPH_TILE: u32 = 2;
+pub const GLYPH_METER: u32 = 3;
+pub const METER_BARS: usize = 4;
+
+pub fn meter_lit(level: f32) -> usize {
+    if level <= 0.0 {
+        0
+    } else {
+        ((level.min(1.0) * METER_BARS as f32).ceil() as usize).clamp(1, METER_BARS)
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Align {
@@ -49,6 +59,7 @@ pub enum Role {
     Title,
     Hint,
     Button,
+    Display,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -598,6 +609,14 @@ impl Tree {
         let n = b.node();
         n.sel = GLYPH_TILE;
         n.text = r;
+        b
+    }
+
+    pub fn meter(&mut self, level: f32) -> B<'_> {
+        let mut b = self.push(Kind::Glyph);
+        let n = b.node();
+        n.sel = GLYPH_METER;
+        n.value = level.clamp(0.0, 1.0);
         b
     }
 

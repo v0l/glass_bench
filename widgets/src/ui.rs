@@ -1917,7 +1917,12 @@ impl Ui {
                     } else {
                         0.92
                     };
-                    let mut st = TextStyle::new(size, weight, paper.alpha(a * n.alpha)).width(r.w);
+                    let ink = if n.value >= 1.0 {
+                        Color::hex(n.value as u32)
+                    } else {
+                        paper
+                    };
+                    let mut st = TextStyle::new(size, weight, ink.alpha(a * n.alpha)).width(r.w);
                     if n.flags & crate::tree::WRAP != 0 {
                         st = st.lines(n.count.max(1) as usize);
                     }
@@ -2146,6 +2151,21 @@ impl Ui {
                         rect: Rect::new(x, y, stroke, stroke),
                         radius: stroke * 0.5,
                         color,
+                    });
+                }
+            }
+            crate::tree::GLYPH_METER => {
+                let n_bars = crate::tree::METER_BARS;
+                let lit = crate::tree::meter_lit(n.value);
+                let slot = r.w / n_bars as f32;
+                let bw = slot * 0.64;
+                for b in 0..n_bars {
+                    let bh = r.h * (0.4 + 0.6 * b as f32 / (n_bars - 1) as f32);
+                    let a = if b < lit { 0.92 } else { 0.2 };
+                    self.ops.push(DrawOp::Rect {
+                        rect: Rect::new(r.x + slot * b as f32, r.bottom() - bh, bw, bh),
+                        radius: bw * 0.25,
+                        color: paper.alpha(a * n.alpha),
                     });
                 }
             }

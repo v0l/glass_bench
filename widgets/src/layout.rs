@@ -95,6 +95,7 @@ pub struct Metrics {
     pub text_title: f32,
     pub text_hint: f32,
     pub text_button: f32,
+    pub text_display: f32,
     pub line: f32,
     pub bold: u16,
     pub medium: u16,
@@ -128,6 +129,7 @@ impl Metrics {
             text_title: t.type_scale.title,
             text_hint: t.type_scale.hint * 0.8,
             text_button: t.type_scale.button,
+            text_display: t.type_scale.display,
             line: t.type_scale.line_height,
             bold: t.type_scale.bold,
             medium: t.type_scale.medium,
@@ -151,6 +153,7 @@ impl Metrics {
             Role::Title => (self.text_title, self.bold),
             Role::Hint => (self.text_hint, self.regular),
             Role::Button => (self.text_button, self.medium),
+            Role::Display => (self.text_display, self.bold),
         }
     }
 }
@@ -304,6 +307,7 @@ impl<'a> Layout<'a> {
             Kind::Glyph => match n.sel {
                 crate::tree::GLYPH_CHEVRON => (self.m.thumb * 0.4, self.m.thumb * 0.7),
                 crate::tree::GLYPH_DOT => (self.m.thumb * 0.5, self.m.thumb * 0.5),
+                crate::tree::GLYPH_METER => (self.m.thumb * 2.0, self.m.thumb),
                 _ => (self.m.thumb * 1.4, self.m.thumb * 1.4),
             },
             Kind::Scroll => {
