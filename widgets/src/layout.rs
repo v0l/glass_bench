@@ -258,6 +258,12 @@ impl<'a> Layout<'a> {
                 }
                 let text = &self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize];
                 let (w, h) = self.meas.measure(text, size, weight, iw);
+                if n.flags & crate::tree::BADGE != 0 {
+                    return (
+                        w + self.m.md * 2.0,
+                        h.max(size * self.m.line) + self.m.xs * 2.0,
+                    );
+                }
                 (w, h.max(size * self.m.line))
             }
             Kind::Button => {

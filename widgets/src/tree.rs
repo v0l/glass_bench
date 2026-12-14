@@ -83,6 +83,7 @@ pub const WRAP: u16 = 64;
 pub const STEP: u16 = 128;
 pub const STEPPER: u16 = 256;
 pub const OFFSET: u16 = 512;
+pub const BADGE: u16 = 1024;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
@@ -467,6 +468,14 @@ impl Tree {
         let r = self.intern(text);
         let mut b = self.push(Kind::Label);
         b.node().text = r;
+        b
+    }
+
+    pub fn badge(&mut self, text: &str) -> B<'_> {
+        let mut b = self.label(text);
+        let n = b.node();
+        n.flags |= BADGE;
+        n.role = Role::Button;
         b
     }
 
