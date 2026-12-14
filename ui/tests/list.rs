@@ -538,14 +538,19 @@ fn list_view_with_can_skip_the_row_fill_and_the_bar() {
 fn tile_cell_fills_the_tile_and_centres_its_label() {
     let skin = Skin::new(theme());
     let mut p = Painter::new(200.0, 200.0);
-    tile_cell(&mut p, &skin, Rect::new(10.0, 10.0, 64.0, 64.0), skin.paper(0.8), "AB");
+    tile_cell(
+        &mut p,
+        &skin,
+        Rect::new(10.0, 10.0, 64.0, 64.0),
+        skin.paper(0.8),
+        "AB",
+    );
     assert_eq!(p.text_runs(), vec!["AB".to_string()]);
     assert_eq!(p.panel_rects().len(), 1);
 }
 
 #[test]
 fn list_view_is_deterministic() {
-
     let skin = Skin::new(theme()).with_pointer(true);
     let cols = [ColumnWidth::Fixed(80.0), ColumnWidth::Flex(2.0)];
     let area = Rect::new(20.0, 10.0, 600.0, 420.0);

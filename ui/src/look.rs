@@ -396,12 +396,17 @@ impl Look {
     pub fn load_styled(base: Look, text: &str, style: &str) -> Result<Look, String> {
         let doc: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
         let styles = match doc.get("style") {
-            Some(v) => Some(v.as_table().ok_or_else(|| "style must be a table".to_string())?),
+            Some(v) => Some(
+                v.as_table()
+                    .ok_or_else(|| "style must be a table".to_string())?,
+            ),
             None => None,
         };
         for name in styles.iter().flat_map(|t| t.keys()) {
             if Look::preset(name).is_none() {
-                return Err(format!("style.{name}: unknown style, use one of {PRESETS:?}"));
+                return Err(format!(
+                    "style.{name}: unknown style, use one of {PRESETS:?}"
+                ));
             }
         }
         let look = Look::load_table(base, &doc)?

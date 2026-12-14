@@ -1,7 +1,7 @@
 pub mod governor;
 pub mod gpu_timer;
-pub mod mips;
 mod hole;
+pub mod mips;
 mod renderer;
 mod scene;
 mod text;

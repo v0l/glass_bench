@@ -114,18 +114,17 @@ fn a_category_label_of_eighteen_letters_fits_the_column_at_a_1280_wide_screen() 
         h.step(1.0 / 60.0, &mut build);
     }
     let row = h.rect(category_id(0));
-    let label = h
-        .ui
-        .tree
-        .nodes
-        .iter()
-        .find(|n| {
-            n.kind == glass_bench_widgets::Kind::Label
-                && n.rect.y >= row.y
-                && n.rect.y < row.y + row.h
-                && n.rect.w > 100.0
-        })
-        .expect("label");
+    let label =
+        h.ui.tree
+            .nodes
+            .iter()
+            .find(|n| {
+                n.kind == glass_bench_widgets::Kind::Label
+                    && n.rect.y >= row.y
+                    && n.rect.y < row.y + row.h
+                    && n.rect.w > 100.0
+            })
+            .expect("label");
     assert!(label.rect.w >= 215.0, "{:?}", label.rect);
 }
 
@@ -143,21 +142,20 @@ fn column_of(w: f32, h: f32, label: &str) -> (f32, f32, f32) {
     };
     r.frames(4);
     let row = r.h.rect(category_id(0));
-    let shown = r
-        .h
-        .ui
-        .tree
-        .nodes
-        .iter()
-        .find(|n| {
-            n.kind == glass_bench_widgets::Kind::Label
-                && n.rect.y >= row.y
-                && n.rect.y < row.y + row.h
-                && n.rect.x > row.x + 30.0
-        })
-        .expect("label")
-        .rect
-        .w;
+    let shown =
+        r.h.ui
+            .tree
+            .nodes
+            .iter()
+            .find(|n| {
+                n.kind == glass_bench_widgets::Kind::Label
+                    && n.rect.y >= row.y
+                    && n.rect.y < row.y + row.h
+                    && n.rect.x > row.x + 30.0
+            })
+            .expect("label")
+            .rect
+            .w;
     let size = r.h.ui.metrics().text(glass_bench_widgets::Role::Button).0;
     let natural = label.chars().count() as f32 * size * r.h.meas.advance;
     let rows = r.h.rect(row_id("a/x"));
@@ -170,7 +168,10 @@ const LONGEST: &str = "Remote control and network devices";
 fn the_longest_category_label_is_never_cut_in_the_two_pane_layout() {
     for (w, h) in [(1088.0, 570.0), (1728.0, 882.0), (1300.0, 700.0)] {
         let (shown, natural, rows_w) = column_of(w, h, LONGEST);
-        assert!(shown + 0.5 >= natural, "{w}: shown {shown} natural {natural}");
+        assert!(
+            shown + 0.5 >= natural,
+            "{w}: shown {shown} natural {natural}"
+        );
         assert!(rows_w >= 280.0, "{w}: rows column {rows_w}");
     }
 }

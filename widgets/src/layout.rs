@@ -719,7 +719,12 @@ impl Measurer for BoldMeasure<'_> {
     }
 }
 
-pub fn wrap_buttons(theme: &Theme, labels: &[&str], max_w: f32, meas: &mut dyn Measurer) -> Vec<Rect> {
+pub fn wrap_buttons(
+    theme: &Theme,
+    labels: &[&str],
+    max_w: f32,
+    meas: &mut dyn Measurer,
+) -> Vec<Rect> {
     let m = Metrics::of(theme);
     let mut bold = BoldMeasure {
         inner: meas,

@@ -12,7 +12,6 @@ use std::sync::Arc;
 
 use glass_bench::core::text_field::{Edit, TextField};
 use glass_bench::render::image_out::write_png;
-use glass_bench::ui::{ChartData, ChartKind, bar_chart, chart_layout, line_chart};
 use glass_bench::ui::{
     CaretColour, ColumnWidth, ListMetrics, ListView, Overflow, ScrollState, Segment, SegmentWidth,
     SegmentedConfig, SegmentedState, SliderSpec, SliderState, StepperState, TextInputOptions,
@@ -21,6 +20,7 @@ use glass_bench::ui::{
     measure_toasts, message, pill, segmented_control, skeleton_row, slider, slider_layout, stepper,
     stepper_layout, tab_bar, text_input, text_input_layout, text_input_with, toast, toast_stack,
 };
+use glass_bench::ui::{ChartData, ChartKind, bar_chart, chart_layout, line_chart};
 use glass_bench::{
     Color, FocusAnim, Gpu, Key, Painter, Rect, Renderer, Scale, Skin, TextStyle, Theme,
 };

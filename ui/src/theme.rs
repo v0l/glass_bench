@@ -381,7 +381,8 @@ fn parse_paint(s: &str) -> Option<Paint> {
 
 pub fn parse_swatch(s: &str) -> Result<Swatch, String> {
     let words: Vec<&str> = s.split_whitespace().collect();
-    let paint = |w: &str| parse_paint(w).ok_or_else(|| format!("{w} is not a #hex colour or a tone"));
+    let paint =
+        |w: &str| parse_paint(w).ok_or_else(|| format!("{w} is not a #hex colour or a tone"));
     let num = |t: &str| t.parse::<f32>().map_err(|e| format!("{t}: {e}"));
     match words[..] {
         [one] => Ok(Swatch::solid(paint(one)?)),
@@ -483,7 +484,10 @@ impl Theme {
             }
         }
         for (name, body) in doc {
-            if matches!(name.as_str(), "frame" | "colors" | "palette" | "look" | "style") {
+            if matches!(
+                name.as_str(),
+                "frame" | "colors" | "palette" | "look" | "style"
+            ) {
                 continue;
             }
             let table = body
@@ -537,7 +541,10 @@ pub fn default_theme() -> Theme {
 }
 
 pub fn read_default_theme<R>(f: impl FnOnce(&Theme) -> R) -> R {
-    f(&DEFAULT_THEME.read().unwrap_or_else(|e| e.into_inner()).theme)
+    f(&DEFAULT_THEME
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .theme)
 }
 
 pub fn default_look() -> Look {

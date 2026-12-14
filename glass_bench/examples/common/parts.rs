@@ -402,7 +402,12 @@ pub fn holes_scene(skin: &Skin, w: f32, h: f32) -> (Painter, Vec<(u32, Rect)>) {
         Rect::new(0.0, top + side, w, h - top - side),
         Rect::new(0.0, top, pad, side),
         Rect::new(pad + side, top, pad, side),
-        Rect::new(pad * 2.0 + side * 2.0, top, w - pad * 2.0 - side * 2.0, side),
+        Rect::new(
+            pad * 2.0 + side * 2.0,
+            top,
+            w - pad * 2.0 - side * 2.0,
+            side,
+        ),
     ];
     for s in strips {
         p.fill(s, 0.0, th.accent.alpha(0.35));

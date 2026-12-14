@@ -661,7 +661,11 @@ impl Input {
                 if t.remaining == 0 {
                     self.two = None;
                 }
-                Some(if fire { vec![Command::Back] } else { Vec::new() })
+                Some(if fire {
+                    vec![Command::Back]
+                } else {
+                    Vec::new()
+                })
             }
         }
     }

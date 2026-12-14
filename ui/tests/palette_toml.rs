@@ -179,11 +179,21 @@ fx = ["fill ink 0.5"]
     );
     assert_eq!(flat.theme.color("brand"), Some(Color::hex(0x6b5bd6)));
     assert_eq!(flat.style(Surface::Pill).rest.len(), 1);
-    assert_eq!(flat.style(Surface::Panel), Look::flat().style(Surface::Panel));
+    assert_eq!(
+        flat.style(Surface::Panel),
+        Look::flat().style(Surface::Panel)
+    );
     let neon = Look::load_styled(Look::cinema(), text, "neon").unwrap();
     assert_eq!(neon.theme.color("base"), Some(Color::hex(0x161f33)));
     assert!(Look::load_styled(Look::cinema(), text, "nope").is_err());
-    assert!(Look::load_styled(Look::cinema(), "[style.nope.palette]\nx = \"ink\"\n", "cinema").is_err());
+    assert!(
+        Look::load_styled(
+            Look::cinema(),
+            "[style.nope.palette]\nx = \"ink\"\n",
+            "cinema"
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -202,6 +212,9 @@ fx = ["fill paper 0.05"]
     assert_eq!(look.theme.color("live"), Some(Color::hex(0xff6a5a)));
     assert_eq!(look.theme.list.row_radius, 24.0);
     assert_eq!(look.style(Surface::Pill).rest.len(), 1);
-    assert_eq!(look.style(Surface::Panel), Look::cinema().style(Surface::Panel));
+    assert_eq!(
+        look.style(Surface::Panel),
+        Look::cinema().style(Surface::Panel)
+    );
     assert_eq!(load(text).color("live"), Some(Color::hex(0xff6a5a)));
 }
