@@ -340,6 +340,7 @@ pub struct Renderer {
     textures: HashMap<TextureId, Tex>,
     next_tex: u32,
     glass_key: Option<u64>,
+    texture_generation: u64,
     target: Option<Target>,
     glass: Option<Glass>,
     blur_layout: wgpu::BindGroupLayout,
@@ -645,6 +646,7 @@ impl Renderer {
             textures: HashMap::new(),
             next_tex: 1,
             glass_key: None,
+            texture_generation: 0,
             target: None,
             glass: None,
             blur_layout,
@@ -691,6 +693,7 @@ impl Renderer {
 
     fn upload_with_id(&mut self, id: TextureId, w: u32, h: u32, rgba: &[u8]) -> TextureId {
         self.glass_key = None;
+        self.texture_generation += 1;
         let mips = if self.mipmaps && self.profile().mips && w > 1 && h > 1 {
             crate::mips::mip_count(w, h)
         } else {
@@ -747,6 +750,7 @@ impl Renderer {
 
     pub fn remove_texture(&mut self, id: TextureId) {
         self.glass_key = None;
+        self.texture_generation += 1;
         if id != TextureId::WHITE {
             self.textures.remove(&id);
         }
@@ -842,6 +846,35 @@ impl Renderer {
 
     fn video_active(&self) -> bool {
         self.video.as_ref().is_some_and(|v| v.active())
+    }
+
+    pub fn frame_key(&self, painter: &Painter) -> Option<u64> {
+        if self.video_active() {
+            return None;
+        }
+        let p = self.profile();
+        let mut h = hash_items(&painter.items);
+        for v in [
+            painter.width.to_bits() as u64,
+            painter.height.to_bits() as u64,
+            self.render_scale.to_bits() as u64,
+            self.texture_generation,
+            self.hdr_peak
+                .map(|n| n.to_bits() as u64)
+                .unwrap_or(u64::MAX),
+            p.blur as u64 | (p.shadow as u64) << 1 | (p.glow as u64) << 2 | (p.mips as u64) << 3,
+            p.blur_divisor as u64 | (p.blur_passes as u64) << 16 | (p.msaa_samples as u64) << 32,
+            self.msaa_override.map(|m| m as u64).unwrap_or(u64::MAX),
+        ] {
+            h = mix(h, v);
+        }
+        for (id, r) in &self.holes {
+            h = mix(h, *id as u64);
+            for f in [r.x, r.y, r.w, r.h] {
+                h = mix(h, f.to_bits() as u64);
+            }
+        }
+        Some(h)
     }
 
     pub fn set_hdr_output(&mut self, display_peak_nits: Option<f32>) {
