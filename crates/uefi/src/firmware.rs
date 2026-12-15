@@ -309,6 +309,7 @@ pub struct Display {
     stride: usize,
     quit_after: Option<u64>,
     stepper: Option<Stepper>,
+    overlay_default: bool,
 }
 
 pub fn start(opts: Options) -> Result<Display, uefi::Status> {
@@ -430,6 +431,7 @@ pub fn start(opts: Options) -> Result<Display, uefi::Status> {
         stride,
         quit_after: opts.quit_after,
         stepper: None,
+        overlay_default: true,
     })
 }
 
@@ -464,6 +466,9 @@ impl Display {
                 quit_after_secs: self.quit_after,
             };
             self.stepper = Some(Stepper::new(cfg, &self.ticks));
+            if let Some(s) = self.stepper.as_mut() {
+                s.overlay = self.overlay_default;
+            }
         }
         let Some(mut stepper) = self.stepper.take() else {
             return Step::Finished;
@@ -507,6 +512,13 @@ impl Display {
 
     pub fn now_ms(&self) -> f32 {
         self.ticks.now() as f32 / self.ticks.per_ms().max(1) as f32
+    }
+
+    pub fn set_overlay(&mut self, on: bool) {
+        self.overlay_default = on;
+        if let Some(s) = self.stepper.as_mut() {
+            s.overlay = on;
+        }
     }
 
     pub fn run<Sc: Screen>(&mut self, screen: &mut Sc) {
