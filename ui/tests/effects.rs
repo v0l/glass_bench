@@ -5,6 +5,18 @@ use glass_bench_ui::look::{Look, Surface, glass_stack, pill_style};
 use glass_bench_ui::{Cmd, Fx, Stack, SurfaceStyle, Tone};
 use glass_bench_ui::{Skin, Theme, glass, pill_focus};
 
+fn same_pixels(a: &Painter, b: &Painter) -> bool {
+    let mut r = glass_bench_render::Renderer::new(std::sync::Arc::new(
+        glass_bench_render::Gpu::headless().unwrap(),
+    ))
+    .unwrap();
+    r.render(a).unwrap();
+    let first = r.read_rgba().unwrap().2;
+    r.render(b).unwrap();
+    let second = r.read_rgba().unwrap().2;
+    first == second
+}
+
 fn rect() -> Rect {
     Rect::new(40.0, 30.0, 400.0, 120.0)
 }
@@ -230,4 +242,52 @@ fn glass_stack_has_blur_fill_border_in_order() {
         })
         .collect();
     assert_eq!(kinds, ["blur", "fill", "border"]);
+}
+
+#[test]
+fn look_wash_is_an_ink_fill_at_the_given_alpha() {
+    let look = Look::from_theme(Theme::cinema());
+    let mut p = Painter::new(500.0, 300.0);
+    look.wash(&mut p, rect(), 0.94);
+    let mut want = Painter::new(500.0, 300.0);
+    want.fill(rect(), 0.0, look.theme.ink.alpha(0.94));
+    assert_eq!(p.item_count(), 1);
+    assert!(same_pixels(&p, &want));
+}
+
+#[test]
+fn look_drop_shadow_is_a_black_half_alpha_shadow() {
+    let look = Look::from_theme(Theme::cinema());
+    let mut p = Painter::new(500.0, 300.0);
+    look.drop_shadow(&mut p, rect(), 32.0, 50.0, 12.0);
+    let mut want = Painter::new(500.0, 300.0);
+    want.shadow(
+        rect(),
+        32.0,
+        50.0,
+        glass_bench_core::Color::BLACK.alpha(0.5),
+        0.0,
+        12.0,
+    );
+    assert_eq!(p.item_count(), 1);
+    assert!(same_pixels(&p, &want));
+}
+
+#[test]
+fn look_ring_draws_one_ring_in_the_given_colour() {
+    let look = Look::from_theme(Theme::cinema());
+    let c = glass_bench_core::Color::new(0.2, 0.4, 0.6, 0.9);
+    let mut p = Painter::new(500.0, 300.0);
+    look.ring(&mut p, rect(), 36.0, 4.0, c);
+    let mut want = Painter::new(500.0, 300.0);
+    want.ring(rect(), 36.0, 4.0, c);
+    assert!(same_pixels(&p, &want));
+}
+
+#[test]
+fn look_drop_shadow_is_dropped_at_low_quality() {
+    let look = Look::from_theme(Theme::cinema()).with_quality(Quality::Low);
+    let mut p = Painter::new(500.0, 300.0);
+    look.drop_shadow(&mut p, rect(), 32.0, 50.0, 12.0);
+    assert_eq!(p.item_count(), 0);
 }
