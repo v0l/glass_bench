@@ -630,6 +630,7 @@ fn main() {
                 ("settings", parts::settings_scene(&skin, w, h)),
                 ("keyboard", parts::keyboard_scene(&skin, w, h)),
                 ("transport", parts::transport_scene(&skin, w, h)),
+                ("epg", parts::epg_scene(&skin, w, h)),
                 ("dialog", parts::dialog_scene(&mut r, &skin, w, h)),
             ];
             for (name, p) in scenes {

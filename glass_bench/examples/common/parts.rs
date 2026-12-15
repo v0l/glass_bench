@@ -262,6 +262,49 @@ pub fn transport_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+pub fn epg_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    use glass_bench::ui::{EpgBlockSpec, epg_block, epg_now_line, epg_time_tick};
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    let pad = (w * 0.04).min(48.0);
+    let y = h * 0.3;
+    let area = Rect::new(pad, y, w - pad * 2.0, 300.0);
+    for i in 0..3 {
+        epg_time_tick(
+            &mut p,
+            skin,
+            pad + i as f32 * 180.0,
+            y - 44.0,
+            &format!("{}:00", 20 + i),
+            true,
+        );
+    }
+    let rows = [
+        ("News", Some(0.4), false, false, false),
+        ("Late Film", None, false, true, false),
+        ("No guide data", None, true, false, false),
+    ];
+    for (i, (title, progress, empty, focused, _)) in rows.into_iter().enumerate() {
+        let r = Rect::new(pad, y + i as f32 * 82.0, (w - pad * 2.0).min(420.0), 76.0);
+        epg_block(
+            &mut p,
+            skin,
+            r,
+            &EpgBlockSpec {
+                title,
+                time: "20:00 to 21:00",
+                progress,
+                empty,
+                focused,
+                focus: if focused { 1.0 } else { 0.0 },
+                clip: area,
+            },
+        );
+    }
+    epg_now_line(&mut p, pad + 120.0, y - 44.0, y + 250.0, skin.theme.accent);
+    p
+}
+
 pub fn key_hints_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     let mut p = Painter::new(w, h);
     backdrop(&mut p, skin, w, h);

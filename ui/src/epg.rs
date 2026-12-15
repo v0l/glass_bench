@@ -1,0 +1,190 @@
+use glass_bench_core::{Color, Rect};
+use glass_bench_render::{Painter, TextAlign, TextStyle};
+
+use crate::components::pill_focus;
+use crate::theme::Skin;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EpgBlockSpec<'a> {
+    pub title: &'a str,
+    pub time: &'a str,
+    pub progress: Option<f32>,
+    pub empty: bool,
+    pub focused: bool,
+    pub focus: f32,
+    pub clip: Rect,
+}
+
+const BLOCK_RADIUS: f32 = 14.0;
+const BLOCK_PAD: f32 = 14.0;
+const MIN_TEXT_W: f32 = 70.0;
+const MIN_TIME_W: f32 = 150.0;
+
+pub fn epg_block(p: &mut Painter, s: &Skin, rect: Rect, spec: &EpgBlockSpec) {
+    let rest = if spec.empty { 0.05 } else { 0.13 };
+    let lit = pill_focus(p, s, rect, BLOCK_RADIUS, spec.focus, rest, 0.0) > 0.5;
+    if spec.focus < 0.5 {
+        let ring = if spec.focused { 0.55 } else { 0.1 };
+        p.ring(rect, BLOCK_RADIUS, 1.0, s.paper(ring));
+    }
+    let (ink, sub) = if lit {
+        (s.theme.ink, s.theme.ink.alpha(0.65))
+    } else if spec.empty {
+        (s.txt(0.45), s.txt(0.35))
+    } else {
+        (s.txt(0.95), s.txt(0.6))
+    };
+    if let Some(f) = spec.progress {
+        let bar = Rect::new(
+            rect.x + BLOCK_PAD,
+            rect.bottom() - 9.0,
+            (rect.w - BLOCK_PAD * 2.0).max(0.0),
+            4.0,
+        );
+        if bar.w > 6.0 {
+            let (fg, bg) = if lit {
+                (s.theme.ink.alpha(0.6), s.theme.ink.alpha(0.15))
+            } else {
+                (s.paper(0.6), s.paper(0.15))
+            };
+            p.fill(bar, 2.0, bg);
+            let w = (bar.w * f.clamp(0.0, 1.0)).max(if f > 0.0 { bar.h } else { 0.0 });
+            if w > 0.0 {
+                p.fill(Rect::new(bar.x, bar.y, w.min(bar.w), bar.h), 2.0, fg);
+            }
+        }
+    }
+    if rect.w < MIN_TEXT_W || rect.bottom() <= spec.clip.y || rect.y >= spec.clip.bottom() {
+        return;
+    }
+    let tw = rect.w - BLOCK_PAD * 2.0;
+    let ty = &s.theme.type_scale;
+    p.text(
+        rect.x + BLOCK_PAD,
+        rect.y + 8.0,
+        spec.title,
+        TextStyle::new(24.0, ty.bold, ink).width(tw).lines(1),
+    );
+    if !spec.time.is_empty() && rect.w >= MIN_TIME_W {
+        p.text(
+            rect.x + BLOCK_PAD,
+            rect.y + 40.0,
+            spec.time,
+            TextStyle::new(19.0, ty.regular, sub).width(tw).lines(1),
+        );
+    }
+}
+
+pub fn epg_time_tick(p: &mut Painter, s: &Skin, x: f32, y: f32, label: &str, label_fits: bool) {
+    if label_fits {
+        p.text(
+            x + 8.0,
+            y + 6.0,
+            label,
+            TextStyle::new(22.0, s.theme.type_scale.medium, s.txt(0.7))
+                .width(96.0)
+                .lines(1)
+                .align(TextAlign::Left),
+        );
+    }
+    p.fill(Rect::new(x, y + 4.0, 1.5, 30.0), 0.0, s.paper(0.18));
+}
+
+pub fn epg_now_line(p: &mut Painter, x: f32, top: f32, bottom: f32, color: Color) {
+    p.fill(
+        Rect::new(x - 1.5, top + 2.0, 3.0, (bottom - top - 2.0).max(8.0)),
+        1.5,
+        color.alpha(0.9),
+    );
+    p.fill(Rect::new(x - 7.0, top, 14.0, 8.0), 4.0, color);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::Theme;
+
+    fn skin() -> Skin {
+        Skin::new(Theme::cinema())
+    }
+
+    fn spec(title: &str) -> EpgBlockSpec<'_> {
+        EpgBlockSpec {
+            title,
+            time: "20:00 to 21:00",
+            progress: None,
+            empty: false,
+            focused: false,
+            focus: 0.0,
+            clip: Rect::new(0.0, 0.0, 2000.0, 2000.0),
+        }
+    }
+
+    fn items(f: impl FnOnce(&mut Painter)) -> usize {
+        let mut p = Painter::new(2000.0, 400.0);
+        f(&mut p);
+        p.item_count()
+    }
+
+    fn runs(rect: Rect, sp: &EpgBlockSpec) -> Vec<String> {
+        let mut p = Painter::new(2000.0, 400.0);
+        epg_block(&mut p, &skin(), rect, sp);
+        p.text_runs()
+    }
+
+    #[test]
+    fn a_wide_block_shows_title_and_time_a_narrow_one_only_the_title() {
+        let wide = runs(Rect::new(0.0, 0.0, 400.0, 76.0), &spec("News"));
+        assert_eq!(wide, vec!["News".to_string(), "20:00 to 21:00".to_string()]);
+        let mid = runs(Rect::new(0.0, 0.0, 100.0, 76.0), &spec("News"));
+        assert_eq!(mid, vec!["News".to_string()]);
+        let thin = runs(Rect::new(0.0, 0.0, 50.0, 76.0), &spec("News"));
+        assert!(thin.is_empty());
+    }
+
+    #[test]
+    fn a_block_outside_the_clip_draws_no_text() {
+        let mut s = spec("News");
+        s.clip = Rect::new(0.0, 500.0, 2000.0, 100.0);
+        assert!(runs(Rect::new(0.0, 0.0, 400.0, 76.0), &s).is_empty());
+    }
+
+    #[test]
+    fn progress_adds_a_track_and_a_fill_and_none_adds_nothing() {
+        let r = Rect::new(0.0, 0.0, 400.0, 76.0);
+        let plain = items(|p| epg_block(p, &skin(), r, &spec("News")));
+        let mut s = spec("News");
+        s.progress = Some(0.5);
+        let with = items(|p| epg_block(p, &skin(), r, &s));
+        assert_eq!(with, plain + 2);
+        s.progress = Some(0.0);
+        let zero = items(|p| epg_block(p, &skin(), r, &s));
+        assert_eq!(zero, plain + 1);
+    }
+
+    #[test]
+    fn a_focused_block_fills_brighter_and_loses_its_resting_ring() {
+        let r = Rect::new(0.0, 0.0, 400.0, 76.0);
+        let rest = items(|p| epg_block(p, &skin(), r, &spec("News")));
+        let mut s = spec("News");
+        s.focus = 1.0;
+        s.focused = true;
+        let lit = items(|p| epg_block(p, &skin(), r, &s));
+        assert!(lit != rest);
+    }
+
+    #[test]
+    fn a_tick_draws_its_rule_and_the_label_only_when_it_fits() {
+        let with = items(|p| epg_time_tick(p, &skin(), 100.0, 50.0, "20:00", true));
+        let without = items(|p| epg_time_tick(p, &skin(), 100.0, 50.0, "20:00", false));
+        assert_eq!(with, without + 1);
+    }
+
+    #[test]
+    fn the_now_line_has_a_stem_and_a_head_and_never_collapses() {
+        let n = items(|p| epg_now_line(p, 300.0, 100.0, 500.0, Color::WHITE));
+        assert_eq!(n, 2);
+        let short = items(|p| epg_now_line(p, 300.0, 100.0, 100.0, Color::WHITE));
+        assert_eq!(short, 2);
+    }
+}
