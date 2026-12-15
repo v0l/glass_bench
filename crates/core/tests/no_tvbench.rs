@@ -32,7 +32,7 @@ fn walk(dir: &Path, out: &mut Vec<String>) {
 
 #[test]
 fn nothing_under_glass_names_tvbench() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut hits = Vec::new();
     walk(&root, &mut hits);
     assert!(hits.is_empty(), "{}", hits.join("\n"));

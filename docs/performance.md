@@ -71,7 +71,7 @@ Not done yet: a scene with a video hole for the TV acceptance test, and the rend
 
 ## Baseline
 
-Scenes are in `glass_bench/examples/common/bench_scenes.rs`: card_grid (18 cards, one focused), settings, long_list, dialog (dialog over a blurred backdrop), text_heavy, toasts, anim_cards (32 moving cards with shine and focus). Quality tiers as defined in `render/src/renderer.rs`: Low blur divisor 16 with 1 blur pass, Medium divisor 8 with 1 pass, High divisor 4 with 2 passes. All tiers keep shadows, glows, and analytic AA. Glass off turns the backdrop blur off for the run.
+Scenes are in `crates/glass_bench/examples/common/bench_scenes.rs`: card_grid (18 cards, one focused), settings, long_list, dialog (dialog over a blurred backdrop), text_heavy, toasts, anim_cards (32 moving cards with shine and focus). Quality tiers as defined in `crates/render/src/renderer.rs`: Low blur divisor 16 with 1 blur pass, Medium divisor 8 with 1 pass, High divisor 4 with 2 passes. All tiers keep shadows, glows, and analytic AA. Glass off turns the backdrop blur off for the run.
 
 Milliseconds below are p50 over 60 frames with a fixed scene clock. cpu is thread CPU time for scene build plus render (encode and submit), gpu is the summed pass timestamps, total is cpu plus gpu, share is of 2.0 ms. Full per scene, per tier tables for all three sizes and the percentiles are printed by the bench; the rows here are the ones that decide the plan.
 
@@ -152,7 +152,7 @@ Callgrind is exact for a fixed binary: two runs of the same build gave 14,828,56
 
 | change | scene | before | after |
 |---|---|---|---|
-| text scale snapped to a ladder of half pixel steps across the string width (`ladder_scale` in `render/src/text.rs`), so moving and scaled cards reuse cached glyphs | anim_cards Low | 15,070,354 | 6,509,044 |
+| text scale snapped to a ladder of half pixel steps across the string width (`ladder_scale` in `crates/render/src/text.rs`), so moving and scaled cards reuse cached glyphs | anim_cards Low | 15,070,354 | 6,509,044 |
 | same | anim_cards High | 15,093,951 | 6,902,632 |
 | Low tier drops blur, shadow and glow (profile flags, applied once in `build_batches`, under every Painter call) | card_grid Low | 1,061,270 | 843,003 |
 | same | dialog Low | 361,666 | 155,526 |
@@ -175,9 +175,9 @@ The overdraw number in the counted tables changed definition: it is now clipped 
 
 ## Blur reuse and the after tables
 
-The blurred backdrop is cached under a key made of every draw item before the snapshot, the blurred rect, the blur passes, the divisor and the shadow and glow flags. A frame with the same key skips the whole blur chain. A moving backdrop changes the key and re-blurs. Test: `blur_is_reused_while_the_backdrop_is_unchanged_and_redone_when_it_moves` in `render/tests/quality_flags.rs` (frame 1 runs 8 blur passes, frame 2 runs 0, a moved backdrop runs 8 again). In the counted baseline the dialog and card grid at High go from 8 blur passes to 0 in steady state; the cold frame still runs 10 passes and is recorded as `cold_passes`, `cold_target_bytes` and `cold_sampled_bytes` in `scripts/frame-baseline.txt`. A video layer disables the cache.
+The blurred backdrop is cached under a key made of every draw item before the snapshot, the blurred rect, the blur passes, the divisor and the shadow and glow flags. A frame with the same key skips the whole blur chain. A moving backdrop changes the key and re-blurs. Test: `blur_is_reused_while_the_backdrop_is_unchanged_and_redone_when_it_moves` in `crates/render/tests/quality_flags.rs` (frame 1 runs 8 blur passes, frame 2 runs 0, a moved backdrop runs 8 again). In the counted baseline the dialog and card grid at High go from 8 blur passes to 0 in steady state; the cold frame still runs 10 passes and is recorded as `cold_passes`, `cold_target_bytes` and `cold_sampled_bytes` in `scripts/frame-baseline.txt`. A video layer disables the cache.
 
-The toast width fix (issue 2429, `ui/src/toast.rs`): a toast is capped at half the stack width (at least 420 or the whole width if narrower) so long text wraps at the same point the painter breaks it.
+The toast width fix (issue 2429, `crates/ui/src/toast.rs`): a toast is capped at half the stack width (at least 420 or the whole width if narrower) so long text wraps at the same point the painter breaks it.
 
 Times below are p50 ms, cpu plus gpu total, before (the step 1 build) then after (this build), glass on, render scale 1.0 (the UI is drawn at the panel size; the TV runs it at 1080p).
 
@@ -201,7 +201,7 @@ Times below are p50 ms, cpu plus gpu total, before (the step 1 build) then after
 
 No scene got slower on either device beyond the run to run noise of the unchanged scenes (about 0.01 to 0.06 ms on text_heavy at 4K on the RTX 2060, which is the largest unchanged scene drift seen; this machine has a miner running, and the A/A spread of wall time was not measured, so milliseconds here are indicative and the instruction and counted numbers are the proof).
 
-The same builds with these changes run on the M1 Pro and compile under the macOS toolchain (`cargo build --release` of the example and `cargo check` of render and ui on the Mac). Clippy with all features on the Mac's older toolchain reports two needless range loop lints in `render/src/dovi.rs` that this work did not touch and that the project toolchain here does not report.
+The same builds with these changes run on the M1 Pro and compile under the macOS toolchain (`cargo build --release` of the example and `cargo check` of render and ui on the Mac). Clippy with all features on the Mac's older toolchain reports two needless range loop lints in `crates/render/src/dovi.rs` that this work did not touch and that the project toolchain here does not report.
 
 Instructions per frame, 1280x720, glass on (callgrind), and what each share of the 16.7 M budget is at IPC 1.0:
 

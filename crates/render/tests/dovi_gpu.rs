@@ -293,7 +293,7 @@ fn profile_5_gpu_matches_the_cpu_reference_and_shows_the_intended_colours() {
         both.extend_from_slice(&after[s..s + W as usize * 4]);
     }
     let stills = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../docs/media/dolby-vision-p5-before-after.png");
+        .join("../../../docs/media/dolby-vision-p5-before-after.png");
     if std::env::var("GLASS_BENCH_BLESS").is_ok() || !stills.exists() {
         glass_bench_render::image_out::write_png(&stills, W * 2, H, &both).unwrap();
     }

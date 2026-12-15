@@ -560,7 +560,7 @@ fn tone_mapped_hdr_is_not_washed_out_and_matches_golden() {
             both.extend_from_slice(&after[s..s + f.w as usize * 4]);
         }
         let stills = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../docs/media/hdr10-before-after.png");
+            .join("../../../docs/media/hdr10-before-after.png");
         glass_bench_render::image_out::write_png(&stills, f.w * 2, f.h, &both).unwrap();
         return;
     }

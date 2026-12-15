@@ -421,7 +421,7 @@ fx = ["blur 1 ink 0.4", "fill paper 0.05"]
 fx = ["glow accent 0.5 24 0", "fill paper 0.9"]
 ```
 
-Tests: `ui/tests/toml_themes.rs` loads two themes from text, renders both and checks the stacks differ and that TOML and the line format give identical commands (run with `cargo test -p glass_bench_ui --features toml`).
+Tests: `crates/ui/tests/toml_themes.rs` loads two themes from text, renders both and checks the stacks differ and that TOML and the line format give identical commands (run with `cargo test -p glass_bench_ui --features toml`).
 
 ### Quality ladder
 
@@ -429,7 +429,7 @@ The tier rules are not a second copy. `expand_stack` reads `Quality::profile()` 
 
 ## Cost, measured
 
-Release build, one core pinned with taskset, 200 frames, noop GPU, host busy with other work, so treat times as an upper bound. The counting allocator and the series helpers are the ones from `frame_bench` (`glass_bench/examples/common/counting.rs`, included by both examples). Run it yourself:
+Release build, one core pinned with taskset, 200 frames, noop GPU, host busy with other work, so treat times as an upper bound. The counting allocator and the series helpers are the ones from `frame_bench` (`crates/glass_bench/examples/common/counting.rs`, included by both examples). Run it yourself:
 
 ```
 cargo run --release -p glass_bench --example widget_cost
@@ -446,7 +446,7 @@ Settings screen from `SettingsScreen` (5 rows, 19 nodes) and the 2000 row virtua
 | 2000 row list | Medium | 1.3 / 2.0 us | 0.6 us | 10.8 us | 1 | 0 | 0.011% |
 | 2000 row list | Low | 1.9 / 2.0 us | 1.0 us | 14.9 us | 0 | 0 | 0.017% |
 
-Low drops all three effect passes and 3 of 24 painter items for the settings screen; the renderer CPU falls from 21.3 to 20.2 us. The settings screen used to allocate 4 times per frame. They were not in `apply` or the number label: `SettingsModel::page` split its path into a `Vec<&str>` on every `row_count` call, and the screen calls it twice per frame. A single segment path now returns the category without splitting, and `widgets/tests/alloc.rs` asserts 0 allocations for the settings screen and the 2000 row list. The table was measured again after that change.
+Low drops all three effect passes and 3 of 24 painter items for the settings screen; the renderer CPU falls from 21.3 to 20.2 us. The settings screen used to allocate 4 times per frame. They were not in `apply` or the number label: `SettingsModel::page` split its path into a `Vec<&str>` on every `row_count` call, and the screen calls it twice per frame. A single segment path now returns the category without splitting, and `crates/widgets/tests/alloc.rs` asserts 0 allocations for the settings screen and the 2000 row list. The table was measured again after that change.
 
 Deterministic instruction counts (callgrind, release, measured again after the allocation fix): 10 frames of every tier and screen is 41.5 M instructions and 110 frames is 183.2 M, so one frame of all six tier and screen runs is 1.42 M instructions (it was 1.40 M before the sweep), about 0.24 M per run, at one instruction per cycle on a 1 GHz core about 1.4% of the 16.7 M cycle frame for the whole renderer CPU path (widget layer plus Painter submit on the noop GPU). The widget layer alone is under 0.1 M instructions per frame.
 
@@ -460,7 +460,7 @@ The Mac compile and test run (core and widgets, `cargo check` plus the widget te
 
 ## Test run times
 
-Workspace, single threaded, both software renderer variables, all features: 87 s wall (88 s with the 2425 merge; the 80 s earlier figure was before the merge). The slowest five test binaries: `render/tests/aa.rs` 53 s, `render/tests/bench_gpu.rs` 18 s, `ui/tests/segmented.rs` 1.8 s, `ui/tests/components.rs` 1.4 s, `render/tests/quality_flags.rs` 1.4 s. The first two are GPU pixel tests and are the only slow ones. All widget test files together take under 0.2 s.
+Workspace, single threaded, both software renderer variables, all features: 87 s wall (88 s with the 2425 merge; the 80 s earlier figure was before the merge). The slowest five test binaries: `crates/render/tests/aa.rs` 53 s, `crates/render/tests/bench_gpu.rs` 18 s, `crates/ui/tests/segmented.rs` 1.8 s, `crates/ui/tests/components.rs` 1.4 s, `crates/render/tests/quality_flags.rs` 1.4 s. The first two are GPU pixel tests and are the only slow ones. All widget test files together take under 0.2 s.
 
 ## Migration status per part
 
@@ -520,17 +520,17 @@ What the app keeps: the screen enum and the `NavStack` itself (the layer calls `
 
 ## How to add a widget in 5 steps
 
-1. Add a `Kind` variant in `widgets/src/tree.rs` and a builder method on `Tree` that sets its fields (id, value, text, surface, focusable).
+1. Add a `Kind` variant in `crates/widgets/src/tree.rs` and a builder method on `Tree` that sets its fields (id, value, text, surface, focusable).
 2. Give it a size in `Layout::content` in `layout.rs` using `Metrics` (dp tokens, never raw numbers).
 3. Route its input in `Ui::activate`, `Ui::click` and `Ui::key` in `ui.rs`: set `changed`, `value` and `activated` on its Response.
 4. Paint it in `Ui::paint_ops` by asking for surfaces (`self.surface(..)`) and text. Never call blur, glow or shadow there.
-5. Add a harness test in `widgets/tests/input.rs`, a row in the settings scene in `glass_bench/examples/common/widgets_scene.rs` and a row in `docs/parts.md`.
+5. Add a harness test in `crates/widgets/tests/input.rs`, a row in the settings scene in `crates/glass_bench/examples/common/widgets_scene.rs` and a row in `docs/parts.md`.
 
 For one off visuals use `Tree::custom(id, w_dp, h_dp)`: it takes part in layout, focus and Responses, and the app paints inside its placed rect.
 
 ## Two apps on the layer only
 
-`glass_bench/examples/kiosk.rs` (a clock and a 120 row list on remote keys and touch, 1280x720 and 1920x1080) and `glass_bench/examples/phone.rs` (a settings screen with a text field at 390 and 412 wide) are built only on `glass_bench::widgets`. `glass_bench/tests/kiosk.rs` and `glass_bench/tests/phone.rs` run the scripted journeys headless on the harness clock: move focus, activate, scroll, pick, type, Back, plus a still at each size. `examples/minimal.rs` stays the 58 line starting point.
+`crates/glass_bench/examples/kiosk.rs` (a clock and a 120 row list on remote keys and touch, 1280x720 and 1920x1080) and `crates/glass_bench/examples/phone.rs` (a settings screen with a text field at 390 and 412 wide) are built only on `glass_bench::widgets`. `crates/glass_bench/tests/kiosk.rs` and `crates/glass_bench/tests/phone.rs` run the scripted journeys headless on the harness clock: move focus, activate, scroll, pick, type, Back, plus a still at each size. `examples/minimal.rs` stays the 58 line starting point.
 
 ## Migrating an app that wires the free functions by hand
 
@@ -553,11 +553,11 @@ A render scale setting stays in the app. It builds the `Scale` it gives to `Ui::
 
 | gap | covered today | where |
 |---|---|---|
-| follow focus anchor as a fraction of the viewport, set by the theme | yes, `Spacing::scroll_anchor` feeds every scroll area and list; default 0.35, an app sets 0.38 in its theme | `widgets/tests/adoption.rs` `follow_focus_anchor_is_a_theme_fraction` |
-| indicator painter at the window edge | yes, `Tree::scroll_indicator(id, target, horizontal)` is a leaf that paints a `Surface::Track` and `Surface::Thumb` at the edge of its parent from the target scroller; `Ui::indicator` still gives the raw geometry | `widgets/tests/indicator.rs`, `widgets/tests/adoption.rs` `scroll_indicator_geometry_tracks_the_offset` |
-| stateless row window for lists drawn from a slice | yes, `row_window(offset, view, count, row_dp)` is a pure function and `Query::window` calls it | `widgets/tests/adoption.rs` `row_window_is_a_pure_function_of_offset_view_and_count` |
-| flow list drags must not become key presses or activations | yes, a touch drag scrolls the list, activates no row and leaves focus alone | `widgets/tests/adoption.rs` `a_touch_flow_drag_scrolls_and_never_activates_or_presses_keys` |
-| end room and top clearance in a scroll area | yes, vertical padding on a `Tree::scroll` child or on a `Tree::vlist` is both top clearance and end room, so the last row scrolls clear of the edge | `widgets/tests/adoption.rs` `padding_inside_a_scroll_area_adds_top_clearance_and_end_room`, `padding_on_a_virtual_list_gives_top_clearance`, `a_virtual_list_with_padding_can_scroll_its_last_row_clear_of_the_edge` |
+| follow focus anchor as a fraction of the viewport, set by the theme | yes, `Spacing::scroll_anchor` feeds every scroll area and list; default 0.35, an app sets 0.38 in its theme | `crates/widgets/tests/adoption.rs` `follow_focus_anchor_is_a_theme_fraction` |
+| indicator painter at the window edge | yes, `Tree::scroll_indicator(id, target, horizontal)` is a leaf that paints a `Surface::Track` and `Surface::Thumb` at the edge of its parent from the target scroller; `Ui::indicator` still gives the raw geometry | `crates/widgets/tests/indicator.rs`, `crates/widgets/tests/adoption.rs` `scroll_indicator_geometry_tracks_the_offset` |
+| stateless row window for lists drawn from a slice | yes, `row_window(offset, view, count, row_dp)` is a pure function and `Query::window` calls it | `crates/widgets/tests/adoption.rs` `row_window_is_a_pure_function_of_offset_view_and_count` |
+| flow list drags must not become key presses or activations | yes, a touch drag scrolls the list, activates no row and leaves focus alone | `crates/widgets/tests/adoption.rs` `a_touch_flow_drag_scrolls_and_never_activates_or_presses_keys` |
+| end room and top clearance in a scroll area | yes, vertical padding on a `Tree::scroll` child or on a `Tree::vlist` is both top clearance and end room, so the last row scrolls clear of the edge | `crates/widgets/tests/adoption.rs` `padding_inside_a_scroll_area_adds_top_clearance_and_end_room`, `padding_on_a_virtual_list_gives_top_clearance`, `a_virtual_list_with_padding_can_scroll_its_last_row_clear_of_the_edge` |
 
 ### Scroll indicator
 
@@ -567,7 +567,7 @@ A render scale setting stays in the app. It builds the `Scale` it gives to `Ui::
 - Dragging the thumb moves the offset one to one with the content ratio and sets `changed`, `dragged` and `value` (the offset) on the indicator's `Response`.
 - A click on the track pages toward the click with the same page step as the keyboard. A click on the thumb does nothing. Hover never scrolls.
 - The indicator fades after `bar_hold` plus `bar_fade` seconds of idle on the frame clock, and wakes on scroll, hover or press. With reduced motion it stays fully shown and never animates.
-- A steady frame allocates nothing, covered by `widgets/tests/alloc.rs`.
+- A steady frame allocates nothing, covered by `crates/widgets/tests/alloc.rs`.
 
 For each screen keep the model and the screen enum in the app, build the tree from the model every frame, and apply `Responses` to the model at the top of the build closure.
 

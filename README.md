@@ -2,20 +2,20 @@
 
 A themeable wgpu UI toolkit for TV, tablet and kiosk apps: an instanced renderer (rounded rects, rings, glow, shadows, gradients, images with cover crop, text, frosted backdrop blur, shine), springs and tweens, a directional focus grid with column memory, pointer and key routing, and glass components. No egui, no network, no image decoding.
 
-![Cinema theme](glass_bench/docs/gallery-cinema.png)
-![Daylight theme](glass_bench/docs/gallery-daylight.png)
+![Cinema theme](crates/glass_bench/docs/gallery-cinema.png)
+![Daylight theme](crates/glass_bench/docs/gallery-daylight.png)
 
 ## Crates
 
 | Crate | Holds |
 |---|---|
-| `glass_bench_core` (`core/`) | geometry, motion, focus grid, input routing, text field, dp scale |
-| `glass_bench_fonts` (`fonts/`) | Inter and Noto subsets as bytes |
-| `glass_bench_render` (`render/`) | renderer, painter, text, quality ladder, tone mapping |
-| `glass_bench_paint` (`paint/`) | the command list (`Painter`, `TextStyle`, `Quality`), `no_std` with alloc |
-| `glass_bench_soft` (`soft/`) | `no_std` CPU renderer into a caller supplied pixel buffer |
-| `glass_bench_ui` (`ui/`) | `Theme` and the glass components |
-| `glass_bench` (`glass_bench/`) | facade and examples |
+| `glass_bench_core` (`crates/core/`) | geometry, motion, focus grid, input routing, text field, dp scale |
+| `glass_bench_fonts` (`crates/fonts/`) | Inter and Noto subsets as bytes |
+| `glass_bench_render` (`crates/render/`) | renderer, painter, text, quality ladder, tone mapping |
+| `glass_bench_paint` (`crates/paint/`) | the command list (`Painter`, `TextStyle`, `Quality`), `no_std` with alloc |
+| `glass_bench_soft` (`crates/soft/`) | `no_std` CPU renderer into a caller supplied pixel buffer |
+| `glass_bench_ui` (`crates/ui/`) | `Theme` and the glass components |
+| `glass_bench` (`crates/glass_bench/`) | facade and examples |
 
 ## Firmware demo
 

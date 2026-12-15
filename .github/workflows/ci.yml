@@ -31,5 +31,5 @@ jobs:
       - name: Package lists
         run: |
           for c in fonts core render ui glass_bench; do
-            (cd $c && cargo package --list --allow-dirty > /dev/null)
+            (cd crates/$c && cargo package --list --allow-dirty > /dev/null)
           done
