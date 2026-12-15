@@ -11,8 +11,8 @@ for crate in core ui widgets; do
     ok=0
     for t in $tests; do
       if [ "$t" = "self" ]; then
-        grep -q '#\[test\]' "$crate/src/$m.rs" && ok=1
-      elif [ -f "$crate/$t" ] && grep -q '#\[test\]' "$crate/$t"; then
+        grep -q '#\[test\]' "crates/$crate/src/$m.rs" && ok=1
+      elif [ -f "crates/$crate/$t" ] && grep -q '#\[test\]' "crates/$crate/$t"; then
         ok=1
       fi
     done
