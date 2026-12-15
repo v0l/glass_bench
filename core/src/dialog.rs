@@ -1,4 +1,5 @@
 use crate::focus::Key;
+use crate::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialogResult {

@@ -1,4 +1,5 @@
 use crate::motion::{Ease, Spring, SpringConfig, Tween};
+use crate::prelude::*;
 
 const REST_PX: f32 = 0.05;
 const REST_PX_PER_S: f32 = 1.0;

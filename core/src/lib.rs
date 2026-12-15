@@ -1,3 +1,11 @@
+#![no_std]
+extern crate alloc;
+#[cfg(any(test, feature = "std"))]
+extern crate std;
+
+#[doc(hidden)]
+pub mod prelude;
+
 pub mod dialog;
 pub mod focus;
 pub mod geom;
@@ -9,6 +17,7 @@ pub mod keymap;
 pub mod motion;
 pub mod nav;
 pub mod router;
+pub mod samples;
 pub mod scale;
 pub mod scroll;
 pub mod settings;

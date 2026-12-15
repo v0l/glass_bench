@@ -8,8 +8,8 @@ use glass_bench_core::geom::Rect;
 
 use crate::gpu_timer::{GpuTimer, PassTime};
 use crate::hole::HoleLayer;
-use crate::scene::{Instance, Item, Painter, TextItem, TextureId};
 use crate::text::TextEngine;
+use glass_bench_paint::{Instance, Item, Painter, Quality, QualityProfile, TextItem, TextureId};
 
 pub const SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
@@ -30,95 +30,13 @@ pub trait VideoLayer {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Quality {
-    Low,
-    Medium,
-    High,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct QualityProfile {
-    pub blur: bool,
-    pub blur_divisor: u32,
-    pub blur_passes: u32,
-    pub shadow: bool,
-    pub glow: bool,
-    pub msaa_samples: u32,
-    pub anisotropy: u16,
-    pub mips: bool,
-    pub ambient_motion: bool,
-}
-
-impl Quality {
-    pub const ALL: [Quality; 3] = [Quality::High, Quality::Medium, Quality::Low];
-
-    pub fn profile(self) -> QualityProfile {
-        let high = QualityProfile {
-            blur: true,
-            blur_divisor: 4,
-            blur_passes: 2,
-            shadow: true,
-            glow: true,
-            msaa_samples: 1,
-            anisotropy: 4,
-            mips: true,
-            ambient_motion: true,
-        };
-        match self {
-            Quality::High => high,
-            Quality::Medium => QualityProfile {
-                blur_divisor: 8,
-                blur_passes: 1,
-                ..high
-            },
-            Quality::Low => QualityProfile {
-                blur: false,
-                shadow: false,
-                glow: false,
-                blur_divisor: 16,
-                blur_passes: 1,
-                ambient_motion: false,
-                ..high
-            },
-        }
-    }
-
-    pub fn from_env_var(name: &str) -> Option<Quality> {
-        match std::env::var(name).ok()?.to_lowercase().as_str() {
-            "low" => Some(Quality::Low),
-            "medium" => Some(Quality::Medium),
-            "high" => Some(Quality::High),
-            _ => None,
-        }
-    }
-
-    pub fn blur_divisor(self) -> u32 {
-        self.profile().blur_divisor
-    }
-
-    pub fn blur_passes(self) -> u32 {
-        self.profile().blur_passes
-    }
-
-    pub fn step_down(self) -> Option<Quality> {
-        match self {
-            Quality::High => Some(Quality::Medium),
-            Quality::Medium => Some(Quality::Low),
-            Quality::Low => None,
-        }
-    }
-
-    pub fn msaa_samples(self) -> u32 {
-        self.profile().msaa_samples
-    }
-
-    pub fn step_up(self) -> Option<Quality> {
-        match self {
-            Quality::Low => Some(Quality::Medium),
-            Quality::Medium => Some(Quality::High),
-            Quality::High => None,
-        }
+impl glass_bench_paint::TextMeasurer for Renderer {
+    fn measure_text(
+        &mut self,
+        text: &str,
+        style: &glass_bench_paint::TextStyle,
+    ) -> glass_bench_paint::TextMetrics {
+        Renderer::measure_text(self, text, style)
     }
 }
 
@@ -769,11 +687,11 @@ impl Renderer {
 
     pub fn measured_text_boxes(
         &mut self,
-        p: &crate::scene::Painter,
+        p: &glass_bench_paint::Painter,
     ) -> Vec<(String, f32, f32, f32, f32)> {
         let mut out = Vec::new();
         for item in &p.items {
-            let crate::scene::Item::Text(t) = item else {
+            let glass_bench_paint::Item::Text(t) = item else {
                 continue;
             };
             if t.style.color.a <= 0.05
@@ -785,9 +703,9 @@ impl Renderer {
             let m = self.text.measure(&t.text, &t.style);
             let slack = (t.style.max_width.unwrap_or(m.width) - m.width).max(0.0);
             let dx = match t.style.align {
-                crate::scene::TextAlign::Left => 0.0,
-                crate::scene::TextAlign::Center => slack * 0.5,
-                crate::scene::TextAlign::Right => slack,
+                glass_bench_paint::TextAlign::Left => 0.0,
+                glass_bench_paint::TextAlign::Center => slack * 0.5,
+                glass_bench_paint::TextAlign::Right => slack,
             };
             out.push((
                 t.text.clone(),
@@ -800,10 +718,10 @@ impl Renderer {
         out
     }
 
-    pub fn truncated_texts(&mut self, p: &crate::scene::Painter) -> Vec<String> {
+    pub fn truncated_texts(&mut self, p: &glass_bench_paint::Painter) -> Vec<String> {
         let mut out = Vec::new();
         for item in &p.items {
-            let crate::scene::Item::Text(t) = item else {
+            let glass_bench_paint::Item::Text(t) = item else {
                 continue;
             };
             if t.style.color.a <= 0.05 {
@@ -819,8 +737,8 @@ impl Renderer {
     pub fn measure_text(
         &mut self,
         text: &str,
-        style: &crate::scene::TextStyle,
-    ) -> crate::text::TextMetrics {
+        style: &glass_bench_paint::TextStyle,
+    ) -> glass_bench_paint::TextMetrics {
         self.text.measure(text, style)
     }
 
@@ -1239,8 +1157,8 @@ impl Renderer {
         for (idx, it) in items.iter().enumerate() {
             match it {
                 Item::Quad(inst, tex) => {
-                    let is_shadow = inst.misc[2] == crate::scene::KIND_SHADOW;
-                    let is_glow = is_shadow && inst.misc[3] == crate::scene::GLOW_MARK;
+                    let is_shadow = inst.misc[2] == glass_bench_paint::KIND_SHADOW;
+                    let is_glow = is_shadow && inst.misc[3] == glass_bench_paint::GLOW_MARK;
                     if (is_glow && !profile.glow)
                         || (is_shadow && !is_glow && !profile.shadow)
                         || (*tex == TextureId::GLASS && !profile.blur)

@@ -1,4 +1,5 @@
-use std::ops::Range;
+use core::ops::Range;
+use glass_bench_core::prelude::*;
 
 use glass_bench_core::Color;
 use glass_bench_core::Rect;
@@ -6,7 +7,7 @@ use glass_bench_core::focus::FocusGrid;
 use glass_bench_core::input::Command;
 use glass_bench_core::motion::{Spring, SpringConfig, Tween};
 use glass_bench_core::scroll::TimedGlide;
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextAlign, TextStyle};
 
 use crate::components::pill_focus;
 use crate::scroll_view::ScrollOffset;

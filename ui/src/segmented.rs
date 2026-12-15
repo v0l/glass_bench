@@ -2,7 +2,8 @@ use glass_bench_core::Rect;
 use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
 use glass_bench_core::input::Command;
 use glass_bench_core::motion::{Spring, SpringConfig};
-use glass_bench_render::{Painter, Renderer, TextStyle};
+use glass_bench_core::prelude::*;
+use glass_bench_paint::{Painter, TextMeasurer, TextStyle};
 
 use crate::components::pill_focus;
 use crate::theme::{SegmentedTokens, Skin, Theme, corner};
@@ -97,7 +98,7 @@ fn digits(n: u32) -> usize {
     n.max(1).ilog10() as usize + 1
 }
 
-fn measure_text(r: &mut Renderer, s: &Skin, text: &str, size: f32) -> f32 {
+fn measure_text(r: &mut dyn TextMeasurer, s: &Skin, text: &str, size: f32) -> f32 {
     let style = TextStyle::new(size, s.theme.type_scale.bold, s.theme.paper)
         .width(4000.0)
         .lines(1);
@@ -105,7 +106,7 @@ fn measure_text(r: &mut Renderer, s: &Skin, text: &str, size: f32) -> f32 {
 }
 
 pub fn measure_segments(
-    r: &mut Renderer,
+    r: &mut dyn TextMeasurer,
     s: &Skin,
     segments: &[Segment],
     cfg: &SegmentedConfig,

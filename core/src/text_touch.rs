@@ -1,4 +1,5 @@
 use crate::gestures::Gesture;
+use crate::prelude::*;
 use crate::text_field::Edit;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

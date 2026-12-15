@@ -1,5 +1,5 @@
 use glass_bench_core::{Color, Rect};
-use glass_bench_render::{Painter, Renderer, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
 
 use crate::theme::Skin;
 
@@ -184,7 +184,12 @@ pub fn caption_plate(text_w: f32, text_h: f32, x: f32, y: f32, w: f32) -> Rect {
     )
 }
 
-pub fn caption(r: &mut Renderer, p: &mut Painter, s: &Skin, spec: &CaptionSpec) -> Option<Rect> {
+pub fn caption(
+    r: &mut dyn TextMeasurer,
+    p: &mut Painter,
+    s: &Skin,
+    spec: &CaptionSpec,
+) -> Option<Rect> {
     if spec.text.is_empty() {
         return None;
     }
@@ -206,6 +211,7 @@ pub fn caption(r: &mut Renderer, p: &mut Painter, s: &Skin, spec: &CaptionSpec) 
 mod tests {
     use super::*;
     use crate::theme::Theme;
+    use glass_bench_core::prelude::*;
 
     fn skin() -> Skin {
         Skin::new(Theme::cinema())

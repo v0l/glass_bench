@@ -1,3 +1,5 @@
+#[cfg(not(feature = "std"))]
+use crate::prelude::F32Math;
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Rect {
     pub x: f32,

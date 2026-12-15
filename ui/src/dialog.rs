@@ -1,7 +1,8 @@
 use glass_bench_core::Rect;
 use glass_bench_core::dialog::Dialog;
+use glass_bench_core::prelude::*;
 use glass_bench_core::router::Hits;
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextAlign, TextStyle};
 
 use crate::components::{glass, pill_focus};
 use crate::input::TextMeasure;

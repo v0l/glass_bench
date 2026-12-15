@@ -3,6 +3,7 @@ use glass_bench_core::focus::{Align as FocusAlign, FocusGrid, Jump, Key, RowSpec
 use glass_bench_core::input::{Command, Context, Event, Input as CoreInput, Point};
 use glass_bench_core::motion::{Spring, SpringConfig};
 use glass_bench_core::nav::{BackOutcome, NavStack};
+use glass_bench_core::prelude::*;
 use glass_bench_core::scale::{COMPACT_WIDTH_DP, MIN_TOUCH_DP};
 use glass_bench_core::scroll::{
     FocusVia, ScrollConfig, ScrollKey, ScrollSource, ScrollTarget, Scroller,
@@ -10,7 +11,7 @@ use glass_bench_core::scroll::{
 use glass_bench_core::text_field::{Edit, TextField};
 use glass_bench_core::text_focus::{KeyboardHint, TextFocus};
 use glass_bench_core::{Color, Scale};
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextAlign, TextStyle};
 
 use crate::id::Id;
 use crate::layout::{Layout, Measurer, Metrics, Offsets};
@@ -713,7 +714,7 @@ impl Ui {
         meas: &mut dyn Measurer,
         build: &mut dyn FnMut(&mut Tree, &Responses, &Query),
     ) {
-        let mut tree = std::mem::take(&mut self.tree);
+        let mut tree = core::mem::take(&mut self.tree);
         let (w, h) = (self.scale.width_dp, self.scale.height_dp);
         tree.begin(w, h, self.safe);
         let sp = &self.look.theme.spacing;
@@ -1823,7 +1824,8 @@ impl Ui {
         while c != NIL && depth < 8 {
             let n = &self.tree.nodes[c as usize];
             let flips = (n.kind == Kind::Row && n.surface == Some(Surface::Row))
-                || (n.kind == Kind::Button && n.surface == Some(Surface::Pill));
+                || (n.kind == Kind::Button && n.surface == Some(Surface::Pill))
+                || (n.kind == Kind::Field && n.surface == Some(Surface::Field));
             if flips && n.focusable() {
                 let f = if self.pointer {
                     0.0
@@ -1851,9 +1853,9 @@ impl Ui {
         self.cost = Cost::default();
         let m = Metrics::of(&self.look.theme);
         let n_nodes = self.tree.nodes.len();
-        let mut clip_end = std::mem::take(&mut self.clip_end);
-        let mut scale_end = std::mem::take(&mut self.scale_end);
-        let mut alpha_end = std::mem::take(&mut self.alpha_end);
+        let mut clip_end = core::mem::take(&mut self.clip_end);
+        let mut scale_end = core::mem::take(&mut self.scale_end);
+        let mut alpha_end = core::mem::take(&mut self.alpha_end);
         clip_end.clear();
         scale_end.clear();
         alpha_end.clear();
@@ -2458,7 +2460,7 @@ fn snap(v: f32, lo: f32, hi: f32, step: f32) -> f32 {
 fn star_rows(cx: f32, cy: f32, r: f32, mut row: impl FnMut(Rect)) {
     let pts: Vec<(f32, f32)> = (0..10)
         .map(|i| {
-            let a = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / 5.0;
+            let a = -core::f32::consts::FRAC_PI_2 + i as f32 * core::f32::consts::PI / 5.0;
             let rad = if i % 2 == 0 { r } else { r * 0.42 };
             (cx + rad * a.cos(), cy + rad * a.sin())
         })
@@ -2486,7 +2488,7 @@ pub fn replay_ops(ops: &[DrawOp], text: &str, p: &mut Painter, factor: f32) {
     p.push_scale_about(0.0, 0.0, factor);
     for op in ops {
         match *op {
-            DrawOp::Fx(c) => glass_bench_ui::effects::replay(std::slice::from_ref(&c), p),
+            DrawOp::Fx(c) => glass_bench_ui::effects::replay(core::slice::from_ref(&c), p),
             DrawOp::Text { x, y, style, s } => {
                 p.text(x, y, &text[s.0 as usize..(s.0 + s.1) as usize], style);
             }

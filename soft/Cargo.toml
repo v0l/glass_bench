@@ -1,0 +1,30 @@
+[package]
+name = "glass_bench_soft"
+description = "no_std CPU renderer for glass_bench: runs a Painter command list into a caller supplied pixel buffer"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository = "https://github.com/v0l/glass_bench"
+keywords = ["ui", "software", "no_std", "uefi", "framebuffer"]
+categories = ["gui", "rendering", "no-std"]
+readme = "README.md"
+
+[lints]
+workspace = true
+
+[features]
+default = ["std"]
+std = ["glass_bench_core/std", "glass_bench_paint/std"]
+
+[dependencies]
+glass_bench_core = { version = "0.1.0", path = "../core", default-features = false }
+glass_bench_paint = { version = "0.1.0", path = "../paint", default-features = false }
+ab_glyph = { version = "0.2", default-features = false, features = ["libm"] }
+libm = "0.2"
+
+[dev-dependencies]
+glass_bench_render = { path = "../render", features = ["bundled-fonts", "kit"] }
+glass_bench_ui = { path = "../ui" }
+glass_bench_widgets = { path = "../widgets" }
+glass_bench_fonts = { path = "../fonts" }

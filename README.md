@@ -12,8 +12,22 @@ A themeable wgpu UI toolkit for TV, tablet and kiosk apps: an instanced renderer
 | `glass_bench_core` (`core/`) | geometry, motion, focus grid, input routing, text field, dp scale |
 | `glass_bench_fonts` (`fonts/`) | Inter and Noto subsets as bytes |
 | `glass_bench_render` (`render/`) | renderer, painter, text, quality ladder, tone mapping |
+| `glass_bench_paint` (`paint/`) | the command list (`Painter`, `TextStyle`, `Quality`), `no_std` with alloc |
+| `glass_bench_soft` (`soft/`) | `no_std` CPU renderer into a caller supplied pixel buffer |
 | `glass_bench_ui` (`ui/`) | `Theme` and the glass components |
 | `glass_bench` (`glass_bench/`) | facade and examples |
+
+## Firmware demo
+
+`examples/uefi_demo` draws a dashboard (line graph, bar graph, buttons, text input, slider) straight into a UEFI graphics framebuffer with `glass_bench_soft`, no GPU and no OS. It is its own crate outside the workspace and needs nightly with `build-std`.
+
+```
+bash scripts/make-uefi-iso.sh              # out/glass-bench-uefi-demo.iso, prints the sha256
+bash scripts/run-uefi-qemu.sh 1280 800     # headless QEMU with OVMF, screendump checks, exit 0 when all pass
+BLT=1 bash scripts/run-uefi-qemu.sh 1280 800   # same through the GOP blt path
+```
+
+Copy the ISO to a Ventoy USB drive, boot it in UEFI mode and pick it from the Ventoy menu. Tab and the arrow keys move focus, Enter activates, typing fills the text input, Esc or the Quit button returns to the firmware. An optional `glass.conf` on the boot volume accepts `mode=WIDTHxHEIGHT`, `present=blt`, `strip=1` (colour test strip) and `quit_after=SECONDS`. The serial console prints the modes found, the one chosen with the rejected alternatives, and a heartbeat line every second.
 
 ## Try it
 

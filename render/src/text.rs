@@ -6,7 +6,7 @@ use glyphon::{
     cosmic_text::{Align, fontdb},
 };
 
-use crate::scene::{TextAlign, TextItem, TextStyle};
+use glass_bench_paint::{TextAlign, TextItem, TextMetrics, TextStyle};
 
 #[derive(Clone, Debug, Default)]
 pub struct FontSet {
@@ -35,14 +35,6 @@ impl FontSet {
         }
         set
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TextMetrics {
-    pub width: f32,
-    pub height: f32,
-    pub lines: usize,
-    pub truncated: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -276,108 +268,16 @@ fn natural_width(fs: &mut FontSystem, text: &str, style: &TextStyle) -> f32 {
     b.layout_runs().map(|r| r.line_w).fold(0.0, f32::max)
 }
 
+struct Natural<'a>(&'a mut FontSystem);
+
+impl glass_bench_paint::LineWidth for Natural<'_> {
+    fn line_width(&mut self, text: &str, style: &TextStyle) -> f32 {
+        natural_width(self.0, text, style)
+    }
+}
+
 fn break_lines(fs: &mut FontSystem, text: &str, style: &TextStyle) -> Vec<String> {
-    let max_w = style.max_width.unwrap_or(f32::MAX);
-    let limit = if style.max_lines == 0 {
-        usize::MAX
-    } else {
-        style.max_lines
-    };
-    let mut out: Vec<String> = Vec::new();
-    for para in text.split('\n') {
-        let mut line = String::new();
-        let words: Vec<&str> = para.split(' ').collect();
-        let mut i = 0;
-        while i < words.len() {
-            let w = words[i];
-            if w.is_empty() && line.is_empty() {
-                i += 1;
-                continue;
-            }
-            let candidate = if line.is_empty() {
-                w.to_string()
-            } else {
-                format!("{line} {w}")
-            };
-            if line.is_empty() || natural_width(fs, &candidate, style) <= max_w {
-                if line.is_empty() && natural_width(fs, w, style) > max_w {
-                    let mut rest = w.to_string();
-                    loop {
-                        if natural_width(fs, &rest, style) <= max_w || out.len() + 1 >= limit {
-                            break;
-                        }
-                        let (head, tail) = split_word(fs, &rest, style, max_w);
-                        out.push(head);
-                        rest = tail;
-                    }
-                    line = rest;
-                } else {
-                    line = candidate;
-                }
-                i += 1;
-            } else {
-                out.push(std::mem::take(&mut line));
-            }
-            if out.len() >= limit {
-                break;
-            }
-        }
-        if out.len() < limit && (!line.is_empty() || words.is_empty()) {
-            out.push(line);
-        }
-        if out.len() >= limit {
-            break;
-        }
-    }
-    let consumed_all = {
-        let joined: Vec<&str> = text.split_whitespace().collect();
-        let shown: Vec<String> = out
-            .iter()
-            .flat_map(|l| l.split_whitespace().map(str::to_string))
-            .collect();
-        shown.len() >= joined.len()
-    };
-    if out.len() > limit {
-        out.truncate(limit);
-    }
-    let last_too_wide = match out.last() {
-        Some(l) => natural_width(fs, l, style) > max_w,
-        None => false,
-    };
-    if (!consumed_all || last_too_wide)
-        && let Some(last) = out.last_mut()
-    {
-        *last = ellipsize(fs, last, style, max_w);
-    }
-    for l in &mut out {
-        *l = l.trim().to_string();
-    }
-    out
-}
-
-fn split_word(fs: &mut FontSystem, word: &str, style: &TextStyle, max_w: f32) -> (String, String) {
-    let chars: Vec<char> = word.chars().collect();
-    let mut n = chars.len();
-    while n > 1 {
-        let head: String = chars[..n].iter().collect();
-        if natural_width(fs, &head, style) <= max_w {
-            break;
-        }
-        n -= 1;
-    }
-    (chars[..n].iter().collect(), chars[n..].iter().collect())
-}
-
-fn ellipsize(fs: &mut FontSystem, line: &str, style: &TextStyle, max_w: f32) -> String {
-    let mut chars: Vec<char> = line.trim_end().chars().collect();
-    loop {
-        let s: String = chars.iter().collect::<String>().trim_end().to_string();
-        let with = format!("{s}\u{2026}");
-        if chars.is_empty() || natural_width(fs, &with, style) <= max_w {
-            return with;
-        }
-        chars.pop();
-    }
+    glass_bench_paint::break_lines(&mut Natural(fs), text, style)
 }
 
 #[cfg(test)]

@@ -1,4 +1,5 @@
 use super::text_field::{Edit, TextField};
+use crate::prelude::*;
 
 fn field(s: &str) -> TextField {
     let mut f = TextField::new(64);

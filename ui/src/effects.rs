@@ -1,5 +1,6 @@
 use glass_bench_core::Color;
-use glass_bench_render::{Painter, Quality};
+use glass_bench_core::prelude::*;
+use glass_bench_paint::{Painter, Quality};
 
 pub const STACK_MAX: usize = 6;
 const MIN_ALPHA: f32 = 0.001;
@@ -529,7 +530,7 @@ pub fn paint_stack(
     quality: Quality,
 ) {
     expand_into(stack, rect, radius, unit, colors, quality, &mut |c| {
-        replay(std::slice::from_ref(&c), p)
+        replay(core::slice::from_ref(&c), p)
     });
 }
 

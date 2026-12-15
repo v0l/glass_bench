@@ -5,7 +5,7 @@ use glass_bench_core::scroll::{
     Axis, FocusVia, ScrollConfig, ScrollKey, ScrollSnapshot, ScrollSource, ScrollTarget, Scroller,
     TimedGlide,
 };
-use glass_bench_render::Painter;
+use glass_bench_paint::Painter;
 
 use crate::theme::{ListTokens, Skin, Theme};
 

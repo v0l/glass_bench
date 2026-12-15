@@ -1,4 +1,5 @@
 use crate::focus::{Jump, Key};
+use crate::prelude::*;
 use crate::text_field::Edit;
 
 pub const HIDE_AFTER: f32 = 3.0;

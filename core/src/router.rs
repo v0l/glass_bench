@@ -2,6 +2,7 @@ use crate::focus::{Key, Nav};
 use crate::geom::Rect;
 use crate::input::{Command, Point};
 use crate::nav::{BackOutcome, NavStack};
+use crate::prelude::*;
 use crate::scroll::{FocusVia, ScrollConfig, ScrollSnapshot, ScrollSource, Scroller, TimedGlide};
 use crate::text_field::{Edit, TextField};
 use crate::text_focus::TextFocus;
@@ -45,8 +46,8 @@ impl FieldGeom {
 pub struct Hits {
     slots: Vec<Slot>,
     field_geom: Option<FieldGeom>,
-    held: std::cell::Cell<bool>,
-    rows: std::cell::RefCell<Scroller>,
+    held: core::cell::Cell<bool>,
+    rows: core::cell::RefCell<Scroller>,
 }
 
 impl Default for Hits {
@@ -60,12 +61,12 @@ impl Hits {
         Self {
             slots: Vec::new(),
             field_geom: None,
-            held: std::cell::Cell::new(false),
-            rows: std::cell::RefCell::new(rows),
+            held: core::cell::Cell::new(false),
+            rows: core::cell::RefCell::new(rows),
         }
     }
 
-    pub fn row_scroller(&self) -> std::cell::RefMut<'_, Scroller> {
+    pub fn row_scroller(&self) -> core::cell::RefMut<'_, Scroller> {
         self.rows.borrow_mut()
     }
 
@@ -714,7 +715,7 @@ mod tests {
                 self.inner.press(key)
             }
             fn close_keyboard(&mut self) -> bool {
-                std::mem::replace(&mut self.open, false)
+                core::mem::replace(&mut self.open, false)
             }
         }
         let mut layer = Typing {

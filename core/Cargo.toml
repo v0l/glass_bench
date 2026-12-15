@@ -14,8 +14,11 @@ readme = "README.md"
 workspace = true
 
 [features]
+default = ["std"]
+std = []
 serde = ["dep:serde"]
 
 [dependencies]
-unicode-segmentation = "1.13.3"
+libm = "0.2"
+unicode-segmentation = { version = "1.13.3", default-features = false }
 serde = { version = "1", features = ["derive"], optional = true }

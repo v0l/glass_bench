@@ -1,5 +1,5 @@
 use glass_bench_core::{Color, Rect};
-use glass_bench_render::{Painter, TextAlign, TextStyle, TextureId, cover_uv};
+use glass_bench_paint::{Painter, TextAlign, TextStyle, TextureId, cover_uv};
 
 use crate::components::pill_focus;
 use crate::theme::Skin;
@@ -121,6 +121,7 @@ pub fn epg_now_line(p: &mut Painter, x: f32, top: f32, bottom: f32, color: Color
 mod tests {
     use super::*;
     use crate::theme::Theme;
+    use glass_bench_core::prelude::*;
 
     fn skin() -> Skin {
         Skin::new(Theme::cinema())

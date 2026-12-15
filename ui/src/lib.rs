@@ -1,3 +1,8 @@
+#![no_std]
+extern crate alloc;
+#[cfg(feature = "std")]
+extern crate std;
+
 pub mod back_pill;
 pub mod card;
 pub mod chart;
@@ -11,11 +16,13 @@ pub mod key_hints;
 pub mod keyboard;
 pub mod list;
 pub mod look;
+#[cfg(feature = "qr")]
 pub mod qr;
 pub mod scroll_view;
 pub mod segmented;
 pub mod settings_list;
 pub mod slider;
+mod sync;
 pub mod theme;
 pub mod toast;
 pub mod transport;
@@ -33,6 +40,7 @@ pub use key_hints::*;
 pub use keyboard::*;
 pub use list::*;
 pub use look::{Look, PRESETS, SURFACES, Surface, glass_row_style};
+#[cfg(feature = "qr")]
 pub use qr::*;
 pub use scroll_view::*;
 pub use segmented::*;

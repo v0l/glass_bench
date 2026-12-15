@@ -1,7 +1,8 @@
 use glass_bench_core::Rect;
 use glass_bench_core::input::Command;
 use glass_bench_core::motion::{Spring, SpringConfig};
-use glass_bench_render::{Painter, Renderer, TextAlign, TextStyle};
+use glass_bench_core::prelude::*;
+use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
 
 use crate::components::glass;
 use crate::theme::{Skin, Theme, corner};
@@ -176,7 +177,7 @@ impl ToastStack {
     }
 
     pub fn take_events(&mut self) -> Vec<ToastEvent> {
-        std::mem::take(&mut self.events)
+        core::mem::take(&mut self.events)
     }
 
     pub fn step(&mut self, dt: f32) {
@@ -271,7 +272,7 @@ pub struct ToastItem {
     pub action: Option<Rect>,
     pub alpha: f32,
     pub lines: usize,
-    pub broken: Vec<std::ops::Range<usize>>,
+    pub broken: Vec<core::ops::Range<usize>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -305,7 +306,7 @@ pub fn measure_toasts_with(
         .collect()
 }
 
-pub fn measure_toasts(r: &mut Renderer, s: &Skin, views: &[ToastView]) -> Vec<(f32, f32)> {
+pub fn measure_toasts(r: &mut dyn TextMeasurer, s: &Skin, views: &[ToastView]) -> Vec<(f32, f32)> {
     let t = &s.theme.type_scale;
     let style = TextStyle::new(t.hint, t.medium, s.txt(0.95)).lines(1);
     let bold = TextStyle::new(t.hint, t.bold, s.theme.accent).lines(1);
@@ -330,9 +331,9 @@ pub fn break_lines(
     weight: u16,
     avail: f32,
     max_lines: usize,
-) -> Vec<std::ops::Range<usize>> {
+) -> Vec<core::ops::Range<usize>> {
     let max_lines = max_lines.max(1);
-    let mut lines: Vec<std::ops::Range<usize>> = Vec::with_capacity(max_lines.min(8));
+    let mut lines: Vec<core::ops::Range<usize>> = Vec::with_capacity(max_lines.min(8));
     let mut open: Option<usize> = None;
     let mut end = 0;
     for word in text.split_whitespace() {
@@ -443,7 +444,7 @@ fn layout_inner(
     let mut items = Vec::with_capacity(views.len());
     for (i, (v, (_, aw))) in views.iter().zip(measures).enumerate() {
         let (w, item_h, lines) = (sized[i].0, sized[i].1, sized[i].2);
-        let broken = std::mem::take(&mut sized[i].3);
+        let broken = core::mem::take(&mut sized[i].3);
         let offset = if v.slot < 0.0 {
             v.slot * (item_h + cfg.gap)
         } else {

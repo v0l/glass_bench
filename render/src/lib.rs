@@ -3,7 +3,6 @@ pub mod gpu_timer;
 mod hole;
 pub mod mips;
 mod renderer;
-mod scene;
 mod text;
 
 #[cfg(feature = "kit")]
@@ -21,11 +20,10 @@ pub mod dovi;
 pub mod tonemap;
 
 pub use glass_bench_core::geom::{Color, Rect};
+pub use glass_bench_paint::{
+    Painter, Quality, QualityProfile, TextAlign, TextMetrics, TextStyle, TextureId, cover_uv,
+};
 pub use gpu_timer::PassTime;
 pub use hole::hole_scissor;
-pub use renderer::{
-    FrameStats, Gpu, Quality, QualityProfile, Renderer, SCENE_FORMAT, VideoLayer,
-    request_gpu_timestamps,
-};
-pub use scene::{Painter, TextAlign, TextStyle, TextureId, cover_uv};
-pub use text::{FontSet, TextEngine, TextMetrics};
+pub use renderer::{FrameStats, Gpu, Renderer, SCENE_FORMAT, VideoLayer, request_gpu_timestamps};
+pub use text::{FontSet, TextEngine};

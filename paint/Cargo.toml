@@ -1,0 +1,22 @@
+[package]
+name = "glass_bench_paint"
+description = "The glass_bench command list: Painter, TextStyle, quality tiers and text measuring, with no GPU and no std"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository = "https://github.com/v0l/glass_bench"
+keywords = ["ui", "painter", "no_std", "renderer"]
+categories = ["gui", "no-std"]
+readme = "README.md"
+
+[lints]
+workspace = true
+
+[features]
+default = ["std"]
+std = ["glass_bench_core/std"]
+
+[dependencies]
+glass_bench_core = { version = "0.1.0", path = "../core", default-features = false }
+bytemuck = { version = "1", default-features = false, features = ["derive"] }

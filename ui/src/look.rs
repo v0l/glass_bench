@@ -1,4 +1,5 @@
-use glass_bench_render::Quality;
+use glass_bench_core::prelude::*;
+use glass_bench_paint::Quality;
 
 use crate::effects::{Colors, Fx, Stack, SurfaceStyle, Tone};
 use crate::theme::Theme;
@@ -535,14 +536,14 @@ impl Look {
     }
 }
 
-fn num(w: &mut std::str::SplitWhitespace) -> Result<f32, String> {
+fn num(w: &mut core::str::SplitWhitespace) -> Result<f32, String> {
     w.next()
         .ok_or_else(|| "missing number".to_string())?
         .parse::<f32>()
         .map_err(|e| e.to_string())
 }
 
-fn tone(w: &mut std::str::SplitWhitespace) -> Result<Tone, String> {
+fn tone(w: &mut core::str::SplitWhitespace) -> Result<Tone, String> {
     let t = w.next().ok_or_else(|| "missing tone".to_string())?;
     Tone::parse(t).ok_or_else(|| format!("unknown tone {t}"))
 }
