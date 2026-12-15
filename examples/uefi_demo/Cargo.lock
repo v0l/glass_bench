@@ -388,6 +388,7 @@ dependencies = [
  "glass_bench_fonts",
  "glass_bench_paint",
  "glass_bench_soft",
+ "glass_bench_ui",
  "uefi",
  "uefi-raw",
 ]
