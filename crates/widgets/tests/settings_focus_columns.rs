@@ -160,14 +160,24 @@ fn up_on_the_category_column_stays_in_the_categories_when_a_page_is_open() {
 #[test]
 fn right_from_a_category_hops_to_the_rows_and_left_comes_back_to_that_category() {
     let mut r = rig();
-    r.s.open("mining");
+    r.s.open("pool");
     r.frames(4);
-    r.h.ui.set_focus(category_id(1));
+    r.h.ui.set_focus(category_id(0));
     r.frames(2);
     r.press(KeyName::Right);
     let on_rows = r.name();
-    assert!(on_rows.starts_with("row ") || on_rows.starts_with("Some"), "{on_rows}");
-    assert!(!on_rows.starts_with("category"), "right stayed in the categories: {on_rows}");
+    assert!(on_rows.starts_with("row "), "right did not reach the rows: {on_rows}");
     r.press(KeyName::Left);
-    assert_eq!(r.name(), "category 1");
+    assert_eq!(r.name(), "category 0");
+}
+
+#[test]
+fn left_on_a_stepping_row_changes_its_value_and_does_not_leave_the_rows() {
+    let mut r = rig();
+    r.s.open("mining");
+    r.frames(4);
+    r.h.ui.set_focus(row_id("mining/jit"));
+    r.frames(2);
+    r.press(KeyName::Left);
+    assert_eq!(r.name(), "row mining/jit");
 }

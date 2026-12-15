@@ -1571,10 +1571,10 @@ impl Ui {
 
     fn grid_move(&mut self, from: u32, k: Key) {
         let group = self.group_of(from);
-        let mut cells = self.group_cells(group);
-        if group.is_none() && !self.groups().is_empty() {
-            cells.retain(|&c| self.group_of(c).is_none());
-        }
+        let mut cells = match group {
+            Some(_) => self.group_cells(group),
+            None => self.focusables(),
+        };
         cells.sort_by(|&a, &b| {
             let (ra, rb) = (
                 self.tree.nodes[a as usize].rect,
