@@ -100,17 +100,22 @@ fn span(lo: f32, hi: f32) -> (i32, i32) {
     (ceil(lo - 0.5) as i32, floor(hi - 0.5) as i32 + 1)
 }
 
-pub fn draw_quad(canvas: &mut Canvas, q: &Instance, tex: Option<&Texture>, enabled: Enabled) {
+pub fn draw_quad(
+    canvas: &mut Canvas,
+    q: &Instance,
+    tex: Option<&Texture>,
+    enabled: Enabled,
+) -> usize {
     let kind = q.misc[2];
     let is_shadow = kind == KIND_SHADOW;
     if is_shadow {
         let glow = q.misc[3] == GLOW_MARK;
         if (glow && !enabled.glow) || (!glow && !enabled.shadows) {
-            return;
+            return 0;
         }
     }
     if kind == KIND_IMAGE && tex.is_none() {
-        return;
+        return 0;
     }
     let rect = q.rect;
     let radius = q.misc[0];
@@ -126,7 +131,7 @@ pub fn draw_quad(canvas: &mut Canvas, q: &Instance, tex: Option<&Texture>, enabl
         .min(ceil(clip[1] + clip[3] + 1.0))
         .min(canvas.h as f32) as i32;
     if bx1 <= bx0 || by1 <= by0 {
-        return;
+        return 0;
     }
     let cx = rect[0] + rect[2] * 0.5;
     let cy = rect[1] + rect[3] * 0.5;
@@ -226,4 +231,5 @@ pub fn draw_quad(canvas: &mut Canvas, q: &Instance, tex: Option<&Texture>, enabl
             x += 1;
         }
     }
+    ((bx1 - bx0) * (by1 - by0)) as usize
 }

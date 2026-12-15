@@ -17,6 +17,8 @@ pub use raster::Texture;
 pub use text::{FontFace, Fonts};
 
 use raster::{Canvas, Enabled, draw_quad};
+
+const SMALL_QUAD_PX: f32 = 12.0;
 use text::{GlyphCache, TextDraw, draw_text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +79,12 @@ pub struct SoftStats {
     pub quads: usize,
     pub texts: usize,
     pub skipped: usize,
+    pub quad_pixels: usize,
+    pub small_quads: usize,
+    pub small_quad_pixels: usize,
+    pub glyphs: usize,
+    pub glyphs_rasterised: usize,
+    pub glyph_pixels: usize,
     pub dirty: PixelRect,
     pub blitted_pixels: usize,
 }
@@ -158,6 +166,12 @@ impl Soft {
         self.stats.quads = 0;
         self.stats.texts = 0;
         self.stats.skipped = 0;
+        self.stats.quad_pixels = 0;
+        self.stats.small_quads = 0;
+        self.stats.small_quad_pixels = 0;
+        self.stats.glyphs = 0;
+        self.stats.glyphs_rasterised = 0;
+        self.stats.glyph_pixels = 0;
         for px in self.back.as_chunks_mut::<4>().0 {
             *px = [0, 0, 0, 255];
         }
@@ -184,11 +198,16 @@ impl Soft {
                         textures.get(&tex.0)
                     };
                     stats.quads += 1;
-                    draw_quad(&mut canvas, q, t, enabled);
+                    let visited = draw_quad(&mut canvas, q, t, enabled);
+                    stats.quad_pixels += visited;
+                    if q.rect[2] <= SMALL_QUAD_PX && q.rect[3] <= SMALL_QUAD_PX {
+                        stats.small_quads += 1;
+                        stats.small_quad_pixels += visited;
+                    }
                 }
                 Item::Text(t) => {
                     stats.texts += 1;
-                    draw_text(
+                    let counts = draw_text(
                         &mut canvas,
                         fonts,
                         glyphs,
@@ -201,6 +220,9 @@ impl Soft {
                             clip: [t.clip.x, t.clip.y, t.clip.w, t.clip.h],
                         },
                     );
+                    stats.glyphs += counts.glyphs;
+                    stats.glyphs_rasterised += counts.rasterised;
+                    stats.glyph_pixels += counts.pixels;
                 }
                 Item::Snapshot => {}
             }

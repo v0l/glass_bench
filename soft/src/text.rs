@@ -128,6 +128,13 @@ pub struct GlyphCache {
     map: BTreeMap<(usize, u16, u32, u8), Option<Bitmap>>,
 }
 
+#[derive(Clone, Copy, Default)]
+pub struct TextCounts {
+    pub glyphs: usize,
+    pub rasterised: usize,
+    pub pixels: usize,
+}
+
 const SUBPIXELS: f32 = 4.0;
 
 impl GlyphCache {
@@ -138,6 +145,7 @@ impl GlyphCache {
         id: GlyphId,
         px: f32,
         sub: u8,
+        rasterised: &mut usize,
     ) -> Option<&Bitmap> {
         if self.map.len() > 4096 {
             self.map.clear();
@@ -146,6 +154,7 @@ impl GlyphCache {
         self.map
             .entry(key)
             .or_insert_with(|| {
+                *rasterised += 1;
                 let font = &fonts.faces[face].font;
                 let glyph = id.with_scale_and_position(
                     fonts.scale(face, px),
@@ -181,13 +190,19 @@ pub struct TextDraw<'a> {
     pub clip: [f32; 4],
 }
 
-pub fn draw_text(canvas: &mut Canvas, fonts: &Fonts, cache: &mut GlyphCache, t: &TextDraw) {
+pub fn draw_text(
+    canvas: &mut Canvas,
+    fonts: &Fonts,
+    cache: &mut GlyphCache,
+    t: &TextDraw,
+) -> TextCounts {
+    let mut counts = TextCounts::default();
     let style = t.style;
     if style.color.a <= 0.0 {
-        return;
+        return counts;
     }
     let Some(face) = fonts.pick(style.weight) else {
-        return;
+        return counts;
     };
     let lines = layout_lines(fonts, t.text, style);
     let leading = style.size * style.line_height;
@@ -224,7 +239,9 @@ pub fn draw_text(canvas: &mut Canvas, fonts: &Fonts, cache: &mut GlyphCache, t: 
             let whole = floor(pen);
             let sub = (floor((pen - whole) * SUBPIXELS)).clamp(0.0, SUBPIXELS - 1.0) as u8;
             let adv = font.h_advance(id);
-            if let Some(bm) = cache.get(fonts, face, id, px, sub) {
+            counts.glyphs += 1;
+            let bitmap = cache.get(fonts, face, id, px, sub, &mut counts.rasterised);
+            if let Some(bm) = bitmap {
                 let ox = whole as i32 + bm.left;
                 let oy = base_y + bm.top;
                 for gy in 0..bm.h as i32 {
@@ -241,6 +258,7 @@ pub fn draw_text(canvas: &mut Canvas, fonts: &Fonts, cache: &mut GlyphCache, t: 
                         if cv == 0 {
                             continue;
                         }
+                        counts.pixels += 1;
                         let a = cv as f32 * (1.0 / 255.0) * style.color.a;
                         canvas.blend(x, y, style.color.r, style.color.g, style.color.b, a);
                     }
@@ -249,4 +267,5 @@ pub fn draw_text(canvas: &mut Canvas, fonts: &Fonts, cache: &mut GlyphCache, t: 
             pen += adv;
         }
     }
+    counts
 }
