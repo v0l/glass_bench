@@ -114,6 +114,13 @@ fn fill_span(canvas: &mut Canvas, q: &Instance, y: i32, x0: i32, x1: i32, centre
     let row = (y * canvas.w) as usize * 4;
     let dst = &mut canvas.px[row + x0 as usize * 4..row + x1 as usize * 4];
     if q.c0[3] >= 1.0 && q.c1[3] >= 1.0 {
+        if flat || q.c0 == q.c1 {
+            let rgb = [0, 1, 2].map(|k| (q.c0[k].clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
+            for px in dst.as_chunks_mut::<4>().0.iter_mut() {
+                *px = [rgb[0], rgb[1], rgb[2], 255];
+            }
+            return;
+        }
         for (i, px) in dst.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let t = clamp01(raw0 + step * i as f32);
             for k in 0..3 {
