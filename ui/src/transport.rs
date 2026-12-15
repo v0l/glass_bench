@@ -211,6 +211,7 @@ pub fn caption(
 mod tests {
     use super::*;
     use crate::theme::Theme;
+    use glass_bench_core::prelude::*;
 
     fn skin() -> Skin {
         Skin::new(Theme::cinema())

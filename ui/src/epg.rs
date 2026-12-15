@@ -103,6 +103,7 @@ pub fn epg_now_line(p: &mut Painter, x: f32, top: f32, bottom: f32, color: Color
 mod tests {
     use super::*;
     use crate::theme::Theme;
+    use glass_bench_core::prelude::*;
 
     fn skin() -> Skin {
         Skin::new(Theme::cinema())
