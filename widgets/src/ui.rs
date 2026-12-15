@@ -2154,6 +2154,31 @@ impl Ui {
                     }
                 }
                 Kind::Progress => {
+                    let flipped = paper != self.look.theme.paper;
+                    if flipped {
+                        let track = paper.alpha(0.15);
+                        let fill = paper.alpha(0.6);
+                        self.ops.push(DrawOp::Rect {
+                            rect: r,
+                            radius: r.h * 0.5,
+                            color: track,
+                        });
+                        if n.value != crate::tree::BUSY {
+                            let w = (r.w * n.value.clamp(0.0, 1.0)).max(if n.value > 0.0 {
+                                r.h
+                            } else {
+                                0.0
+                            });
+                            if w > 0.0 {
+                                self.ops.push(DrawOp::Rect {
+                                    rect: Rect::new(r.x, r.y, w.min(r.w), r.h),
+                                    radius: r.h * 0.5,
+                                    color: fill,
+                                });
+                            }
+                        }
+                        continue;
+                    }
                     let rest = Weights::rest();
                     self.surface(&n, r, &rest);
                     let mut aw = rest;
@@ -2450,7 +2475,7 @@ fn star_rows(cx: f32, cy: f32, r: f32, mut row: impl FnMut(Rect)) {
             }
         }
         xs.sort_by(|a, b| a.total_cmp(b));
-        for pair in xs.chunks_exact(2) {
+        for pair in xs.as_chunks::<2>().0 {
             row(Rect::new(pair[0], y, pair[1] - pair[0], step + 0.3));
         }
         y += step;

@@ -31,7 +31,7 @@ fn painted(pointer: Option<bool>) -> Harness {
 fn a_pointer_override_makes_a_focused_row_draw_the_hover_fill_not_the_keyboard_fill() {
     let keyboard = painted(Some(false));
     let pointer = painted(Some(true));
-    assert!(keyboard.ui.pointer_mode() == false);
+    assert!(!keyboard.ui.pointer_mode());
     assert!(pointer.ui.pointer_mode());
     assert!(focus_alpha_of_fill(&keyboard) > focus_alpha_of_fill(&pointer) + 0.2);
 }
