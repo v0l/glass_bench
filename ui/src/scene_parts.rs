@@ -79,6 +79,76 @@ pub fn themed_text(p: &mut Painter, s: &Skin, at: (f32, f32), text: &str, t: The
     );
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct ColoredText {
+    pub size: f32,
+    pub weight: u16,
+    pub color: Color,
+    pub width: Option<f32>,
+    pub lines: usize,
+    pub align: TextAlign,
+    pub leading: Option<f32>,
+}
+
+impl ColoredText {
+    pub fn new(size: f32, weight: u16, color: Color) -> ColoredText {
+        ColoredText {
+            size,
+            weight,
+            color,
+            width: None,
+            lines: 0,
+            align: TextAlign::Left,
+            leading: None,
+        }
+    }
+}
+
+pub fn colored_text(p: &mut Painter, at: (f32, f32), text: &str, t: ColoredText) {
+    let mut style = TextStyle::new(t.size, t.weight, t.color).align(t.align);
+    if let Some(w) = t.width {
+        style = style.width(w);
+    }
+    if t.lines > 0 {
+        style = style.lines(t.lines);
+    }
+    if let Some(k) = t.leading {
+        style = style.leading(k);
+    }
+    p.text(at.0, at.1, text, style);
+}
+
+pub fn cover_image(
+    p: &mut Painter,
+    layer: CoverLayer,
+    rect: Rect,
+    radius: f32,
+    focus: (f32, f32),
+    tint: Color,
+    alpha: f32,
+) {
+    let uv = cover_uv(layer.size, rect.w / rect.h.max(1.0), focus);
+    p.image(layer.tex, rect, radius, uv, tint.alpha(alpha * layer.fade));
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct BubbleThumb {
+    pub tex: TextureId,
+    pub size: (f32, f32),
+    pub uv: Rect,
+    pub tint: Color,
+}
+
+pub fn bubble_thumb(p: &mut Painter, bubble: Rect, t: BubbleThumb) {
+    let rect = Rect::new(
+        bubble.x + (bubble.w - t.size.0) * 0.5,
+        bubble.y + 8.0,
+        t.size.0,
+        t.size.1,
+    );
+    p.image(t.tex, rect, 12.0, t.uv, t.tint);
+}
+
 #[cfg(test)]
 mod tests {
     use glass_bench_core::prelude::*;

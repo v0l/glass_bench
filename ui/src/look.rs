@@ -401,6 +401,42 @@ impl Look {
         );
     }
 
+    pub fn fill(&self, p: &mut Painter, rect: Rect, radius: f32, tone: Tone, alpha: f32) {
+        self.paint_fx(p, rect, radius, &[Fx::Fill { tone, a: alpha }]);
+    }
+
+    pub fn glow(
+        &self,
+        p: &mut Painter,
+        rect: Rect,
+        radius: f32,
+        blur: f32,
+        tone: Tone,
+        alpha: f32,
+    ) {
+        self.paint_fx(
+            p,
+            rect,
+            radius,
+            &[Fx::Glow {
+                tone,
+                a: alpha,
+                blur,
+                grow: 0.0,
+            }],
+        );
+    }
+
+    pub fn with_accent(&self, accent: Color) -> Look {
+        Look {
+            theme: Theme {
+                accent,
+                ..self.theme
+            },
+            ..*self
+        }
+    }
+
     pub fn style(&self, s: Surface) -> &SurfaceStyle {
         &self.styles[s.index()]
     }

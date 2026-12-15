@@ -291,3 +291,33 @@ fn look_drop_shadow_is_dropped_at_low_quality() {
     look.drop_shadow(&mut p, rect(), 32.0, 50.0, 12.0);
     assert_eq!(p.item_count(), 0);
 }
+
+#[test]
+fn look_fill_uses_the_tone_and_alpha() {
+    let look = Look::from_theme(Theme::cinema());
+    let mut p = Painter::new(500.0, 300.0);
+    look.fill(&mut p, rect(), 12.0, Tone::Paper, 0.3);
+    let mut want = Painter::new(500.0, 300.0);
+    want.fill(rect(), 12.0, look.theme.paper.alpha(0.3));
+    assert!(same_pixels(&p, &want));
+}
+
+#[test]
+fn look_glow_in_a_custom_accent_matches_a_direct_glow() {
+    let look = Look::from_theme(Theme::cinema());
+    let c = glass_bench_core::Color::new(0.1, 0.8, 0.4, 1.0);
+    let mut p = Painter::new(500.0, 300.0);
+    look.with_accent(c)
+        .glow(&mut p, rect(), 30.0, 60.0, Tone::Accent, 0.35);
+    let mut want = Painter::new(500.0, 300.0);
+    want.glow(rect(), 30.0, 60.0, c.alpha(0.35));
+    assert!(same_pixels(&p, &want));
+}
+
+#[test]
+fn look_glow_is_dropped_at_low_quality() {
+    let look = Look::from_theme(Theme::cinema()).with_quality(Quality::Low);
+    let mut p = Painter::new(500.0, 300.0);
+    look.glow(&mut p, rect(), 30.0, 60.0, Tone::Paper, 0.35);
+    assert_eq!(p.item_count(), 0);
+}
