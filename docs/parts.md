@@ -30,6 +30,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `scale` | core | dp scale, touch slop, minimum touch target | gallery.rs gallery | self |
 | `samples` | core | ring buffer of samples for live charts | gallery.rs chart_scene | self |
 | `frame_clock` | core | frame interval window giving fps, average and worst frame ms | gallery.rs chart_scene | self |
+| `repaint` | core | repaint requests, now or after a delay, and how long a loop may sleep | gallery.rs chart_scene | self |
 | `prelude` | core | alloc types and libm float maths for no_std builds | gallery.rs gallery | self |
 | `scroll` | core | scroller, anchor rule, leading and trailing insets so the last row reaches the anchor line, overscroll, inertia, snapshot | gallery.rs scroll_scene | self tests/scroll_insets.rs |
 | `settings` | core | settings rows, search, deep link paths | gallery.rs settings_scene | self |

@@ -98,6 +98,40 @@ impl Screen for Counting {
     }
 }
 
+struct Still {
+    frames: u32,
+    wake: Option<f32>,
+}
+
+impl Screen for Still {
+    fn frame(&mut self, _events: &[Event], _dt: f32, _soft: &mut Soft) -> Painter {
+        self.frames += 1;
+        Painter::new(64.0, 48.0)
+    }
+
+    fn in_field(&self) -> bool {
+        false
+    }
+
+    fn set_cursor(&mut self, _cursor: Option<(f32, f32)>) {}
+
+    fn finished(&self) -> bool {
+        false
+    }
+
+    fn request_finish(&mut self) {}
+
+    fn notes(&mut self, _log: &mut dyn LogSink) {}
+
+    fn heartbeat(&self) -> String {
+        String::new()
+    }
+
+    fn next_wake(&self) -> Option<f32> {
+        self.wake
+    }
+}
+
 fn config() -> RunConfig {
     RunConfig {
         w: 64,
@@ -179,4 +213,45 @@ fn the_quit_after_limit_ends_the_stepper() {
         assert!(steps < 10_000, "never finished");
     }
     assert!(log.lines.iter().any(|l| l.contains("quit_after reached")));
+}
+
+#[test]
+fn a_still_screen_draws_once_then_only_for_input_or_its_own_wake() {
+    let clock = Clock { now: Cell::new(0) };
+    let mut sink = Sink::default();
+    let mut keys = Keys::default();
+    let mut pointer = NoPointer;
+    let mut log = Log::default();
+    let mut screen = Still {
+        frames: 0,
+        wake: None,
+    };
+    let mut stepper = Stepper::new(config(), &clock);
+    let mut io = Io {
+        sink: &mut sink,
+        keys: &mut keys,
+        pointer: &mut pointer,
+        ticks: &clock,
+        log: &mut log,
+    };
+    for _ in 0..20 {
+        stepper.step(&mut screen, &mut io);
+    }
+    assert_eq!(screen.frames, 1);
+    io.keys.queued.push(Event::Text("a".into()));
+    stepper.step(&mut screen, &mut io);
+    assert_eq!(screen.frames, 2);
+    for _ in 0..5 {
+        stepper.step(&mut screen, &mut io);
+    }
+    assert_eq!(screen.frames, 2);
+    screen.wake = Some(0.003);
+    io.keys.queued.push(Event::Text("b".into()));
+    stepper.step(&mut screen, &mut io);
+    let after_input = screen.frames;
+    for _ in 0..20 {
+        stepper.step(&mut screen, &mut io);
+    }
+    assert!(screen.frames > after_input + 2, "{}", screen.frames);
+    assert_eq!(stepper.rendered, screen.frames as u64);
 }

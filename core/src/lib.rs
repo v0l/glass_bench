@@ -17,6 +17,7 @@ pub mod keyboard;
 pub mod keymap;
 pub mod motion;
 pub mod nav;
+pub mod repaint;
 pub mod router;
 pub mod samples;
 pub mod scale;

@@ -3,6 +3,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use glass_bench_core::input::{Event, KeyName};
+use glass_bench_core::repaint::Repaint;
 use glass_bench_paint::{Painter, Quality};
 use glass_bench_soft::{PixelFormat, Soft};
 
@@ -16,6 +17,9 @@ pub trait Screen {
     fn request_finish(&mut self);
     fn notes(&mut self, log: &mut dyn LogSink);
     fn heartbeat(&self) -> String;
+    fn next_wake(&self) -> Option<f32> {
+        Some(0.0)
+    }
 }
 
 pub struct RunConfig {
@@ -66,6 +70,10 @@ pub struct Stepper {
     draw_acc: f32,
     pack_acc: f32,
     copy_acc: f32,
+    repaint: Repaint,
+    pending_dt: f32,
+    cursor: Option<(f32, f32)>,
+    pub rendered: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,10 +98,18 @@ impl Stepper {
             draw_acc: 0.0,
             pack_acc: 0.0,
             copy_acc: 0.0,
+            repaint: Repaint::new(),
+            pending_dt: 0.0,
+            cursor: None,
+            rendered: 0,
         }
     }
 
-    pub fn step<Sc, S, K, P, T, L>(&mut self, screen: &mut Sc, io: &mut Io<'_, S, K, P, T, L>) -> Step
+    pub fn step<Sc, S, K, P, T, L>(
+        &mut self,
+        screen: &mut Sc,
+        io: &mut Io<'_, S, K, P, T, L>,
+    ) -> Step
     where
         Sc: Screen,
         S: FrameSink,
@@ -104,13 +120,19 @@ impl Stepper {
     {
         let ticks = io.ticks;
         let frame_start = ticks.now();
-        let dt = (ticks.ms_since(self.last) / 1000.0).min(0.1);
+        let dt = ticks.ms_since(self.last) / 1000.0;
         self.last = frame_start;
+        self.pending_dt += dt;
+        self.repaint.elapse(dt);
         self.events.clear();
         io.keys.poll(screen.in_field(), &mut self.events);
         let cursor = io
             .pointer
             .poll(self.cfg.w as f32, self.cfg.h as f32, &mut self.events);
+        if !self.events.is_empty() || cursor != self.cursor {
+            self.repaint.request();
+        }
+        self.cursor = cursor;
         if self.events.iter().any(|e| {
             matches!(
                 e,
@@ -124,26 +146,9 @@ impl Stepper {
             screen.request_finish();
         }
         screen.set_cursor(cursor);
-        let t = ticks.now();
-        let painter = screen.frame(&self.events, dt, &mut self.soft);
-        self.soft.render(&painter);
-        self.draw_acc += ticks.ms_since(t);
-        screen.notes(io.log);
-        let t = ticks.now();
-        let dirty = self.soft.pack_dirty(self.cfg.format, &mut self.scratch);
-        self.pack_acc += ticks.ms_since(t);
-        if let Some(r) = dirty {
-            let t = ticks.now();
-            io.sink.write(
-                &self.scratch,
-                r.x as usize,
-                r.y as usize,
-                r.w as usize,
-                r.h as usize,
-            );
-            self.copy_acc += ticks.ms_since(t);
+        if self.repaint.take() {
+            self.render_frame(screen, io);
         }
-        self.frames_since += 1;
         if ticks.ms_since(self.beat) >= 1000.0 {
             let n = self.frames_since.max(1) as f32;
             io.log.line(&format!(
@@ -171,6 +176,46 @@ impl Stepper {
             return Step::Finished;
         }
         Step::Continue
+    }
+
+    fn render_frame<Sc, S, K, P, T, L>(&mut self, screen: &mut Sc, io: &mut Io<'_, S, K, P, T, L>)
+    where
+        Sc: Screen,
+        S: FrameSink,
+        K: KeySource,
+        P: PointerSource,
+        T: Ticks,
+        L: LogSink,
+    {
+        let ticks = io.ticks;
+        let dt = self.pending_dt.min(0.1);
+        self.pending_dt = 0.0;
+        let t = ticks.now();
+        let painter = screen.frame(&self.events, dt, &mut self.soft);
+        self.soft.render(&painter);
+        self.draw_acc += ticks.ms_since(t);
+        screen.notes(io.log);
+        let t = ticks.now();
+        let dirty = self.soft.pack_dirty(self.cfg.format, &mut self.scratch);
+        self.pack_acc += ticks.ms_since(t);
+        if let Some(r) = dirty {
+            let t = ticks.now();
+            io.sink.write(
+                &self.scratch,
+                r.x as usize,
+                r.y as usize,
+                r.w as usize,
+                r.h as usize,
+            );
+            self.copy_acc += ticks.ms_since(t);
+        }
+        self.frames_since += 1;
+        self.rendered += 1;
+        match screen.next_wake() {
+            Some(s) if s <= 0.0 => self.repaint.request(),
+            Some(s) => self.repaint.request_after(s),
+            None => {}
+        }
     }
 }
 
