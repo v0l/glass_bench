@@ -108,6 +108,10 @@ pub fn channel_logo(p: &mut Painter, rect: Rect, logo: &ChannelLogo, tint: Color
     p.image(logo.tex, logo_inner(rect), 8.0, uv, tint.alpha(logo.fade));
 }
 
+pub fn text_underline(p: &mut Painter, s: &Skin, rect: Rect) {
+    p.fill(rect, rect.h * 0.5, s.txt(0.95));
+}
+
 pub fn epg_now_line(p: &mut Painter, x: f32, top: f32, bottom: f32, color: Color) {
     p.fill(
         Rect::new(x - 1.5, top + 2.0, 3.0, (bottom - top - 2.0).max(8.0)),
@@ -238,6 +242,13 @@ mod tests {
         channel_logo(&mut p, rect, &logo, Color::WHITE);
         let uv = p.image_draws()[0].2;
         assert_eq!((uv.x, uv.y, uv.w, uv.h), (0.0, 0.0, 1.0, 1.0));
+    }
+
+    #[test]
+    fn an_underline_is_one_rounded_bar_in_the_text_colour() {
+        let mut p = Painter::new(100.0, 100.0);
+        text_underline(&mut p, &skin(), Rect::new(10.0, 10.0, 40.0, 3.0));
+        assert_eq!(p.item_count(), 1);
     }
 
     #[test]
