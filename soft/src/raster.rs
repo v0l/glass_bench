@@ -1,6 +1,7 @@
 use crate::fmath::{ceil, exp, floor, sqrt};
 use glass_bench_paint::{
-    GLOW_MARK, Instance, KIND_FILL, KIND_IMAGE, KIND_RADIAL, KIND_RING, KIND_SHADOW, KIND_SHINE,
+    GLOW_MARK, Instance, KIND_FILL, KIND_IMAGE, KIND_LINE, KIND_RADIAL, KIND_RING, KIND_SHADOW,
+    KIND_SHINE,
 };
 
 pub struct Texture {
@@ -242,6 +243,14 @@ pub fn draw_quad(
                     cov = 1.0 / (1.0 + exp(1.702 * d / sigma));
                 } else if kind == KIND_RING {
                     cov = clamp01(0.5 - ((d + param * 0.5).abs() - param * 0.5));
+                } else if kind == KIND_LINE {
+                    let abx = q.uv[2] - q.uv[0];
+                    let aby = q.uv[3] - q.uv[1];
+                    let len2 = (abx * abx + aby * aby).max(0.000001);
+                    let t = clamp01(((pxf - q.uv[0]) * abx + (py - q.uv[1]) * aby) / len2);
+                    let dx = pxf - (q.uv[0] + abx * t);
+                    let dy = py - (q.uv[1] + aby * t);
+                    cov = clamp01(0.5 - (sqrt(dx * dx + dy * dy) - radius));
                 } else if kind == KIND_RADIAL {
                     let ex = (pxf - cx) / (rect[2] * 0.5);
                     let ey = (py - cy) / (rect[3] * 0.5);

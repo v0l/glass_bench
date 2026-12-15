@@ -35,6 +35,7 @@ const KIND_RING: f32 = 2.0;
 const KIND_IMAGE: f32 = 3.0;
 const KIND_SHINE: f32 = 4.0;
 const KIND_RADIAL: f32 = 5.0;
+const KIND_LINE: f32 = 6.0;
 
 @vertex
 fn vs_main(@builtin(vertex_index) vi: u32, inst: Inst) -> VOut {
@@ -113,6 +114,13 @@ fn shade(v: VOut, kind: f32) -> vec4<f32> {
         if (radius > 0.0) {
             cov = clamp(0.5 - d * px, 0.0, 1.0);
         }
+    } else if (kind == KIND_LINE) {
+        let a = v.uv.xy;
+        let ab = v.uv.zw - a;
+        let len2 = max(dot(ab, ab), 0.000001);
+        let t = clamp(dot(v.p - a, ab) / len2, 0.0, 1.0);
+        let dl = length(v.p - (a + ab * t)) - radius;
+        cov = clamp(0.5 - dl * px, 0.0, 1.0);
     }
 
     let cx = min(v.p.x - v.clip.x, v.clip.x + v.clip.z - v.p.x);
@@ -136,3 +144,5 @@ fn fs_image(v: VOut) -> @location(0) vec4<f32> { return shade(v, KIND_IMAGE); }
 fn fs_shine(v: VOut) -> @location(0) vec4<f32> { return shade(v, KIND_SHINE); }
 @fragment
 fn fs_radial(v: VOut) -> @location(0) vec4<f32> { return shade(v, KIND_RADIAL); }
+@fragment
+fn fs_line(v: VOut) -> @location(0) vec4<f32> { return shade(v, KIND_LINE); }

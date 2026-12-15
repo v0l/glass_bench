@@ -93,6 +93,18 @@ pub fn shapes_scene() -> Painter {
         Color::hex(0x862e9c),
     );
     p.pop_transform();
+    p.line((20.0, 300.0), (200.0, 330.0), 4.0, Color::hex(0xff6b6b));
+    p.line(
+        (220.0, 340.5),
+        (220.0, 280.25),
+        3.0,
+        Color::hex(0x74c0fc).alpha(0.8),
+    );
+    p.line((260.3, 290.0), (261.0, 291.0), 6.0, Color::hex(0xfab005));
+    p.push_clip(Rect::new(300.0, 280.0, 60.0, 40.0));
+    p.line((280.0, 270.0), (380.0, 330.0), 5.0, Color::hex(0x69db7c));
+    p.pop_clip();
+    p.line((400.0, 300.0), (560.0, 280.0), 2.5, Color::hex(0xffffff));
     p
 }
 

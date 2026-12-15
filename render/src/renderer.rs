@@ -106,8 +106,8 @@ impl Gpu {
 pub struct FrameStats {
     pub cpu_ms: f32,
     pub gpu_wait_ms: f32,
-    pub kind_mpx: [f32; 6],
-    pub kind_count: [u32; 6],
+    pub kind_mpx: [f32; 7],
+    pub kind_count: [u32; 7],
     pub quads: usize,
     pub texts: usize,
     pub draws: usize,
@@ -313,13 +313,14 @@ const PREMUL_OVER: wgpu::BlendState = wgpu::BlendState {
     },
 };
 
-const FRAGMENT_ENTRIES: [&str; 6] = [
+const FRAGMENT_ENTRIES: [&str; 7] = [
     "fs_fill",
     "fs_shadow",
     "fs_ring",
     "fs_image",
     "fs_shine",
     "fs_radial",
+    "fs_line",
 ];
 
 fn make_ui_pipelines(
@@ -1314,7 +1315,7 @@ impl Renderer {
         let batches = self.build_batches(&painter.items, &mut instances);
         self.stats.quads = instances.len();
         for inst in &instances {
-            let k = (inst.misc[2] as usize).min(5);
+            let k = (inst.misc[2] as usize).min(6);
             let pad = if k == 1 {
                 inst.misc[1] * 3.0 + 2.0
             } else {

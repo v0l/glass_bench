@@ -126,6 +126,7 @@ pub const KIND_RING: f32 = 2.0;
 pub const KIND_IMAGE: f32 = 3.0;
 pub const KIND_SHINE: f32 = 4.0;
 pub const KIND_RADIAL: f32 = 5.0;
+pub const KIND_LINE: f32 = 6.0;
 pub const GLOW_MARK: f32 = 1.0;
 
 #[derive(Clone, Debug)]
@@ -321,6 +322,31 @@ impl Painter {
             [radius, 0.0, KIND_FILL, 0.0],
             TextureId::WHITE,
         );
+    }
+
+    pub fn line(&mut self, a: (f32, f32), b: (f32, f32), width: f32, color: Color) {
+        let t = self.xf();
+        let (ax, ay) = (a.0 * t.s + t.tx, a.1 * t.s + t.ty);
+        let (bx, by) = (b.0 * t.s + t.tx, b.1 * t.s + t.ty);
+        let half = width * 0.5 * t.s;
+        let x0 = ax.min(bx) - half;
+        let y0 = ay.min(by) - half;
+        let x1 = ax.max(bx) + half;
+        let y1 = ay.max(by) + half;
+        let c = self.clip();
+        let al = self.alpha_now();
+        self.items.push(Item::Quad(
+            Instance {
+                rect: [x0, y0, x1 - x0, y1 - y0],
+                c0: color.fade(al).to_array(),
+                c1: color.fade(al).to_array(),
+                uv: [ax, ay, bx, by],
+                clip: [c.x, c.y, c.w, c.h],
+                grad: [0.0, 0.0],
+                misc: [half, 0.0, KIND_LINE, 0.0],
+            },
+            TextureId::WHITE,
+        ));
     }
 
     pub fn gradient(&mut self, rect: Rect, radius: f32, from: Color, to: Color, angle_deg: f32) {

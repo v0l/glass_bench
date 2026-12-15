@@ -20,7 +20,7 @@ use glass_bench::ui::{
     measure_toasts, message, pill, segmented_control, skeleton_row, slider, slider_layout, stepper,
     stepper_layout, tab_bar, text_input, text_input_layout, text_input_with, toast, toast_stack,
 };
-use glass_bench::ui::{ChartData, ChartKind, bar_chart, chart_layout, line_chart};
+use glass_bench::ui::{ChartData, ChartKind, bar_chart, chart_layout, fps_overlay, line_chart};
 use glass_bench::{
     Color, FocusAnim, Gpu, Key, Painter, Rect, Renderer, Scale, Skin, TextStyle, Theme,
 };

@@ -185,6 +185,7 @@ fn measure(
         ("px_image", (s.kind_mpx[3] * 1.0e6) as u64),
         ("px_shine", (s.kind_mpx[4] * 1.0e6) as u64),
         ("px_radial", (s.kind_mpx[5] * 1.0e6) as u64),
+        ("px_line", (s.kind_mpx[6] * 1.0e6) as u64),
         ("overdraw_milli", (s.overdraw * 1000.0).round() as u64),
         ("target_bytes", s.target_bytes_written),
         ("sampled_bytes", s.texture_bytes_sampled),

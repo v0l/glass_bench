@@ -382,12 +382,7 @@ fn dot(p: &mut Painter, x: f32, y: f32, d: f32, c: glass_bench_core::Color) {
 }
 
 fn segment(p: &mut Painter, a: (f32, f32), b: (f32, f32), w: f32, c: glass_bench_core::Color) {
-    let len = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
-    let n = ((len / (w * 0.4).max(0.5)).ceil() as usize).clamp(1, 4000);
-    for k in 0..=n {
-        let f = k as f32 / n as f32;
-        dot(p, a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f, w, c);
-    }
+    p.line(a, b, w, c);
 }
 
 pub fn line_chart(

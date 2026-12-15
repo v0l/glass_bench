@@ -327,3 +327,28 @@ fn a_trend_chart_with_no_data_says_so() {
         assert!(p.text_runs().contains(&"No data".to_string()));
     }
 }
+
+#[test]
+fn a_line_chart_draws_one_line_item_per_segment_and_no_dot_trail() {
+    use glass_bench_paint::{Item, KIND_LINE};
+    for n in [2usize, 12, 96] {
+        with_data(n, |data| {
+            let th = Theme::cinema();
+            let l = chart_layout(&th, ChartKind::Line, data, area(1280.0));
+            let mut p = Painter::new(1280.0, 600.0);
+            line_chart(&mut p, &Skin::new(th), &l, data, None, 0.0);
+            let lines = p
+                .items
+                .iter()
+                .filter(|i| matches!(i, Item::Quad(q, _) if q.misc[2] == KIND_LINE))
+                .count();
+            let quads = p
+                .items
+                .iter()
+                .filter(|i| matches!(i, Item::Quad(..)))
+                .count();
+            assert_eq!(lines, n - 1, "{n} points");
+            assert!(quads < 40 + n * 2, "{n} points gave {quads} quads");
+        });
+    }
+}
