@@ -439,6 +439,22 @@ pub fn line_chart(
     p.pop_clip();
 }
 
+pub fn trend_chart(p: &mut Painter, s: &Skin, layout: &ChartLayout, data: &ChartData) {
+    let th = &s.theme;
+    let t = &th.chart;
+    grid(p, s, layout, data);
+    readout(p, s, layout, data, None);
+    let line = th.accent.mix(th.paper, t.line_mix);
+    p.push_clip(layout.plot.inflate(point_inset(t)));
+    for w in layout.points.windows(2) {
+        segment(p, w[0], w[1], t.line_w, line.alpha(t.line_alpha));
+    }
+    if let Some((x, y)) = layout.points.last() {
+        dot(p, *x, *y, t.point_d, s.paper(t.point_alpha));
+    }
+    p.pop_clip();
+}
+
 pub fn bar_chart(
     p: &mut Painter,
     s: &Skin,

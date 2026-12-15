@@ -290,3 +290,40 @@ fn layout_is_deterministic() {
 fn the_second_theme_changes_the_chart_look() {
     assert_ne!(Theme::cinema().chart, Theme::daylight().chart);
 }
+
+#[test]
+fn a_trend_chart_draws_one_end_marker_where_a_line_chart_draws_a_dot_per_sample() {
+    for th in themes() {
+        for w in [390.0, 1280.0, 1920.0] {
+            with_data(180, |data| {
+                let l = chart_layout(&th, ChartKind::Line, data, area(w));
+                let skin = Skin::new(th);
+                let mut dots = Painter::new(w, 600.0);
+                line_chart(&mut dots, &skin, &l, data, None, 0.0);
+                let mut trend = Painter::new(w, 600.0);
+                trend_chart(&mut trend, &skin, &l, data);
+                assert!(
+                    dots.item_count() > trend.item_count() + 100,
+                    "line {} trend {} at {w}",
+                    dots.item_count(),
+                    trend.item_count()
+                );
+                let runs = trend.text_runs();
+                for (v, _) in &l.ticks {
+                    assert!(runs.contains(&format_value(*v)), "axis label {v} missing");
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn a_trend_chart_with_no_data_says_so() {
+    for th in themes() {
+        let data = ChartData::new(&[], &[]);
+        let l = chart_layout(&th, ChartKind::Line, &data, area(1280.0));
+        let mut p = Painter::new(1280.0, 600.0);
+        trend_chart(&mut p, &Skin::new(th), &l, &data);
+        assert!(p.text_runs().contains(&"No data".to_string()));
+    }
+}
