@@ -39,12 +39,7 @@ pub fn fps_overlay(p: &mut Painter, s: &Skin, screen: Rect, stats: Option<FrameS
             .lines(1)
             .align(TextAlign::Right)
     };
-    p.text(
-        r.x + pad,
-        r.y + pad,
-        &top,
-        style(t.type_scale.bold, 0.95),
-    );
+    p.text(r.x + pad, r.y + pad, &top, style(t.type_scale.bold, 0.95));
     p.text(
         r.x + pad,
         r.y + pad + lead,

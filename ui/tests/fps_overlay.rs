@@ -39,7 +39,12 @@ fn the_overlay_adds_its_items_after_everything_already_drawn() {
     let mut p = Painter::new(1280.0, 720.0);
     p.fill(Rect::new(0.0, 0.0, 1280.0, 720.0), 0.0, skin.theme.ink);
     let before = p.items.len();
-    fps_overlay(&mut p, &skin, Rect::new(0.0, 0.0, 1280.0, 720.0), clock().stats());
+    fps_overlay(
+        &mut p,
+        &skin,
+        Rect::new(0.0, 0.0, 1280.0, 720.0),
+        clock().stats(),
+    );
     assert!(p.items.len() > before);
     let texts: Vec<String> = p.items[before..]
         .iter()
