@@ -29,6 +29,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `router` | core | hit registry and routing of commands to the top layer | gallery.rs keyboard_scene | self |
 | `scale` | core | dp scale, touch slop, minimum touch target | gallery.rs gallery | self |
 | `samples` | core | ring buffer of samples for live charts | gallery.rs chart_scene | self |
+| `frame_clock` | core | frame interval window giving fps, average and worst frame ms | gallery.rs chart_scene | self |
 | `prelude` | core | alloc types and libm float maths for no_std builds | gallery.rs gallery | self |
 | `scroll` | core | scroller, anchor rule, leading and trailing insets so the last row reaches the anchor line, overscroll, inertia, snapshot | gallery.rs scroll_scene | self tests/scroll_insets.rs |
 | `settings` | core | settings rows, search, deep link paths | gallery.rs settings_scene | self |
@@ -58,6 +59,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `icons` | ui | transport icons drawn from wedges, bars and rings (`icon`, `Icon`, `ICONS`) | gallery.rs transport_scene | self |
 | `epg` | ui | guide grid cells: programme block with progress and focus, time tick, now line, channel logo (`channel_logo`, cover cropped image on a plate), text underline (`text_underline`) | gallery.rs epg_scene | self |
 | `toast` | ui | toast stack | gallery.rs toast_scene | tests/toast.rs |
+| `fps_overlay` | ui | render fps plate drawn last in a screen corner, from `FrameClock` stats | gallery.rs chart_scene | tests/fps_overlay.rs |
 | `effects` | ui | effect stacks per surface state, blend, expand with the painter profile as the quality ladder | gallery.rs widgets_scene | tests/effects.rs tests/parity.rs tests/toml_themes.rs |
 | `look` | ui | surface slots, cinema flat and neon looks, glass rows (`glass_row_style`, `Look::with_glass_rows`: tinted ringed rest, paper fill for the active row, ink text on the focus fill through `focus.text_flip`), text and toml loaders | gallery.rs widgets_scene | tests/effects.rs tests/toml_themes.rs |
 | `drawer` | widgets | full height left column panel over `Tree::dialog`: title, sub line, header meter, scrolling body on the shared scroller with the end anchor, optional scrim, Back and scrim tap close, focus trap, glide in and out, width from `theme.panel.drawer_*` tokens | gallery.rs drawer_scene | tests/drawer.rs tests/alloc.rs |

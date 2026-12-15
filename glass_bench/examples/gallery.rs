@@ -246,6 +246,11 @@ fn chart_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let a = Rect::new(pad, pad * 2.0 + half, w - pad * 2.0, half);
     let l = chart_layout(&th, ChartKind::Bar, &bars, a);
     bar_chart(&mut p, skin, &l, &bars, Some(1), 1.0);
+    let mut clock = glass_bench::core::frame_clock::FrameClock::new();
+    for _ in 0..30 {
+        clock.frame(1.0 / 58.0);
+    }
+    fps_overlay(&mut p, skin, Rect::new(0.0, 0.0, w, h), clock.stats());
     p
 }
 

@@ -8,6 +8,7 @@ pub mod prelude;
 
 pub mod dialog;
 pub mod focus;
+pub mod frame_clock;
 pub mod geom;
 pub mod gestures;
 pub mod idle;
