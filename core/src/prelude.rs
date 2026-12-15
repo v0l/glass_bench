@@ -96,3 +96,38 @@ impl F32Math for f32 {
         if r < 0.0 { r + rhs.abs() } else { r }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: f32, b: f32) -> bool {
+        (a - b).abs() <= 1e-4 * (1.0 + b.abs())
+    }
+
+    #[test]
+    fn the_libm_shims_agree_with_std() {
+        for v in [-7.5f32, -1.0, -0.3, 0.0, 0.3, 1.0, 2.5, 9.75] {
+            assert!(close(F32Math::sin(v), v.sin()));
+            assert!(close(F32Math::cos(v), v.cos()));
+            assert!(close(F32Math::round(v), v.round()));
+            assert!(close(F32Math::floor(v), v.floor()));
+            assert!(close(F32Math::ceil(v), v.ceil()));
+            assert!(close(F32Math::fract(v), v.fract()));
+            assert!(close(F32Math::exp(v), v.exp()));
+            assert!(close(F32Math::rem_euclid(v, 3.0), v.rem_euclid(3.0)));
+            assert!(close(F32Math::powi(v, 3), v.powi(3)));
+        }
+        for v in [0.25f32, 1.0, 4.0, 90.0] {
+            assert!(close(F32Math::sqrt(v), v.sqrt()));
+            assert!(close(F32Math::powf(v, 1.7), v.powf(1.7)));
+        }
+        for v in [0.1f64, 1.0, 37.5, 1000.0] {
+            assert!((F64Math::log10(v) - v.log10()).abs() < 1e-9);
+            assert!((F64Math::powf(v, 0.5) - v.powf(0.5)).abs() < 1e-9);
+            assert!((F64Math::round(v) - v.round()).abs() < 1e-9);
+            assert!((F64Math::floor(v) - v.floor()).abs() < 1e-9);
+            assert!((F64Math::trunc(v) - v.trunc()).abs() < 1e-9);
+        }
+    }
+}
