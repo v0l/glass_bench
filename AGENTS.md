@@ -5,7 +5,7 @@ A UI concern lives once in `core` or `ui`, with a test. An app screen composes p
 ## Before writing UI code
 
 1. Read `docs/parts.md`. If a part covers the concern (scroll, Back, key maps, gestures, text focus, keyboard, settings rows, dialogs, toasts, empty states, lists), use it or extend it. Do not write a second one.
-2. If no part covers it, add one to `core` (pure logic, no drawing) or `ui` (drawing on the painter), with tests, a gallery scene in `glass_bench/examples/common/parts.rs` or `gallery.rs`, and a row in `docs/parts.md`.
+2. If no part covers it, add one to `core` (pure logic, no drawing) or `ui` (drawing on the painter), with tests, a gallery scene in `crates/glass_bench/examples/common/parts.rs` or `gallery.rs`, and a row in `docs/parts.md`.
 3. `scripts/check-parts.sh` runs in CI. It fails when a public module has no row, no test, or no gallery scene.
 
 ## Rules

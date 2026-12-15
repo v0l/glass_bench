@@ -51,10 +51,10 @@ Keep a checkout of this repository next to the app and point cargo at it without
 
 ```toml
 [patch."https://github.com/v0l/glass_bench"]
-glass_bench_core = { path = "/home/user/git/glass_bench/core" }
-glass_bench_render = { path = "/home/user/git/glass_bench/render" }
-glass_bench_ui = { path = "/home/user/git/glass_bench/ui" }
-glass_bench_fonts = { path = "/home/user/git/glass_bench/fonts" }
+glass_bench_core = { path = "/home/user/git/glass_bench/crates/core" }
+glass_bench_render = { path = "/home/user/git/glass_bench/crates/render" }
+glass_bench_ui = { path = "/home/user/git/glass_bench/crates/ui" }
+glass_bench_fonts = { path = "/home/user/git/glass_bench/crates/fonts" }
 ```
 
 Remove the file to go back to the pinned revision. Edits in the checkout then show up in the app build straight away.

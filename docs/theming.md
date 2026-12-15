@@ -35,7 +35,7 @@ radius = 36
 radius = "pill"
 ```
 
-The two fixtures in `ui/tests/themes/` (flat and rounded) are drawn by the gallery as `theme-flat-*` and `theme-rounded-*` stills at 1280x720 and 412x900.
+The two fixtures in `crates/ui/tests/themes/` (flat and rounded) are drawn by the gallery as `theme-flat-*` and `theme-rounded-*` stills at 1280x720 and 412x900.
 
 ## Colours and the palette
 
@@ -65,11 +65,11 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 | dialog | button gap | 16 | same | panel gap, `theme.panel.gap` |
 | drawer | width | 30 percent of width, from 280 to 420 | same | `theme.panel.drawer_share`, `drawer_min_w`, `drawer_max_w` |
 | drawer | glide time | 0.32 s, none with reduced motion | same | `theme.panel.drawer_glide` |
-| dialog | width | 640 | same | code, ui/src/dialog.rs |
-| dialog | stack threshold room | 72 | same | code, ui/src/dialog.rs |
-| dialog | extra height | 120 | same | code, ui/src/dialog.rs |
-| dialog | body offset, stacked buttons offset | 8, 20 | same | code, ui/src/dialog.rs |
-| dialog button | radius | pill | pill | code, ui/src/dialog.rs |
+| dialog | width | 640 | same | code, crates/ui/src/dialog.rs |
+| dialog | stack threshold room | 72 | same | code, crates/ui/src/dialog.rs |
+| dialog | extra height | 120 | same | code, crates/ui/src/dialog.rs |
+| dialog | body offset, stacked buttons offset | 8, 20 | same | code, crates/ui/src/dialog.rs |
+| dialog button | radius | pill | pill | code, crates/ui/src/dialog.rs |
 | card | radius | 20 | 12 | card radius, `theme.radii.card` |
 | card | edge ring width | 3 | 3 | card border, `theme.card.edge_ring_width` |
 | card | chip inset, pill inset | 14, 14 | same | card pad, `theme.card.chip_inset`, `pill_inset` |
@@ -80,7 +80,7 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 | list row | radius | 8 | 8 | list_row radius, `theme.list.row_radius` |
 | list row | cell padding | 14 | 14 | list_row pad, `theme.list.cell_pad` |
 | list row | cell gap | 10 | 10 | list_row gap, `theme.list.cell_gap` |
-| list tile cell | radius | 22 percent of the height | same | code, ui/src/list.rs |
+| list tile cell | radius | 22 percent of the height | same | code, crates/ui/src/list.rs |
 | list scroll bar | inset | 4 | 4 | `theme.list.bar_inset` |
 | text input | radius | 24 | 12 | text_input radius, `theme.text_input.radius` |
 | text input | padding | 16 | 16 | text_input pad, `theme.text_input.pad` |
@@ -110,11 +110,11 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 | chart | bar radius | 8 | 4 | chart_bar radius, `theme.chart.bar_radius` |
 | chart | gap | 10 | 10 | `theme.chart.gap` |
 | tab bar | padding, gap | 32, 12 | 28, 12 | `theme.spacing.tab_pad`, `tab_gap` |
-| tab pill | radius | pill | pill | code, ui/src/components.rs |
+| tab pill | radius | pill | pill | code, crates/ui/src/components.rs |
 | button | padding | 48 | 48 | `theme.spacing.button_pad` |
-| back pill | radius | pill | pill | code, ui/src/back_pill.rs |
-| key hint bar | radius | pill | pill | code, ui/src/key_hints.rs |
-| key hint bar | cap padding, cap gap, cell gap, bar padding | 28, 12, 36, 24 | same | code, ui/src/key_hints.rs |
-| key cap | radius | 12 | 12 | code, ui/src/key_hints.rs |
-| on screen keyboard key | radius | 28 percent of the key height | same | code, ui/src/keyboard.rs |
+| back pill | radius | pill | pill | code, crates/ui/src/back_pill.rs |
+| key hint bar | radius | pill | pill | code, crates/ui/src/key_hints.rs |
+| key hint bar | cap padding, cap gap, cell gap, bar padding | 28, 12, 36, 24 | same | code, crates/ui/src/key_hints.rs |
+| key cap | radius | 12 | 12 | code, crates/ui/src/key_hints.rs |
+| on screen keyboard key | radius | 28 percent of the key height | same | code, crates/ui/src/keyboard.rs |
 | widgets layout | small radius | 3 | 3 | `theme.spacing.small_radius` |

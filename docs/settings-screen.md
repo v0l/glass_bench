@@ -26,7 +26,7 @@ Other rows, already supported: toggles, segmented controls for choices (always o
 
 ## Cost
 
-Zero heap allocations per steady frame with sections, Info rows, Pickers and the custom slot present (`widgets/tests/alloc.rs`). Callgrind on the noop backend, 1280x720, difference of a 2 and a 12 frame run:
+Zero heap allocations per steady frame with sections, Info rows, Pickers and the custom slot present (`crates/widgets/tests/alloc.rs`). Callgrind on the noop backend, 1280x720, difference of a 2 and a 12 frame run:
 
 | page | before | after |
 |---|---|---|

@@ -12,7 +12,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 
 | part | what it is | shown in | tests |
 |---|---|---|---|
-| keyed rect holes | `Renderer::set_holes(&[(id, rect)])` clears each rect to transparent black through a scissored replace draw before the UI, so a native view behind the window shows through while the UI drawn over it stays; rects are clipped to the surface by `hole_scissor`, an empty list changes nothing, and with a hole list the renderer skips render scale and MSAA like the video layer | common/parts.rs holes_scene | render/tests/holes.rs |
+| keyed rect holes | `Renderer::set_holes(&[(id, rect)])` clears each rect to transparent black through a scissored replace draw before the UI, so a native view behind the window shows through while the UI drawn over it stays; rects are clipped to the surface by `hole_scissor`, an empty list changes nothing, and with a hole list the renderer skips render scale and MSAA like the video layer | common/parts.rs holes_scene | crates/render/tests/holes.rs |
 
 | module | crate | what it is | shown in | tests |
 |---|---|---|---|---|

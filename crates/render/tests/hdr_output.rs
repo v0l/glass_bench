@@ -358,7 +358,7 @@ fn the_hdr_output_still_is_written_next_to_the_sdr_tone_map() {
         both.extend_from_slice(&pq_signal[s..s + f.w as usize * 4]);
     }
     let out = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../docs/media/hdr10-output-signal.png");
+        .join("../../../docs/media/hdr10-output-signal.png");
     if std::env::var("GLASS_BENCH_BLESS").is_ok() || !out.exists() {
         glass_bench_render::image_out::write_png(&out, f.w * 2, f.h, &both).unwrap();
     }

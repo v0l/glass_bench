@@ -1,7 +1,7 @@
-core/src
-ui/src
-widgets/src
-render/src
-fonts/src
-glass_bench/src
-glass_bench/examples
+crates/core/src
+crates/ui/src
+crates/widgets/src
+crates/render/src
+crates/fonts/src
+crates/glass_bench/src
+crates/glass_bench/examples

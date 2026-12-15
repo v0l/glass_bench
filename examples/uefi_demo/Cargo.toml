@@ -19,17 +19,17 @@ default = []
 firmware = ["dep:uefi", "glass_bench_uefi/firmware"]
 
 [dependencies]
-glass_bench_core = { path = "../../core", default-features = false }
-glass_bench_paint = { path = "../../paint", default-features = false }
-glass_bench_ui = { path = "../../ui", default-features = false }
-glass_bench_widgets = { path = "../../widgets", default-features = false }
-glass_bench_soft = { path = "../../soft", default-features = false }
-glass_bench_uefi = { path = "../../uefi" }
+glass_bench_core = { path = "../../crates/core", default-features = false }
+glass_bench_paint = { path = "../../crates/paint", default-features = false }
+glass_bench_ui = { path = "../../crates/ui", default-features = false }
+glass_bench_widgets = { path = "../../crates/widgets", default-features = false }
+glass_bench_soft = { path = "../../crates/soft", default-features = false }
+glass_bench_uefi = { path = "../../crates/uefi" }
 libm = "0.2"
 uefi = { version = "0.42", features = ["alloc", "global_allocator", "panic_handler"], optional = true }
 
 [dev-dependencies]
-glass_bench_render = { path = "../../render", features = ["kit"] }
+glass_bench_render = { path = "../../crates/render", features = ["kit"] }
 
 [workspace]
 

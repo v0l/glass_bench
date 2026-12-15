@@ -1,6 +1,6 @@
 # Benchmark example
 
-`glass_bench/examples/bench.rs` stresses the renderer, the widgets and the GPU with scripted input and writes the numbers to disk. It needs no app, no provider and no media server. The library half lives in `glass_bench::bench` (scenario stage, ramp, recorder, summary maths, system counter reader, report and HTML writers). The bench only runs when you ask for it.
+`crates/glass_bench/examples/bench.rs` stresses the renderer, the widgets and the GPU with scripted input and writes the numbers to disk. It needs no app, no provider and no media server. The library half lives in `glass_bench::bench` (scenario stage, ramp, recorder, summary maths, system counter reader, report and HTML writers). The bench only runs when you ask for it.
 
 ## Run it
 
@@ -40,8 +40,8 @@ Counters come from `/proc/stat`, `/sys/class/thermal`, cpufreq and `/sys/class/d
 
 `report FILE` prints the summary. `report A B` prints a side by side with the percent spread of B against A. `html FILE` writes one page with inline SVG charts (frame strip, load ramp, level comparison), no script and no network. It is laid out for 1280 and 390 pixel widths:
 
-![Report page at 1280](../glass_bench/docs/bench-report-1280.png)
-![Report page at 390](../glass_bench/docs/bench-report-390.png)
+![Report page at 1280](../crates/glass_bench/docs/bench-report-1280.png)
+![Report page at 390](../crates/glass_bench/docs/bench-report-390.png)
 
 ## Reference numbers: software Vulkan, not hardware
 
