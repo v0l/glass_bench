@@ -1,5 +1,5 @@
 use glass_bench_core::{Color, Rect};
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextAlign, TextStyle, TextureId, cover_uv};
 
 use crate::components::pill_focus;
 use crate::theme::Skin;
@@ -90,6 +90,24 @@ pub fn epg_time_tick(p: &mut Painter, s: &Skin, x: f32, y: f32, label: &str, lab
     p.fill(Rect::new(x, y + 4.0, 1.5, 30.0), 0.0, s.paper(0.18));
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChannelLogo {
+    pub tex: TextureId,
+    pub size: (u32, u32),
+    pub fade: f32,
+    pub plate: Color,
+}
+
+pub fn logo_inner(rect: Rect) -> Rect {
+    Rect::new(rect.x + 4.0, rect.y + 4.0, rect.w - 8.0, rect.h - 8.0)
+}
+
+pub fn channel_logo(p: &mut Painter, rect: Rect, logo: &ChannelLogo, tint: Color) {
+    p.fill(rect, 14.0, logo.plate.alpha(logo.fade));
+    let uv = cover_uv(logo.size, 1.0, (0.5, 0.5));
+    p.image(logo.tex, logo_inner(rect), 8.0, uv, tint.alpha(logo.fade));
+}
+
 pub fn epg_now_line(p: &mut Painter, x: f32, top: f32, bottom: f32, color: Color) {
     p.fill(
         Rect::new(x - 1.5, top + 2.0, 3.0, (bottom - top - 2.0).max(8.0)),
@@ -171,6 +189,54 @@ mod tests {
         s.focused = true;
         let lit = items(|p| epg_block(p, &skin(), r, &s));
         assert!(lit != rest);
+    }
+
+    #[test]
+    fn a_logo_draws_a_plate_and_an_image_inset_by_four() {
+        let rect = Rect::new(10.0, 10.0, 64.0, 64.0);
+        let logo = ChannelLogo {
+            tex: TextureId::WHITE,
+            size: (200, 100),
+            fade: 1.0,
+            plate: Color::WHITE,
+        };
+        let mut p = Painter::new(200.0, 200.0);
+        channel_logo(&mut p, rect, &logo, Color::WHITE);
+        assert_eq!(p.item_count(), 2);
+        let draws = p.image_draws();
+        assert_eq!(draws.len(), 1);
+        assert_eq!(draws[0].1, Rect::new(14.0, 14.0, 56.0, 56.0));
+    }
+
+    #[test]
+    fn a_wide_logo_is_cropped_to_cover_not_stretched() {
+        let rect = Rect::new(0.0, 0.0, 64.0, 64.0);
+        let logo = ChannelLogo {
+            tex: TextureId::WHITE,
+            size: (200, 100),
+            fade: 1.0,
+            plate: Color::WHITE,
+        };
+        let mut p = Painter::new(100.0, 100.0);
+        channel_logo(&mut p, rect, &logo, Color::WHITE);
+        let uv = p.image_draws()[0].2;
+        assert!((uv.w - 0.5).abs() < 0.001 && (uv.h - 1.0).abs() < 0.001);
+        assert!((uv.x - 0.25).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_square_logo_shows_whole() {
+        let rect = Rect::new(0.0, 0.0, 64.0, 64.0);
+        let logo = ChannelLogo {
+            tex: TextureId::WHITE,
+            size: (96, 96),
+            fade: 1.0,
+            plate: Color::WHITE,
+        };
+        let mut p = Painter::new(100.0, 100.0);
+        channel_logo(&mut p, rect, &logo, Color::WHITE);
+        let uv = p.image_draws()[0].2;
+        assert_eq!((uv.x, uv.y, uv.w, uv.h), (0.0, 0.0, 1.0, 1.0));
     }
 
     #[test]
