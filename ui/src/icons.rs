@@ -18,9 +18,10 @@ pub enum Icon {
     Fit,
     Fill,
     Info,
+    Check,
 }
 
-pub const ICONS: [Icon; 15] = [
+pub const ICONS: [Icon; 16] = [
     Icon::Play,
     Icon::Pause,
     Icon::Previous,
@@ -36,6 +37,7 @@ pub const ICONS: [Icon; 15] = [
     Icon::Fit,
     Icon::Fill,
     Icon::Info,
+    Icon::Check,
 ];
 
 #[derive(Clone, Copy)]
@@ -154,6 +156,22 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
             p.ring(r, 15.0, 2.5, color);
             glyph(p, r, "i", 22.0, weight, color);
         }
+        Icon::Check => {
+            let s = rect.w.min(rect.h) / 220.0;
+            let at = |dx: f32, dy: f32| (rect.x + dx * s, rect.y + dy * s);
+            let corner = at(92.0, 148.0);
+            let dots = |p: &mut Painter, from: (f32, f32), to: (f32, f32), n: usize| {
+                for i in 0..=n {
+                    let k = i as f32 / n as f32;
+                    let x = from.0 + (to.0 - from.0) * k;
+                    let y = from.1 + (to.1 - from.1) * k;
+                    let d = 16.0 * s;
+                    p.fill(Rect::new(x - d * 0.5, y - d * 0.5, d, d), d * 0.5, color);
+                }
+            };
+            dots(p, at(58.0, 112.0), corner, 8);
+            dots(p, corner, at(166.0, 70.0), 14);
+        }
     }
 }
 
@@ -188,6 +206,18 @@ mod tests {
         for i in ICONS {
             assert!(drawn(i, "x").0 > 0, "{i:?}");
         }
+    }
+
+    #[test]
+    fn the_check_draws_the_same_dots_at_any_size() {
+        let extent = |side: f32| {
+            let mut p = Painter::new(400.0, 400.0);
+            let rect = Rect::new(50.0, 50.0, side, side);
+            icon(&mut p, rect, Icon::Check, "", 700, Color::WHITE);
+            p.item_count()
+        };
+        assert_eq!(extent(110.0), extent(220.0));
+        assert_eq!(extent(220.0), 8 + 1 + 14 + 1);
     }
 
     #[test]
