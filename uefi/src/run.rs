@@ -54,42 +54,64 @@ pub fn bench_copy<S: FrameSink, T: Ticks, L: LogSink>(
     ));
 }
 
-pub fn run<Sc, S, K, P, T, L>(
-    screen: &mut Sc,
-    io: Io<'_, S, K, P, T, L>,
+pub struct Stepper {
     cfg: RunConfig,
-    mut idle: impl FnMut(f32),
-) where
-    Sc: Screen,
-    S: FrameSink,
-    K: KeySource,
-    P: PointerSource,
-    T: Ticks,
-    L: LogSink,
-{
-    let Io {
-        sink,
-        keys,
-        pointer,
-        ticks,
-        log,
-    } = io;
-    let mut soft = Soft::new(cfg.w, cfg.h, Quality::Low, crate::fonts());
-    let mut scratch: Vec<u32> = Vec::new();
-    let mut events: Vec<Event> = Vec::new();
-    let start = ticks.now();
-    let mut last = start;
-    let mut beat = start;
-    let mut frames_since = 0u32;
-    let (mut draw_acc, mut pack_acc, mut copy_acc) = (0.0f32, 0.0f32, 0.0f32);
-    loop {
+    soft: Soft,
+    scratch: Vec<u32>,
+    events: Vec<Event>,
+    start: u64,
+    last: u64,
+    beat: u64,
+    frames_since: u32,
+    draw_acc: f32,
+    pack_acc: f32,
+    copy_acc: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Continue,
+    Finished,
+}
+
+impl Stepper {
+    pub fn new<T: Ticks>(cfg: RunConfig, ticks: &T) -> Stepper {
+        let soft = Soft::new(cfg.w, cfg.h, Quality::Low, crate::fonts());
+        let now = ticks.now();
+        Stepper {
+            cfg,
+            soft,
+            scratch: Vec::new(),
+            events: Vec::new(),
+            start: now,
+            last: now,
+            beat: now,
+            frames_since: 0,
+            draw_acc: 0.0,
+            pack_acc: 0.0,
+            copy_acc: 0.0,
+        }
+    }
+
+    pub fn step<Sc, S, K, P, T, L>(&mut self, screen: &mut Sc, io: &mut Io<'_, S, K, P, T, L>) -> Step
+    where
+        Sc: Screen,
+        S: FrameSink,
+        K: KeySource,
+        P: PointerSource,
+        T: Ticks,
+        L: LogSink,
+    {
+        let ticks = io.ticks;
         let frame_start = ticks.now();
-        let dt = (ticks.ms_since(last) / 1000.0).min(0.1);
-        last = frame_start;
-        events.clear();
-        keys.poll(screen.in_field(), &mut events);
-        let cursor = pointer.poll(cfg.w as f32, cfg.h as f32, &mut events);
-        if events.iter().any(|e| {
+        let dt = (ticks.ms_since(self.last) / 1000.0).min(0.1);
+        self.last = frame_start;
+        self.events.clear();
+        io.keys.poll(screen.in_field(), &mut self.events);
+        let cursor = io
+            .pointer
+            .poll(self.cfg.w as f32, self.cfg.h as f32, &mut self.events);
+        if self.events.iter().any(|e| {
             matches!(
                 e,
                 Event::Key {
@@ -103,52 +125,76 @@ pub fn run<Sc, S, K, P, T, L>(
         }
         screen.set_cursor(cursor);
         let t = ticks.now();
-        let painter = screen.frame(&events, dt, &mut soft);
-        soft.render(&painter);
-        draw_acc += ticks.ms_since(t);
-        screen.notes(log);
+        let painter = screen.frame(&self.events, dt, &mut self.soft);
+        self.soft.render(&painter);
+        self.draw_acc += ticks.ms_since(t);
+        screen.notes(io.log);
         let t = ticks.now();
-        let dirty = soft.pack_dirty(cfg.format, &mut scratch);
-        pack_acc += ticks.ms_since(t);
+        let dirty = self.soft.pack_dirty(self.cfg.format, &mut self.scratch);
+        self.pack_acc += ticks.ms_since(t);
         if let Some(r) = dirty {
             let t = ticks.now();
-            sink.write(
-                &scratch,
+            io.sink.write(
+                &self.scratch,
                 r.x as usize,
                 r.y as usize,
                 r.w as usize,
                 r.h as usize,
             );
-            copy_acc += ticks.ms_since(t);
+            self.copy_acc += ticks.ms_since(t);
         }
-        frames_since += 1;
-        if ticks.ms_since(beat) >= 1000.0 {
-            let n = frames_since.max(1) as f32;
-            log.line(&format!(
+        self.frames_since += 1;
+        if ticks.ms_since(self.beat) >= 1000.0 {
+            let n = self.frames_since.max(1) as f32;
+            io.log.line(&format!(
                 "heartbeat: fps {:.1} draw {:.2} ms pack {:.2} ms copy {:.2} ms {}",
-                frames_since as f32 * 1000.0 / ticks.ms_since(beat),
-                draw_acc / n,
-                pack_acc / n,
-                copy_acc / n,
+                self.frames_since as f32 * 1000.0 / ticks.ms_since(self.beat),
+                self.draw_acc / n,
+                self.pack_acc / n,
+                self.copy_acc / n,
                 screen.heartbeat(),
             ));
-            beat = ticks.now();
-            frames_since = 0;
-            draw_acc = 0.0;
-            pack_acc = 0.0;
-            copy_acc = 0.0;
+            self.beat = ticks.now();
+            self.frames_since = 0;
+            self.draw_acc = 0.0;
+            self.pack_acc = 0.0;
+            self.copy_acc = 0.0;
         }
         if screen.finished() {
-            log.line("screen finished, returning to firmware");
-            break;
+            io.log.line("screen finished, returning to firmware");
+            return Step::Finished;
         }
-        if let Some(s) = cfg.quit_after_secs
-            && ticks.ms_since(start) >= s as f32 * 1000.0
+        if let Some(s) = self.cfg.quit_after_secs
+            && ticks.ms_since(self.start) >= s as f32 * 1000.0
         {
-            log.line("quit_after reached, returning to firmware");
+            io.log.line("quit_after reached, returning to firmware");
+            return Step::Finished;
+        }
+        Step::Continue
+    }
+}
+
+pub fn run<Sc, S, K, P, T, L>(
+    screen: &mut Sc,
+    io: Io<'_, S, K, P, T, L>,
+    cfg: RunConfig,
+    mut idle: impl FnMut(f32),
+) where
+    Sc: Screen,
+    S: FrameSink,
+    K: KeySource,
+    P: PointerSource,
+    T: Ticks,
+    L: LogSink,
+{
+    let mut io = io;
+    let mut stepper = Stepper::new(cfg, io.ticks);
+    loop {
+        let frame_start = io.ticks.now();
+        if stepper.step(screen, &mut io) == Step::Finished {
             break;
         }
-        let spent = ticks.ms_since(frame_start);
+        let spent = io.ticks.ms_since(frame_start);
         if spent < 16.0 {
             idle(16.0 - spent);
         }

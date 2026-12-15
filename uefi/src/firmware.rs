@@ -17,7 +17,7 @@ use uefi::system;
 use uefi_raw::protocol::console::KeyShiftState;
 
 use crate::plan::{ModeFormat, ModeInfo, Route, Wanted, choose};
-use crate::run::{RunConfig, Screen, bench_copy, run};
+use crate::run::{RunConfig, Screen, Step, Stepper, bench_copy, run};
 use crate::seam::{DirectSink, FbInfo, FrameSink, KeySource, LogSink, PointerSource, Ticks};
 
 pub fn open_all<P: uefi::proto::ProtocolPointer + ?Sized>() -> Vec<ScopedProtocol<P>> {
@@ -307,6 +307,7 @@ pub struct Display {
     pub h: usize,
     stride: usize,
     quit_after: Option<u64>,
+    stepper: Option<Stepper>,
 }
 
 pub fn start(opts: Options) -> Result<Display, uefi::Status> {
@@ -418,6 +419,7 @@ pub fn start(opts: Options) -> Result<Display, uefi::Status> {
         h,
         stride,
         quit_after: opts.quit_after,
+        stepper: None,
     })
 }
 
@@ -440,6 +442,61 @@ impl Display {
             dest: (0, 0),
             dims: (self.w, self.h),
         });
+    }
+
+    pub fn step<Sc: Screen>(&mut self, screen: &mut Sc) -> Step {
+        let (w, h) = (self.w, self.h);
+        if self.stepper.is_none() {
+            let cfg = RunConfig {
+                w,
+                h,
+                format: self.format,
+                quit_after_secs: self.quit_after,
+            };
+            self.stepper = Some(Stepper::new(cfg, &self.ticks));
+        }
+        let Some(mut stepper) = self.stepper.take() else {
+            return Step::Finished;
+        };
+        let outcome = match self.route {
+            Route::Blt => {
+                let mut sink = BltSink { gop: &mut self.gop };
+                let mut io = crate::run::Io {
+                    sink: &mut sink,
+                    keys: &mut self.keys,
+                    pointer: &mut self.pointer,
+                    ticks: &self.ticks,
+                    log: &mut self.log,
+                };
+                stepper.step(screen, &mut io)
+            }
+            Route::Direct(_) => {
+                let mut fb = self.gop.frame_buffer();
+                let info = FbInfo {
+                    base: fb.as_mut_ptr().cast::<u32>(),
+                    size_bytes: fb.size(),
+                    stride: self.stride,
+                    w,
+                    h,
+                    format: self.format,
+                };
+                let mut sink = DirectSink::new(info);
+                let mut io = crate::run::Io {
+                    sink: &mut sink,
+                    keys: &mut self.keys,
+                    pointer: &mut self.pointer,
+                    ticks: &self.ticks,
+                    log: &mut self.log,
+                };
+                stepper.step(screen, &mut io)
+            }
+        };
+        self.stepper = Some(stepper);
+        outcome
+    }
+
+    pub fn now_ms(&self) -> f32 {
+        self.ticks.now() as f32 / self.ticks.per_ms().max(1) as f32
     }
 
     pub fn run<Sc: Screen>(&mut self, screen: &mut Sc) {
