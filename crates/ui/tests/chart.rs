@@ -75,6 +75,25 @@ fn a_tight_axis_is_safe_for_empty_flat_single_negative_and_non_finite_data() {
 }
 
 #[test]
+fn a_series_that_is_never_negative_never_gets_an_axis_that_reaches_below_zero() {
+    for v in [
+        &[0.0f32, 26_000.0, 18_000.0, 28_500.0, 27_000.0][..],
+        &[0.0, 5.0][..],
+        &[1.0, 3.0, 2.0][..],
+        &[0.0, 0.0][..],
+    ] {
+        let a = ChartAxis::fit_tight(v, 4);
+        assert!(a.lo >= 0.0, "{v:?} {a:?}");
+        assert!(a.ticks().iter().all(|t| *t >= 0.0), "{v:?} {:?}", a.ticks());
+        for x in v {
+            assert!(*x >= a.lo && *x <= a.hi, "{x} outside {a:?}");
+        }
+    }
+    let below = ChartAxis::fit_tight(&[-40.0, -35.0], 4);
+    assert!(below.lo <= -40.0, "{below:?}");
+}
+
+#[test]
 fn a_flat_series_sits_in_the_middle_of_a_tight_axis_not_on_an_edge() {
     let a = ChartAxis::fit_tight(&[2616.0, 2616.0], 4);
     let f = a.fraction(2616.0);

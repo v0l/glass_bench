@@ -56,7 +56,9 @@ impl ChartAxis {
         }
         let span = hi - lo;
         let pad = if span > 0.0 { span * 0.15 } else { (hi.abs() * 0.05).max(1.0) };
+        let floor = lo;
         let (lo, hi) = (lo - pad, hi + pad);
+        let lo = if floor >= 0.0 { lo.max(0.0) } else { lo };
         let rough = (hi - lo) as f64 / target_ticks.max(1) as f64;
         let mag = 10f64.powf(rough.log10().floor());
         let norm = rough / mag;
