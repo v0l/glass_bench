@@ -63,6 +63,7 @@ fn main() -> Status {
     let info = format!("{}x{} {}", display.w, display.h, display.route_name());
     let mut screen = DashboardScreen::new(display.w, display.h, info, conf.strip);
     display.run(&mut screen);
+    display.blank();
     system::with_stdout(|o| {
         let _ = o.clear();
     });

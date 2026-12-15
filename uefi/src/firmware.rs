@@ -434,6 +434,14 @@ impl Display {
         route_name(&self.route)
     }
 
+    pub fn blank(&mut self) {
+        let _ = self.gop.blt(BltOp::VideoFill {
+            color: BltPixel::new(0, 0, 0),
+            dest: (0, 0),
+            dims: (self.w, self.h),
+        });
+    }
+
     pub fn run<Sc: Screen>(&mut self, screen: &mut Sc) {
         let cfg = RunConfig {
             w: self.w,
