@@ -228,6 +228,7 @@ pub struct Ui {
     input: CoreInput,
     focus: Option<Id>,
     focus_row: Option<(Id, u32)>,
+    group_memory: Vec<(Id, Id)>,
     hovered: Id,
     pressed: Id,
     pointer: bool,
@@ -293,6 +294,7 @@ impl Ui {
             input: CoreInput::new(false),
             focus: None,
             focus_row: None,
+            group_memory: Vec::new(),
             hovered: Id::NONE,
             pressed: Id::NONE,
             pointer: false,
@@ -333,7 +335,11 @@ impl Ui {
 
     pub fn set_focus(&mut self, id: Id) {
         self.focus = Some(id);
-        self.focus_row = self.find_node(id).and_then(|i| self.row_of(i));
+        let node = self.find_node(id);
+        self.focus_row = node.and_then(|i| self.row_of(i));
+        if let Some(i) = node {
+            self.remember_in_group(i);
+        }
     }
 
     pub fn set_pointer_override(&mut self, on: Option<bool>) {
@@ -1075,6 +1081,7 @@ impl Ui {
         let old = self.focus;
         self.focus = Some(n.id);
         self.focus_row = self.row_of(i);
+        self.remember_in_group(i);
         if old != self.focus
             && let Some(o) = old
         {
@@ -1473,14 +1480,100 @@ impl Ui {
         r.y + r.h * 0.5
     }
 
+    fn group_of(&self, i: u32) -> Option<u32> {
+        let mut c = self.tree.nodes[i as usize].parent;
+        while c != NIL {
+            if self.tree.nodes[c as usize].flags & crate::tree::GROUP != 0 {
+                return Some(c);
+            }
+            c = self.tree.nodes[c as usize].parent;
+        }
+        None
+    }
+
+    fn groups(&self) -> Vec<u32> {
+        let (lo, hi) = self.scope();
+        (lo..hi)
+            .filter(|&i| self.tree.nodes[i].flags & crate::tree::GROUP != 0)
+            .map(|i| i as u32)
+            .collect()
+    }
+
+    fn group_cells(&self, group: Option<u32>) -> Vec<u32> {
+        self.focusables()
+            .into_iter()
+            .filter(|&c| self.group_of(c) == group)
+            .collect()
+    }
+
+    fn hop_group(&mut self, from: u32, k: Key) -> bool {
+        let Some(g) = self.group_of(from) else {
+            return false;
+        };
+        let at = self.tree.nodes[g as usize].rect;
+        let here = self.tree.nodes[from as usize].rect;
+        let mid_y = here.y + here.h * 0.5;
+        let mut best: Option<(u32, f32)> = None;
+        for other in self.groups() {
+            if other == g || self.group_cells(Some(other)).is_empty() {
+                continue;
+            }
+            let r = self.tree.nodes[other as usize].rect;
+            let beyond = match k {
+                Key::Right => r.x >= at.right() - 0.5,
+                Key::Left => r.right() <= at.x + 0.5,
+                _ => false,
+            };
+            if !beyond {
+                continue;
+            }
+            let gap = match k {
+                Key::Right => r.x - at.right(),
+                _ => at.x - r.right(),
+            };
+            if best.is_none_or(|(_, b)| gap < b) {
+                best = Some((other, gap));
+            }
+        }
+        let Some((target, _)) = best else {
+            return false;
+        };
+        let cells = self.group_cells(Some(target));
+        let pick = self.remembered_in(target, &cells).unwrap_or_else(|| {
+            cells
+                .iter()
+                .copied()
+                .min_by(|&a, &b| {
+                    (self.cy(a) - mid_y).abs().total_cmp(&(self.cy(b) - mid_y).abs())
+                })
+                .unwrap_or(cells[0])
+        });
+        self.set_focus_node(pick, true);
+        true
+    }
+
+    fn remembered_in(&self, group: u32, cells: &[u32]) -> Option<u32> {
+        let id = self.group_memory.iter().find(|(g, _)| *g == self.tree.nodes[group as usize].id)?.1;
+        cells.iter().copied().find(|&c| self.tree.nodes[c as usize].id == id)
+    }
+
+    fn remember_in_group(&mut self, cell: u32) {
+        let Some(g) = self.group_of(cell) else {
+            return;
+        };
+        let gid = self.tree.nodes[g as usize].id;
+        let cid = self.tree.nodes[cell as usize].id;
+        match self.group_memory.iter_mut().find(|(i, _)| *i == gid) {
+            Some(m) => m.1 = cid,
+            None => self.group_memory.push((gid, cid)),
+        }
+    }
+
     fn grid_move(&mut self, from: u32, k: Key) {
-        let mut cells = self.focusables();
-        if matches!(k, Key::Up | Key::Down) {
-            let at = self.tree.nodes[from as usize].rect;
-            cells.retain(|&c| {
-                let r = self.tree.nodes[c as usize].rect;
-                c == from || (r.x < at.right() && at.x < r.right())
-            });
+        let group = self.group_of(from);
+        let mut cells = self.group_cells(group);
+        if group.is_none() && !self.groups().is_empty() {
+            cells.retain(|&c| self.group_of(c).is_none());
         }
         cells.sort_by(|&a, &b| {
             let (ra, rb) = (
@@ -1536,7 +1629,13 @@ impl Ui {
             return;
         };
         grid.set_focus(ri, ci);
-        grid.press(k);
+        let action = grid.press(k);
+        if matches!(k, Key::Left | Key::Right)
+            && matches!(action, glass_bench_core::focus::Action::Blocked(_))
+            && self.hop_group(from, k)
+        {
+            return;
+        }
         let f = grid.focus();
         let to = rows[f.row][f.col];
         if to != from {
@@ -1546,10 +1645,21 @@ impl Ui {
 
     fn tab(&mut self, fwd: bool) {
         let mut cells = self.focusables();
+        let group_pos = |s: &Self, c: u32| -> (usize, f32) {
+            match s.group_of(c) {
+                Some(g) => {
+                    let r = s.tree.nodes[g as usize].rect;
+                    (g as usize + 1, r.y)
+                }
+                None => (0, 0.0),
+            }
+        };
         cells.sort_by(|&a, &b| {
             let (na, nb) = (&self.tree.nodes[a as usize], &self.tree.nodes[b as usize]);
             let ord = (na.order == 0).cmp(&(nb.order == 0));
+            let (ga, gb) = (group_pos(self, a), group_pos(self, b));
             ord.then(na.order.cmp(&nb.order))
+                .then(ga.0.cmp(&gb.0))
                 .then(self.cy(a).total_cmp(&self.cy(b)))
                 .then(na.rect.x.total_cmp(&nb.rect.x))
         });

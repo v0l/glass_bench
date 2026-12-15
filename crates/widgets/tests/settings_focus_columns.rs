@@ -91,6 +91,11 @@ impl Rig {
                 return format!("row {p}");
             }
         }
+        for p in ["mining/jit", "mining/threads"] {
+            if f == Some(row_id(p)) {
+                return format!("row {p}");
+            }
+        }
         format!("{f:?}")
     }
 
@@ -150,4 +155,19 @@ fn up_on_the_category_column_stays_in_the_categories_when_a_page_is_open() {
     let path = r.walk(KeyName::Up, 8);
     assert!(path.iter().all(|p| p.starts_with("category ")), "{path:?}");
     assert_eq!(path.last().unwrap(), "category 0", "{path:?}");
+}
+
+#[test]
+fn right_from_a_category_hops_to_the_rows_and_left_comes_back_to_that_category() {
+    let mut r = rig();
+    r.s.open("mining");
+    r.frames(4);
+    r.h.ui.set_focus(category_id(1));
+    r.frames(2);
+    r.press(KeyName::Right);
+    let on_rows = r.name();
+    assert!(on_rows.starts_with("row ") || on_rows.starts_with("Some"), "{on_rows}");
+    assert!(!on_rows.starts_with("category"), "right stayed in the categories: {on_rows}");
+    r.press(KeyName::Left);
+    assert_eq!(r.name(), "category 1");
 }

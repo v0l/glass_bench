@@ -392,6 +392,7 @@ impl SettingsScreen {
         let list = self.list_id();
         t.vlist(list, count, self.pitch(), window)
             .row_gap(ROW_GAP_DP)
+            .focus_group()
             .flex(if self.fill { 1.0 } else { 0.0 });
         if let Some(path) = &self.picker {
             if let Some((_, options, selected)) = self.model.picker(path) {
@@ -435,6 +436,7 @@ impl SettingsScreen {
         let two = rh >= full - 0.5;
         t.scroll(self.category_list_id())
             .max_w(max_width)
+            .focus_group()
             .align(Align::Stretch);
         t.col().gap(Space::Xs).align(Align::Stretch);
         for (i, c) in self.model.categories().iter().enumerate() {

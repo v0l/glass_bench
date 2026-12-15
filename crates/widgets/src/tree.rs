@@ -107,6 +107,7 @@ pub const STEPPER: u16 = 256;
 pub const OFFSET: u16 = 512;
 pub const BADGE: u16 = 1024;
 pub const SCALED: u16 = 2048;
+pub const GROUP: u16 = 4096;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
@@ -856,6 +857,11 @@ impl<'t> B<'t> {
 
     pub fn focusable(mut self) -> Self {
         self.node().flags |= FOCUSABLE;
+        self
+    }
+
+    pub fn focus_group(mut self) -> Self {
+        self.node().flags |= GROUP;
         self
     }
 
