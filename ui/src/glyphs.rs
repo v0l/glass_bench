@@ -17,10 +17,11 @@ pub enum Glyph {
     Update,
     Gear,
     Bars,
+    Plugin,
     Person,
 }
 
-pub const GLYPHS: [Glyph; 15] = [
+pub const GLYPHS: [Glyph; 16] = [
     Glyph::Wedge,
     Glyph::Stack,
     Glyph::Broadcast,
@@ -35,6 +36,7 @@ pub const GLYPHS: [Glyph; 15] = [
     Glyph::Update,
     Glyph::Gear,
     Glyph::Bars,
+    Glyph::Plugin,
     Glyph::Person,
 ];
 
@@ -248,6 +250,7 @@ pub fn glyph(p: &mut Painter, rect: Rect, which: Glyph, color: Color) {
             );
         }
         Glyph::Bars => bar_rows(p, r, color, &[1.0, 1.0, 0.6]),
+        Glyph::Plugin => bar_rows(p, r, color, &[0.5, 1.0, 0.5]),
         Glyph::Person => {
             let d = r.w * 0.26;
             p.fill(Rect::new(r.x + (r.w - d) * 0.5, r.y, d, d), d * 0.5, color);
@@ -299,6 +302,12 @@ mod tests {
             Color::WHITE,
         );
         p.item_count()
+    }
+
+    #[test]
+    fn the_plugin_glyph_is_three_bars_centred_on_the_middle_one() {
+        assert_eq!(count(Glyph::Plugin), 3);
+        assert!(GLYPHS.contains(&Glyph::Plugin));
     }
 
     #[test]
