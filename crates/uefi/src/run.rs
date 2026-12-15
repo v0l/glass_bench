@@ -2,10 +2,13 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use glass_bench_core::Rect;
+use glass_bench_core::frame_clock::{FrameClock, FrameTimes};
 use glass_bench_core::input::{Event, KeyName};
 use glass_bench_core::repaint::Repaint;
 use glass_bench_paint::{Painter, Quality};
 use glass_bench_soft::{PixelFormat, Soft};
+use glass_bench_ui::{Skin, Theme, fps_overlay};
 
 use crate::seam::{FrameSink, KeySource, LogSink, PointerSource, Ticks};
 
@@ -74,7 +77,17 @@ pub struct Stepper {
     pending_dt: f32,
     cursor: Option<(f32, f32)>,
     pub rendered: u64,
+    pub overlay: bool,
+    clock: FrameClock,
+    shown: Option<FrameTimes>,
+    overlay_age: f32,
+    last_render: Option<u64>,
+    skin: Skin,
 }
+
+const OVERLAY_PERIOD: f32 = 1.0;
+const OVERLAY_SLACK: f32 = 0.001;
+const IDLE_GAP_SECS: f32 = 0.25;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -102,6 +115,12 @@ impl Stepper {
             pending_dt: 0.0,
             cursor: None,
             rendered: 0,
+            overlay: true,
+            clock: FrameClock::new(),
+            shown: None,
+            overlay_age: OVERLAY_PERIOD,
+            last_render: None,
+            skin: Skin::new(Theme::cinema()),
         }
     }
 
@@ -123,6 +142,7 @@ impl Stepper {
         let dt = ticks.ms_since(self.last) / 1000.0;
         self.last = frame_start;
         self.pending_dt += dt;
+        self.overlay_age += dt;
         self.repaint.elapse(dt);
         self.events.clear();
         io.keys.poll(screen.in_field(), &mut self.events);
@@ -133,6 +153,18 @@ impl Stepper {
             self.repaint.request();
         }
         self.cursor = cursor;
+        if self.events.iter().any(|e| {
+            matches!(
+                e,
+                Event::Key {
+                    key: KeyName::DebugOverlay,
+                    down: true,
+                    ..
+                }
+            )
+        }) {
+            self.overlay = !self.overlay;
+        }
         if self.events.iter().any(|e| {
             matches!(
                 e,
@@ -191,7 +223,23 @@ impl Stepper {
         let dt = self.pending_dt.min(0.1);
         self.pending_dt = 0.0;
         let t = ticks.now();
-        let painter = screen.frame(&self.events, dt, &mut self.soft);
+        if let Some(prev) = self.last_render.replace(t) {
+            let gap = t.saturating_sub(prev) as f32 / ticks.per_ms().max(1) as f32 / 1000.0;
+            if gap <= IDLE_GAP_SECS {
+                self.clock.frame(gap);
+            }
+        }
+        let mut painter = screen.frame(&self.events, dt, &mut self.soft);
+        if self.overlay {
+            if self.overlay_age + OVERLAY_SLACK >= OVERLAY_PERIOD {
+                self.shown = self.clock.stats();
+                self.overlay_age = 0.0;
+            }
+            let screen_rect = Rect::new(0.0, 0.0, self.cfg.w as f32, self.cfg.h as f32);
+            fps_overlay(&mut painter, &self.skin, screen_rect, self.shown);
+            self.repaint
+                .request_after((OVERLAY_PERIOD - self.overlay_age).max(OVERLAY_SLACK));
+        }
         self.soft.render(&painter);
         self.draw_acc += ticks.ms_since(t);
         screen.notes(io.log);

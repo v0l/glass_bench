@@ -10,7 +10,7 @@ pub struct FrameClock {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FrameStats {
+pub struct FrameTimes {
     pub fps: f32,
     pub average_ms: f32,
     pub worst_ms: f32,
@@ -42,7 +42,7 @@ impl FrameClock {
         self.times.ordered()
     }
 
-    pub fn stats(&self) -> Option<FrameStats> {
+    pub fn stats(&self) -> Option<FrameTimes> {
         let recent = self.times.ordered();
         if recent.is_empty() {
             return None;
@@ -50,7 +50,7 @@ impl FrameClock {
         let sum: f32 = recent.iter().sum();
         let average_ms = sum / recent.len() as f32;
         let worst_ms = recent.iter().copied().fold(0.0, f32::max);
-        Some(FrameStats {
+        Some(FrameTimes {
             fps: 1000.0 / average_ms,
             average_ms,
             worst_ms,

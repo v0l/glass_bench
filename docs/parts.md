@@ -60,7 +60,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `icons` | ui | transport icons drawn from wedges, bars and rings (`icon`, `Icon`, `ICONS`) | gallery.rs transport_scene | self |
 | `epg` | ui | guide grid cells: programme block with progress and focus, time tick, now line, channel logo (`channel_logo`, cover cropped image on a plate), text underline (`text_underline`) | gallery.rs epg_scene | self |
 | `toast` | ui | toast stack | gallery.rs toast_scene | tests/toast.rs |
-| `fps_overlay` | ui | render fps plate drawn last in a screen corner, from `FrameClock` stats | gallery.rs chart_scene | tests/fps_overlay.rs |
+| `fps_overlay` | ui | render fps plate drawn last in a screen corner, from `FrameClock` times | gallery.rs chart_scene | tests/fps_overlay.rs |
 | `effects` | ui | effect stacks per surface state, blend, expand with the painter profile as the quality ladder | gallery.rs widgets_scene | tests/effects.rs tests/parity.rs tests/toml_themes.rs |
 | `look` | ui | surface slots, cinema flat and neon looks, glass rows (`glass_row_style`, `Look::with_glass_rows`: tinted ringed rest, paper fill for the active row, ink text on the focus fill through `focus.text_flip`), text and toml loaders | gallery.rs widgets_scene | tests/effects.rs tests/toml_themes.rs |
 | `drawer` | widgets | full height left column panel over `Tree::dialog`: title, sub line, header meter, scrolling body on the shared scroller with the end anchor, optional scrim, Back and scrim tap close, focus trap, glide in and out, width from `theme.panel.drawer_*` tokens | gallery.rs drawer_scene | tests/drawer.rs tests/alloc.rs |

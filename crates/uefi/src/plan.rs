@@ -97,14 +97,14 @@ pub fn choose(modes: &[ModeInfo], wanted: &Wanted) -> Plan {
             continue;
         }
         let Ok(route) = route_for(m) else { continue };
-        if let Wanted::Size(w, h) = wanted {
-            if m.w != *w || m.h != *h {
-                rejected.push(Rejected {
-                    index: m.index,
-                    reason: "not the size named in the conf",
-                });
-                continue;
-            }
+        if let Wanted::Size(w, h) = wanted
+            && (m.w != *w || m.h != *h)
+        {
+            rejected.push(Rejected {
+                index: m.index,
+                reason: "not the size named in the conf",
+            });
+            continue;
         }
         let better = match &best {
             None => true,

@@ -10,12 +10,22 @@ use glass_bench_uefi::seam::{FrameSink, KeySource, LogSink, PointerSource, Ticks
 
 struct Clock {
     now: Cell<u64>,
+    step: u64,
+}
+
+impl Clock {
+    fn new(step: u64) -> Clock {
+        Clock {
+            now: Cell::new(0),
+            step,
+        }
+    }
 }
 
 impl Ticks for Clock {
     fn now(&self) -> u64 {
         let n = self.now.get();
-        self.now.set(n + 1000);
+        self.now.set(n + self.step);
         n
     }
 
@@ -143,7 +153,7 @@ fn config() -> RunConfig {
 
 #[test]
 fn each_step_draws_exactly_one_frame_and_returns_to_the_caller() {
-    let clock = Clock { now: Cell::new(0) };
+    let clock = Clock::new(1000);
     let mut sink = Sink::default();
     let mut keys = Keys::default();
     let mut pointer = NoPointer;
@@ -165,7 +175,7 @@ fn each_step_draws_exactly_one_frame_and_returns_to_the_caller() {
 
 #[test]
 fn escape_ends_the_stepper_on_that_step() {
-    let clock = Clock { now: Cell::new(0) };
+    let clock = Clock::new(1000);
     let mut sink = Sink::default();
     let mut keys = Keys::default();
     keys.queued.push(Event::Key {
@@ -191,7 +201,7 @@ fn escape_ends_the_stepper_on_that_step() {
 
 #[test]
 fn the_quit_after_limit_ends_the_stepper() {
-    let clock = Clock { now: Cell::new(0) };
+    let clock = Clock::new(1000);
     let mut sink = Sink::default();
     let mut keys = Keys::default();
     let mut pointer = NoPointer;
@@ -216,8 +226,8 @@ fn the_quit_after_limit_ends_the_stepper() {
 }
 
 #[test]
-fn a_still_screen_draws_once_then_only_for_input_or_its_own_wake() {
-    let clock = Clock { now: Cell::new(0) };
+fn the_overlay_repaints_a_still_screen_once_a_second_and_no_more() {
+    let clock = Clock::new(100);
     let mut sink = Sink::default();
     let mut keys = Keys::default();
     let mut pointer = NoPointer;
@@ -227,6 +237,56 @@ fn a_still_screen_draws_once_then_only_for_input_or_its_own_wake() {
         wake: None,
     };
     let mut stepper = Stepper::new(config(), &clock);
+    let mut io = Io {
+        sink: &mut sink,
+        keys: &mut keys,
+        pointer: &mut pointer,
+        ticks: &clock,
+        log: &mut log,
+    };
+    let start = clock.now.get();
+    let mut steps = 0;
+    while clock.now.get() - start < 3_500_000 {
+        stepper.step(&mut screen, &mut io);
+        steps += 1;
+        assert!(steps < 1_000_000);
+    }
+    let seconds = (clock.now.get() - start) / 1_000_000;
+    assert_eq!(seconds, 3);
+    assert!(
+        (3..=5).contains(&screen.frames),
+        "{} frames in {seconds} s",
+        screen.frames
+    );
+    io.keys.queued.push(Event::Key {
+        key: KeyName::DebugOverlay,
+        down: true,
+        repeat: false,
+        mods: Mods::default(),
+    });
+    stepper.step(&mut screen, &mut io);
+    assert!(!stepper.overlay);
+    let frames = screen.frames;
+    let from = clock.now.get();
+    while clock.now.get() - from < 3_000_000 {
+        stepper.step(&mut screen, &mut io);
+    }
+    assert_eq!(screen.frames, frames + 1);
+}
+
+#[test]
+fn a_still_screen_draws_once_then_only_for_input_or_its_own_wake() {
+    let clock = Clock::new(1000);
+    let mut sink = Sink::default();
+    let mut keys = Keys::default();
+    let mut pointer = NoPointer;
+    let mut log = Log::default();
+    let mut screen = Still {
+        frames: 0,
+        wake: None,
+    };
+    let mut stepper = Stepper::new(config(), &clock);
+    stepper.overlay = false;
     let mut io = Io {
         sink: &mut sink,
         keys: &mut keys,

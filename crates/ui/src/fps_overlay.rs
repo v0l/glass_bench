@@ -1,5 +1,5 @@
 use glass_bench_core::Rect;
-use glass_bench_core::frame_clock::FrameStats;
+use glass_bench_core::frame_clock::FrameTimes;
 use glass_bench_core::prelude::*;
 use glass_bench_paint::{Painter, TextAlign, TextStyle};
 
@@ -19,7 +19,7 @@ pub fn fps_overlay_rect(s: &Skin, screen: Rect) -> Rect {
     Rect::new(screen.x + screen.w - w - pad, screen.y + pad, w, h)
 }
 
-pub fn fps_overlay(p: &mut Painter, s: &Skin, screen: Rect, stats: Option<FrameStats>) {
+pub fn fps_overlay(p: &mut Painter, s: &Skin, screen: Rect, stats: Option<FrameTimes>) {
     let t = &s.theme;
     let r = fps_overlay_rect(s, screen);
     let pad = t.spacing.control_inset;

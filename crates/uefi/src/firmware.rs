@@ -182,6 +182,7 @@ fn key_events(k: Key, mods: Mods, in_field: bool, out: &mut Vec<Event>) {
         Key::Special(ScanCode::END) => press(KeyName::End, out),
         Key::Special(ScanCode::DELETE) => press(KeyName::Delete, out),
         Key::Special(ScanCode::ESCAPE) => press(KeyName::Escape, out),
+        Key::Special(ScanCode::FUNCTION_3) => press(KeyName::DebugOverlay, out),
         Key::Special(_) => {}
         Key::Printable(c) => {
             let c: char = c.into();
