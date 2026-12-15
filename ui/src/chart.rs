@@ -1,7 +1,7 @@
-use glass_bench_core::prelude::*;
 use glass_bench_core::Rect;
 use glass_bench_core::focus::{Jump, Key};
 use glass_bench_core::input::Command;
+use glass_bench_core::prelude::*;
 use glass_bench_paint::{Painter, TextAlign, TextStyle};
 
 use crate::theme::{ChartTokens, Skin, Theme};

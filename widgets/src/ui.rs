@@ -1,9 +1,9 @@
-use glass_bench_core::prelude::*;
 use glass_bench_core::Rect;
 use glass_bench_core::focus::{Align as FocusAlign, FocusGrid, Jump, Key, RowSpec};
 use glass_bench_core::input::{Command, Context, Event, Input as CoreInput, Point};
 use glass_bench_core::motion::{Spring, SpringConfig};
 use glass_bench_core::nav::{BackOutcome, NavStack};
+use glass_bench_core::prelude::*;
 use glass_bench_core::scale::{COMPACT_WIDTH_DP, MIN_TOUCH_DP};
 use glass_bench_core::scroll::{
     FocusVia, ScrollConfig, ScrollKey, ScrollSource, ScrollTarget, Scroller,
@@ -1815,7 +1815,8 @@ impl Ui {
         while c != NIL && depth < 8 {
             let n = &self.tree.nodes[c as usize];
             let flips = (n.kind == Kind::Row && n.surface == Some(Surface::Row))
-                || (n.kind == Kind::Button && n.surface == Some(Surface::Pill));
+                || (n.kind == Kind::Button && n.surface == Some(Surface::Pill))
+                || (n.kind == Kind::Field && n.surface == Some(Surface::Field));
             if flips && n.focusable() {
                 let f = if self.pointer {
                     0.0

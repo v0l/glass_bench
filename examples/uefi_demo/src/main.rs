@@ -10,22 +10,24 @@ use core::arch::x86_64::_rdtsc;
 use core::time::Duration;
 
 use glass_bench_core::input::{Button, Event, KeyName, Mods, Point};
-use glass_bench_paint::Quality;
-use glass_bench_soft::{PixelFormat, Soft};
+use glass_bench_soft::PixelFormat;
 use uefi::boot::{self, OpenProtocolAttributes, OpenProtocolParams, ScopedProtocol};
 use uefi::prelude::*;
-use uefi::proto::console::gop::{BltOp, BltPixel, BltRegion, GraphicsOutput, Mode, PixelFormat as GopFormat};
+use uefi::proto::console::gop::{
+    BltOp, BltPixel, BltRegion, GraphicsOutput, Mode, PixelFormat as GopFormat,
+};
 use uefi::proto::console::pointer::{AbsolutePointer, Pointer};
 use uefi::proto::console::serial::Serial;
 use uefi::proto::console::text::{Input, InputEx, Key, ScanCode};
-use uefi_raw::protocol::console::KeyShiftState;
 use uefi::{cstr16, system};
-use uefi_demo::dashboard::{Dashboard, control_name};
+use uefi_demo::app::{Frame, RunConfig, bench_copy, run};
 use uefi_demo::plan::{ModeFormat, ModeInfo, Route, Wanted, choose, parse_wanted};
+use uefi_demo::seam::{DirectSink, FbInfo, FrameSink, KeySource, LogSink, PointerSource, Ticks};
+use uefi_raw::protocol::console::KeyShiftState;
 
-fn open_shared<P: uefi::proto::ProtocolPointer + ?Sized>() -> Option<ScopedProtocol<P>> {
-    let handles = boot::find_handles::<P>().ok()?;
-    for h in handles {
+fn open_all<P: uefi::proto::ProtocolPointer + ?Sized>() -> Vec<ScopedProtocol<P>> {
+    let mut out = Vec::new();
+    for h in boot::find_handles::<P>().unwrap_or_default() {
         let opened = unsafe {
             boot::open_protocol::<P>(
                 OpenProtocolParams {
@@ -37,17 +39,21 @@ fn open_shared<P: uefi::proto::ProtocolPointer + ?Sized>() -> Option<ScopedProto
             )
         };
         if let Ok(p) = opened {
-            return Some(p);
+            out.push(p);
         }
     }
-    None
+    out
 }
 
-struct Log {
+fn open_first<P: uefi::proto::ProtocolPointer + ?Sized>() -> Option<ScopedProtocol<P>> {
+    open_all::<P>().into_iter().next()
+}
+
+struct SerialLog {
     serial: Option<ScopedProtocol<Serial>>,
 }
 
-impl Log {
+impl LogSink for SerialLog {
     fn line(&mut self, s: &str) {
         if let Some(sp) = self.serial.as_mut() {
             let _ = sp.write(s.as_bytes());
@@ -56,26 +62,28 @@ impl Log {
     }
 }
 
-struct Clock {
+struct TscTicks {
     per_ms: u64,
 }
 
-impl Clock {
-    fn calibrate() -> Clock {
+impl TscTicks {
+    fn calibrate() -> TscTicks {
         let a = unsafe { _rdtsc() };
         boot::stall(Duration::from_millis(50));
         let b = unsafe { _rdtsc() };
-        Clock {
+        TscTicks {
             per_ms: ((b - a) / 50).max(1),
         }
     }
+}
 
+impl Ticks for TscTicks {
     fn now(&self) -> u64 {
         unsafe { _rdtsc() }
     }
 
-    fn ms(&self, from: u64) -> f32 {
-        (self.now().saturating_sub(from)) as f32 / self.per_ms as f32
+    fn per_ms(&self) -> u64 {
+        self.per_ms
     }
 }
 
@@ -119,7 +127,9 @@ fn describe(f: ModeFormat) -> String {
     match f {
         ModeFormat::Rgb => "rgb".into(),
         ModeFormat::Bgr => "bgr".into(),
-        ModeFormat::Bitmask { red, green, blue } => format!("bitmask r={red:#x} g={green:#x} b={blue:#x}"),
+        ModeFormat::Bitmask { red, green, blue } => {
+            format!("bitmask r={red:#x} g={green:#x} b={blue:#x}")
+        }
         ModeFormat::BltOnly => "blt-only".into(),
     }
 }
@@ -157,17 +167,32 @@ fn mode_infos(gop: &GraphicsOutput) -> (Vec<Mode>, Vec<ModeInfo>) {
     (modes, infos)
 }
 
-enum Keys {
-    Ex(ScopedProtocol<InputEx>),
-    Plain(Option<ScopedProtocol<Input>>),
+struct BltSink<'a> {
+    gop: &'a mut GraphicsOutput,
 }
 
-struct Pointers {
-    abs: Option<ScopedProtocol<AbsolutePointer>>,
-    rel: Option<ScopedProtocol<Pointer>>,
-    x: f32,
-    y: f32,
-    left: bool,
+impl FrameSink for BltSink<'_> {
+    fn write(&mut self, pixels: &[u32], x: usize, y: usize, w: usize, h: usize) {
+        let blt: &[BltPixel] = unsafe {
+            core::slice::from_raw_parts(pixels.as_ptr().cast::<BltPixel>(), pixels.len())
+        };
+        let _ = self.gop.blt(BltOp::BufferToVideo {
+            buffer: blt,
+            src: BltRegion::Full,
+            dest: (x, y),
+            dims: (w, h),
+        });
+    }
+}
+
+enum Keys {
+    Ex(ScopedProtocol<InputEx>),
+    Plain(ScopedProtocol<Input>),
+    Console,
+}
+
+struct FirmwareKeys {
+    keys: Keys,
 }
 
 fn key_events(k: Key, mods: Mods, in_field: bool, out: &mut Vec<Event>) {
@@ -205,123 +230,110 @@ fn key_events(k: Key, mods: Mods, in_field: bool, out: &mut Vec<Event>) {
     }
 }
 
-fn poll_keys(keys: &mut Keys, in_field: bool, out: &mut Vec<Event>, log: &mut Log) {
-    for _ in 0..32 {
-        match keys {
-            Keys::Ex(ex) => match ex.read_key() {
-                Ok(Some(kd)) => {
-                    let sh = kd.key_state.key_shift_state.unwrap_or(KeyShiftState::empty());
-                    let mods = Mods {
-                        shift: sh.intersects(KeyShiftState::LEFT_SHIFT | KeyShiftState::RIGHT_SHIFT),
-                        ctrl: sh.intersects(KeyShiftState::LEFT_CONTROL | KeyShiftState::RIGHT_CONTROL),
-                        alt: sh.intersects(KeyShiftState::LEFT_ALT | KeyShiftState::RIGHT_ALT),
-                    };
-                    log.line(&format!("key {:?}", kd.key));
-                    key_events(kd.key, mods, in_field, out);
-                }
-                _ => return,
-            },
-            Keys::Plain(Some(i)) => match i.read_key() {
-                Ok(Some(k)) => {
-                    log.line(&format!("key {k:?}"));
-                    key_events(k, Mods::default(), in_field, out);
-                }
-                _ => return,
-            },
-            Keys::Plain(None) => {
-                let k = system::with_stdin(|i| i.read_key().ok().flatten());
-                match k {
-                    Some(k) => {
-                        log.line(&format!("key {k:?}"));
-                        key_events(k, Mods::default(), in_field, out);
+impl KeySource for FirmwareKeys {
+    fn poll(&mut self, in_field: bool, out: &mut Vec<Event>) {
+        for _ in 0..32 {
+            let got = match &mut self.keys {
+                Keys::Ex(ex) => match ex.read_key() {
+                    Ok(Some(kd)) => {
+                        let sh = kd
+                            .key_state
+                            .key_shift_state
+                            .unwrap_or(KeyShiftState::empty());
+                        let mods = Mods {
+                            shift: sh
+                                .intersects(KeyShiftState::LEFT_SHIFT | KeyShiftState::RIGHT_SHIFT),
+                            ctrl: sh.intersects(
+                                KeyShiftState::LEFT_CONTROL | KeyShiftState::RIGHT_CONTROL,
+                            ),
+                            alt: sh.intersects(KeyShiftState::LEFT_ALT | KeyShiftState::RIGHT_ALT),
+                        };
+                        Some((kd.key, mods))
                     }
-                    None => return,
-                }
+                    _ => None,
+                },
+                Keys::Plain(i) => match i.read_key() {
+                    Ok(Some(k)) => Some((k, Mods::default())),
+                    _ => None,
+                },
+                Keys::Console => system::with_stdin(|i| i.read_key().ok().flatten())
+                    .map(|k| (k, Mods::default())),
+            };
+            match got {
+                Some((k, mods)) => key_events(k, mods, in_field, out),
+                None => return,
             }
         }
     }
 }
 
-fn poll_pointer(p: &mut Pointers, w: f32, h: f32, out: &mut Vec<Event>) -> bool {
-    let mut moved = false;
-    let mut left = p.left;
-    if let Some(a) = p.abs.as_mut() {
-        let m = *a.mode();
-        if let Ok(Some(s)) = a.read_state() {
-            let sx = (m.absolute_max_x.saturating_sub(m.absolute_min_x)).max(1) as f32;
-            let sy = (m.absolute_max_y.saturating_sub(m.absolute_min_y)).max(1) as f32;
-            p.x = (s.current_x.saturating_sub(m.absolute_min_x)) as f32 / sx * (w - 1.0);
-            p.y = (s.current_y.saturating_sub(m.absolute_min_y)) as f32 / sy * (h - 1.0);
-            left = s.active_buttons & 1 != 0;
-            moved = true;
-        }
-    } else if let Some(r) = p.rel.as_mut() {
-        let res = r.mode().resolution_x.max(1) as f32;
-        if let Ok(Some(s)) = r.read_state() {
-            p.x = (p.x + s.relative_movement_x as f32 / res * 4.0).clamp(0.0, w - 1.0);
-            p.y = (p.y + s.relative_movement_y as f32 / res * 4.0).clamp(0.0, h - 1.0);
-            left = s.left_button.into();
-            moved = true;
-        }
-    }
-    if moved {
-        out.push(Event::PointerMoved(Point { x: p.x, y: p.y }));
-        if left != p.left {
-            out.push(Event::PointerButton {
-                button: Button::Left,
-                down: left,
-            });
-            p.left = left;
-        }
-    }
-    moved
+struct FirmwarePointer {
+    abs: Vec<ScopedProtocol<AbsolutePointer>>,
+    rel: Vec<ScopedProtocol<Pointer>>,
+    x: f32,
+    y: f32,
+    left: bool,
+    present: bool,
 }
 
-fn write_direct(
-    gop: &mut GraphicsOutput,
-    stride: usize,
-    pixels: &[u32],
-    x: usize,
-    y: usize,
-    w: usize,
-) {
-    let mut fb = gop.frame_buffer();
-    let words = fb.size() / 4;
-    let base = fb.as_mut_ptr().cast::<u32>();
-    for (row, src) in pixels.chunks_exact(w).enumerate() {
-        let at = (y + row) * stride + x;
-        if at + w > words {
-            return;
+impl PointerSource for FirmwarePointer {
+    fn poll(&mut self, w: f32, h: f32, out: &mut Vec<Event>) -> Option<(f32, f32)> {
+        let mut moved = false;
+        let mut left = self.left;
+        for a in self.abs.iter_mut() {
+            let m = *a.mode();
+            if let Ok(Some(s)) = a.read_state() {
+                let sx = (m.absolute_max_x.saturating_sub(m.absolute_min_x)).max(1) as f32;
+                let sy = (m.absolute_max_y.saturating_sub(m.absolute_min_y)).max(1) as f32;
+                self.x = (s.current_x.saturating_sub(m.absolute_min_x)) as f32 / sx * (w - 1.0);
+                self.y = (s.current_y.saturating_sub(m.absolute_min_y)) as f32 / sy * (h - 1.0);
+                left = s.active_buttons & 1 != 0;
+                moved = true;
+            }
         }
-        for (i, v) in src.iter().enumerate() {
-            unsafe { base.add(at + i).write_volatile(*v) };
+        for r in self.rel.iter_mut() {
+            let res = r.mode().resolution_x.max(1) as f32;
+            if let Ok(Some(s)) = r.read_state() {
+                self.x = (self.x + s.relative_movement_x as f32 / res * 4.0).clamp(0.0, w - 1.0);
+                self.y = (self.y + s.relative_movement_y as f32 / res * 4.0).clamp(0.0, h - 1.0);
+                left = s.left_button.into();
+                moved = true;
+            }
+        }
+        if moved {
+            self.present = true;
+            out.push(Event::PointerMoved(Point {
+                x: self.x,
+                y: self.y,
+            }));
+            if left != self.left {
+                out.push(Event::PointerButton {
+                    button: Button::Left,
+                    down: left,
+                });
+                self.left = left;
+            }
+        }
+        if self.present {
+            Some((self.x, self.y))
+        } else {
+            None
         }
     }
-}
-
-fn write_blt(gop: &mut GraphicsOutput, pixels: &[u32], x: usize, y: usize, w: usize, h: usize) {
-    let blt: &[BltPixel] =
-        unsafe { core::slice::from_raw_parts(pixels.as_ptr().cast::<BltPixel>(), pixels.len()) };
-    let _ = gop.blt(BltOp::BufferToVideo {
-        buffer: blt,
-        src: BltRegion::Full,
-        dest: (x, y),
-        dims: (w, h),
-    });
 }
 
 #[entry]
 fn main() -> Status {
     uefi::helpers::init().unwrap();
-    let mut log = Log {
-        serial: open_shared::<Serial>(),
+    let mut log = SerialLog {
+        serial: open_first::<Serial>(),
     };
     log.line("glass demo: start");
     let conf = read_conf();
-    let clock = Clock::calibrate();
-    log.line(&format!("clock: {} ticks per ms", clock.per_ms));
+    let ticks = TscTicks::calibrate();
+    log.line(&format!("clock: {} ticks per ms", ticks.per_ms));
 
-    let Some(mut gop) = open_shared::<GraphicsOutput>() else {
+    let Some(mut gop) = open_first::<GraphicsOutput>() else {
         log.line("fatal: no graphics output protocol");
         boot::stall(Duration::from_secs(5));
         return Status::UNSUPPORTED;
@@ -366,10 +378,7 @@ fn main() -> Status {
         Route::Blt => PixelFormat::Bgr,
     };
     log.line(&format!(
-        "mode set: {}x{} stride {} route {} (rejected: {})",
-        w,
-        h,
-        stride,
+        "mode set: {w}x{h} stride {stride} route {} (rejected: {})",
         match &route {
             Route::Direct(_) => "direct volatile write",
             Route::Blt => "gop blt",
@@ -380,142 +389,102 @@ fn main() -> Status {
         }
     ));
 
-    let mut keys = match open_shared::<InputEx>() {
+    let keys = match open_first::<InputEx>() {
         Some(ex) => {
             log.line("keyboard: simple text input ex");
             Keys::Ex(ex)
         }
-        None => {
-            let plain = open_shared::<Input>();
-            log.line("keyboard: simple text input (ex not present)");
-            Keys::Plain(plain)
-        }
+        None => match open_first::<Input>() {
+            Some(i) => {
+                log.line("keyboard: simple text input (ex not present)");
+                Keys::Plain(i)
+            }
+            None => {
+                log.line("keyboard: console stdin (no text input protocol handle)");
+                Keys::Console
+            }
+        },
     };
-    let mut pointers = Pointers {
-        abs: open_shared::<AbsolutePointer>(),
-        rel: None,
+    let mut keys = FirmwareKeys { keys };
+    let mut pointer = FirmwarePointer {
+        abs: open_all::<AbsolutePointer>(),
+        rel: open_all::<Pointer>(),
         x: w as f32 / 2.0,
         y: h as f32 / 2.0,
         left: false,
+        present: false,
     };
-    if pointers.abs.is_none() {
-        pointers.rel = open_shared::<Pointer>();
+    for a in pointer.abs.iter_mut() {
+        let _ = a.reset(false);
+        let m = *a.mode();
+        log.line(&format!(
+            "absolute pointer: x {}..{} y {}..{}",
+            m.absolute_min_x, m.absolute_max_x, m.absolute_min_y, m.absolute_max_y
+        ));
+    }
+    for r in pointer.rel.iter_mut() {
+        let _ = r.reset(false);
     }
     log.line(&format!(
-        "pointer: {}",
-        if pointers.abs.is_some() {
-            "absolute"
-        } else if pointers.rel.is_some() {
-            "simple (relative)"
-        } else {
-            "none"
-        }
+        "pointer: {} absolute, {} simple",
+        pointer.abs.len(),
+        pointer.rel.len()
     ));
 
-    let mut soft = Soft::new(w, h, Quality::Low, uefi_demo::fonts());
-    let mut dash = Dashboard::new(w as f32, h as f32);
-    dash.strip = conf.strip;
-    dash.info = format!("{w}x{h} {}", match &route {
-        Route::Direct(_) => "direct",
-        Route::Blt => "blt",
-    });
-    let mut scratch: Vec<u32> = Vec::new();
-
-    let t0 = clock.now();
-    let full = alloc::vec![0x00203040u32; w * h];
-    if matches!(route, Route::Blt) {
-        write_blt(&mut gop, &full, 0, 0, w, h);
-    } else {
-        write_direct(&mut gop, stride, &full, 0, 0, w);
-    }
-    let full_ms = clock.ms(t0);
-    let (rw, rh) = (200.min(w), 100.min(h));
-    let rect = alloc::vec![0x00506070u32; rw * rh];
-    let t1 = clock.now();
-    if matches!(route, Route::Blt) {
-        write_blt(&mut gop, &rect, 0, 0, rw, rh);
-    } else {
-        write_direct(&mut gop, stride, &rect, 0, 0, rw);
-    }
-    let rect_ms = clock.ms(t1);
-    drop(full);
-    log.line(&format!(
-        "bench copy: full frame {w}x{h} {full_ms:.2} ms, dirty {rw}x{rh} {rect_ms:.3} ms"
-    ));
-
-    let start = clock.now();
-    let mut last = start;
-    let mut beat = start;
-    let mut frames_since = 0u32;
-    let mut draw_acc = 0.0f32;
-    let mut pack_acc = 0.0f32;
-    let mut copy_acc = 0.0f32;
-    let mut events: Vec<Event> = Vec::new();
-    loop {
-        let frame_start = clock.now();
-        let dt = (clock.ms(last) / 1000.0).min(0.1);
-        last = frame_start;
-        events.clear();
-        poll_keys(&mut keys, dash.in_field(), &mut events, &mut log);
-        poll_pointer(&mut pointers, w as f32, h as f32, &mut events);
-        if pointers.abs.is_some() || pointers.rel.is_some() {
-            dash.cursor = Some((pointers.x, pointers.y));
-        }
-        let t = clock.now();
-        let painter = dash.frame(&events, dt, &mut soft);
-        soft.render(&painter);
-        draw_acc += clock.ms(t);
-        if let Some(n) = dash.focus_log {
-            log.line(&format!("focus: {n}"));
-        }
-        if let Some(n) = dash.activated_log {
-            log.line(&format!("activated: {n}"));
-        }
-        let t = clock.now();
-        let dirty = soft.pack_dirty(format, &mut scratch);
-        pack_acc += clock.ms(t);
-        if let Some(r) = dirty {
-            let t = clock.now();
+    let cfg = RunConfig {
+        w,
+        h,
+        format,
+        info: format!(
+            "{w}x{h} {}",
             if matches!(route, Route::Blt) {
-                write_blt(&mut gop, &scratch, r.x as usize, r.y as usize, r.w as usize, r.h as usize);
+                "blt"
             } else {
-                write_direct(&mut gop, stride, &scratch, r.x as usize, r.y as usize, r.w as usize);
+                "direct"
             }
-            copy_acc += clock.ms(t);
+        ),
+        strip: conf.strip,
+        quit_after_secs: conf.quit_after,
+    };
+    match route {
+        Route::Blt => {
+            let mut sink = BltSink { gop: &mut gop };
+            bench_copy(&mut sink, &ticks, &mut log, w, h);
+            run(
+                Frame {
+                    sink: &mut sink,
+                    keys: &mut keys,
+                    pointer: &mut pointer,
+                    ticks: &ticks,
+                    log: &mut log,
+                },
+                cfg,
+                |ms| boot::stall(Duration::from_micros((ms * 1000.0) as u64)),
+            );
         }
-        frames_since += 1;
-        if clock.ms(beat) >= 1000.0 {
-            let n = frames_since.max(1) as f32;
-            log.line(&format!(
-                "heartbeat: frames {} fps {:.1} draw {:.2} ms pack {:.2} ms copy {:.2} ms focus {} graph {:.1} text '{}'",
-                dash.frames,
-                frames_since as f32 * 1000.0 / clock.ms(beat),
-                draw_acc / n,
-                pack_acc / n,
-                copy_acc / n,
-                dash.ui.focus().map(control_name).unwrap_or("none"),
-                dash.latest(),
-                dash.field_text()
-            ));
-            beat = clock.now();
-            frames_since = 0;
-            draw_acc = 0.0;
-            pack_acc = 0.0;
-            copy_acc = 0.0;
-        }
-        if dash.quit {
-            log.line("quit requested, returning to firmware");
-            break;
-        }
-        if let Some(s) = conf.quit_after {
-            if clock.ms(start) >= s as f32 * 1000.0 {
-                log.line("quit_after reached, returning to firmware");
-                break;
-            }
-        }
-        let spent = clock.ms(frame_start);
-        if spent < 16.0 {
-            boot::stall(Duration::from_micros(((16.0 - spent) * 1000.0) as u64));
+        Route::Direct(_) => {
+            let mut fb = gop.frame_buffer();
+            let info = FbInfo {
+                base: fb.as_mut_ptr().cast::<u32>(),
+                size_bytes: fb.size(),
+                stride,
+                w,
+                h,
+                format,
+            };
+            let mut sink = DirectSink::new(info);
+            bench_copy(&mut sink, &ticks, &mut log, w, h);
+            run(
+                Frame {
+                    sink: &mut sink,
+                    keys: &mut keys,
+                    pointer: &mut pointer,
+                    ticks: &ticks,
+                    log: &mut log,
+                },
+                cfg,
+                |ms| boot::stall(Duration::from_micros((ms * 1000.0) as u64)),
+            );
         }
     }
     system::with_stdout(|o| {

@@ -8,10 +8,8 @@ use glass_bench_core::geom::Rect;
 
 use crate::gpu_timer::{GpuTimer, PassTime};
 use crate::hole::HoleLayer;
-use glass_bench_paint::{
-    Instance, Item, Painter, Quality, QualityProfile, TextItem, TextureId,
-};
 use crate::text::TextEngine;
+use glass_bench_paint::{Instance, Item, Painter, Quality, QualityProfile, TextItem, TextureId};
 
 pub const SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 

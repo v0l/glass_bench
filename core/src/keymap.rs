@@ -1,5 +1,5 @@
-use crate::prelude::*;
 use crate::input::KeyName;
+use crate::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemoteButton {

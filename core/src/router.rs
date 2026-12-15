@@ -1,8 +1,8 @@
-use crate::prelude::*;
 use crate::focus::{Key, Nav};
 use crate::geom::Rect;
 use crate::input::{Command, Point};
 use crate::nav::{BackOutcome, NavStack};
+use crate::prelude::*;
 use crate::scroll::{FocusVia, ScrollConfig, ScrollSnapshot, ScrollSource, Scroller, TimedGlide};
 use crate::text_field::{Edit, TextField};
 use crate::text_focus::TextFocus;

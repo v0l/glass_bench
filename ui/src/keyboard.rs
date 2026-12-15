@@ -1,6 +1,6 @@
-use glass_bench_core::prelude::*;
 use glass_bench_core::Rect;
 use glass_bench_core::keyboard::{Cell, Keyboard};
+use glass_bench_core::prelude::*;
 use glass_bench_core::router::Hits;
 use glass_bench_paint::{Painter, TextAlign, TextStyle};
 

@@ -179,7 +179,10 @@ mod tests {
 
     #[test]
     fn a_named_size_wins_and_a_missing_one_falls_back_with_a_note() {
-        let modes = vec![m(0, 1024, 768, ModeFormat::Bgr), m(1, 1920, 1080, ModeFormat::Bgr)];
+        let modes = vec![
+            m(0, 1024, 768, ModeFormat::Bgr),
+            m(1, 1920, 1080, ModeFormat::Bgr),
+        ];
         let p = choose(&modes, &Wanted::Size(1024, 768));
         assert_eq!(p.chosen.unwrap().0.index, 0);
         let p = choose(&modes, &Wanted::Size(800, 600));

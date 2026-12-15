@@ -1,7 +1,7 @@
-use glass_bench_core::prelude::*;
 use glass_bench_core::Scale;
 use glass_bench_core::input::{Button, Event, Ime, KeyName, Mods, Point};
 use glass_bench_core::nav::NavStack;
+use glass_bench_core::prelude::*;
 
 use crate::id::Id;
 use crate::layout::FixedMeasure;

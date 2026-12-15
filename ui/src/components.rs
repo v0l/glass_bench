@@ -1,11 +1,11 @@
-use glass_bench_core::prelude::*;
 use alloc::collections::BTreeMap;
+use glass_bench_core::prelude::*;
 
 use glass_bench_core::Color;
 use glass_bench_core::Rect;
 use glass_bench_core::focus::{Focus, FocusGrid};
 use glass_bench_core::motion::{Spring, SpringConfig, curve, spring_cfg, time};
-use glass_bench_paint::{Painter, TextMeasurer, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
 
 use crate::theme::{Skin, Theme, corner};
 

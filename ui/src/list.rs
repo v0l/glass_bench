@@ -1,5 +1,5 @@
-use glass_bench_core::prelude::*;
 use core::ops::Range;
+use glass_bench_core::prelude::*;
 
 use glass_bench_core::Color;
 use glass_bench_core::Rect;

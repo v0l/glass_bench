@@ -3,15 +3,15 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use glass_bench_core::Rect;
+use glass_bench_core::Scale;
 use glass_bench_core::input::{Button, Event, Point};
 use glass_bench_core::nav::NavStack;
 use glass_bench_core::samples::SampleRing;
 use glass_bench_paint::{Painter, TextMeasurer};
-use glass_bench_ui::{ChartData, ChartKind, Skin, backdrop_gradient, bar_chart, chart_layout, line_chart};
-use glass_bench_widgets::{
-    Align, BackKind, Id, Look, Query, Responses, Role, Space, Tree, Ui,
+use glass_bench_ui::{
+    ChartData, ChartKind, Skin, backdrop_gradient, bar_chart, chart_layout, line_chart,
 };
-use glass_bench_core::Scale;
+use glass_bench_widgets::{Align, BackKind, Id, Look, Query, Responses, Role, Space, Tree, Ui};
 
 pub const SAMPLES: usize = 96;
 pub const SAMPLE_SECS: f32 = 0.1;
@@ -171,6 +171,7 @@ impl Dashboard {
         let mut reset = false;
         let mut quit = false;
         let mut activated: Option<&'static str> = None;
+        let chart_h = (self.ui.scale.height_dp - 300.0).max(120.0);
         let mut build = |t: &mut Tree, r: &Responses, q: &Query| {
             if r.clicked(PAUSE) {
                 paused_next = !paused_next;
@@ -194,9 +195,9 @@ impl Dashboard {
             t.label(&info).role(Role::Hint);
             t.label(&format!("{:.0} %", latest)).role(Role::Display);
             t.end();
-            t.row().gap(Space::Md).flex(1.0).align(Align::Stretch);
-            t.custom(LINE, 0.0, 0.0).flex(2.0);
-            t.custom(BARS_ID, 0.0, 0.0).flex(1.0);
+            t.row().gap(Space::Md).align(Align::Stretch);
+            t.custom(LINE, 0.0, chart_h).flex(2.0);
+            t.custom(BARS_ID, 0.0, chart_h).flex(1.0);
             t.end();
             t.row().gap(Space::Sm).align(Align::Center);
             t.button(PAUSE, if paused_next { "Resume" } else { "Pause" });
@@ -267,10 +268,16 @@ impl Dashboard {
         }
         p.pop_transform();
         if self.strip {
-            let colours = [0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 0x00ffff, 0xff00ff, 0xffffff, 0x808080];
+            let colours = [
+                0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 0x00ffff, 0xff00ff, 0xffffff, 0x808080,
+            ];
             let bw = w / colours.len() as f32;
             for (i, c) in colours.iter().enumerate() {
-                p.fill(Rect::new(i as f32 * bw, h - 14.0, bw, 14.0), 0.0, glass_bench_core::Color::hex(*c));
+                p.fill(
+                    Rect::new(i as f32 * bw, h - 14.0, bw, 14.0),
+                    0.0,
+                    glass_bench_core::Color::hex(*c),
+                );
             }
         }
         if let Some((x, y)) = self.cursor {

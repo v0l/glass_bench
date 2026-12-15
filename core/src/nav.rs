@@ -1,5 +1,5 @@
-use crate::prelude::*;
 use crate::focus::Focus;
+use crate::prelude::*;
 use crate::scroll::ScrollSnapshot;
 use crate::text_focus::TextFocus;
 

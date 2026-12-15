@@ -1,5 +1,5 @@
-use crate::prelude::*;
 use crate::input::Point;
+use crate::prelude::*;
 use crate::scale::{EDGE_SWIPE_DP, EDGE_SWIPE_TRAVEL_DP, Scale};
 use crate::scroll::Axis;
 

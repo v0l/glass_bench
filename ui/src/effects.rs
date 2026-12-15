@@ -1,5 +1,5 @@
-use glass_bench_core::prelude::*;
 use glass_bench_core::Color;
+use glass_bench_core::prelude::*;
 use glass_bench_paint::{Painter, Quality};
 
 pub const STACK_MAX: usize = 6;

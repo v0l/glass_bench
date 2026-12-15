@@ -5,8 +5,18 @@ use uefi_demo::dashboard::*;
 
 fn key(k: KeyName) -> [Event; 2] {
     [
-        Event::Key { key: k, down: true, mods: Mods::default(), repeat: false },
-        Event::Key { key: k, down: false, mods: Mods::default(), repeat: false },
+        Event::Key {
+            key: k,
+            down: true,
+            mods: Mods::default(),
+            repeat: false,
+        },
+        Event::Key {
+            key: k,
+            down: false,
+            mods: Mods::default(),
+            repeat: false,
+        },
     ]
 }
 
@@ -85,9 +95,19 @@ fn a_click_on_quit_and_escape_both_end_the_demo() {
 
 #[test]
 fn it_lays_out_at_every_size_without_blank_frames() {
-    for (w, h) in [(800, 600), (1024, 768), (1280, 800), (1920, 1080), (390, 844)] {
+    for (w, h) in [
+        (800, 600),
+        (1024, 768),
+        (1280, 800),
+        (1920, 1080),
+        (390, 844),
+    ] {
         let (_, soft) = boot(w, h);
-        let lit = soft.rgba().chunks_exact(4).filter(|p| p[0] > 40 || p[1] > 40 || p[2] > 40).count();
+        let lit = soft
+            .rgba()
+            .chunks_exact(4)
+            .filter(|p| p[0] > 40 || p[1] > 40 || p[2] > 40)
+            .count();
         assert!(lit > w * h / 50, "{w}x{h} lit {lit}");
     }
 }

@@ -260,12 +260,10 @@ impl Soft {
                 [(y * self.w + r.x as usize) * 4..(y * self.w + (r.x + r.w) as usize) * 4];
             let px = src.as_chunks::<4>().0.iter();
             match format {
-                PixelFormat::Rgb => scratch.extend(
-                    px.map(|s| s[0] as u32 | (s[1] as u32) << 8 | (s[2] as u32) << 16),
-                ),
-                PixelFormat::Bgr => scratch.extend(
-                    px.map(|s| s[2] as u32 | (s[1] as u32) << 8 | (s[0] as u32) << 16),
-                ),
+                PixelFormat::Rgb => scratch
+                    .extend(px.map(|s| s[0] as u32 | (s[1] as u32) << 8 | (s[2] as u32) << 16)),
+                PixelFormat::Bgr => scratch
+                    .extend(px.map(|s| s[2] as u32 | (s[1] as u32) << 8 | (s[0] as u32) << 16)),
                 PixelFormat::Bitmask { .. } => {
                     scratch.extend(px.map(|s| format.pack(s[0], s[1], s[2])))
                 }

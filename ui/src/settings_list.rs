@@ -1,7 +1,7 @@
-use glass_bench_core::prelude::*;
 use glass_bench_core::Rect;
 use glass_bench_core::focus::Key;
 use glass_bench_core::nav::{BackOutcome, NavStack};
+use glass_bench_core::prelude::*;
 use glass_bench_core::router::Hits;
 use glass_bench_core::scroll::{Axis, FocusVia};
 use glass_bench_core::settings::{

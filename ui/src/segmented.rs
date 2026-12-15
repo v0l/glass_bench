@@ -1,8 +1,8 @@
-use glass_bench_core::prelude::*;
 use glass_bench_core::Rect;
 use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
 use glass_bench_core::input::Command;
 use glass_bench_core::motion::{Spring, SpringConfig};
+use glass_bench_core::prelude::*;
 use glass_bench_paint::{Painter, TextMeasurer, TextStyle};
 
 use crate::components::pill_focus;
