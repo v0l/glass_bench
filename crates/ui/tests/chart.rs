@@ -51,6 +51,50 @@ fn axis_picks_round_ticks_that_cover_the_data() {
 }
 
 #[test]
+fn a_tight_axis_hugs_the_data_instead_of_reaching_down_to_zero() {
+    let a = ChartAxis::fit_tight(&[2600.0, 2640.0, 2620.0], 4);
+    assert!(a.lo > 2000.0, "{a:?}");
+    assert!(a.lo <= 2600.0 && a.hi >= 2640.0, "{a:?}");
+    assert!(a.hi - a.lo <= 200.0, "{a:?}");
+    let hot = ChartAxis::fit_tight(&[88.0, 90.0, 93.0], 4);
+    assert!(hot.lo >= 80.0 && hot.lo <= 88.0 && hot.hi >= 93.0 && hot.hi <= 100.0, "{hot:?}");
+    let plain = ChartAxis::fit(&[88.0, 90.0, 93.0], 4);
+    assert_eq!(plain.lo, 0.0);
+}
+
+#[test]
+fn a_tight_axis_is_safe_for_empty_flat_single_negative_and_non_finite_data() {
+    for v in [&[][..], &[0.0][..], &[5.0, 5.0][..], &[2616.0, 2616.0, 2616.0][..], &[-40.0, -35.0][..], &[f32::NAN, 2.0][..], &[f32::INFINITY, 1.0][..]] {
+        let a = ChartAxis::fit_tight(v, 4);
+        assert!(a.hi > a.lo && a.step > 0.0 && a.lo.is_finite() && a.hi.is_finite(), "{v:?} {a:?}");
+        assert!(a.ticks().len() >= 2, "{v:?}");
+        for x in v.iter().filter(|x| x.is_finite()) {
+            assert!(*x >= a.lo && *x <= a.hi, "{x} outside {a:?}");
+        }
+    }
+}
+
+#[test]
+fn a_flat_series_sits_in_the_middle_of_a_tight_axis_not_on_an_edge() {
+    let a = ChartAxis::fit_tight(&[2616.0, 2616.0], 4);
+    let f = a.fraction(2616.0);
+    assert!((0.25..=0.75).contains(&f), "{f}");
+}
+
+#[test]
+fn chart_data_asks_for_a_tight_axis_only_when_told_and_the_layout_follows() {
+    let v = [88.0f32, 90.0, 93.0];
+    let none: [&str; 0] = [];
+    let th = Theme::cinema();
+    let loose = chart_layout(&th, ChartKind::Line, &ChartData::new(&v, &none), area(1280.0));
+    let tight = chart_layout(&th, ChartKind::Line, &ChartData::new(&v, &none).tight(), area(1280.0));
+    let spread = |l: &ChartLayout| l.points.iter().map(|p| p.1).fold(f32::MIN, f32::max) - l.points.iter().map(|p| p.1).fold(f32::MAX, f32::min);
+    assert!(spread(&tight) > spread(&loose) * 3.0, "tight {} loose {}", spread(&tight), spread(&loose));
+    assert!(tight.ticks.first().map(|t| t.0).unwrap_or(0.0) > 0.0);
+    assert_eq!(loose.ticks.first().map(|t| t.0), Some(0.0));
+}
+
+#[test]
 fn axis_is_safe_for_empty_flat_and_non_finite_data() {
     for v in [&[][..], &[0.0][..], &[5.0, 5.0][..], &[f32::NAN, 2.0][..]] {
         let a = ChartAxis::fit(v, 4);

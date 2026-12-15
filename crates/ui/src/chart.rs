@@ -18,11 +18,17 @@ pub enum ChartKind {
 pub struct ChartData<'a> {
     pub values: &'a [f32],
     pub labels: &'a [&'a str],
+    pub tight: bool,
 }
 
 impl<'a> ChartData<'a> {
     pub fn new(values: &'a [f32], labels: &'a [&'a str]) -> Self {
-        Self { values, labels }
+        Self { values, labels, tight: false }
+    }
+
+    pub fn tight(mut self) -> Self {
+        self.tight = true;
+        self
     }
 
     fn label(&self, i: usize) -> &'a str {
@@ -38,6 +44,38 @@ pub struct ChartAxis {
 }
 
 impl ChartAxis {
+    pub fn fit_tight(values: &[f32], target_ticks: usize) -> ChartAxis {
+        let mut lo = f32::MAX;
+        let mut hi = f32::MIN;
+        for v in values.iter().copied().filter(|v| v.is_finite()) {
+            lo = lo.min(v);
+            hi = hi.max(v);
+        }
+        if lo > hi {
+            return ChartAxis::fit(values, target_ticks);
+        }
+        let span = hi - lo;
+        let pad = if span > 0.0 { span * 0.15 } else { (hi.abs() * 0.05).max(1.0) };
+        let (lo, hi) = (lo - pad, hi + pad);
+        let rough = (hi - lo) as f64 / target_ticks.max(1) as f64;
+        let mag = 10f64.powf(rough.log10().floor());
+        let norm = rough / mag;
+        let nice = [1.0, 2.0, 2.5, 5.0, 10.0]
+            .into_iter()
+            .find(|n| *n >= norm - 1e-9)
+            .unwrap_or(10.0);
+        let step = (nice * mag) as f32;
+        let mut lo = (lo / step).floor() * step;
+        let mut hi = (hi / step).ceil() * step;
+        if hi <= lo {
+            hi = lo + step;
+        }
+        if lo == hi {
+            lo -= step;
+        }
+        ChartAxis { lo, hi, step }
+    }
+
     pub fn fit(values: &[f32], target_ticks: usize) -> ChartAxis {
         let finite = values.iter().copied().filter(|v| v.is_finite());
         let (mut lo, mut hi) = finite.fold((0.0f32, 0.0f32), |(a, b), v| (a.min(v), b.max(v)));
@@ -145,7 +183,11 @@ pub fn chart_layout(theme: &Theme, kind: ChartKind, data: &ChartData, area: Rect
     let axis_h = axis_size * ts.line_height;
     let header_h = value_size * ts.line_height + t.gap;
     let footer_h = axis_h + t.gap;
-    let axis = ChartAxis::fit(data.values, t.target_ticks);
+    let axis = if data.tight {
+        ChartAxis::fit_tight(data.values, t.target_ticks)
+    } else {
+        ChartAxis::fit(data.values, t.target_ticks)
+    };
     let ticks_v = axis.ticks();
     let y_w = ticks_v
         .iter()
