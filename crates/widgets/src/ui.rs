@@ -333,6 +333,7 @@ impl Ui {
 
     pub fn set_focus(&mut self, id: Id) {
         self.focus = Some(id);
+        self.focus_row = self.find_node(id).and_then(|i| self.row_of(i));
     }
 
     pub fn set_pointer_override(&mut self, on: Option<bool>) {
@@ -1474,6 +1475,13 @@ impl Ui {
 
     fn grid_move(&mut self, from: u32, k: Key) {
         let mut cells = self.focusables();
+        if matches!(k, Key::Up | Key::Down) {
+            let at = self.tree.nodes[from as usize].rect;
+            cells.retain(|&c| {
+                let r = self.tree.nodes[c as usize].rect;
+                c == from || (r.x < at.right() && at.x < r.right())
+            });
+        }
         cells.sort_by(|&a, &b| {
             let (ra, rb) = (
                 self.tree.nodes[a as usize].rect,
