@@ -37,6 +37,14 @@ impl PixelFormat {
         }
     }
 
+    pub fn unpack(self, v: u32) -> (u8, u8, u8) {
+        match self {
+            PixelFormat::Rgb => ((v & 0xff) as u8, ((v >> 8) & 0xff) as u8, ((v >> 16) & 0xff) as u8),
+            PixelFormat::Bgr => (((v >> 16) & 0xff) as u8, ((v >> 8) & 0xff) as u8, (v & 0xff) as u8),
+            PixelFormat::Bitmask { red, green, blue } => (extract(v, red), extract(v, green), extract(v, blue)),
+        }
+    }
+
     pub fn usable(self) -> bool {
         match self {
             PixelFormat::Bitmask { red, green, blue } => {
@@ -49,6 +57,20 @@ impl PixelFormat {
             }
             _ => true,
         }
+    }
+}
+
+fn extract(v: u32, mask: u32) -> u8 {
+    if mask == 0 {
+        return 0;
+    }
+    let shift = mask.trailing_zeros();
+    let bits = (mask >> shift).count_ones();
+    let raw = (v & mask) >> shift;
+    if bits >= 8 {
+        (raw >> (bits - 8)) as u8
+    } else {
+        ((raw * 255) / ((1u32 << bits) - 1)) as u8
     }
 }
 

@@ -296,6 +296,12 @@ pub struct Options {
     pub quit_after: Option<u64>,
 }
 
+pub struct Capture {
+    pub w: usize,
+    pub h: usize,
+    pub rgb: Vec<u8>,
+}
+
 pub struct Display {
     pub log: SerialLog,
     ticks: TscTicks,
@@ -446,6 +452,49 @@ pub fn route_name(route: &Route) -> &'static str {
 impl Display {
     pub fn route_name(&self) -> &'static str {
         route_name(&self.route)
+    }
+
+    pub fn capture(&mut self, step: usize) -> Option<Capture> {
+        let step = step.max(1);
+        let (w, h) = (self.w, self.h);
+        let (cw, ch) = (w.div_ceil(step), h.div_ceil(step));
+        let mut rgb = Vec::with_capacity(cw * ch * 3);
+        match self.route {
+            Route::Direct(_) => {
+                let mut fb = self.gop.frame_buffer();
+                let words = fb.size() / 4;
+                let base = fb.as_mut_ptr().cast::<u32>();
+                for y in (0..h).step_by(step) {
+                    for x in (0..w).step_by(step) {
+                        let at = y * self.stride + x;
+                        if at >= words {
+                            return None;
+                        }
+                        let v = unsafe { base.add(at).read_volatile() };
+                        let (r, g, b) = self.format.unpack(v);
+                        rgb.extend_from_slice(&[r, g, b]);
+                    }
+                }
+            }
+            Route::Blt => {
+                let mut line = alloc::vec![BltPixel::new(0, 0, 0); w];
+                for y in (0..h).step_by(step) {
+                    self.gop
+                        .blt(BltOp::VideoToBltBuffer {
+                            buffer: &mut line,
+                            src: (0, y),
+                            dest: BltRegion::Full,
+                            dims: (w, 1),
+                        })
+                        .ok()?;
+                    for x in (0..w).step_by(step) {
+                        let p = &line[x];
+                        rgb.extend_from_slice(&[p.red, p.green, p.blue]);
+                    }
+                }
+            }
+        }
+        Some(Capture { w: cw, h: ch, rgb })
     }
 
     pub fn blank(&mut self) {
