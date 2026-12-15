@@ -161,6 +161,7 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
 mod tests {
     use std::sync::Arc;
 
+    use glass_bench_core::prelude::*;
     use glass_bench_render::{Gpu, Renderer};
 
     use super::*;
