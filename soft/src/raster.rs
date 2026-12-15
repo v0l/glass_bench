@@ -100,6 +100,36 @@ fn span(lo: f32, hi: f32) -> (i32, i32) {
     (ceil(lo - 0.5) as i32, floor(hi - 0.5) as i32 + 1)
 }
 
+#[inline]
+fn fill_span(canvas: &mut Canvas, q: &Instance, y: i32, x0: i32, x1: i32, centre: (f32, f32)) {
+    let span_g = q.grad[0].abs() * q.rect[2] + q.grad[1].abs() * q.rect[3];
+    let py = y as f32 + 0.5;
+    let flat = span_g <= 0.0;
+    let step = if flat { 0.0 } else { q.grad[0] / span_g };
+    let raw0 = if flat {
+        0.0
+    } else {
+        ((x0 as f32 + 0.5 - centre.0) * q.grad[0] + (py - centre.1) * q.grad[1]) / span_g + 0.5
+    };
+    let row = (y * canvas.w) as usize * 4;
+    let dst = &mut canvas.px[row + x0 as usize * 4..row + x1 as usize * 4];
+    for (i, px) in dst.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let t = clamp01(raw0 + step * i as f32);
+        let a = q.c0[3] + (q.c1[3] - q.c0[3]) * t;
+        if a <= 0.0 {
+            continue;
+        }
+        let a = if a > 1.0 { 1.0 } else { a };
+        let inv = 1.0 - a;
+        for k in 0..3 {
+            let src = q.c0[k] + (q.c1[k] - q.c0[k]) * t;
+            let v = (src * a + px[k] as f32 * (1.0 / 255.0) * inv).clamp(0.0, 1.0);
+            px[k] = (v * 255.0 + 0.5) as u8;
+        }
+        px[3] = 255;
+    }
+}
+
 pub fn draw_quad(
     canvas: &mut Canvas,
     q: &Instance,
@@ -172,6 +202,12 @@ pub fn draw_quad(
             }
             let pxf = x as f32 + 0.5;
             let fast = fill_like && y >= fast_y0 && y < fast_y1 && x >= fast_x0 && x < fast_x1;
+            if fast && kind == KIND_FILL {
+                let end = fast_x1.min(bx1);
+                fill_span(canvas, q, y, x, end, (cx, cy));
+                x = end;
+                continue;
+            }
             let mut color = q.c0;
             let mut cov;
             let mut clip_cov = 1.0;
