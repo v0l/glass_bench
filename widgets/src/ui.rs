@@ -230,6 +230,7 @@ pub struct Ui {
     hovered: Id,
     pressed: Id,
     pointer: bool,
+    pointer_override: Option<bool>,
     anims: Vec<Anim>,
     cursor: usize,
     scrolls: Vec<ScrollEntry>,
@@ -294,6 +295,7 @@ impl Ui {
             hovered: Id::NONE,
             pressed: Id::NONE,
             pointer: false,
+            pointer_override: None,
             anims: Vec::new(),
             cursor: 0,
             scrolls: Vec::new(),
@@ -330,6 +332,13 @@ impl Ui {
 
     pub fn set_focus(&mut self, id: Id) {
         self.focus = Some(id);
+    }
+
+    pub fn set_pointer_override(&mut self, on: Option<bool>) {
+        self.pointer_override = on;
+        if let Some(v) = on {
+            self.pointer = v;
+        }
     }
 
     pub fn pointer_mode(&self) -> bool {
@@ -666,10 +675,10 @@ impl Ui {
         self.frame_no = self.frame_no.wrapping_add(1);
         self.clock += dt;
         self.info = FrameInfo::default();
-        self.pointer = matches!(
+        self.pointer = self.pointer_override.unwrap_or(matches!(
             self.input.device(),
             glass_bench_core::input::Device::Pointer
-        );
+        ));
         for e in &mut self.scrolls {
             e.sc.set_reduced(self.reduced);
             e.sc.step(dt);
@@ -2221,6 +2230,53 @@ impl Ui {
                     });
                 }
             }
+            crate::tree::GLYPH_MARK => {
+                let ink = if n.value >= 1.0 {
+                    Color::hex(n.value as u32)
+                } else {
+                    paper
+                };
+                let color = ink.alpha(n.alpha);
+                match crate::tree::Mark::of(n.count) {
+                    crate::tree::Mark::Lock => {
+                        self.ops.push(DrawOp::Fx(Cmd::Ring {
+                            rect: Rect::new(r.x + 3.0, r.y, 12.0, 14.0),
+                            radius: 6.0,
+                            width: 2.5,
+                            color,
+                        }));
+                        self.ops.push(DrawOp::Rect {
+                            rect: Rect::new(r.x, r.y + 8.0, 18.0, 14.0),
+                            radius: 3.0,
+                            color,
+                        });
+                    }
+                    crate::tree::Mark::Hd => {
+                        self.ops.push(DrawOp::Fx(Cmd::Ring {
+                            rect: Rect::new(r.x, r.y, 38.0, 24.0),
+                            radius: 7.0,
+                            width: 2.0,
+                            color,
+                        }));
+                        let st = TextStyle::new(16.0, 800, color)
+                            .width(38.0)
+                            .align(TextAlign::Center)
+                            .lines(1);
+                        self.text_op(r.x, r.y + 2.0, "HD", st);
+                    }
+                    crate::tree::Mark::Star => {
+                        let (cx, cy) = r.center();
+                        let rad = r.w.min(r.h) * 0.5;
+                        star_rows(cx, cy, rad, |rect| {
+                            self.ops.push(DrawOp::Rect {
+                                rect,
+                                radius: 0.0,
+                                color,
+                            })
+                        });
+                    }
+                }
+            }
             crate::tree::GLYPH_BUSY => {
                 let d = r.h.min(r.w / 3.0 * 0.7);
                 let slot = r.w / 3.0;
@@ -2372,6 +2428,33 @@ fn snap(v: f32, lo: f32, hi: f32, step: f32) -> f32 {
     }
     let k = ((v - lo) / step).round();
     (lo + k * step).clamp(lo, hi)
+}
+
+fn star_rows(cx: f32, cy: f32, r: f32, mut row: impl FnMut(Rect)) {
+    let pts: Vec<(f32, f32)> = (0..10)
+        .map(|i| {
+            let a = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / 5.0;
+            let rad = if i % 2 == 0 { r } else { r * 0.42 };
+            (cx + rad * a.cos(), cy + rad * a.sin())
+        })
+        .collect();
+    let step = 1.5;
+    let mut y = cy - r;
+    while y < cy + r * 0.82 {
+        let mut xs: Vec<f32> = Vec::new();
+        for i in 0..pts.len() {
+            let (x0, y0) = pts[i];
+            let (x1, y1) = pts[(i + 1) % pts.len()];
+            if (y0 <= y && y1 > y) || (y1 <= y && y0 > y) {
+                xs.push(x0 + (y - y0) / (y1 - y0) * (x1 - x0));
+            }
+        }
+        xs.sort_by(|a, b| a.total_cmp(b));
+        for pair in xs.chunks_exact(2) {
+            row(Rect::new(pair[0], y, pair[1] - pair[0], step + 0.3));
+        }
+        y += step;
+    }
 }
 
 pub fn replay_ops(ops: &[DrawOp], text: &str, p: &mut Painter, factor: f32) {

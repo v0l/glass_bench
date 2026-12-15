@@ -320,6 +320,11 @@ impl<'a> Layout<'a> {
                 crate::tree::GLYPH_DOT => (self.m.thumb * 0.5, self.m.thumb * 0.5),
                 crate::tree::GLYPH_METER => (self.m.thumb * 2.0, self.m.thumb),
                 crate::tree::GLYPH_BUSY => (self.m.thumb * 2.4, self.m.thumb * 0.6),
+                crate::tree::GLYPH_MARK => match crate::tree::Mark::of(n.count) {
+                    crate::tree::Mark::Lock => (18.0, 22.0),
+                    crate::tree::Mark::Hd => (38.0, 24.0),
+                    crate::tree::Mark::Star => (26.0, 26.0),
+                },
                 _ => (self.m.thumb * 1.4, self.m.thumb * 1.4),
             },
             Kind::Scroll => {

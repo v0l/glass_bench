@@ -35,7 +35,28 @@ pub const GLYPH_DOT: u32 = 1;
 pub const GLYPH_TILE: u32 = 2;
 pub const GLYPH_METER: u32 = 3;
 pub const GLYPH_BUSY: u32 = 4;
+pub const GLYPH_MARK: u32 = 5;
 pub const BUSY: f32 = -1.0;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    Lock,
+    Hd,
+    Star,
+}
+
+impl Mark {
+    pub fn index(self) -> u32 {
+        self as u32
+    }
+
+    pub fn of(i: u32) -> Mark {
+        match i {
+            0 => Mark::Lock,
+            1 => Mark::Hd,
+            _ => Mark::Star,
+        }
+    }
+}
 pub const METER_BARS: usize = 4;
 
 pub fn meter_lit(level: f32) -> usize {
@@ -632,6 +653,14 @@ impl Tree {
         let n = b.node();
         n.sel = GLYPH_TILE;
         n.text = r;
+        b
+    }
+
+    pub fn mark(&mut self, mark: Mark) -> B<'_> {
+        let mut b = self.push(Kind::Glyph);
+        let n = b.node();
+        n.sel = GLYPH_MARK;
+        n.count = mark.index();
         b
     }
 
