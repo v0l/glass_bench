@@ -1,3 +1,7 @@
+#![no_std]
+extern crate alloc;
+use alloc::vec::Vec;
+
 pub const FAMILY: &str = "Inter";
 
 pub const INTER: [&[u8]; 3] = [
