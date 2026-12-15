@@ -62,12 +62,23 @@ pub enum KeyName {
     F11,
     Info,
     DebugOverlay,
+    Play,
+    Pause,
+    PlayPause,
+    Stop,
+    Rewind,
+    FastForward,
+    ChannelUp,
+    ChannelDown,
+    Green,
+    Yellow,
+    Blue,
     Char(char),
     Other,
 }
 
 impl KeyName {
-    pub const NAMED: [KeyName; 17] = [
+    pub const NAMED: [KeyName; 28] = [
         KeyName::Up,
         KeyName::Down,
         KeyName::Left,
@@ -85,6 +96,17 @@ impl KeyName {
         KeyName::F11,
         KeyName::Info,
         KeyName::DebugOverlay,
+        KeyName::Play,
+        KeyName::Pause,
+        KeyName::PlayPause,
+        KeyName::Stop,
+        KeyName::Rewind,
+        KeyName::FastForward,
+        KeyName::ChannelUp,
+        KeyName::ChannelDown,
+        KeyName::Green,
+        KeyName::Yellow,
+        KeyName::Blue,
     ];
 
     pub const fn named_index(self) -> Option<usize> {
@@ -106,6 +128,17 @@ impl KeyName {
             KeyName::F11 => 14,
             KeyName::Info => 15,
             KeyName::DebugOverlay => 16,
+            KeyName::Play => 17,
+            KeyName::Pause => 18,
+            KeyName::PlayPause => 19,
+            KeyName::Stop => 20,
+            KeyName::Rewind => 21,
+            KeyName::FastForward => 22,
+            KeyName::ChannelUp => 23,
+            KeyName::ChannelDown => 24,
+            KeyName::Green => 25,
+            KeyName::Yellow => 26,
+            KeyName::Blue => 27,
             KeyName::Char(_) | KeyName::Other => return None,
         })
     }
@@ -193,6 +226,17 @@ pub enum Command {
     OpenSearch,
     ToggleInfo,
     ToggleDebugOverlay,
+    Play,
+    Pause,
+    PlayPause,
+    Stop,
+    Rewind,
+    FastForward,
+    ChannelUp,
+    ChannelDown,
+    Green,
+    Yellow,
+    Blue,
     Seek {
         fraction: f32,
         released: bool,
@@ -549,6 +593,17 @@ impl Input {
             KeyName::F11 => once(repeat, Command::Fullscreen),
             KeyName::Info => once(repeat, Command::ToggleInfo),
             KeyName::DebugOverlay => once(repeat, Command::ToggleDebugOverlay),
+            KeyName::Play => once(repeat, Command::Play),
+            KeyName::Pause => once(repeat, Command::Pause),
+            KeyName::PlayPause => once(repeat, Command::PlayPause),
+            KeyName::Stop => once(repeat, Command::Stop),
+            KeyName::Rewind => vec![Command::Rewind],
+            KeyName::FastForward => vec![Command::FastForward],
+            KeyName::ChannelUp => once(repeat, Command::ChannelUp),
+            KeyName::ChannelDown => once(repeat, Command::ChannelDown),
+            KeyName::Green => once(repeat, Command::Green),
+            KeyName::Yellow => once(repeat, Command::Yellow),
+            KeyName::Blue => once(repeat, Command::Blue),
             KeyName::Char('i') if !field && !mods.ctrl && !mods.alt => {
                 once(repeat, Command::ToggleInfo)
             }
