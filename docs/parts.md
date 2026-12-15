@@ -44,6 +44,9 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `input` | ui | text input component and measure trait | gallery.rs input_scene | tests/text_input.rs |
 | `keyboard` | ui | key layout, one key painter (`key`, `KeyTone`) and the board painter | gallery.rs keyboard_scene | tests/keyboard.rs |
 | `list` | ui | virtualised list, columns, scroll state, row hook with options to skip the row fill and bar, tile cell | gallery.rs list_scene | tests/list.rs |
+| `glyphs` | ui | outline glyphs for source and settings kinds (`Glyph`, `glyph`, `glyph_badge`, `skip_badge`) | common/parts.rs levels_scene | self |
+| `levels` | ui | signal bars, bar columns with a per column colour | common/parts.rs levels_scene | self |
+| `scene_parts` | ui | backdrop with radial glows, dimmed blurred backdrop, ink fade, cover image layers, themed text line | common/parts.rs levels_scene | self |
 | `key_hints` | ui | a row of key caps with labels, dropped from the end when the area is narrow | common/parts.rs key_hints_scene | tests/key_hints.rs |
 | `qr` | ui | QR code modules from text, painted as whole pixel cells on a white quiet zone | gallery.rs gallery | tests/qr.rs |
 | `scroll_view` | ui | clipped scroll area, fades, bar (`scroll_bar` and `bar_fade` for an app that paints its own content, `edge_fades`), scroll controller | gallery.rs scroll_scene | tests/scroll_nav.rs |
