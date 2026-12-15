@@ -23,6 +23,9 @@ pub trait Screen {
     fn next_wake(&self) -> Option<f32> {
         Some(0.0)
     }
+    fn take_repaint(&mut self) -> bool {
+        false
+    }
 }
 
 pub struct RunConfig {
@@ -149,7 +152,7 @@ impl Stepper {
         let cursor = io
             .pointer
             .poll(self.cfg.w as f32, self.cfg.h as f32, &mut self.events);
-        if !self.events.is_empty() || cursor != self.cursor {
+        if !self.events.is_empty() || cursor != self.cursor || screen.take_repaint() {
             self.repaint.request();
         }
         self.cursor = cursor;

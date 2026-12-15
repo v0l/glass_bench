@@ -111,6 +111,7 @@ impl Screen for Counting {
 struct Still {
     frames: u32,
     wake: Option<f32>,
+    changed: bool,
 }
 
 impl Screen for Still {
@@ -139,6 +140,10 @@ impl Screen for Still {
 
     fn next_wake(&self) -> Option<f32> {
         self.wake
+    }
+
+    fn take_repaint(&mut self) -> bool {
+        core::mem::replace(&mut self.changed, false)
     }
 }
 
@@ -235,6 +240,7 @@ fn the_overlay_repaints_a_still_screen_once_a_second_and_no_more() {
     let mut screen = Still {
         frames: 0,
         wake: None,
+        changed: false,
     };
     let mut stepper = Stepper::new(config(), &clock);
     let mut io = Io {
@@ -275,6 +281,38 @@ fn the_overlay_repaints_a_still_screen_once_a_second_and_no_more() {
 }
 
 #[test]
+fn a_screen_that_reports_a_change_is_drawn_once_without_input() {
+    let clock = Clock::new(1000);
+    let mut sink = Sink::default();
+    let mut keys = Keys::default();
+    let mut pointer = NoPointer;
+    let mut log = Log::default();
+    let mut screen = Still {
+        frames: 0,
+        wake: None,
+        changed: false,
+    };
+    let mut stepper = Stepper::new(config(), &clock);
+    stepper.overlay = false;
+    let mut io = Io {
+        sink: &mut sink,
+        keys: &mut keys,
+        pointer: &mut pointer,
+        ticks: &clock,
+        log: &mut log,
+    };
+    for _ in 0..10 {
+        stepper.step(&mut screen, &mut io);
+    }
+    assert_eq!(screen.frames, 1);
+    screen.changed = true;
+    for _ in 0..10 {
+        stepper.step(&mut screen, &mut io);
+    }
+    assert_eq!(screen.frames, 2);
+}
+
+#[test]
 fn a_still_screen_draws_once_then_only_for_input_or_its_own_wake() {
     let clock = Clock::new(1000);
     let mut sink = Sink::default();
@@ -284,6 +322,7 @@ fn a_still_screen_draws_once_then_only_for_input_or_its_own_wake() {
     let mut screen = Still {
         frames: 0,
         wake: None,
+        changed: false,
     };
     let mut stepper = Stepper::new(config(), &clock);
     stepper.overlay = false;
