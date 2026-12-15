@@ -259,6 +259,23 @@ pub fn transport_scene(skin: &Skin, w: f32, h: f32) -> Painter {
         chip(&mut p, skin, r, state, skin.theme.accent);
         chip_label(&mut p, skin, r, label, 22.0, state);
     }
+    for (i, which) in glass_bench::ui::ICONS.into_iter().enumerate() {
+        let r = Rect::new(
+            pad + (i % 8) as f32 * 98.0,
+            h * 0.75 + 70.0 + (i / 8) as f32 * 62.0,
+            88.0,
+            56.0,
+        );
+        chip(&mut p, skin, r, ChipState::Rest, skin.theme.accent);
+        glass_bench::ui::icon(
+            &mut p,
+            r,
+            which,
+            "10",
+            skin.theme.type_scale.bold,
+            skin.paper(0.95),
+        );
+    }
     p
 }
 
