@@ -248,42 +248,48 @@ impl Soft {
         }
     }
 
+    pub fn pack_dirty(&mut self, format: PixelFormat, scratch: &mut Vec<u32>) -> Option<PixelRect> {
+        let rect = self.dirty();
+        self.stats.dirty = rect.unwrap_or_default();
+        self.stats.blitted_pixels = 0;
+        let r = rect?;
+        scratch.clear();
+        scratch.reserve((r.w * r.h) as usize);
+        for y in r.y as usize..(r.y + r.h) as usize {
+            let src = &self.back
+                [(y * self.w + r.x as usize) * 4..(y * self.w + (r.x + r.w) as usize) * 4];
+            let px = src.as_chunks::<4>().0.iter();
+            match format {
+                PixelFormat::Rgb => scratch.extend(
+                    px.map(|s| s[0] as u32 | (s[1] as u32) << 8 | (s[2] as u32) << 16),
+                ),
+                PixelFormat::Bgr => scratch.extend(
+                    px.map(|s| s[2] as u32 | (s[1] as u32) << 8 | (s[0] as u32) << 16),
+                ),
+                PixelFormat::Bitmask { .. } => {
+                    scratch.extend(px.map(|s| format.pack(s[0], s[1], s[2])))
+                }
+            }
+        }
+        self.stats.blitted_pixels = scratch.len();
+        let (front, back) = (&mut self.front, &self.back);
+        front.copy_from_slice(back);
+        self.first = false;
+        Some(r)
+    }
+
     pub fn present(
         &mut self,
         out: &mut [u32],
         stride_px: usize,
         format: PixelFormat,
     ) -> Option<PixelRect> {
-        let rect = self.dirty();
-        self.stats.dirty = rect.unwrap_or_default();
-        self.stats.blitted_pixels = 0;
-        let r = rect?;
-        for y in r.y as usize..(r.y + r.h) as usize {
-            let src = &self.back
-                [(y * self.w + r.x as usize) * 4..(y * self.w + (r.x + r.w) as usize) * 4];
-            let dst = &mut out[y * stride_px + r.x as usize..y * stride_px + (r.x + r.w) as usize];
-            match format {
-                PixelFormat::Rgb => {
-                    for (d, s) in dst.iter_mut().zip(src.as_chunks::<4>().0) {
-                        *d = s[0] as u32 | (s[1] as u32) << 8 | (s[2] as u32) << 16;
-                    }
-                }
-                PixelFormat::Bgr => {
-                    for (d, s) in dst.iter_mut().zip(src.as_chunks::<4>().0) {
-                        *d = s[2] as u32 | (s[1] as u32) << 8 | (s[0] as u32) << 16;
-                    }
-                }
-                PixelFormat::Bitmask { .. } => {
-                    for (d, s) in dst.iter_mut().zip(src.as_chunks::<4>().0) {
-                        *d = format.pack(s[0], s[1], s[2]);
-                    }
-                }
-            }
-            self.stats.blitted_pixels += r.w as usize;
+        let mut scratch = Vec::new();
+        let r = self.pack_dirty(format, &mut scratch)?;
+        for (row, src) in scratch.chunks_exact(r.w as usize).enumerate() {
+            let at = (r.y as usize + row) * stride_px + r.x as usize;
+            out[at..at + r.w as usize].copy_from_slice(src);
         }
-        let (front, back) = (&mut self.front, &self.back);
-        front.copy_from_slice(back);
-        self.first = false;
         Some(r)
     }
 

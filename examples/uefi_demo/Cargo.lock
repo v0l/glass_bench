@@ -1199,6 +1199,7 @@ dependencies = [
  "glass_bench_widgets",
  "libm",
  "uefi",
+ "uefi-raw",
 ]
 
 [[package]]

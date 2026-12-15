@@ -57,6 +57,8 @@ pub struct Dashboard {
     pub focus_log: Option<&'static str>,
     pub activated_log: Option<&'static str>,
     pub frames: u64,
+    pub info: String,
+    pub strip: bool,
 }
 
 pub fn signal(t: f32, rate: f32) -> f32 {
@@ -83,6 +85,8 @@ impl Dashboard {
             focus_log: None,
             activated_log: None,
             frames: 0,
+            info: String::new(),
+            strip: false,
         };
         d.fill_history();
         d
@@ -161,6 +165,7 @@ impl Dashboard {
         let paused = self.paused;
         let rate = self.rate;
         let latest = self.latest();
+        let info = self.info.clone();
         let mut paused_next = paused;
         let mut rate_next = rate;
         let mut reset = false;
@@ -186,6 +191,7 @@ impl Dashboard {
             t.col().gap(Space::Md).pad(Space::Lg).align(Align::Stretch);
             t.row().gap(Space::Md).align(Align::Center);
             t.label("Glass dashboard").role(Role::Title).flex(1.0);
+            t.label(&info).role(Role::Hint);
             t.label(&format!("{:.0} %", latest)).role(Role::Display);
             t.end();
             t.row().gap(Space::Md).flex(1.0).align(Align::Stretch);
@@ -260,11 +266,22 @@ impl Dashboard {
             bar_chart(&mut p, &skin, &l, &bar_data, None, 0.0);
         }
         p.pop_transform();
+        if self.strip {
+            let colours = [0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 0x00ffff, 0xff00ff, 0xffffff, 0x808080];
+            let bw = w / colours.len() as f32;
+            for (i, c) in colours.iter().enumerate() {
+                p.fill(Rect::new(i as f32 * bw, h - 14.0, bw, 14.0), 0.0, glass_bench_core::Color::hex(*c));
+            }
+        }
         if let Some((x, y)) = self.cursor {
             p.fill(Rect::new(x - 1.0, y - 9.0, 2.0, 18.0), 0.0, th.paper);
             p.fill(Rect::new(x - 9.0, y - 1.0, 18.0, 2.0), 0.0, th.paper);
         }
         p
+    }
+
+    pub fn in_field(&self) -> bool {
+        self.ui.focus() == Some(NAME)
     }
 
     pub fn field_text(&self) -> String {
