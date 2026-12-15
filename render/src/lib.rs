@@ -21,7 +21,8 @@ pub mod tonemap;
 
 pub use glass_bench_core::geom::{Color, Rect};
 pub use glass_bench_paint::{
-    Painter, Quality, QualityProfile, TextAlign, TextMetrics, TextStyle, TextureId, cover_uv,
+    Painter, Quality, QualityProfile, TextAlign, TextMeasurer, TextMetrics, TextStyle, TextureId,
+    cover_uv,
 };
 pub use gpu_timer::PassTime;
 pub use hole::hole_scissor;

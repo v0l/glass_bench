@@ -437,6 +437,35 @@ fn debug_overlay_key_toggles_the_overlay_once() {
 }
 
 #[test]
+fn media_and_colour_keys_become_commands_and_only_seek_keys_repeat() {
+    let pairs = [
+        (KeyName::Play, Command::Play),
+        (KeyName::Pause, Command::Pause),
+        (KeyName::PlayPause, Command::PlayPause),
+        (KeyName::Stop, Command::Stop),
+        (KeyName::Rewind, Command::Rewind),
+        (KeyName::FastForward, Command::FastForward),
+        (KeyName::ChannelUp, Command::ChannelUp),
+        (KeyName::ChannelDown, Command::ChannelDown),
+        (KeyName::Green, Command::Green),
+        (KeyName::Yellow, Command::Yellow),
+        (KeyName::Blue, Command::Blue),
+    ];
+    for (k, c) in pairs {
+        let mut i = kb();
+        assert_eq!(key(&mut i, k, Mods::default(), plain()), vec![c], "{k:?}");
+        let held = Event::Key {
+            key: k,
+            down: true,
+            mods: Mods::default(),
+            repeat: true,
+        };
+        let repeats = matches!(k, KeyName::Rewind | KeyName::FastForward);
+        assert_eq!(!i.handle(held, plain()).is_empty(), repeats, "{k:?} repeat");
+    }
+}
+
+#[test]
 fn named_keys_list_every_named_variant_in_order() {
     for (i, k) in KeyName::NAMED.iter().enumerate() {
         assert_eq!(k.named_index(), Some(i), "{k:?}");

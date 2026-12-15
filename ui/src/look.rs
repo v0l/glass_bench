@@ -1,5 +1,6 @@
 use glass_bench_core::prelude::*;
-use glass_bench_paint::Quality;
+use glass_bench_core::{Color, Rect};
+use glass_bench_paint::{Painter, Quality};
 
 use crate::effects::{Colors, Fx, Stack, SurfaceStyle, Tone};
 use crate::theme::Theme;
@@ -336,6 +337,103 @@ impl Look {
             paper: self.theme.paper,
             ink: self.theme.ink,
             accent: self.theme.accent,
+        }
+    }
+
+    pub fn paint_fx(&self, p: &mut Painter, rect: Rect, radius: f32, fx: &[Fx]) {
+        let stack = fx.iter().fold(Stack::new(), |s, f| s.with(*f));
+        crate::effects::paint_stack(
+            p,
+            &stack,
+            rect,
+            radius,
+            self.unit,
+            &self.colors(),
+            self.quality,
+        );
+    }
+
+    pub fn wash(&self, p: &mut Painter, rect: Rect, alpha: f32) {
+        self.paint_fx(
+            p,
+            rect,
+            0.0,
+            &[Fx::Fill {
+                tone: Tone::Ink,
+                a: alpha,
+            }],
+        );
+    }
+
+    pub fn drop_shadow(&self, p: &mut Painter, rect: Rect, radius: f32, blur: f32, dy: f32) {
+        self.paint_fx(
+            p,
+            rect,
+            radius,
+            &[Fx::Shadow {
+                tone: Tone::Black,
+                a: 0.5,
+                blur,
+                dx: 0.0,
+                dy,
+            }],
+        );
+    }
+
+    pub fn ring(&self, p: &mut Painter, rect: Rect, radius: f32, width: f32, color: Color) {
+        let look = Look {
+            theme: Theme {
+                accent: color,
+                ..self.theme
+            },
+            ..*self
+        };
+        look.paint_fx(
+            p,
+            rect,
+            radius,
+            &[Fx::Border {
+                tone: Tone::Accent,
+                w: width,
+                a: color.a,
+                grow: 0.0,
+            }],
+        );
+    }
+
+    pub fn fill(&self, p: &mut Painter, rect: Rect, radius: f32, tone: Tone, alpha: f32) {
+        self.paint_fx(p, rect, radius, &[Fx::Fill { tone, a: alpha }]);
+    }
+
+    pub fn glow(
+        &self,
+        p: &mut Painter,
+        rect: Rect,
+        radius: f32,
+        blur: f32,
+        tone: Tone,
+        alpha: f32,
+    ) {
+        self.paint_fx(
+            p,
+            rect,
+            radius,
+            &[Fx::Glow {
+                tone,
+                a: alpha,
+                blur,
+                grow: 0.0,
+            }],
+        );
+    }
+
+    pub fn with_accent(&self, accent: Color) -> Look {
+        Look {
+            theme: Theme {
+                accent,
+                ..self.theme
+            },
+            ..*self
         }
     }
 

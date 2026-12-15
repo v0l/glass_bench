@@ -5,13 +5,14 @@ use glass_bench::core::settings::{Category, Row, SettingsModel};
 use glass_bench::core::text_field::TextField;
 use glass_bench::render::{Painter, Renderer, TextStyle};
 use glass_bench::ui::{
-    CardArt, CardLook, ColumnWidth, Hint, ListMetrics, ListView, ScrollController, ScrollViewStyle,
-    Segment, SegmentedConfig, SegmentedState, SettingsView, SliderSpec, SliderState,
-    TextInputState, ToastConfig, ToastSpec, ToastStack, back_pill, back_pill_layout,
-    backdrop_gradient, card, dialog, dialog_layout, focus_key, hint_bar, hint_bar_layout, keyboard,
-    keyboard_layout, layout_segments, layout_toasts, list_view, measure_segments, measure_toasts,
-    panel, panel_frame_with, scroll_view, segmented_control, skeleton_row, slider, slider_layout,
-    text_input, text_input_layout, toast_stack,
+    BarColumns, CardArt, CardLook, ColumnWidth, GLYPHS, Glow, Hint, ListMetrics, ListView,
+    ScrollController, ScrollViewStyle, Segment, SegmentedConfig, SegmentedState, SettingsView,
+    SliderSpec, SliderState, TextInputState, ThemedText, ToastConfig, ToastSpec, ToastStack,
+    back_pill, back_pill_layout, backdrop_gradient, bar_columns, card, dialog, dialog_layout,
+    focus_key, glowing_backdrop, glyph_badge, hint_bar, hint_bar_layout, keyboard, keyboard_layout,
+    layout_segments, layout_toasts, list_view, measure_segments, measure_toasts, panel,
+    panel_frame_with, scroll_view, segmented_control, signal_bars, skeleton_row, slider,
+    slider_layout, text_input, text_input_layout, themed_text, toast_stack,
 };
 use glass_bench::{Rect, Scale, Skin};
 
@@ -351,6 +352,59 @@ pub fn key_hints_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter
     let area = Rect::new(0.0, 0.0, w, h);
     let layout = hint_bar_layout(r, skin, &hints, area, h - 92.0);
     hint_bar(&mut p, skin, &hints, &layout, 1.0);
+    p
+}
+
+pub fn levels_scene(_r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    glowing_backdrop(
+        &mut p,
+        Rect::new(0.0, 0.0, w, h),
+        th.ink,
+        th.accent.alpha(0.2),
+        160.0,
+        &[Glow {
+            rect: Rect::new(0.0, 0.0, w, h * 0.6),
+            color: th.accent.alpha(0.12),
+        }],
+    );
+    let tile = 72.0;
+    let cols = ((w - 48.0) / (tile + 16.0)).floor().max(1.0) as usize;
+    for (i, g) in GLYPHS.iter().enumerate() {
+        let x = 24.0 + (i % cols) as f32 * (tile + 16.0);
+        let y = 24.0 + (i / cols) as f32 * (tile + 16.0);
+        glyph_badge(&mut p, Rect::new(x, y, tile, tile), *g, th.accent, th.ink);
+    }
+    let rows = GLYPHS.len().div_ceil(cols) as f32;
+    let y = 24.0 + rows * (tile + 16.0) + 16.0;
+    signal_bars(&mut p, 24.0, y, 3, th.paper);
+    let fractions = [0.2, 0.5, 0.9, 0.6, 0.3, 0.7, 0.4, 0.8];
+    bar_columns(
+        &mut p,
+        Rect::new(120.0, y, (w - 144.0).min(300.0), 48.0),
+        &fractions,
+        BarColumns {
+            gap: 6.0,
+            radius: 3.0,
+            min_width: 2.0,
+        },
+        &mut |i| if i % 2 == 0 { th.paper } else { th.accent },
+    );
+    themed_text(
+        &mut p,
+        skin,
+        (24.0, y + 72.0),
+        "Levels and glyphs",
+        ThemedText {
+            size: 28.0,
+            weight: 500,
+            alpha: 0.8,
+            width: w - 48.0,
+            lines: 1,
+            align: glass_bench::render::TextAlign::Left,
+        },
+    );
     p
 }
 

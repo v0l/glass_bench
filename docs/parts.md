@@ -44,6 +44,9 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `input` | ui | text input component and measure trait | gallery.rs input_scene | tests/text_input.rs |
 | `keyboard` | ui | key layout, one key painter (`key`, `KeyTone`) and the board painter | gallery.rs keyboard_scene | tests/keyboard.rs |
 | `list` | ui | virtualised list, columns, scroll state, row hook with options to skip the row fill and bar, tile cell | gallery.rs list_scene | tests/list.rs |
+| `glyphs` | ui | outline glyphs for source and settings kinds (`Glyph`, `glyph`, `glyph_badge`, `skip_badge`) | common/parts.rs levels_scene | self |
+| `levels` | ui | signal bars, bar columns with a per column colour | common/parts.rs levels_scene | self |
+| `scene_parts` | ui | backdrop with radial glows, dimmed blurred backdrop, ink fade, cover image layers (`cover_layers`, one rounded `cover_image`), themed and coloured text lines, thumbnail inside a bubble | common/parts.rs levels_scene | self tests/scene_parts.rs |
 | `key_hints` | ui | a row of key caps with labels, dropped from the end when the area is narrow | common/parts.rs key_hints_scene | tests/key_hints.rs |
 | `qr` | ui | QR code modules from text, painted as whole pixel cells on a white quiet zone | gallery.rs gallery | tests/qr.rs |
 | `scroll_view` | ui | clipped scroll area, fades, bar (`scroll_bar` and `bar_fade` for an app that paints its own content, `edge_fades`), scroll controller | gallery.rs scroll_scene | tests/scroll_nav.rs |
@@ -53,7 +56,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `theme` | ui | Theme, Skin, tokens, one `FrameStyle` (radius, pad, gap, border, min height) every framed component resolves through `Framed` overrides, the global default theme (`set_default_theme`, `with_default_theme` for tests), `Theme::from_toml` with `[frame]` and `[part.frame]` tables | gallery.rs gallery | tests/themes.rs tests/frame.rs tests/default_theme.rs tests/frame_toml.rs |
 | `transport` | ui | player transport parts: seek track with marks and knob (`seek_bar`, `seek_knob`, `seek_times`), round chip with rest, open and focus states (`chip`, `chip_label`), level bar, scrub bubble (`bubble_rect`, `bubble`), subtitle caption with plate (`caption`, `caption_plate`) | gallery.rs transport_scene | self |
 | `icons` | ui | transport icons drawn from wedges, bars and rings (`icon`, `Icon`, `ICONS`) | gallery.rs transport_scene | self |
-| `epg` | ui | guide grid cells: programme block with progress and focus, time tick, now line, channel logo (`channel_logo`, cover cropped image on a plate) | gallery.rs epg_scene | self |
+| `epg` | ui | guide grid cells: programme block with progress and focus, time tick, now line, channel logo (`channel_logo`, cover cropped image on a plate), text underline (`text_underline`) | gallery.rs epg_scene | self |
 | `toast` | ui | toast stack | gallery.rs toast_scene | tests/toast.rs |
 | `effects` | ui | effect stacks per surface state, blend, expand with the painter profile as the quality ladder | gallery.rs widgets_scene | tests/effects.rs tests/parity.rs tests/toml_themes.rs |
 | `look` | ui | surface slots, cinema flat and neon looks, glass rows (`glass_row_style`, `Look::with_glass_rows`: tinted ringed rest, paper fill for the active row, ink text on the focus fill through `focus.text_flip`), text and toml loaders | gallery.rs widgets_scene | tests/effects.rs tests/toml_themes.rs |
