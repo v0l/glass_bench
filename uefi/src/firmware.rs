@@ -153,8 +153,8 @@ impl FrameSink for BltSink<'_> {
 }
 
 enum Keys {
-    Ex(ScopedProtocol<InputEx>),
-    Plain(ScopedProtocol<Input>),
+    Ex(Vec<ScopedProtocol<InputEx>>),
+    Plain(Vec<ScopedProtocol<Input>>),
     Console,
 }
 
@@ -201,7 +201,7 @@ impl KeySource for FirmwareKeys {
     fn poll(&mut self, in_field: bool, out: &mut Vec<Event>) {
         for _ in 0..32 {
             let got = match &mut self.keys {
-                Keys::Ex(ex) => match ex.read_key() {
+                Keys::Ex(devices) => devices.iter_mut().find_map(|ex| match ex.read_key() {
                     Ok(Some(kd)) => {
                         let sh = kd
                             .key_state
@@ -218,11 +218,11 @@ impl KeySource for FirmwareKeys {
                         Some((kd.key, mods))
                     }
                     _ => None,
-                },
-                Keys::Plain(i) => match i.read_key() {
+                }),
+                Keys::Plain(devices) => devices.iter_mut().find_map(|i| match i.read_key() {
                     Ok(Some(k)) => Some((k, Mods::default())),
                     _ => None,
-                },
+                }),
                 Keys::Console => system::with_stdin(|i| i.read_key().ok().flatten())
                     .map(|k| (k, Mods::default())),
             };
@@ -367,21 +367,30 @@ pub fn start(opts: Options) -> Result<Display, uefi::Status> {
             Route::Blt => "direct write (not available or not chosen)",
         }
     ));
-    let keys = match open_first::<InputEx>() {
-        Some(ex) => {
-            log.line("keyboard: simple text input ex");
-            Keys::Ex(ex)
+    let keys = {
+        let mut ex = open_all::<InputEx>();
+        let mut plain = open_all::<Input>();
+        log.line(&format!(
+            "keyboard: {} text input ex handle(s), {} simple text input handle(s)",
+            ex.len(),
+            plain.len()
+        ));
+        for k in ex.iter_mut() {
+            let _ = k.reset(false);
         }
-        None => match open_first::<Input>() {
-            Some(i) => {
-                log.line("keyboard: simple text input (ex not present)");
-                Keys::Plain(i)
-            }
-            None => {
-                log.line("keyboard: console stdin (no text input protocol handle)");
-                Keys::Console
-            }
-        },
+        for k in plain.iter_mut() {
+            let _ = k.reset(false);
+        }
+        if !ex.is_empty() {
+            log.line("keyboard: reading every text input ex handle");
+            Keys::Ex(ex)
+        } else if !plain.is_empty() {
+            log.line("keyboard: reading every simple text input handle (ex not present)");
+            Keys::Plain(plain)
+        } else {
+            log.line("keyboard: console stdin (no text input protocol handle)");
+            Keys::Console
+        }
     };
     let mut pointer = FirmwarePointer {
         abs: open_all::<AbsolutePointer>(),
