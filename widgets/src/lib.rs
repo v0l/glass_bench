@@ -24,5 +24,5 @@ pub use id::Id;
 pub use layout::{FixedMeasure, Layout, Measurer, Metrics};
 pub use response::{Response, Responses};
 pub use settings::{SettingsChange, SettingsScreen};
-pub use tree::{Align, Kind, Role, Space, Tree};
+pub use tree::{Align, Kind, Mark, Role, Space, Tree};
 pub use ui::{BackKind, DrawOp, FrameInfo, Query, Ui, replay_ops, row_window};

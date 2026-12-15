@@ -217,7 +217,15 @@ pub fn scroll_view(
     }
 }
 
-fn edge_fades(p: &mut Painter, s: &Skin, area: Rect, axis: Axis, off: f32, max: f32, fade: f32) {
+pub fn edge_fades(
+    p: &mut Painter,
+    s: &Skin,
+    area: Rect,
+    axis: Axis,
+    off: f32,
+    max: f32,
+    fade: f32,
+) {
     let solid = s.theme.ink.alpha(0.0);
     let edge = s.theme.ink.alpha(0.55);
     let k_start = (off / fade).clamp(0.0, 1.0);

@@ -15,6 +15,7 @@ pub struct QualityProfile {
     pub msaa_samples: u32,
     pub anisotropy: u16,
     pub mips: bool,
+    pub ambient_motion: bool,
 }
 
 impl Quality {
@@ -30,6 +31,7 @@ impl Quality {
             msaa_samples: 1,
             anisotropy: 4,
             mips: true,
+            ambient_motion: true,
         };
         match self {
             Quality::High => high,
@@ -44,6 +46,7 @@ impl Quality {
                 glow: false,
                 blur_divisor: 16,
                 blur_passes: 1,
+                ambient_motion: false,
                 ..high
             },
         }

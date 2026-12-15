@@ -272,7 +272,7 @@ pub struct ToastItem {
     pub action: Option<Rect>,
     pub alpha: f32,
     pub lines: usize,
-    pub broken: Vec<String>,
+    pub broken: Vec<core::ops::Range<usize>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -331,40 +331,46 @@ pub fn break_lines(
     weight: u16,
     avail: f32,
     max_lines: usize,
-) -> Vec<String> {
+) -> Vec<core::ops::Range<usize>> {
     let max_lines = max_lines.max(1);
-    let mut lines: Vec<String> = Vec::new();
-    let mut cur = String::new();
+    let mut lines: Vec<core::ops::Range<usize>> = Vec::with_capacity(max_lines.min(8));
+    let mut open: Option<usize> = None;
+    let mut end = 0;
     for word in text.split_whitespace() {
-        let joined = if cur.is_empty() {
-            word.to_string()
-        } else {
-            format!("{cur} {word}")
-        };
-        if m.width(&joined, size, weight) <= avail {
-            cur = joined;
+        let word_start = word.as_ptr() as usize - text.as_ptr() as usize;
+        let word_end = word_start + word.len();
+        let line_start = open.unwrap_or(word_start);
+        if m.width(&text[line_start..word_end], size, weight) <= avail {
+            open = Some(line_start);
+            end = word_end;
             continue;
         }
-        if !cur.is_empty() {
-            lines.push(core::mem::take(&mut cur));
+        if let Some(start) = open.take() {
+            lines.push(start..end);
         }
-        for ch in word.chars() {
-            let mut next = cur.clone();
-            next.push(ch);
-            if !cur.is_empty() && m.width(&next, size, weight) > avail {
-                lines.push(core::mem::take(&mut cur));
-                cur.push(ch);
-            } else {
-                cur = next;
+        let mut piece = word_start;
+        for (offset, ch) in word.char_indices() {
+            let at = word_start + offset;
+            let next = at + ch.len_utf8();
+            if at > piece && m.width(&text[piece..next], size, weight) > avail {
+                lines.push(piece..at);
+                piece = at;
             }
         }
+        open = Some(piece);
+        end = word_end;
     }
-    if !cur.is_empty() || lines.is_empty() {
-        lines.push(cur);
+    if let Some(start) = open {
+        lines.push(start..end);
+    }
+    if lines.is_empty() {
+        lines.push(0..0);
     }
     if lines.len() > max_lines {
-        let rest = lines.split_off(max_lines - 1).join(" ");
-        lines.push(rest);
+        let from = lines[max_lines - 1].start;
+        let to = lines[lines.len() - 1].end;
+        lines.truncate(max_lines - 1);
+        lines.push(from..to);
     }
     lines
 }
@@ -418,7 +424,7 @@ fn layout_inner(
                 let b = break_lines(m, &v.text, t.hint, t.medium, avail, max_lines);
                 (b.len(), b)
             }
-            Some(_) => (1, vec![v.text.clone()]),
+            Some(_) => (1, Vec::new()),
             None if *tw > avail => (
                 ((tw * 1.1 / avail).ceil() as usize).clamp(1, max_lines),
                 Vec::new(),
@@ -437,7 +443,8 @@ fn layout_inner(
     }
     let mut items = Vec::with_capacity(views.len());
     for (i, (v, (_, aw))) in views.iter().zip(measures).enumerate() {
-        let (w, item_h, lines, broken) = sized[i].clone();
+        let (w, item_h, lines) = (sized[i].0, sized[i].1, sized[i].2);
+        let broken = core::mem::take(&mut sized[i].3);
         let offset = if v.slot < 0.0 {
             v.slot * (item_h + cfg.gap)
         } else {
@@ -488,7 +495,8 @@ pub fn toast_stack(p: &mut Painter, s: &Skin, views: &[ToastView], layout: &Toas
                     .align(TextAlign::Left),
             );
         } else {
-            for (k, line) in item.broken.iter().enumerate() {
+            for (k, range) in item.broken.iter().enumerate() {
+                let line = &v.text[range.clone()];
                 p.text(
                     rect.x + pad,
                     ty + k as f32 * line_h,

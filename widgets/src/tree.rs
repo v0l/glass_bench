@@ -36,7 +36,28 @@ pub const GLYPH_DOT: u32 = 1;
 pub const GLYPH_TILE: u32 = 2;
 pub const GLYPH_METER: u32 = 3;
 pub const GLYPH_BUSY: u32 = 4;
+pub const GLYPH_MARK: u32 = 5;
 pub const BUSY: f32 = -1.0;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    Lock,
+    Hd,
+    Star,
+}
+
+impl Mark {
+    pub fn index(self) -> u32 {
+        self as u32
+    }
+
+    pub fn of(i: u32) -> Mark {
+        match i {
+            0 => Mark::Lock,
+            1 => Mark::Hd,
+            _ => Mark::Star,
+        }
+    }
+}
 pub const METER_BARS: usize = 4;
 
 pub fn meter_lit(level: f32) -> usize {
@@ -82,6 +103,10 @@ pub const DIM: u16 = 16;
 pub const DISMISS: u16 = 32;
 pub const WRAP: u16 = 64;
 pub const STEP: u16 = 128;
+pub const STEPPER: u16 = 256;
+pub const OFFSET: u16 = 512;
+pub const BADGE: u16 = 1024;
+pub const SCALED: u16 = 2048;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
@@ -469,6 +494,14 @@ impl Tree {
         b
     }
 
+    pub fn badge(&mut self, text: &str) -> B<'_> {
+        let mut b = self.label(text);
+        let n = b.node();
+        n.flags |= BADGE;
+        n.role = Role::Button;
+        b
+    }
+
     pub fn button(&mut self, id: Id, text: &str) -> B<'_> {
         let r = self.intern(text);
         let mut b = self.push(Kind::Button).id(id).focusable();
@@ -506,6 +539,15 @@ impl Tree {
         n.sel = selected as u32;
         n.count = labels.split('\n').count() as u32;
         n.surface = Some(Surface::Track);
+        b
+    }
+
+    pub fn stepper(&mut self, id: Id, labels: &str, done: usize, current: Option<usize>) -> B<'_> {
+        let mut b = self.segmented(id, labels, current.unwrap_or(usize::MAX));
+        b = b.passive();
+        let n = b.node();
+        n.flags |= STEPPER;
+        n.aux = (done as f32, current.is_some() as u32 as f32);
         b
     }
 
@@ -612,6 +654,14 @@ impl Tree {
         let n = b.node();
         n.sel = GLYPH_TILE;
         n.text = r;
+        b
+    }
+
+    pub fn mark(&mut self, mark: Mark) -> B<'_> {
+        let mut b = self.push(Kind::Glyph);
+        let n = b.node();
+        n.sel = GLYPH_MARK;
+        n.count = mark.index();
         b
     }
 
@@ -861,6 +911,11 @@ impl<'t> B<'t> {
         self
     }
 
+    pub fn text_size(mut self, px: f32) -> Self {
+        self.node().lo = px.max(0.0);
+        self
+    }
+
     pub fn steppable(mut self) -> Self {
         self.node().flags |= STEP;
         self
@@ -868,6 +923,18 @@ impl<'t> B<'t> {
 
     pub fn scrim(mut self, amount: f32) -> Self {
         self.node().value = amount.clamp(0.0, 1.0);
+        self
+    }
+
+    pub fn scroll_offset(mut self, dp: f32) -> Self {
+        let n = self.node();
+        n.flags |= OFFSET;
+        n.value = dp.max(0.0);
+        self
+    }
+
+    pub fn scaled(mut self) -> Self {
+        self.node().flags |= SCALED;
         self
     }
 

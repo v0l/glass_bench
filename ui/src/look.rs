@@ -182,7 +182,8 @@ impl Look {
         );
         let row = pill_style(&theme, theme.list.zebra_alpha, theme.list.focus_glow);
         let pill = pill_style(&theme, 0.0, theme.focus.tab_glow_blur);
-        let track = SurfaceStyle::new(Stack::new().with(paper(theme.slider.track_alpha)));
+        let track = SurfaceStyle::new(Stack::new().with(paper(theme.slider.track_alpha)))
+            .active(Stack::new().with(paper(theme.slider.fill_alpha)));
         let thumb = SurfaceStyle::new(
             Stack::new()
                 .with(Fx::Shadow {

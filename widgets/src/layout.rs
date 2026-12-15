@@ -253,12 +253,19 @@ impl<'a> Layout<'a> {
             Kind::Wrap => self.wrap(i, n, iw, ih, None),
             Kind::Spacer => (0.0, 0.0),
             Kind::Label => {
-                let (size, weight) = self.m.text(n.role);
+                let (role_size, weight) = self.m.text(n.role);
+                let size = if n.lo > 0.0 { n.lo } else { role_size };
                 if n.flags & crate::tree::WRAP != 0 && iw.is_finite() {
                     return self.wrapped_label(i, n, iw, size, weight);
                 }
                 let text = &self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize];
                 let (w, h) = self.meas.measure(text, size, weight, iw);
+                if n.flags & crate::tree::BADGE != 0 {
+                    return (
+                        w + self.m.md * 2.0,
+                        h.max(size * self.m.line) + self.m.xs * 2.0,
+                    );
+                }
                 (w, h.max(size * self.m.line))
             }
             Kind::Button => {
@@ -281,7 +288,11 @@ impl<'a> Layout<'a> {
                 let (size, weight) = self.m.text(Role::Button);
                 let mut w = 0.0f32;
                 for part in text.split('\n') {
-                    let (tw, _) = self.meas.measure(part, size, weight, f32::INFINITY);
+                    let (mut tw, _) = self.meas.measure(part, size, weight, f32::INFINITY);
+                    if n.flags & crate::tree::STEPPER != 0 {
+                        let (dw, _) = self.meas.measure(" done", size, weight, f32::INFINITY);
+                        tw += dw;
+                    }
                     w = w.max(tw + self.m.seg_pad * 2.0);
                 }
                 let w =
@@ -310,6 +321,11 @@ impl<'a> Layout<'a> {
                 crate::tree::GLYPH_DOT => (self.m.thumb * 0.5, self.m.thumb * 0.5),
                 crate::tree::GLYPH_METER => (self.m.thumb * 2.0, self.m.thumb),
                 crate::tree::GLYPH_BUSY => (self.m.thumb * 2.4, self.m.thumb * 0.6),
+                crate::tree::GLYPH_MARK => match crate::tree::Mark::of(n.count) {
+                    crate::tree::Mark::Lock => (18.0, 22.0),
+                    crate::tree::Mark::Hd => (38.0, 24.0),
+                    crate::tree::Mark::Star => (26.0, 26.0),
+                },
                 _ => (self.m.thumb * 1.4, self.m.thumb * 1.4),
             },
             Kind::Scroll => {
@@ -368,12 +384,21 @@ impl<'a> Layout<'a> {
         );
         let mut widest = 0.0f32;
         for l in &lines {
-            widest = widest.max(self.meas.measure(l, size, weight, f32::INFINITY).0);
+            widest = widest.max(
+                self.meas
+                    .measure(&text[l.clone()], size, weight, f32::INFINITY)
+                    .0,
+            );
         }
         let start = self.tree.text.len() as u32;
-        let joined = lines.join("\n");
-        self.tree.text.push_str(&joined);
-        self.tree.nodes[i as usize].text = (start, joined.len() as u32);
+        for (k, l) in lines.iter().enumerate() {
+            if k > 0 {
+                self.tree.text.push('\n');
+            }
+            self.tree.text.push_str(&text[l.clone()]);
+        }
+        let joined_len = self.tree.text.len() as u32 - start;
+        self.tree.nodes[i as usize].text = (start, joined_len);
         (widest.min(avail), lines.len() as f32 * size * self.m.line)
     }
 
@@ -658,7 +683,11 @@ impl<'a> Layout<'a> {
             Kind::Scroll => {
                 if n.first != NIL {
                     let (cw, ch) = self.measure(n.first, inner.w, f32::INFINITY);
-                    let off = self.offsets.offset(n.id);
+                    let off = if n.flags & crate::tree::OFFSET != 0 {
+                        n.value
+                    } else {
+                        self.offsets.offset(n.id)
+                    };
                     self.tree.nodes[i as usize].aux = (ch, inner.h);
                     self.place(
                         n.first,

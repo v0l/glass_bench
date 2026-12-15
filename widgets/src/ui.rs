@@ -231,6 +231,7 @@ pub struct Ui {
     hovered: Id,
     pressed: Id,
     pointer: bool,
+    pointer_override: Option<bool>,
     anims: Vec<Anim>,
     cursor: usize,
     scrolls: Vec<ScrollEntry>,
@@ -295,6 +296,7 @@ impl Ui {
             hovered: Id::NONE,
             pressed: Id::NONE,
             pointer: false,
+            pointer_override: None,
             anims: Vec::new(),
             cursor: 0,
             scrolls: Vec::new(),
@@ -331,6 +333,13 @@ impl Ui {
 
     pub fn set_focus(&mut self, id: Id) {
         self.focus = Some(id);
+    }
+
+    pub fn set_pointer_override(&mut self, on: Option<bool>) {
+        self.pointer_override = on;
+        if let Some(v) = on {
+            self.pointer = v;
+        }
     }
 
     pub fn pointer_mode(&self) -> bool {
@@ -667,10 +676,10 @@ impl Ui {
         self.frame_no = self.frame_no.wrapping_add(1);
         self.clock += dt;
         self.info = FrameInfo::default();
-        self.pointer = matches!(
+        self.pointer = self.pointer_override.unwrap_or(matches!(
             self.input.device(),
             glass_bench_core::input::Device::Pointer
-        );
+        ));
         for e in &mut self.scrolls {
             e.sc.set_reduced(self.reduced);
             e.sc.step(dt);
@@ -1647,7 +1656,7 @@ impl Ui {
             if n.surface.is_none() && n.flags & crate::tree::FOCUSABLE == 0 {
                 continue;
             }
-            let a = find_anim(anims, cursor, n.id, frame, cfg, n);
+            let a = find_anim(anims, cursor, n.id, frame, cfg, n, focus == Some(n.id));
             let t = |on: bool| if on { 1.0 } else { 0.0 };
             a.hover.set_target(t(hovered == n.id));
             a.focus.set_target(t(focus == Some(n.id)));
@@ -1913,22 +1922,43 @@ impl Ui {
                     }
                 }
                 Kind::Label => {
-                    let (size, weight) = m.text(n.role);
-                    let a = if n.flags & crate::tree::DIM != 0 {
-                        0.6
+                    let (role_size, weight) = m.text(n.role);
+                    let size = if n.lo > 0.0 { n.lo } else { role_size };
+                    if n.flags & crate::tree::BADGE != 0 {
+                        let fill = if n.value >= 1.0 {
+                            Color::hex(n.value as u32)
+                        } else {
+                            self.look.theme.accent
+                        };
+                        self.ops.push(DrawOp::Rect {
+                            rect: r,
+                            radius: r.h * 0.5,
+                            color: fill.alpha(n.alpha),
+                        });
+                        let st = TextStyle::new(size, weight, self.look.theme.ink.alpha(n.alpha))
+                            .width(r.w)
+                            .lines(1)
+                            .align(TextAlign::Center);
+                        let y = r.y + (r.h - size * m.line) * 0.5;
+                        self.tree_text_op(r.x, y, n.text, None, st);
                     } else {
-                        0.92
-                    };
-                    let ink = if n.value >= 1.0 {
-                        Color::hex(n.value as u32)
-                    } else {
-                        paper
-                    };
-                    let mut st = TextStyle::new(size, weight, ink.alpha(a * n.alpha)).width(r.w);
-                    if n.flags & crate::tree::WRAP != 0 {
-                        st = st.lines(n.count.max(1) as usize);
+                        let a = if n.flags & crate::tree::DIM != 0 {
+                            0.6
+                        } else {
+                            0.92
+                        };
+                        let ink = if n.value >= 1.0 {
+                            Color::hex(n.value as u32)
+                        } else {
+                            paper
+                        };
+                        let mut st =
+                            TextStyle::new(size, weight, ink.alpha(a * n.alpha)).width(r.w);
+                        if n.flags & crate::tree::WRAP != 0 {
+                            st = st.lines(n.count.max(1) as usize);
+                        }
+                        self.tree_text_op(r.x, r.y, n.text, None, st);
                     }
-                    self.tree_text_op(r.x, r.y, n.text, None, st);
                 }
                 Kind::Button => {
                     self.surface(&n, r, &w);
@@ -1989,10 +2019,12 @@ impl Ui {
                     self.surface_at(Surface::Thumb, n.ov, thumb, &tw);
                 }
                 Kind::Segmented => {
+                    let stepper = n.flags & crate::tree::STEPPER != 0;
                     let cells = n.count.max(1) as f32;
                     let rest = Weights::rest();
                     self.surface(&n, r, &rest);
                     let cw = r.w / cells;
+                    let has_current = !stepper || n.aux.1 > 0.0;
                     let sel = self.anim_val(n.id, n.sel as f32);
                     let cell = Rect::new(
                         r.x + cw * sel + m.inset * 0.5,
@@ -2002,22 +2034,50 @@ impl Ui {
                     );
                     let sw = Weights {
                         active: 1.0,
-                        focus: w.focus,
-                        pointer: w.pointer,
+                        focus: if stepper { 1.0 } else { w.focus },
+                        pointer: if stepper { false } else { w.pointer },
                         ..Weights::default()
                     };
-                    self.surface_at(Surface::Pill, n.ov, cell, &sw);
+                    if has_current {
+                        self.surface_at(Surface::Pill, n.ov, cell, &sw);
+                    }
                     let (size, weight) = m.text(Role::Button);
                     let mut off = 0u32;
                     for k in 0..n.count {
                         let tail = &self.tree.text
                             [(n.text.0 + off) as usize..(n.text.0 + n.text.1) as usize];
                         let len = tail.find('\n').unwrap_or(tail.len()) as u32;
-                        let st = TextStyle::new(size, weight, paper.alpha(0.95))
+                        let part = &tail[..len as usize];
+                        let done = stepper && (k as f32) < n.aux.0;
+                        let current = has_current && k == n.sel;
+                        let a = if stepper && !current {
+                            if done { 0.9 } else { 0.5 }
+                        } else {
+                            0.95
+                        };
+                        let ink = if stepper && current {
+                            self.look.theme.ink
+                        } else {
+                            paper
+                        };
+                        let st = TextStyle::new(size, weight, ink.alpha(a))
                             .width(cw)
                             .align(TextAlign::Center);
                         let y = r.y + (r.h - size * m.line) * 0.5;
-                        self.tree_text_op(r.x + cw * k as f32, y, n.text, Some((off, len)), st);
+                        if stepper && done && !current {
+                            let start = self.ops_text.len() as u32;
+                            self.ops_text.push_str(part);
+                            self.ops_text.push_str(" done");
+                            let total = self.ops_text.len() as u32 - start;
+                            self.ops.push(DrawOp::Text {
+                                x: r.x + cw * k as f32,
+                                y,
+                                style: st,
+                                s: (start, total),
+                            });
+                        } else {
+                            self.tree_text_op(r.x + cw * k as f32, y, n.text, Some((off, len)), st);
+                        }
                         off += len + 1;
                     }
                 }
@@ -2096,6 +2156,31 @@ impl Ui {
                     }
                 }
                 Kind::Progress => {
+                    let flipped = paper != self.look.theme.paper;
+                    if flipped {
+                        let track = paper.alpha(0.15);
+                        let fill = paper.alpha(0.6);
+                        self.ops.push(DrawOp::Rect {
+                            rect: r,
+                            radius: r.h * 0.5,
+                            color: track,
+                        });
+                        if n.value != crate::tree::BUSY {
+                            let w = (r.w * n.value.clamp(0.0, 1.0)).max(if n.value > 0.0 {
+                                r.h
+                            } else {
+                                0.0
+                            });
+                            if w > 0.0 {
+                                self.ops.push(DrawOp::Rect {
+                                    rect: Rect::new(r.x, r.y, w.min(r.w), r.h),
+                                    radius: r.h * 0.5,
+                                    color: fill,
+                                });
+                            }
+                        }
+                        continue;
+                    }
                     let rest = Weights::rest();
                     self.surface(&n, r, &rest);
                     let mut aw = rest;
@@ -2172,6 +2257,53 @@ impl Ui {
                     });
                 }
             }
+            crate::tree::GLYPH_MARK => {
+                let ink = if n.value >= 1.0 {
+                    Color::hex(n.value as u32)
+                } else {
+                    paper
+                };
+                let color = ink.alpha(n.alpha);
+                match crate::tree::Mark::of(n.count) {
+                    crate::tree::Mark::Lock => {
+                        self.ops.push(DrawOp::Fx(Cmd::Ring {
+                            rect: Rect::new(r.x + 3.0, r.y, 12.0, 14.0),
+                            radius: 6.0,
+                            width: 2.5,
+                            color,
+                        }));
+                        self.ops.push(DrawOp::Rect {
+                            rect: Rect::new(r.x, r.y + 8.0, 18.0, 14.0),
+                            radius: 3.0,
+                            color,
+                        });
+                    }
+                    crate::tree::Mark::Hd => {
+                        self.ops.push(DrawOp::Fx(Cmd::Ring {
+                            rect: Rect::new(r.x, r.y, 38.0, 24.0),
+                            radius: 7.0,
+                            width: 2.0,
+                            color,
+                        }));
+                        let st = TextStyle::new(16.0, 800, color)
+                            .width(38.0)
+                            .align(TextAlign::Center)
+                            .lines(1);
+                        self.text_op(r.x, r.y + 2.0, "HD", st);
+                    }
+                    crate::tree::Mark::Star => {
+                        let (cx, cy) = r.center();
+                        let rad = r.w.min(r.h) * 0.5;
+                        star_rows(cx, cy, rad, |rect| {
+                            self.ops.push(DrawOp::Rect {
+                                rect,
+                                radius: 0.0,
+                                color,
+                            })
+                        });
+                    }
+                }
+            }
             crate::tree::GLYPH_BUSY => {
                 let d = r.h.min(r.w / 3.0 * 0.7);
                 let slot = r.w / 3.0;
@@ -2222,12 +2354,25 @@ impl Ui {
                 } else {
                     self.look.theme.accent.alpha(0.28 * n.alpha)
                 };
+                let scaled = n.flags & crate::tree::SCALED != 0;
+                let radius = if scaled {
+                    r.h * 0.22
+                } else {
+                    m.small_radius * 2.0
+                };
                 self.ops.push(DrawOp::Rect {
                     rect: r,
-                    radius: m.small_radius * 2.0,
+                    radius,
                     color: fill,
                 });
-                let (size, weight) = m.text(Role::Body);
+                let (size, weight) = if scaled {
+                    (
+                        (r.h * 0.34).round().max(m.text(Role::Hint).0),
+                        m.text(Role::Display).1,
+                    )
+                } else {
+                    m.text(Role::Body)
+                };
                 let tile_ink = if n.value > 0.0 { Color::WHITE } else { paper };
                 let st = TextStyle::new(size, weight, tile_ink.alpha(0.92 * n.alpha))
                     .width(r.w)
@@ -2272,6 +2417,7 @@ fn find_anim<'a>(
     frame: u32,
     cfg: SpringConfig,
     n: &Node,
+    focused: bool,
 ) -> &'a mut Anim {
     let hit = if anims.get(*cursor).is_some_and(|a| a.id == id) {
         Some(*cursor)
@@ -2290,7 +2436,7 @@ fn find_anim<'a>(
                 id,
                 seen: frame,
                 hover: Spring::new(0.0, cfg),
-                focus: Spring::new(0.0, cfg),
+                focus: Spring::new(if focused { 1.0 } else { 0.0 }, cfg),
                 press: Spring::new(0.0, cfg),
                 val: Spring::new(v, cfg),
             });
@@ -2309,6 +2455,33 @@ fn snap(v: f32, lo: f32, hi: f32, step: f32) -> f32 {
     }
     let k = ((v - lo) / step).round();
     (lo + k * step).clamp(lo, hi)
+}
+
+fn star_rows(cx: f32, cy: f32, r: f32, mut row: impl FnMut(Rect)) {
+    let pts: Vec<(f32, f32)> = (0..10)
+        .map(|i| {
+            let a = -core::f32::consts::FRAC_PI_2 + i as f32 * core::f32::consts::PI / 5.0;
+            let rad = if i % 2 == 0 { r } else { r * 0.42 };
+            (cx + rad * a.cos(), cy + rad * a.sin())
+        })
+        .collect();
+    let step = 1.5;
+    let mut y = cy - r;
+    while y < cy + r * 0.82 {
+        let mut xs: Vec<f32> = Vec::new();
+        for i in 0..pts.len() {
+            let (x0, y0) = pts[i];
+            let (x1, y1) = pts[(i + 1) % pts.len()];
+            if (y0 <= y && y1 > y) || (y1 <= y && y0 > y) {
+                xs.push(x0 + (y - y0) / (y1 - y0) * (x1 - x0));
+            }
+        }
+        xs.sort_by(|a, b| a.total_cmp(b));
+        for pair in xs.as_chunks::<2>().0 {
+            row(Rect::new(pair[0], y, pair[1] - pair[0], step + 0.3));
+        }
+        y += step;
+    }
 }
 
 pub fn replay_ops(ops: &[DrawOp], text: &str, p: &mut Painter, factor: f32) {

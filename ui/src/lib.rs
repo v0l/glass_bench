@@ -9,6 +9,7 @@ pub mod chart;
 pub mod components;
 pub mod dialog;
 pub mod effects;
+pub mod epg;
 pub mod input;
 pub mod key_hints;
 pub mod keyboard;
@@ -23,6 +24,7 @@ pub mod slider;
 mod sync;
 pub mod theme;
 pub mod toast;
+pub mod transport;
 
 pub use back_pill::*;
 pub use card::*;
@@ -30,6 +32,7 @@ pub use chart::*;
 pub use components::*;
 pub use dialog::*;
 pub use effects::{Cmd, Colors, Cost, Fx, Stack, SurfaceStyle, Tone, Weights};
+pub use epg::*;
 pub use input::*;
 pub use key_hints::*;
 pub use keyboard::*;
@@ -49,3 +52,4 @@ pub use theme::{
     set_default_theme, with_default_look, with_default_theme,
 };
 pub use toast::*;
+pub use transport::*;

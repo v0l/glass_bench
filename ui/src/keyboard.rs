@@ -82,6 +82,50 @@ pub fn register_keys(hits: &mut Hits, layout: &KeyboardLayout) {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyTone {
+    Plain,
+    Primary,
+    Lit,
+}
+
+impl KeyTone {
+    pub fn of(cell: Cell, shift: bool) -> KeyTone {
+        match cell {
+            Cell::Done => KeyTone::Primary,
+            Cell::Shift if shift => KeyTone::Lit,
+            _ => KeyTone::Plain,
+        }
+    }
+}
+
+pub fn key(p: &mut Painter, s: &Skin, rect: Rect, label: &str, focus: f32, tone: KeyTone) {
+    let th = &s.theme;
+    let rest = if tone == KeyTone::Plain { 0.09 } else { 0.24 };
+    pill_focus(
+        p,
+        s,
+        rect,
+        rect.h * 0.28,
+        focus,
+        rest,
+        th.focus.button_glow_blur * 0.3,
+    );
+    let ink = s
+        .paper(0.95)
+        .mix(th.ink, if s.pointer { 0.0 } else { focus });
+    let size = fit_label((rect.h * 0.42).round(), rect.w, label);
+    p.text(
+        rect.x,
+        rect.y + (rect.h - size * th.type_scale.line_height) * 0.5,
+        label,
+        TextStyle::new(size, th.type_scale.medium, ink)
+            .width(rect.w)
+            .lines(1)
+            .align(TextAlign::Center),
+    );
+}
+
 pub fn keyboard(
     p: &mut Painter,
     s: &Skin,
@@ -89,8 +133,6 @@ pub fn keyboard(
     layout: &KeyboardLayout,
     focus: Option<(usize, f32)>,
 ) {
-    let th = &s.theme;
-    let size = (layout.key_h * 0.42).round();
     for k in &layout.keys {
         let Some(cell) = kb.cell(k.row, k.col) else {
             continue;
@@ -99,22 +141,13 @@ pub fn keyboard(
             Some((i, f)) if i == k.row * 1000 + k.col => f,
             _ => 0.0,
         };
-        let primary = matches!(cell, Cell::Done);
-        let on = matches!(cell, Cell::Shift) && kb.shift;
-        let rest = if primary || on { 0.24 } else { 0.09 };
-        let r = k.rect.h * 0.28;
-        pill_focus(p, s, k.rect, r, f, rest, th.focus.button_glow_blur * 0.3);
-        let ink = s.paper(0.95).mix(th.ink, if s.pointer { 0.0 } else { f });
-        let label = kb.label(cell);
-        let size = fit_label(size, k.rect.w, &label);
-        p.text(
-            k.rect.x,
-            k.rect.y + (k.rect.h - size * th.type_scale.line_height) * 0.5,
-            &label,
-            TextStyle::new(size, th.type_scale.medium, ink)
-                .width(k.rect.w)
-                .lines(1)
-                .align(TextAlign::Center),
+        key(
+            p,
+            s,
+            k.rect,
+            &kb.label(cell),
+            f,
+            KeyTone::of(cell, kb.shift),
         );
     }
 }

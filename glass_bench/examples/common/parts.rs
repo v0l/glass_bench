@@ -225,6 +225,86 @@ pub fn keyboard_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+pub fn transport_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    use glass_bench::ui::{
+        ChipState, SeekSpec, bubble, bubble_rect, chip, chip_label, seek_bar, seek_times,
+    };
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    let pad = (w * 0.04).min(48.0);
+    let time_size = if w < 500.0 { 20.0 } else { 26.0 };
+    let side = (w * 0.1).clamp(72.0, 104.0);
+    let track = Rect::new(
+        pad + side + 12.0,
+        h * 0.6,
+        (w - (pad + side + 12.0) * 2.0).max(40.0),
+        10.0,
+    );
+    let spec = SeekSpec {
+        shown: 0.4,
+        marks: &[0.2, 0.7],
+        accent: skin.theme.accent,
+        focus: true,
+    };
+    let knob = seek_bar(&mut p, skin, track, &spec);
+    seek_times(
+        &mut p, skin, track, "12:04", "-18:30", time_size, side, 12.0,
+    );
+    let rect = bubble_rect(track, track.y, knob.x + knob.w * 0.5, 120.0, 56.0, 40.0);
+    bubble(&mut p, skin, rect, "12:04", 56.0, 30.0);
+    let states = [ChipState::Rest, ChipState::Focus, ChipState::Open];
+    let labels = ["Pause", "Subs", "Audio"];
+    for (i, (state, label)) in states.into_iter().zip(labels).enumerate() {
+        let r = Rect::new(pad + i as f32 * 98.0, h * 0.75, 88.0, 56.0);
+        chip(&mut p, skin, r, state, skin.theme.accent);
+        chip_label(&mut p, skin, r, label, 22.0, state);
+    }
+    p
+}
+
+pub fn epg_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    use glass_bench::ui::{EpgBlockSpec, epg_block, epg_now_line, epg_time_tick};
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    let pad = (w * 0.04).min(48.0);
+    let y = h * 0.3;
+    let area = Rect::new(pad, y, w - pad * 2.0, 300.0);
+    for i in 0..3 {
+        epg_time_tick(
+            &mut p,
+            skin,
+            pad + i as f32 * 180.0,
+            y - 44.0,
+            &format!("{}:00", 20 + i),
+            true,
+        );
+    }
+    let rows = [
+        ("News", Some(0.4), false, false, false),
+        ("Late Film", None, false, true, false),
+        ("No guide data", None, true, false, false),
+    ];
+    for (i, (title, progress, empty, focused, _)) in rows.into_iter().enumerate() {
+        let r = Rect::new(pad, y + i as f32 * 82.0, (w - pad * 2.0).min(420.0), 76.0);
+        epg_block(
+            &mut p,
+            skin,
+            r,
+            &EpgBlockSpec {
+                title,
+                time: "20:00 to 21:00",
+                progress,
+                empty,
+                focused,
+                focus: if focused { 1.0 } else { 0.0 },
+                clip: area,
+            },
+        );
+    }
+    epg_now_line(&mut p, pad + 120.0, y - 44.0, y + 250.0, skin.theme.accent);
+    p
+}
+
 pub fn key_hints_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     let mut p = Painter::new(w, h);
     backdrop(&mut p, skin, w, h);
