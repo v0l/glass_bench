@@ -58,7 +58,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `slider` | ui | slider and stepper | gallery.rs controls_scene | tests/slider.rs |
 | `theme` | ui | Theme, Skin, tokens, one `FrameStyle` (radius, pad, gap, border, min height) every framed component resolves through `Framed` overrides, the global default theme (`set_default_theme`, `with_default_theme` for tests), `Theme::from_toml` with `[frame]` and `[part.frame]` tables | gallery.rs gallery | tests/themes.rs tests/frame.rs tests/default_theme.rs tests/frame_toml.rs |
 | `transport` | ui | player transport parts: seek track with marks and knob (`seek_bar`, `seek_knob`, `seek_times`), round chip with rest, open and focus states (`chip`, `chip_label`), level bar, scrub bubble (`bubble_rect`, `bubble`), subtitle caption with plate (`caption`, `caption_plate`) | gallery.rs transport_scene | self |
-| `icons` | ui | transport icons drawn from wedges, bars and rings (`icon`, `Icon`, `ICONS`) | gallery.rs transport_scene | self |
+| `icons` | ui | transport icons drawn from wedges, bars and rings, with an outline and a filled heart for like and liked (`icon`, `Icon`, `ICONS`) | gallery.rs transport_scene | self |
 | `epg` | ui | guide grid cells: programme block with progress and focus, time tick, now line, channel logo (`channel_logo`, cover cropped image on a plate), text underline (`text_underline`) | gallery.rs epg_scene | self |
 | `toast` | ui | toast stack | gallery.rs toast_scene | tests/toast.rs |
 | `fps_overlay` | ui | render fps plate drawn last in a screen corner, from `FrameClock` times | gallery.rs chart_scene | tests/fps_overlay.rs |
