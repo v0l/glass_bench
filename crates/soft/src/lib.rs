@@ -39,9 +39,19 @@ impl PixelFormat {
 
     pub fn unpack(self, v: u32) -> (u8, u8, u8) {
         match self {
-            PixelFormat::Rgb => ((v & 0xff) as u8, ((v >> 8) & 0xff) as u8, ((v >> 16) & 0xff) as u8),
-            PixelFormat::Bgr => (((v >> 16) & 0xff) as u8, ((v >> 8) & 0xff) as u8, (v & 0xff) as u8),
-            PixelFormat::Bitmask { red, green, blue } => (extract(v, red), extract(v, green), extract(v, blue)),
+            PixelFormat::Rgb => (
+                (v & 0xff) as u8,
+                ((v >> 8) & 0xff) as u8,
+                ((v >> 16) & 0xff) as u8,
+            ),
+            PixelFormat::Bgr => (
+                ((v >> 16) & 0xff) as u8,
+                ((v >> 8) & 0xff) as u8,
+                (v & 0xff) as u8,
+            ),
+            PixelFormat::Bitmask { red, green, blue } => {
+                (extract(v, red), extract(v, green), extract(v, blue))
+            }
         }
     }
 

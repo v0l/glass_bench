@@ -542,12 +542,11 @@ impl SettingsScreen {
                     .align(Align::Center);
             }
             _ => {
-                let steps = matches!(row.kind, RowKind::Toggle(_) | RowKind::Choice { .. } | RowKind::Number { .. });
-                let b = t
-                    .list_row(id)
-                    .h(rh)
-                    .gap(Space::Sm)
-                    .surface(Surface::Row);
+                let steps = matches!(
+                    row.kind,
+                    RowKind::Toggle(_) | RowKind::Choice { .. } | RowKind::Number { .. }
+                );
+                let b = t.list_row(id).h(rh).gap(Space::Sm).surface(Surface::Row);
                 let b = if steps { b.steppable() } else { b };
                 if preview {
                     b.passive();

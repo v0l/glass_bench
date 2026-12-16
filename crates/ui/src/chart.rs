@@ -23,7 +23,11 @@ pub struct ChartData<'a> {
 
 impl<'a> ChartData<'a> {
     pub fn new(values: &'a [f32], labels: &'a [&'a str]) -> Self {
-        Self { values, labels, tight: false }
+        Self {
+            values,
+            labels,
+            tight: false,
+        }
     }
 
     pub fn tight(mut self) -> Self {
@@ -55,7 +59,11 @@ impl ChartAxis {
             return ChartAxis::fit(values, target_ticks);
         }
         let span = hi - lo;
-        let pad = if span > 0.0 { span * 0.15 } else { (hi.abs() * 0.05).max(1.0) };
+        let pad = if span > 0.0 {
+            span * 0.15
+        } else {
+            (hi.abs() * 0.05).max(1.0)
+        };
         let floor = lo;
         let (lo, hi) = (lo - pad, hi + pad);
         let lo = if floor >= 0.0 { lo.max(0.0) } else { lo };

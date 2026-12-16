@@ -3,7 +3,13 @@ use glass_bench_core::settings::{Category, Row, Section, SettingsModel};
 use glass_bench_widgets::settings::{SettingsScreen, category_id, row_id};
 use glass_bench_widgets::{Harness, Look, Query, Responses, Tree};
 
-const POOL_ROWS: [&str; 5] = ["pool/import", "pool/pool", "pool/path", "pool/address", "pool/worker"];
+const POOL_ROWS: [&str; 5] = [
+    "pool/import",
+    "pool/pool",
+    "pool/path",
+    "pool/address",
+    "pool/worker",
+];
 
 fn model() -> SettingsModel {
     SettingsModel::new(vec![
@@ -11,7 +17,10 @@ fn model() -> SettingsModel {
             "pool",
             "Pool",
             vec![
-                Section::new("Import", vec![Row::action("import", "Import").value("Import")]),
+                Section::new(
+                    "Import",
+                    vec![Row::action("import", "Import").value("Import")],
+                ),
                 Section::new(
                     "Connection",
                     vec![
@@ -27,12 +36,30 @@ fn model() -> SettingsModel {
         Category::sections(
             "mining",
             "Mining",
-            vec![Section::new("Performance", vec![Row::toggle("jit", "JIT", true), Row::text("threads", "Threads", "0")])],
+            vec![Section::new(
+                "Performance",
+                vec![
+                    Row::toggle("jit", "JIT", true),
+                    Row::text("threads", "Threads", "0"),
+                ],
+            )],
         )
         .summary("Speed"),
-        Category::sections("system", "System", vec![Section::new("Clock", vec![Row::text("ntp", "NTP", "auto")])]).summary("Time"),
-        Category::new("actions", "Apply", vec![Row::action("save", "Save").value("Save"), Row::action("reset", "Reset").value("Reset")])
-            .summary("Save and restart"),
+        Category::sections(
+            "system",
+            "System",
+            vec![Section::new("Clock", vec![Row::text("ntp", "NTP", "auto")])],
+        )
+        .summary("Time"),
+        Category::new(
+            "actions",
+            "Apply",
+            vec![
+                Row::action("save", "Save").value("Save"),
+                Row::action("reset", "Reset").value("Reset"),
+            ],
+        )
+        .summary("Save and restart"),
     ])
 }
 
@@ -166,7 +193,10 @@ fn right_from_a_category_hops_to_the_rows_and_left_comes_back_to_that_category()
     r.frames(2);
     r.press(KeyName::Right);
     let on_rows = r.name();
-    assert!(on_rows.starts_with("row "), "right did not reach the rows: {on_rows}");
+    assert!(
+        on_rows.starts_with("row "),
+        "right did not reach the rows: {on_rows}"
+    );
     r.press(KeyName::Left);
     assert_eq!(r.name(), "category 0");
 }

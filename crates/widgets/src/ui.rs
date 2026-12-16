@@ -1544,7 +1544,9 @@ impl Ui {
                 .iter()
                 .copied()
                 .min_by(|&a, &b| {
-                    (self.cy(a) - mid_y).abs().total_cmp(&(self.cy(b) - mid_y).abs())
+                    (self.cy(a) - mid_y)
+                        .abs()
+                        .total_cmp(&(self.cy(b) - mid_y).abs())
                 })
                 .unwrap_or(cells[0])
         });
@@ -1553,8 +1555,15 @@ impl Ui {
     }
 
     fn remembered_in(&self, group: u32, cells: &[u32]) -> Option<u32> {
-        let id = self.group_memory.iter().find(|(g, _)| *g == self.tree.nodes[group as usize].id)?.1;
-        cells.iter().copied().find(|&c| self.tree.nodes[c as usize].id == id)
+        let id = self
+            .group_memory
+            .iter()
+            .find(|(g, _)| *g == self.tree.nodes[group as usize].id)?
+            .1;
+        cells
+            .iter()
+            .copied()
+            .find(|&c| self.tree.nodes[c as usize].id == id)
     }
 
     fn remember_in_group(&mut self, cell: u32) {

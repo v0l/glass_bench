@@ -69,14 +69,26 @@ fn right_at_the_edge_of_a_group_hops_to_the_next_group_and_left_hops_back() {
     let mut h = rig(true);
     h.set_focus_for_test(A2);
     press(&mut h, true, KeyName::Right, 1);
-    assert_eq!(h.ui.focus(), Some(B2), "right lands on the cell level with the one we left");
+    assert_eq!(
+        h.ui.focus(),
+        Some(B2),
+        "right lands on the cell level with the one we left"
+    );
     press(&mut h, true, KeyName::Up, 1);
     assert_eq!(h.ui.focus(), Some(B1));
     press(&mut h, true, KeyName::Left, 1);
-    assert_eq!(h.ui.focus(), Some(A2), "left returns to the cell the left group had focus on");
+    assert_eq!(
+        h.ui.focus(),
+        Some(A2),
+        "left returns to the cell the left group had focus on"
+    );
     h.set_focus_for_test(A3);
     press(&mut h, true, KeyName::Right, 1);
-    assert_eq!(h.ui.focus(), Some(B1), "a group that was visited before gives back the cell that had focus in it");
+    assert_eq!(
+        h.ui.focus(),
+        Some(B1),
+        "a group that was visited before gives back the cell that had focus in it"
+    );
 }
 
 #[test]
@@ -111,5 +123,9 @@ fn without_groups_the_old_whole_screen_navigation_is_unchanged() {
     let mut h = rig(false);
     h.set_focus_for_test(A1);
     press(&mut h, false, KeyName::Right, 1);
-    assert_eq!(h.ui.focus(), Some(B1), "right still crosses the row with no groups");
+    assert_eq!(
+        h.ui.focus(),
+        Some(B1),
+        "right still crosses the row with no groups"
+    );
 }
