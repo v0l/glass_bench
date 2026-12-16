@@ -99,7 +99,7 @@ fn heart(p: &mut Painter, cx: f32, cy: f32, filled: bool, color: Color) {
     } else {
         p.ring(lobe(left), r, stroke, color);
         p.ring(lobe(right), r, stroke, color);
-        let edge = r * std::f32::consts::FRAC_1_SQRT_2;
+        let edge = r * core::f32::consts::FRAC_1_SQRT_2;
         p.line((left.0 - edge, left.1 + edge), tip, stroke, color);
         p.line((right.0 + edge, right.1 + edge), tip, stroke, color);
     }
