@@ -14,6 +14,6 @@ painter.svg(&mut renderer, &mut cache, &svg, rect, SvgFit::Contain, theme_colour
 
 resvg 0.51 (usvg parser, tiny-skia 0.12 rasteriser), default features off: no `text` (no fonts, no system font scan), no `raster-images` (no PNG, JPEG, GIF or WebP decoding), no `svgz`. It is the maintained, MIT or Apache 2.0 reference SVG renderer in Rust, so there is no home made parser or rasteriser here. `<text>` and `<image>` elements are refused with a reason, since drawing them without fonts or decoders would be silently wrong.
 
-Cost of the dependency set: 56 crates in the tree against 12 for `glass_bench_paint` alone, 44 extra, built in about 10 s release with 3 jobs. `svg_cost` (resvg and the cache, nothing else) links to 2.1 MB; the gallery example gains no weight when the crate is unused.
+Cost of the dependency set: 56 crates in the tree against 12 for `glass_bench_paint` alone, 44 extra, built in about 10 s release with 3 jobs. `svg_cost` (resvg and the cache, nothing else) links to 2.1 MB. A binary that does not use the crate does not link it.
 
 Limits are the caller's: `SvgLimits` (nesting depth, node count), the cache byte budget, and the uploader's `max_texture_side`.
