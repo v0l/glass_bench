@@ -19,9 +19,11 @@ pub enum Icon {
     Fill,
     Info,
     Check,
+    Like,
+    Liked,
 }
 
-pub const ICONS: [Icon; 16] = [
+pub const ICONS: [Icon; 18] = [
     Icon::Play,
     Icon::Pause,
     Icon::Previous,
@@ -38,6 +40,8 @@ pub const ICONS: [Icon; 16] = [
     Icon::Fill,
     Icon::Info,
     Icon::Check,
+    Icon::Like,
+    Icon::Liked,
 ];
 
 #[derive(Clone, Copy)]
@@ -66,6 +70,39 @@ fn wedge(p: &mut Painter, x: f32, cy: f32, w: f32, h: f32, dir: Dir, color: Colo
 
 fn bar(p: &mut Painter, x: f32, cy: f32, w: f32, h: f32, color: Color) {
     p.fill(Rect::new(x, cy - h * 0.5, w, h), w * 0.4, color);
+}
+
+fn heart(p: &mut Painter, cx: f32, cy: f32, filled: bool, color: Color) {
+    let r = 7.5;
+    let stroke = 2.5;
+    let lobe_y = cy - 6.0;
+    let left = (cx - r + 0.5, lobe_y);
+    let right = (cx + r - 0.5, lobe_y);
+    let tip = (cx, cy + 13.0);
+    let lobe = |c: (f32, f32)| Rect::new(c.0 - r, c.1 - r, r * 2.0, r * 2.0);
+    if filled {
+        p.fill(lobe(left), r, color);
+        p.fill(lobe(right), r, color);
+        let rows = 16usize;
+        let top = lobe_y + 1.0;
+        let span = tip.1 - top;
+        for i in 0..rows {
+            let t = i as f32 / rows as f32;
+            let half = (r * 2.0 - 0.5) * (1.0 - t);
+            let y = top + span * t;
+            p.fill(
+                Rect::new(cx - half, y, half * 2.0, span / rows as f32 + 0.6),
+                0.0,
+                color,
+            );
+        }
+    } else {
+        p.ring(lobe(left), r, stroke, color);
+        p.ring(lobe(right), r, stroke, color);
+        let edge = r * std::f32::consts::FRAC_1_SQRT_2;
+        p.line((left.0 - edge, left.1 + edge), tip, stroke, color);
+        p.line((right.0 + edge, right.1 + edge), tip, stroke, color);
+    }
 }
 
 fn glyph(p: &mut Painter, rect: Rect, text: &str, size: f32, weight: u16, color: Color) {
@@ -156,6 +193,8 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
             p.ring(r, 15.0, 2.5, color);
             glyph(p, r, "i", 22.0, weight, color);
         }
+        Icon::Like => heart(p, cx, cy, false, color),
+        Icon::Liked => heart(p, cx, cy, true, color),
         Icon::Check => {
             let s = rect.w.min(rect.h) / 220.0;
             let at = |dx: f32, dy: f32| (rect.x + dx * s, rect.y + dy * s);
@@ -268,5 +307,32 @@ mod tests {
     #[test]
     fn a_play_wedge_and_a_pause_differ() {
         assert!(drawn(Icon::Play, "").0 != drawn(Icon::Pause, "").0);
+    }
+
+    #[test]
+    fn liked_fills_the_heart_that_like_only_outlines() {
+        let lit = |which: Icon| {
+            let mut r = renderer();
+            let mut p = Painter::new(200.0, 100.0);
+            icon(
+                &mut p,
+                Rect::new(50.0, 20.0, 88.0, 56.0),
+                which,
+                "",
+                700,
+                Color::WHITE,
+            );
+            r.render(&p).unwrap();
+            let (w, _, px) = r.read_rgba().unwrap();
+            let at = |x: usize, y: usize| px[(y * w as usize + x) * 4];
+            let total = px.as_chunks::<4>().0.iter().filter(|c| c[0] > 200).count();
+            (total, at(94, 48))
+        };
+        let (outline, outline_centre) = lit(Icon::Like);
+        let (filled, filled_centre) = lit(Icon::Liked);
+        assert!(outline > 0);
+        assert!(filled > outline, "{filled} <= {outline}");
+        assert!(outline_centre < 100, "{outline_centre}");
+        assert!(filled_centre > 200, "{filled_centre}");
     }
 }
