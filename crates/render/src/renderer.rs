@@ -616,7 +616,7 @@ impl Renderer {
     fn upload_with_id(&mut self, id: TextureId, w: u32, h: u32, rgba: &[u8]) -> TextureId {
         self.glass_key = None;
         self.texture_generation += 1;
-        let mips = if self.mipmaps && self.profile().mips && w > 1 && h > 1 {
+        let mips = if self.makes_mips(w, h) {
             crate::mips::mip_count(w, h)
         } else {
             1
@@ -676,6 +676,10 @@ impl Renderer {
         if id != TextureId::WHITE {
             self.textures.remove(&id);
         }
+    }
+
+    fn makes_mips(&self, w: u32, h: u32) -> bool {
+        self.mipmaps && self.profile().mips && w > 1 && h > 1
     }
 
     pub fn texture_count(&self) -> usize {
@@ -1755,5 +1759,27 @@ impl Renderer {
         drop(data);
         buf.unmap();
         Ok((w, h, out))
+    }
+}
+
+impl glass_bench_paint::TextureUpload for Renderer {
+    fn create_texture(&mut self, w: u32, h: u32, rgba: &[u8]) -> TextureId {
+        Renderer::create_texture(self, w, h, rgba)
+    }
+
+    fn remove_texture(&mut self, id: TextureId) {
+        Renderer::remove_texture(self, id)
+    }
+
+    fn max_texture_side(&self) -> u32 {
+        self.gpu.device.limits().max_texture_dimension_2d
+    }
+
+    fn texture_bytes(&self, w: u32, h: u32) -> usize {
+        if self.makes_mips(w, h) {
+            crate::mips::mip_bytes(w, h)
+        } else {
+            w as usize * h as usize * 4
+        }
     }
 }

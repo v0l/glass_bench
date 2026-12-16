@@ -11,7 +11,9 @@ use alloc::collections::BTreeMap;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use glass_bench_paint::{Item, Painter, Quality, TextMeasurer, TextMetrics, TextStyle, TextureId};
+use glass_bench_paint::{
+    Item, Painter, Quality, TextMeasurer, TextMetrics, TextStyle, TextureId, TextureUpload,
+};
 
 pub use raster::Texture;
 pub use text::{FontFace, Fonts};
@@ -347,6 +349,32 @@ impl Soft {
 
     pub fn invalidate(&mut self) {
         self.first = true;
+    }
+}
+
+impl TextureUpload for Soft {
+    fn create_texture(&mut self, w: u32, h: u32, rgba: &[u8]) -> TextureId {
+        let id = (TextureId::WHITE.0 + 1..TextureId::GLASS.0)
+            .map(TextureId)
+            .find(|id| !self.textures.contains_key(&id.0))
+            .unwrap_or(TextureId::WHITE);
+        self.set_texture(
+            id,
+            Texture {
+                w,
+                h,
+                rgba: rgba.to_vec(),
+            },
+        );
+        id
+    }
+
+    fn remove_texture(&mut self, id: TextureId) {
+        Soft::remove_texture(self, id)
+    }
+
+    fn max_texture_side(&self) -> u32 {
+        i32::MAX as u32
     }
 }
 

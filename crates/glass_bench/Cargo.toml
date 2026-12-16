@@ -32,6 +32,7 @@ glass_bench_widgets = { version = "0.1.0", path = "../widgets" }
 anyhow = "1"
 
 [dev-dependencies]
+glass_bench_svg = { path = "../svg" }
 glass_bench = { path = ".", features = ["bundled-fonts", "kit", "winit", "noop", "toml"] }
 winit = "0.30"
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
@@ -54,6 +55,9 @@ required-features = ["bundled-fonts", "noop"]
 [[example]]
 name = "widget_cost"
 required-features = ["bundled-fonts", "noop"]
+
+[[example]]
+name = "svg_cost"
 
 [[example]]
 name = "hello"
