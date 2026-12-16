@@ -78,6 +78,8 @@ pub struct SvgImage {
     tree: Arc<usvg::Tree>,
     width: f32,
     height: f32,
+    inv_width: f32,
+    inv_height: f32,
     color: SvgColor,
     hash: u64,
 }
@@ -150,6 +152,8 @@ impl SvgImage {
             tree: Arc::new(tree),
             width: size.width(),
             height: size.height(),
+            inv_width: 1.0 / size.width(),
+            inv_height: 1.0 / size.height(),
             color,
             hash: h.finish(),
         })
@@ -157,6 +161,10 @@ impl SvgImage {
 
     pub fn size(&self) -> (f32, f32) {
         (self.width, self.height)
+    }
+
+    pub fn inverse_size(&self) -> (f32, f32) {
+        (self.inv_width, self.inv_height)
     }
 
     pub fn aspect(&self) -> f32 {

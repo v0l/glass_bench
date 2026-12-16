@@ -18,15 +18,16 @@ pub struct SvgPlan {
 }
 
 fn device_px(len: f32) -> u32 {
-    len.round().max(1.0) as u32
+    (len + 0.5).max(1.0) as u32
 }
 
 pub fn plan(svg: &SvgImage, rect: Rect, fit: SvgFit, device_scale: f32) -> SvgPlan {
     let (iw, ih) = svg.size();
+    let (inv_w, inv_h) = svg.inverse_size();
     let full = Rect::new(0.0, 0.0, 1.0, 1.0);
     match fit {
         SvgFit::Contain => {
-            let k = (rect.w / iw).min(rect.h / ih);
+            let k = (rect.w * inv_w).min(rect.h * inv_h);
             let (w, h) = (iw * k, ih * k);
             let r = Rect::new(
                 rect.x + (rect.w - w) * 0.5,
@@ -41,7 +42,7 @@ pub fn plan(svg: &SvgImage, rect: Rect, fit: SvgFit, device_scale: f32) -> SvgPl
             }
         }
         SvgFit::Cover => {
-            let k = (rect.w / iw).max(rect.h / ih);
+            let k = (rect.w * inv_w).max(rect.h * inv_h);
             let px = (
                 device_px(iw * k * device_scale),
                 device_px(ih * k * device_scale),
