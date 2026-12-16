@@ -1,9 +1,13 @@
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use glass_bench_paint::{TextureId, TextureUpload};
 
 use crate::image::{SvgError, SvgImage};
+use crate::paint::{SvgFit, SvgPlan};
+use glass_bench_paint::Rect;
 
 #[derive(Default)]
 struct KeyHasher(u64);
@@ -37,11 +41,79 @@ struct Key {
     h: u32,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 struct Entry {
     tex: TextureId,
     bytes: usize,
-    used: u64,
+    used: Arc<AtomicU64>,
+    alive: Arc<AtomicBool>,
+}
+
+#[derive(Debug, Default)]
+struct Shared {
+    frame: AtomicU64,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct LastPlan {
+    rect: Rect,
+    fit: SvgFit,
+    scale: f32,
+    plan: SvgPlan,
+}
+
+#[derive(Clone, Debug)]
+pub struct SvgSlot {
+    last: Option<LastPlan>,
+    image: SvgImage,
+    tex: TextureId,
+    px: (u32, u32),
+    shared: Arc<Shared>,
+    used: Arc<AtomicU64>,
+    alive: Arc<AtomicBool>,
+}
+
+impl SvgSlot {
+    pub fn image(&self) -> &SvgImage {
+        &self.image
+    }
+
+    pub fn texture(&self) -> TextureId {
+        self.tex
+    }
+
+    pub fn px(&self) -> (u32, u32) {
+        self.px
+    }
+
+    pub fn is_fresh(&self) -> bool {
+        self.alive.load(Ordering::Relaxed)
+    }
+
+    pub fn is_fresh_for(&self, px: (u32, u32)) -> bool {
+        self.px == px && self.is_fresh()
+    }
+
+    pub(crate) fn cached_plan(&self, rect: Rect, fit: SvgFit, scale: f32) -> Option<&SvgPlan> {
+        match &self.last {
+            Some(c) if c.rect == rect && c.fit == fit && c.scale == scale => Some(&c.plan),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn remember_plan(&mut self, rect: Rect, fit: SvgFit, scale: f32, plan: SvgPlan) {
+        self.last = Some(LastPlan {
+            rect,
+            fit,
+            scale,
+            plan,
+        });
+    }
+
+    pub fn touch(&self) {
+        self.used
+            .store(self.shared.frame.load(Ordering::Relaxed), Ordering::Relaxed);
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -49,6 +121,7 @@ pub struct SvgCacheStats {
     pub hits: u64,
     pub misses: u64,
     pub evicted: u64,
+    pub lookups: u64,
     pub entries: usize,
     pub bytes: usize,
     pub budget: usize,
@@ -57,25 +130,31 @@ pub struct SvgCacheStats {
 #[derive(Debug)]
 pub struct SvgCache {
     budget: usize,
-    frame: u64,
+    shared: Arc<Shared>,
     entries: KeyMap,
     bytes: usize,
     hits: u64,
     misses: u64,
     evicted: u64,
+    lookups: u64,
 }
 
 impl SvgCache {
     pub fn new(budget_bytes: usize) -> SvgCache {
         SvgCache {
             budget: budget_bytes,
-            frame: 0,
+            shared: Arc::new(Shared::default()),
             entries: KeyMap::default(),
             bytes: 0,
             hits: 0,
             misses: 0,
             evicted: 0,
+            lookups: 0,
         }
+    }
+
+    fn frame(&self) -> u64 {
+        self.shared.frame.load(Ordering::Relaxed)
     }
 
     pub fn budget(&self) -> usize {
@@ -91,6 +170,7 @@ impl SvgCache {
             hits: self.hits,
             misses: self.misses,
             evicted: self.evicted,
+            lookups: self.lookups,
             entries: self.entries.len(),
             bytes: self.bytes,
             budget: self.budget,
@@ -98,7 +178,7 @@ impl SvgCache {
     }
 
     pub fn begin_frame(&mut self) {
-        self.frame += 1;
+        self.shared.frame.fetch_add(1, Ordering::Relaxed);
     }
 
     pub fn contains(&self, svg: &SvgImage, w: u32, h: u32) -> bool {
@@ -121,8 +201,10 @@ impl SvgCache {
             w,
             h,
         };
-        if let Some(e) = self.entries.get_mut(&key) {
-            e.used = self.frame;
+        self.lookups += 1;
+        let frame = self.frame();
+        if let Some(e) = self.entries.get(&key) {
+            e.used.store(frame, Ordering::Relaxed);
             self.hits += 1;
             return Ok(e.tex);
         }
@@ -145,10 +227,41 @@ impl SvgCache {
             Entry {
                 tex,
                 bytes: need,
-                used: self.frame,
+                used: Arc::new(AtomicU64::new(frame)),
+                alive: Arc::new(AtomicBool::new(true)),
             },
         );
         Ok(tex)
+    }
+
+    pub fn slot(
+        &mut self,
+        up: &mut dyn TextureUpload,
+        svg: &SvgImage,
+        w: u32,
+        h: u32,
+    ) -> Result<SvgSlot, SvgError> {
+        let tex = self.texture(up, svg, w, h)?;
+        let key = Key {
+            hash: svg.content_hash(),
+            w,
+            h,
+        };
+        self.lookups += 1;
+        let (used, alive) = self
+            .entries
+            .get(&key)
+            .map(|e| (e.used.clone(), e.alive.clone()))
+            .expect("entry just created");
+        Ok(SvgSlot {
+            last: None,
+            image: svg.clone(),
+            tex,
+            px: (w, h),
+            shared: self.shared.clone(),
+            used,
+            alive,
+        })
     }
 
     fn remove(&mut self, up: &mut dyn TextureUpload, key: Key) {
@@ -156,14 +269,18 @@ impl SvgCache {
             up.remove_texture(e.tex);
             self.bytes -= e.bytes;
             self.evicted += 1;
+            e.alive.store(false, Ordering::Relaxed);
         }
     }
 
     fn drop_other_sizes(&mut self, up: &mut dyn TextureUpload, key: Key) {
+        let frame = self.frame();
         let stale: Vec<Key> = self
             .entries
             .iter()
-            .filter(|(k, e)| k.hash == key.hash && **k != key && e.used != self.frame)
+            .filter(|(k, e)| {
+                k.hash == key.hash && **k != key && e.used.load(Ordering::Relaxed) != frame
+            })
             .map(|(k, _)| *k)
             .collect();
         for k in stale {
@@ -172,12 +289,13 @@ impl SvgCache {
     }
 
     fn make_room(&mut self, up: &mut dyn TextureUpload, need: usize) -> Result<(), SvgError> {
+        let frame = self.frame();
         while self.bytes + need > self.budget {
             let oldest = self
                 .entries
                 .iter()
-                .filter(|(_, e)| e.used != self.frame)
-                .min_by_key(|(k, e)| (e.used, k.hash, k.w, k.h))
+                .filter(|(_, e)| e.used.load(Ordering::Relaxed) != frame)
+                .min_by_key(|(k, e)| (e.used.load(Ordering::Relaxed), k.hash, k.w, k.h))
                 .map(|(k, _)| *k);
             match oldest {
                 Some(k) => self.remove(up, k),
@@ -194,10 +312,11 @@ impl SvgCache {
     }
 
     pub fn evict_unused(&mut self, up: &mut dyn TextureUpload) -> usize {
+        let frame = self.frame();
         let unused: Vec<Key> = self
             .entries
             .iter()
-            .filter(|(_, e)| e.used != self.frame)
+            .filter(|(_, e)| e.used.load(Ordering::Relaxed) != frame)
             .map(|(k, _)| *k)
             .collect();
         let n = unused.len();

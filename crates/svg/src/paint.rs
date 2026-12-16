@@ -1,6 +1,6 @@
 use glass_bench_paint::{Color, Painter, Rect, TextureUpload, cover_uv};
 
-use crate::cache::SvgCache;
+use crate::cache::{SvgCache, SvgSlot};
 use crate::image::{SvgError, SvgImage};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -74,6 +74,16 @@ pub trait SvgPaint {
         fit: SvgFit,
         tint: Color,
     ) -> Result<SvgPlan, SvgError>;
+
+    fn svg_slot(
+        &mut self,
+        slot: &mut SvgSlot,
+        up: &mut dyn TextureUpload,
+        cache: &mut SvgCache,
+        rect: Rect,
+        fit: SvgFit,
+        tint: Color,
+    ) -> Result<(), SvgError>;
 }
 
 impl SvgPaint for Painter {
@@ -90,5 +100,45 @@ impl SvgPaint for Painter {
         let tex = cache.texture(up, svg, p.px.0, p.px.1)?;
         self.image(tex, p.rect, 0.0, p.uv, tint_for(svg, tint));
         Ok(p)
+    }
+
+    fn svg_slot(
+        &mut self,
+        slot: &mut SvgSlot,
+        up: &mut dyn TextureUpload,
+        cache: &mut SvgCache,
+        rect: Rect,
+        fit: SvgFit,
+        tint: Color,
+    ) -> Result<(), SvgError> {
+        let scale = self.current_transform().s;
+        if let Some(p) = slot.cached_plan(rect, fit, scale)
+            && slot.is_fresh_for(p.px)
+        {
+            self.image(
+                slot.texture(),
+                p.rect,
+                0.0,
+                p.uv,
+                tint_for(slot.image(), tint),
+            );
+            slot.touch();
+            return Ok(());
+        }
+        let p = plan(slot.image(), rect, fit, scale);
+        if !slot.is_fresh_for(p.px) {
+            let image = slot.image().clone();
+            *slot = cache.slot(up, &image, p.px.0, p.px.1)?;
+        }
+        slot.remember_plan(rect, fit, scale, p);
+        slot.touch();
+        self.image(
+            slot.texture(),
+            p.rect,
+            0.0,
+            p.uv,
+            tint_for(slot.image(), tint),
+        );
+        Ok(())
     }
 }

@@ -8,6 +8,8 @@ let mut cache = SvgCache::new(budget_bytes);
 painter.svg(&mut renderer, &mut cache, &svg, rect, SvgFit::Contain, theme_colour)?;
 ```
 
+For icons drawn every frame keep an `SvgSlot` per icon: `cache.slot(&mut renderer, &svg, px_w, px_h)` once, then `painter.svg_slot(&mut slot, &mut renderer, &mut cache, rect, fit, tint)` each frame. A hit does no hash and no map lookup. A size change or an eviction marks the slot stale and the next call refreshes it.
+
 `SvgColor::Mono` rasterises as white coverage so one texture serves every tint. `SvgColor::Own` keeps the colours of the file and draws with a white tint. The byte budget is the caller's; `Renderer::max_texture_side` and `texture_bytes` from `TextureUpload` say what the device allows.
 
 ## Library

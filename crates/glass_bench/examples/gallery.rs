@@ -655,7 +655,15 @@ fn main() {
             }
             let mut svg_cache =
                 glass_bench_svg::SvgCache::new(r.gpu.device.limits().max_buffer_size as usize);
-            let p = parts::svg_scene(&mut r, &skin, w, h, &mut svg_cache);
+            let mut svg_demo = parts::SvgDemo::new();
+            let _warm = parts::svg_scene(&mut r, &skin, w, h, &mut svg_cache, &mut svg_demo);
+            let lookups = svg_cache.stats().lookups;
+            let p = parts::svg_scene(&mut r, &skin, w, h, &mut svg_cache, &mut svg_demo);
+            assert_eq!(
+                svg_cache.stats().lookups,
+                lookups,
+                "slot hits do no lookups"
+            );
             r.render(&p).unwrap();
             let (pw, ph, rgba) = r.read_rgba().unwrap();
             let path = out.join(format!("parts-svg-{}-{size}.png", theme.name));
