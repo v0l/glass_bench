@@ -653,6 +653,15 @@ fn main() {
                 write_png(&path, pw, ph, &rgba).unwrap();
                 println!("{}", path.display());
             }
+            let mut svg_cache =
+                glass_bench_svg::SvgCache::new(r.gpu.device.limits().max_buffer_size as usize);
+            let p = parts::svg_scene(&mut r, &skin, w, h, &mut svg_cache);
+            r.render(&p).unwrap();
+            let (pw, ph, rgba) = r.read_rgba().unwrap();
+            let path = out.join(format!("parts-svg-{}-{size}.png", theme.name));
+            write_png(&path, pw, ph, &rgba).unwrap();
+            println!("{}", path.display());
+            svg_cache.release(&mut r);
             let (p, holes) = parts::holes_scene(&skin, w, h);
             r.set_holes(&holes);
             r.render(&p).unwrap();

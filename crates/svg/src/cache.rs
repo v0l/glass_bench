@@ -1,8 +1,34 @@
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 
 use glass_bench_paint::{TextureId, TextureUpload};
 
 use crate::image::{SvgError, SvgImage};
+
+#[derive(Default)]
+struct KeyHasher(u64);
+
+impl Hasher for KeyHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = (self.0.rotate_left(5) ^ *b as u64).wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+    }
+
+    fn write_u32(&mut self, v: u32) {
+        self.0 = (self.0.rotate_left(5) ^ v as u64).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    fn write_u64(&mut self, v: u64) {
+        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+type KeyMap = HashMap<Key, Entry, BuildHasherDefault<KeyHasher>>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Key {
@@ -32,7 +58,7 @@ pub struct SvgCacheStats {
 pub struct SvgCache {
     budget: usize,
     frame: u64,
-    entries: HashMap<Key, Entry>,
+    entries: KeyMap,
     bytes: usize,
     hits: u64,
     misses: u64,
@@ -44,7 +70,7 @@ impl SvgCache {
         SvgCache {
             budget: budget_bytes,
             frame: 0,
-            entries: HashMap::new(),
+            entries: KeyMap::default(),
             bytes: 0,
             hits: 0,
             misses: 0,

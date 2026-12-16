@@ -42,7 +42,9 @@ fn reference(src: &str, w: u32, h: u32) -> tiny_skia::Pixmap {
 
 fn premultiply(straight: &[u8]) -> Vec<u8> {
     straight
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|p| {
             let c = tiny_skia::ColorU8::from_rgba(p[0], p[1], p[2], p[3]).premultiply();
             [c.red(), c.green(), c.blue(), c.alpha()]
@@ -68,7 +70,7 @@ fn fixtures_match_resvg_within_the_demultiply_rounding() {
                 "{name} at {px}px differs by {d}"
             );
             assert!(
-                theirs.data().chunks_exact(4).any(|p| p[3] != 0),
+                theirs.data().as_chunks::<4>().0.iter().any(|p| p[3] != 0),
                 "{name} drew nothing"
             );
         }
@@ -80,7 +82,12 @@ fn mono_keeps_coverage_exactly_and_paints_white() {
     let svg = SvgImage::parse(MONO.as_bytes(), SvgColor::Mono).unwrap();
     let ours = svg.rasterise(48, 48).unwrap();
     let theirs = reference(MONO, 48, 48);
-    for (o, t) in ours.chunks_exact(4).zip(theirs.data().chunks_exact(4)) {
+    for (o, t) in ours
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(theirs.data().as_chunks::<4>().0.iter())
+    {
         assert_eq!(o[3], t[3]);
         assert_eq!(&o[..3], &[255, 255, 255]);
     }
@@ -116,7 +123,9 @@ fn soft_draw(svg: &SvgImage, px: u32, bg: [u8; 4], tint: Color, scale: f32) -> V
 
 fn over_black(premul: &[u8]) -> Vec<u8> {
     premul
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|p| [p[0], p[1], p[2], 255])
         .collect()
 }
@@ -166,7 +175,13 @@ fn darkest_red_over_white(tex: &[u8], w: u32, h: u32) -> u8 {
         Color::WHITE,
     );
     soft.render(&p);
-    soft.rgba().chunks_exact(4).map(|p| p[0]).min().unwrap()
+    soft.rgba()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| p[0])
+        .min()
+        .unwrap()
 }
 
 #[test]
@@ -295,7 +310,9 @@ fn hostile_external_href_is_refused_and_never_read() {
     assert!(
         svg.rasterise(24, 24)
             .unwrap()
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .all(|p| p[3] == 0)
     );
 }

@@ -774,6 +774,7 @@ dependencies = [
  "glass_bench",
  "glass_bench_core",
  "glass_bench_render",
+ "glass_bench_svg",
  "glass_bench_ui",
  "glass_bench_widgets",
  "libc",
@@ -840,6 +841,7 @@ name = "glass_bench_svg"
 version = "0.1.0"
 dependencies = [
  "glass_bench_paint",
+ "glass_bench_soft",
  "log",
  "resvg",
 ]

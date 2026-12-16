@@ -569,3 +569,46 @@ pub fn holes_scene(skin: &Skin, w: f32, h: f32) -> (Painter, Vec<(u32, Rect)>) {
     p.fill(badge, 14.0, th.accent.alpha(0.85));
     (p, vec![(1, left), (2, right)])
 }
+
+const SVG_PLAY: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>"##;
+const SVG_HEART: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M12 21C5 15 2 11.5 2 8.2 2 5.4 4.2 3.5 6.7 3.5c1.9 0 3.7 1 5.3 3 1.6-2 3.4-3 5.3-3C19.8 3.5 22 5.4 22 8.2 22 11.5 19 15 12 21z"/></svg>"##;
+const SVG_RING: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="3"/><path d="M7 12l3.5 3.5L17 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>"##;
+const SVG_BADGE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a00"/><stop offset="1" stop-color="#0a84ff"/></linearGradient><clipPath id="c"><circle cx="12" cy="12" r="10"/></clipPath></defs><g clip-path="url(#c)"><rect width="24" height="24" fill="url(#g)"/><path d="M0 16C6 10 12 20 24 12V24H0z" fill="#ffffff" fill-opacity="0.35"/></g></svg>"##;
+
+pub fn svg_scene(
+    r: &mut Renderer,
+    skin: &Skin,
+    w: f32,
+    h: f32,
+    cache: &mut glass_bench_svg::SvgCache,
+) -> Painter {
+    use glass_bench_svg::{SvgColor, SvgFit, SvgImage, SvgPaint};
+    let th = skin.theme;
+    let sc = Scale::fit(w, h, 1080.0, 1500.0);
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    p.push_scale_about(0.0, 0.0, sc.factor);
+    let mono = [SVG_PLAY, SVG_HEART, SVG_RING]
+        .map(|s| SvgImage::parse(s.as_bytes(), SvgColor::Mono).unwrap());
+    let own = SvgImage::parse(SVG_BADGE.as_bytes(), SvgColor::Own).unwrap();
+    let tints = [th.ink, th.accent, th.paper];
+    let mut y = 32.0;
+    for size in [24.0, 48.0, 96.0] {
+        let mut x = 32.0;
+        for (icon, tint) in mono.iter().zip(tints) {
+            let cell = Rect::new(x, y, size, size);
+            p.svg(r, cache, icon, cell, SvgFit::Contain, tint).unwrap();
+            x += size + 24.0;
+        }
+        let cell = Rect::new(x, y, size, size);
+        p.svg(r, cache, &own, cell, SvgFit::Contain, th.accent)
+            .unwrap();
+        y += size + 24.0;
+    }
+    let strip = Rect::new(32.0, y, (sc.width_dp - 64.0).min(360.0), 56.0);
+    p.fill(strip, 12.0, th.ink.alpha(0.12));
+    p.svg(r, cache, &mono[0], strip, SvgFit::Cover, th.accent)
+        .unwrap();
+    p.pop_transform();
+    p
+}

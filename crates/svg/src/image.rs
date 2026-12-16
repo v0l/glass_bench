@@ -205,7 +205,7 @@ pub fn straight_rgba(pixmap: tiny_skia::Pixmap, color: SvgColor) -> Vec<u8> {
         }
         SvgColor::Mono => {
             let mut px = pixmap.take();
-            for p in px.chunks_exact_mut(4) {
+            for p in px.as_chunks_mut::<4>().0 {
                 p[0] = 255;
                 p[1] = 255;
                 p[2] = 255;
@@ -236,9 +236,10 @@ fn bleed_into_clear(px: &mut [u8], w: usize, h: usize) {
                     }
                 }
             }
-            if n > 0 {
+            if let Some(count) = std::num::NonZeroU32::new(n) {
+                let n = count.get();
                 for k in 0..3 {
-                    px[i + k] = ((sum[k] + n / 2) / n) as u8;
+                    px[i + k] = ((sum[k] + n / 2) / count) as u8;
                 }
             }
         }
