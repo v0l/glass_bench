@@ -216,6 +216,10 @@ impl Painter {
         *self.transforms.last().unwrap()
     }
 
+    pub fn current_transform(&self) -> Transform {
+        self.xf()
+    }
+
     fn clip(&self) -> Rect {
         *self.clips.last().unwrap()
     }
