@@ -46,7 +46,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `components` | ui | glass panel, pill focus, tabs, button, message, skeleton, toast, backdrop gradient | gallery.rs gallery | tests/components.rs tests/adoption.rs |
 | `dialog` | ui | panel frame, scrim, dialog | gallery.rs dialog_scene | tests/dialog.rs |
 | `input` | ui | text input component and measure trait | gallery.rs input_scene | tests/text_input.rs |
-| `keyboard` | ui | key layout, one key painter (`key`, `KeyTone`) and the board painter | gallery.rs keyboard_scene | tests/keyboard.rs |
+| `keyboard` | ui | key layout, one measured key painter (`key`, `KeyTone`) and the board painter | gallery.rs keyboard_scene | tests/keyboard.rs |
 | `list` | ui | virtualised list, columns, scroll state, row hook with options to skip the row fill and bar, tile cell | gallery.rs list_scene | tests/list.rs |
 | `lit_glow` | ui | lit fill for a card: one radial glow from intensity 0 to 1 (`lit_glow`, `lit_level`), a flat fill when the quality profile has no glow, held still when the theme is reduced motion or the profile has no ambient motion, tokens in `theme.plan` | gallery.rs plan_scene | self |
 | `room_tile` | ui | floor plan room tile: rect placed from plan units (`PlanPlacement::fit`, `place`), name, one hero value, status lines dropped from the bottom by what the tile height holds, focus ring and alarm ring with their own `theme.plan` tokens, radius, pad and gap from the `Framed::PlanTile` frame. The hit rect is never smaller than `Scale::min_touch` (`MIN_TOUCH_DP`, 44 dp: Android Material and Apple HIG minimum touch target guidance, WCAG 2.5.8 target size) | gallery.rs plan_scene | self |

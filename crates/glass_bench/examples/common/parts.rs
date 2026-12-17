@@ -265,7 +265,7 @@ pub fn settings_scene(skin: &Skin, w: f32, h: f32) -> Painter {
 pub fn keyboard_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     let mut p = Painter::new(w, h);
     backdrop(&mut p, skin, w, h);
-    let mut kb = Keyboard::qwerty(false, "Search").with_text("living ro");
+    let mut kb = Keyboard::qwerty(false, "Search").with_text("@ % W m W m");
     kb.focus_cell(2, 3);
     let pad = (w * 0.04).min(48.0);
     let area = Rect::new(pad, h * 0.3, w - pad * 2.0, h * 0.6);

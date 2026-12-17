@@ -100,8 +100,16 @@ impl KeyTone {
     }
 }
 
-pub fn key(p: &mut Painter, s: &Skin, rect: Rect, label: &str, focus: f32, tone: KeyTone) {
-    let size = fit_label((rect.h * 0.42).round(), rect.w, label);
+pub fn key(
+    p: &mut Painter,
+    s: &Skin,
+    m: &mut dyn TextMeasure,
+    rect: Rect,
+    label: &str,
+    focus: f32,
+    tone: KeyTone,
+) {
+    let size = key_label_size(m, s, rect, label);
     paint_key(p, s, rect, label, focus, tone, size);
 }
 
@@ -166,11 +174,12 @@ fn paint_key(
 pub fn keyboard(
     p: &mut Painter,
     s: &Skin,
+    m: &mut dyn TextMeasure,
     kb: &Keyboard,
     layout: &KeyboardLayout,
     focus: Option<(usize, f32)>,
 ) {
-    paint_board(p, s, None, kb, layout, focus);
+    paint_board(p, s, m, kb, layout, focus);
 }
 
 pub fn keyboard_fitted(
@@ -181,13 +190,13 @@ pub fn keyboard_fitted(
     layout: &KeyboardLayout,
     focus: Option<(usize, f32)>,
 ) {
-    paint_board(p, s, Some(m), kb, layout, focus);
+    keyboard(p, s, m, kb, layout, focus);
 }
 
 fn paint_board(
     p: &mut Painter,
     s: &Skin,
-    mut m: Option<&mut dyn TextMeasure>,
+    m: &mut dyn TextMeasure,
     kb: &Keyboard,
     layout: &KeyboardLayout,
     focus: Option<(usize, f32)>,
@@ -202,16 +211,8 @@ fn paint_board(
         };
         let label = kb.label(cell);
         let tone = KeyTone::of(cell, kb.shift);
-        match m.as_deref_mut() {
-            Some(m) => key_fitted(p, s, m, k.rect, &label, f, tone),
-            None => key(p, s, k.rect, &label, f, tone),
-        }
+        key(p, s, m, k.rect, &label, f, tone);
     }
-}
-
-fn fit_label(size: f32, width: f32, label: &str) -> f32 {
-    let n = label.chars().count().max(1) as f32;
-    size.min(((width - 4.0) / (n * 0.62)).max(6.0))
 }
 
 pub fn focus_key(kb: &Keyboard, amount: f32) -> Option<(usize, f32)> {
