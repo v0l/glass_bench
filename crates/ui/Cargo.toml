@@ -29,3 +29,4 @@ toml = ["std", "dep:toml"]
 [dev-dependencies]
 rqrr = "0.11"
 glass_bench_render = { path = "../render", features = ["bundled-fonts", "kit"] }
+glass_bench_check = { path = "../check" }

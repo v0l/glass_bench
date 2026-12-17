@@ -386,7 +386,7 @@ pub fn audit(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
                 });
             }
         }
-        if let Some(by) = outside(a.value, screen.bounds(), screen.tolerance) {
+        if let Some(by) = outside(*seen, screen.bounds(), screen.tolerance) {
             findings.push(Finding::Clipped {
                 text: a.clone(),
                 container: "screen".to_string(),
@@ -405,7 +405,11 @@ pub fn audit(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
     }
 
     for (index, t, a, _) in &texts {
-        let center = a.value.intersect(&screen.bounds()).unwrap_or(a.value).center();
+        let center = a
+            .value
+            .intersect(&screen.bounds())
+            .unwrap_or(a.value)
+            .center();
         let under = fills_under(p, *index, center);
         let bg = effective_background_over(screen.base, &under);
         let ratio = contrast(t.style.color, bg);

@@ -65,9 +65,7 @@ pub fn split_line(text: &str, lines: &[String]) -> Option<usize> {
         let mut first_line = None;
         let mut pieces = 0;
         while !rest.is_empty() {
-            let Some(&(line, token)) = tokens.peek() else {
-                return None;
-            };
+            let &(line, token) = tokens.peek()?;
             if token.is_empty() || !rest.starts_with(token) {
                 break;
             }
