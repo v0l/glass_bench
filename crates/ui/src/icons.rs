@@ -1,5 +1,6 @@
+use alloc::vec::Vec;
 use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, Path, Polyline, TextAlign, TextStyle};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
@@ -72,37 +73,28 @@ fn bar(p: &mut Painter, x: f32, cy: f32, w: f32, h: f32, color: Color) {
     p.fill(Rect::new(x, cy - h * 0.5, w, h), w * 0.4, color);
 }
 
-fn heart(p: &mut Painter, cx: f32, cy: f32, filled: bool, color: Color) {
-    let r = 7.5;
-    let stroke = 2.5;
-    let lobe_y = cy - 6.0;
-    let left = (cx - r + 0.5, lobe_y);
-    let right = (cx + r - 0.5, lobe_y);
-    let tip = (cx, cy + 13.0);
-    let lobe = |c: (f32, f32)| Rect::new(c.0 - r, c.1 - r, r * 2.0, r * 2.0);
+pub const HEART_PATH: &str = "M12 21C5 15 2 11.5 2 8.2 2 5.4 4.2 3.5 6.7 3.5c1.9 0 3.7 1 5.3 3 1.6-2 3.4-3 5.3-3C19.8 3.5 22 5.4 22 8.2 22 11.5 19 15 12 21z";
+pub const HEART_GRID: f32 = 24.0;
+pub const HEART_STROKE_UNITS: f32 = 2.0;
+const HEART_SIZE_OF_BOX: f32 = 0.5;
+
+static HEART: spin::Lazy<Path> = spin::Lazy::new(|| Path::parse(HEART_PATH).unwrap());
+
+fn heart(p: &mut Painter, rect: Rect, filled: bool, color: Color) {
+    let side = rect.w.min(rect.h) * HEART_SIZE_OF_BOX;
+    let scale = side / HEART_GRID;
+    let (cx, cy) = rect.center();
+    let origin = (cx - side * 0.5, cy - side * 0.5);
+    let lines: Vec<Polyline> = HEART
+        .flatten(p.flatten_tolerance() / scale)
+        .iter()
+        .map(|l| l.placed(scale, origin.0, origin.1))
+        .collect();
+    let width = HEART_STROKE_UNITS * scale;
     if filled {
-        p.fill(lobe(left), r, color);
-        p.fill(lobe(right), r, color);
-        let rows = 16usize;
-        let top = lobe_y + 1.0;
-        let span = tip.1 - top;
-        for i in 0..rows {
-            let t = i as f32 / rows as f32;
-            let half = (r * 2.0 - 0.5) * (1.0 - t);
-            let y = top + span * t;
-            p.fill(
-                Rect::new(cx - half, y, half * 2.0, span / rows as f32 + 0.6),
-                0.0,
-                color,
-            );
-        }
-    } else {
-        p.ring(lobe(left), r, stroke, color);
-        p.ring(lobe(right), r, stroke, color);
-        let edge = r * core::f32::consts::FRAC_1_SQRT_2;
-        p.line((left.0 - edge, left.1 + edge), tip, stroke, color);
-        p.line((right.0 + edge, right.1 + edge), tip, stroke, color);
+        p.fill_path(&lines, color);
     }
+    p.stroke_path(&lines, width, color);
 }
 
 fn glyph(p: &mut Painter, rect: Rect, text: &str, size: f32, weight: u16, color: Color) {
@@ -193,8 +185,8 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
             p.ring(r, 15.0, 2.5, color);
             glyph(p, r, "i", 22.0, weight, color);
         }
-        Icon::Like => heart(p, cx, cy, false, color),
-        Icon::Liked => heart(p, cx, cy, true, color),
+        Icon::Like => heart(p, rect, false, color),
+        Icon::Liked => heart(p, rect, true, color),
         Icon::Check => {
             let s = rect.w.min(rect.h) / 220.0;
             let at = |dx: f32, dy: f32| (rect.x + dx * s, rect.y + dy * s);
@@ -334,5 +326,91 @@ mod tests {
         assert!(filled > outline, "{filled} <= {outline}");
         assert!(outline_centre < 100, "{outline_centre}");
         assert!(filled_centre > 200, "{filled_centre}");
+    }
+
+    fn mask(which: Icon, size: u32) -> (usize, Vec<bool>) {
+        let mut r = renderer();
+        let side = (size * 2) as f32;
+        let mut p = Painter::new(side, side);
+        icon(
+            &mut p,
+            Rect::new(0.0, 0.0, side, side),
+            which,
+            "",
+            700,
+            Color::WHITE,
+        );
+        r.render(&p).unwrap();
+        let (w, _, px) = r.read_rgba().unwrap();
+        let lit = px.as_chunks::<4>().0.iter().map(|c| c[0] > 128).collect();
+        (w as usize, lit)
+    }
+
+    fn unit(size: u32, u: f32) -> usize {
+        (size as f32 + u / HEART_GRID * size as f32) as usize
+    }
+
+    #[test]
+    fn the_outline_and_the_filled_heart_share_one_silhouette() {
+        for size in [24u32, 48, 96] {
+            let (w, outline) = mask(Icon::Like, size);
+            let (_, filled) = mask(Icon::Liked, size);
+            let h = outline.len() / w;
+            let mut outside = vec![false; w * h];
+            let mut stack: Vec<usize> = (0..w).chain((0..h).map(|y| y * w)).collect();
+            while let Some(i) = stack.pop() {
+                if outside[i] || outline[i] {
+                    continue;
+                }
+                outside[i] = true;
+                let (x, y) = (i % w, i / w);
+                if x > 0 {
+                    stack.push(i - 1);
+                }
+                if x + 1 < w {
+                    stack.push(i + 1);
+                }
+                if y > 0 {
+                    stack.push(i - w);
+                }
+                if y + 1 < h {
+                    stack.push(i + w);
+                }
+            }
+            let spill = (0..w * h).filter(|&i| outside[i] && filled[i]).count();
+            assert_eq!(spill, 0, "{size}px filled heart leaves the outline");
+            let interior = (0..w * h).filter(|&i| !outside[i] && !outline[i]).count();
+            assert!(interior > 0, "{size}px outline encloses nothing");
+            let filled_interior = (0..w * h)
+                .filter(|&i| !outside[i] && !outline[i] && filled[i])
+                .count();
+            assert_eq!(filled_interior, interior, "{size}px fill misses the hole");
+        }
+    }
+
+    #[test]
+    fn the_outline_has_a_clear_hole_and_a_smooth_cleft() {
+        for size in [24u32, 48, 96] {
+            let (w, outline) = mask(Icon::Like, size);
+            let (_, filled) = mask(Icon::Liked, size);
+            let (cx, cy) = (unit(size, 0.0), unit(size, -1.5));
+            assert!(!outline[cy * w + cx], "{size}px outline centre is drawn");
+            assert!(filled[cy * w + cx], "{size}px filled centre is empty");
+            let (kx, ky) = (unit(size, 0.0), unit(size, -9.0));
+            assert!(!outline[ky * w + kx], "{size}px cleft is solid");
+            assert!(!filled[ky * w + kx], "{size}px filled cleft is solid");
+        }
+    }
+
+    #[test]
+    fn one_path_feeds_both_hearts() {
+        let mut a = Painter::new(100.0, 100.0);
+        let mut b = Painter::new(100.0, 100.0);
+        let r = Rect::new(0.0, 0.0, 100.0, 100.0);
+        icon(&mut a, r, Icon::Like, "", 700, Color::WHITE);
+        icon(&mut b, r, Icon::Liked, "", 700, Color::WHITE);
+        assert!(a.item_count() > 0);
+        assert!(b.item_count() > a.item_count());
+        assert!(a.ring_rects().is_empty());
     }
 }
