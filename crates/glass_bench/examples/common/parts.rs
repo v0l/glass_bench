@@ -35,6 +35,64 @@ fn backdrop(p: &mut Painter, skin: &Skin, w: f32, h: f32) {
     );
 }
 
+const PLAN_SPACE: glass_bench::ui::PlanSpace = glass_bench::ui::PlanSpace {
+    width: 1000.0,
+    height: 700.0,
+};
+
+pub fn plan_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    use glass_bench::Quality;
+    use glass_bench::ui::{PlanPlacement, RoomTileLook, RoomTileSpec, room_tile, room_tile_layout};
+    let sc = Scale::fit(w, h, 1080.0, 1500.0);
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    p.snapshot_backdrop();
+    p.push_scale_about(0.0, 0.0, sc.factor);
+    let area = Rect::new(0.0, 0.0, sc.width_dp, sc.height_dp);
+    let place = PlanPlacement::fit(area.inflate(-sc.dp(sc.min_touch()) * 0.5), PLAN_SPACE);
+    let q = Quality::High.profile();
+    let lines = ["Lights on", "Door locked", "Window open", "Motion 2m ago"];
+    let rooms = [
+        ("Kitchen", "21.5", [20.0, 20.0, 300.0, 240.0], 1.0, 0.0, 0.0),
+        (
+            "Living room",
+            "22.0",
+            [340.0, 20.0, 400.0, 300.0],
+            0.0,
+            1.0,
+            1.0,
+        ),
+        ("Hall", "2", [760.0, 20.0, 200.0, 300.0], 0.0, 0.0, 0.0),
+        (
+            "Bedroom",
+            "19.0",
+            [20.0, 280.0, 300.0, 400.0],
+            0.6,
+            0.0,
+            0.0,
+        ),
+        ("Bath", "23", [340.0, 340.0, 120.0, 60.0], 0.0, 0.0, 0.0),
+    ];
+    for (name, hero, r, lit, focus, alarm) in rooms {
+        let spec = RoomTileSpec {
+            name,
+            hero,
+            lines: &lines,
+        };
+        let placed = place.place(Rect::new(r[0], r[1], r[2], r[3]));
+        let layout = room_tile_layout(skin, &sc, placed, &spec);
+        let look = RoomTileLook {
+            focus,
+            alarm: if name == "Hall" { 1.0 } else { alarm },
+            lit,
+            clock: 0.0,
+        };
+        room_tile(&mut p, skin, &q, &layout, &spec, &look);
+    }
+    p.pop_transform();
+    p
+}
+
 pub fn scroll_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     let th = skin.theme;
     let sc = Scale::fit(w, h, 1080.0, 1500.0);

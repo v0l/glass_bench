@@ -236,7 +236,12 @@ mod tests {
                     hero: "21.5",
                     lines: &LINES,
                 };
-                room_tile_layout(&s, &sc, place.place(Rect::new(r[0], r[1], r[2], r[3])), &spec)
+                room_tile_layout(
+                    &s,
+                    &sc,
+                    place.place(Rect::new(r[0], r[1], r[2], r[3])),
+                    &spec,
+                )
             })
             .collect();
         (sc, out)

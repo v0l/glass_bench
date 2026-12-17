@@ -40,6 +40,7 @@ fn tokens(t: &Theme, part: Framed) -> Vec<f32> {
         Framed::Toast => vec![t.toast.radius, t.toast.pad],
         Framed::Settings => vec![t.settings.gap, t.settings.row_h],
         Framed::ChartBar => vec![t.chart.bar_radius],
+        Framed::PlanTile => vec![t.plan.radius, t.plan.pad, t.plan.gap],
     }
 }
 

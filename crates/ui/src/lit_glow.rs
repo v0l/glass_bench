@@ -1,7 +1,7 @@
 use core::f32::consts::TAU;
 
 use glass_bench_core::Rect;
-use glass_bench_core::prelude::*;
+use glass_bench_core::prelude::F32Math;
 use glass_bench_paint::{Painter, QualityProfile};
 
 use crate::theme::Skin;
@@ -32,7 +32,12 @@ pub fn lit_glow(
     }
     let t = &s.theme.plan;
     if q.glow {
-        p.radial(rect, radius, t.lit_color.alpha(level), t.lit_color.alpha(0.0));
+        p.radial(
+            rect,
+            radius,
+            t.lit_color.alpha(level),
+            t.lit_color.alpha(0.0),
+        );
     } else {
         p.fill(rect, radius, t.lit_color.alpha(level * t.lit_flat_share));
     }
@@ -53,7 +58,15 @@ mod tests {
         let s = skin();
         let q = Quality::High.profile();
         let mut p = Painter::new(100.0, 100.0);
-        lit_glow(&mut p, &s, &q, Rect::new(0.0, 0.0, 100.0, 100.0), 8.0, 0.0, 0.0);
+        lit_glow(
+            &mut p,
+            &s,
+            &q,
+            Rect::new(0.0, 0.0, 100.0, 100.0),
+            8.0,
+            0.0,
+            0.0,
+        );
         assert_eq!(p.item_count(), 0);
         let top = lit_level(&s, &q, 1.0, 0.0);
         assert!((top - s.theme.plan.lit_alpha).abs() < 1e-6);
@@ -82,7 +95,7 @@ mod tests {
     #[test]
     fn low_quality_swaps_the_radial_for_one_flat_fill() {
         let s = skin();
-        let rect = Rect::new(0.0, 0.0, 100.0, 100.0);
+        let rect = Rect::new(0.0, 0.0, 60.0, 60.0);
         let mut hi = Painter::new(100.0, 100.0);
         lit_glow(&mut hi, &s, &Quality::High.profile(), rect, 8.0, 1.0, 0.0);
         let mut lo = Painter::new(100.0, 100.0);

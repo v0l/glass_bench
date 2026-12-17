@@ -4,7 +4,7 @@ A `Theme` holds every colour, size and motion number the components read. Two th
 
 ## One frame style
 
-`theme.frame` is a `FrameStyle`: radius, pad (an `Insets` per side), gap, border width and min height, all in dp. It is the default for every framed component. `theme.frames` holds one `FrameStyleOverride` per `Framed` part (panel, card, skeleton, list_row, text_input, segmented, slider_track, toast, settings, chart_bar). Each field is an `Option`, and a part with nothing set reads `theme.frame` as it is.
+`theme.frame` is a `FrameStyle`: radius, pad (an `Insets` per side), gap, border width and min height, all in dp. It is the default for every framed component. `theme.frames` holds one `FrameStyleOverride` per `Framed` part (panel, card, skeleton, list_row, text_input, segmented, slider_track, toast, settings, chart_bar, plan_tile). Each field is an `Option`, and a part with nothing set reads `theme.frame` as it is.
 
 `Theme::resolve` writes the resolved frames into the component tokens the painters read (`radii.panel`, `list.row_radius`, `text_input.pad` and the rest), so drawing reads plain numbers and never looks at the frame tables per draw call. `with_frame` and `with_frame_override` resolve for you. A radius of `PILL` (in TOML, `"pill"`) means half the height of the shape.
 
