@@ -21,72 +21,12 @@ const SIZES: [(f32, f32); 9] = [
     (390.0, 844.0),
 ];
 
-const KNOWN: [(&str, FindingKind, &str, &str); 15] = [
-    (
-        "settings",
-        FindingKind::LowContrast,
-        "Medium",
-        "value text at 60 percent paper is 4.15:1",
-    ),
-    (
-        "settings",
-        FindingKind::LowContrast,
-        "70",
-        "value text at 60 percent paper is 4.15:1",
-    ),
-    (
-        "settings",
-        FindingKind::LowContrast,
-        ">",
-        "chevron at 60 percent ink on daylight",
-    ),
-    (
-        "frames",
-        FindingKind::LowContrast,
-        "C",
-        "disabled looking glyph at 22 percent alpha",
-    ),
-    (
-        "frames",
-        FindingKind::LowContrast,
-        "Undo",
-        "accent action text on its glass row",
-    ),
-    (
-        "epg",
-        FindingKind::LowContrast,
-        "No guide data",
-        "empty block text at 45 percent alpha",
-    ),
-    (
-        "epg",
-        FindingKind::LowContrast,
-        "20:00 to 21:00",
-        "block time at 35 to 60 percent alpha",
-    ),
+const KNOWN: [(&str, FindingKind, &str, &str); 5] = [
     (
         "epg",
         FindingKind::Clipped,
         "22:00",
         "time tick runs past the narrow screen",
-    ),
-    (
-        "transport",
-        FindingKind::LowContrast,
-        "Audio",
-        "open chip label on the accent fill in daylight",
-    ),
-    (
-        "transport",
-        FindingKind::LowContrast,
-        "10",
-        "icon label ink on a near black backdrop in daylight",
-    ),
-    (
-        "transport",
-        FindingKind::LowContrast,
-        "i",
-        "icon label ink on a near black backdrop in daylight",
     ),
     (
         "transport",
