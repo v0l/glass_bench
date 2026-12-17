@@ -473,7 +473,7 @@ fn paint_entry(
     let t = &th.list;
     pill_focus(p, s, r, t.row_radius, f, t.zebra_alpha, t.focus_glow);
     let ink = s.paper(0.92).mix(th.ink, if s.pointer { 0.0 } else { f });
-    let dim = s.paper(0.6).mix(th.ink, if s.pointer { 0.0 } else { f });
+    let dim = s.secondary().mix(th.ink, if s.pointer { 0.0 } else { f });
     let (label, value, chevron, toggle) = match e {
         Entry::Category(i) => (
             model.categories()[*i].label.clone(),

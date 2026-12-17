@@ -1,0 +1,113 @@
+#[path = "../examples/common/parts.rs"]
+#[allow(dead_code)]
+mod parts;
+
+use std::sync::Arc;
+
+use glass_bench::check::{FindingKind, Report, Screen};
+use glass_bench::core::Scale;
+use glass_bench::ui::Theme;
+use glass_bench::{Gpu, Painter, Renderer, Skin};
+
+const SIZES: [(f32, f32); 9] = [
+    (1280.0, 720.0),
+    (1366.0, 768.0),
+    (1920.0, 1080.0),
+    (2560.0, 1440.0),
+    (3840.0, 2160.0),
+    (5120.0, 1440.0),
+    (1080.0, 1920.0),
+    (1280.0, 800.0),
+    (390.0, 844.0),
+];
+
+const KNOWN: [(&str, FindingKind, &str, &str); 6] = [
+    (
+        "frames",
+        FindingKind::LowContrast,
+        "C",
+        "decorative initial",
+    ),
+    (
+        "epg",
+        FindingKind::Clipped,
+        "22:00",
+        "time tick runs past the narrow screen",
+    ),
+    (
+        "transport",
+        FindingKind::Clipped,
+        "10",
+        "icon chips run off a narrow screen",
+    ),
+    (
+        "transport",
+        FindingKind::Clipped,
+        "i",
+        "icon chips run off a narrow screen",
+    ),
+    (
+        "keyboard",
+        FindingKind::Truncated,
+        "@",
+        "one glyph key reports truncated at the narrow sizes",
+    ),
+    (
+        "keyboard",
+        FindingKind::Truncated,
+        "%",
+        "one glyph key reports truncated at the narrow sizes",
+    ),
+];
+
+fn audit(r: &mut Renderer, p: &Painter, w: f32, h: f32, scene: &str) -> Report {
+    let scale = Scale::fit(w, h, 1080.0, 1500.0);
+    let mut report = glass_bench::check::audit(r, p, &Screen::new(p, scale));
+    for (s, kind, label, reason) in KNOWN {
+        if s == scene {
+            report = report.allow(kind, label, reason);
+        }
+    }
+    report
+}
+
+#[test]
+fn gallery_audit() {
+    let mut r = Renderer::new(Arc::new(Gpu::noop().unwrap())).unwrap();
+    let mut dirty = Vec::new();
+    let mut used = std::collections::HashSet::new();
+    for theme in [Theme::cinema(), Theme::daylight()] {
+        let skin = Skin::new(theme);
+        for (w, h) in SIZES {
+            let scenes = [
+                ("scroll", parts::scroll_scene(&mut r, &skin, w, h)),
+                ("settings", parts::settings_scene(&skin, w, h)),
+                ("keyboard", parts::keyboard_scene(&skin, w, h)),
+                ("transport", parts::transport_scene(&skin, w, h)),
+                ("epg", parts::epg_scene(&skin, w, h)),
+                ("key_hints", parts::key_hints_scene(&mut r, &skin, w, h)),
+                ("levels", parts::levels_scene(&mut r, &skin, w, h)),
+                ("frames", parts::frames_scene(&mut r, &skin, w, h)),
+                ("dialog", parts::dialog_scene(&mut r, &skin, w, h)),
+            ];
+            for (name, p) in scenes {
+                let report = audit(&mut r, &p, w, h, name);
+                used.extend(report.used_allows());
+                if !report.is_clean() {
+                    dirty.push(format!(
+                        "{} {name} {w}x{h}: {}",
+                        theme.name,
+                        report.message()
+                    ));
+                }
+            }
+        }
+    }
+    for (_, kind, label, reason) in KNOWN {
+        let line = format!("allowed {kind:?} {label:?}: {reason}");
+        if !used.contains(&line) {
+            dirty.push(format!("allow never used: {line}"));
+        }
+    }
+    assert!(dirty.is_empty(), "{}", dirty.join("\n"));
+}

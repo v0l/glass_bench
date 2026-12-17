@@ -42,17 +42,13 @@ fn laid(
     layout_segments(&s.theme.segmented, &m, Rect::new(0.0, 0.0, w, 400.0), &cfg)
 }
 
-fn overlaps(a: Rect, b: Rect) -> bool {
-    a.x < b.right() - 0.01
-        && b.x < a.right() - 0.01
-        && a.y < b.bottom() - 0.01
-        && b.y < a.bottom() - 0.01
-}
-
 fn assert_disjoint(l: &SegmentedLayout) {
     for i in 0..l.rects.len() {
         for j in i + 1..l.rects.len() {
-            assert!(!overlaps(l.rects[i], l.rects[j]), "{i} overlaps {j}");
+            assert!(
+                !glass_bench_check::overlaps(l.rects[i], l.rects[j], 0.01),
+                "{i} overlaps {j}"
+            );
         }
     }
 }

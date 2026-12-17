@@ -268,6 +268,12 @@ fn natural_width(fs: &mut FontSystem, text: &str, style: &TextStyle) -> f32 {
     b.layout_runs().map(|r| r.line_w).fold(0.0, f32::max)
 }
 
+impl glass_bench_paint::TextMeasurer for TextEngine {
+    fn measure_text(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
+        self.measure(text, style)
+    }
+}
+
 struct Natural<'a>(&'a mut FontSystem);
 
 impl glass_bench_paint::LineWidth for Natural<'_> {

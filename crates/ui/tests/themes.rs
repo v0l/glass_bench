@@ -72,13 +72,6 @@ fn scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> (Painter, Boxes) {
     (p, (boxes, rects))
 }
 
-fn overlaps(a: &Rect, b: &Rect) -> bool {
-    a.x < b.right() - 1.0
-        && b.x < a.right() - 1.0
-        && a.y < b.bottom() - 1.0
-        && b.y < a.bottom() - 1.0
-}
-
 #[test]
 fn both_themes_render_without_overlap_at_the_eight_sizes() {
     let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
@@ -107,7 +100,7 @@ fn both_themes_render_without_overlap_at_the_eight_sizes() {
                     let ra = Rect::new(a.1, a.2, a.3, a.4);
                     let rb = Rect::new(b.1, b.2, b.3, b.4);
                     assert!(
-                        !overlaps(&ra, &rb),
+                        !glass_bench_check::overlaps(ra, rb, 1.0),
                         "{} {w}x{h}: {:?} overlaps {:?}",
                         theme.name,
                         a.0,
@@ -117,7 +110,11 @@ fn both_themes_render_without_overlap_at_the_eight_sizes() {
             }
             for (i, a) in rects.iter().enumerate() {
                 for b in &rects[i + 1..] {
-                    assert!(!overlaps(a, b), "{} {w}x{h}: controls overlap", theme.name);
+                    assert!(
+                        !glass_bench_check::overlaps(*a, *b, 1.0),
+                        "{} {w}x{h}: controls overlap",
+                        theme.name
+                    );
                 }
                 assert!(
                     sc.px(a.right()) <= w + 1.0 || a.y > 100.0,

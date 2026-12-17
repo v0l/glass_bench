@@ -139,7 +139,34 @@ pub struct TextItem {
     pub clip: Rect,
 }
 
+pub const TEXT_VISIBLE_ALPHA: f32 = 0.05;
+
 impl TextItem {
+    pub fn inked(&self) -> bool {
+        self.style.color.a > TEXT_VISIBLE_ALPHA
+    }
+
+    pub fn visible(&self) -> bool {
+        self.inked()
+            && self.y + self.style.size * self.scale > self.clip.y
+            && self.y < self.clip.y + self.clip.h
+    }
+
+    pub fn measured_rect(&self, m: &crate::TextMetrics) -> Rect {
+        let slack = (self.style.max_width.unwrap_or(m.width) - m.width).max(0.0);
+        let dx = match self.style.align {
+            TextAlign::Left => 0.0,
+            TextAlign::Center => slack * 0.5,
+            TextAlign::Right => slack,
+        };
+        Rect::new(
+            self.x + dx * self.scale,
+            self.y,
+            m.width * self.scale,
+            m.height * self.scale,
+        )
+    }
+
     pub fn scaled(&self, s: f32) -> TextItem {
         let c = self.clip;
         let big = 1.0e5;
@@ -500,23 +527,26 @@ impl Painter {
         self.rects_of(KIND_RING)
     }
 
+    pub fn panel_instances(&self, kind: f32) -> impl Iterator<Item = &Instance> {
+        self.items.iter().filter_map(move |i| match i {
+            Item::Quad(q, _)
+                if q.misc[2] == kind
+                    && q.misc[0] > 4.0
+                    && q.c0[3] >= 0.05
+                    && q.rect[2] > 8.0
+                    && q.rect[3] > 24.0
+                    && q.rect[2] < self.width * 0.9
+                    && q.rect[3] < self.height * 0.9 =>
+            {
+                Some(q)
+            }
+            _ => None,
+        })
+    }
+
     fn rects_of(&self, kind: f32) -> Vec<Rect> {
-        self.items
-            .iter()
-            .filter_map(|i| match i {
-                Item::Quad(q, _)
-                    if q.misc[2] == kind
-                        && q.misc[0] > 4.0
-                        && q.c0[3] >= 0.05
-                        && q.rect[2] > 8.0
-                        && q.rect[3] > 24.0
-                        && q.rect[2] < self.width * 0.9
-                        && q.rect[3] < self.height * 0.9 =>
-                {
-                    Some(Rect::new(q.rect[0], q.rect[1], q.rect[2], q.rect[3]))
-                }
-                _ => None,
-            })
+        self.panel_instances(kind)
+            .map(|q| Rect::new(q.rect[0], q.rect[1], q.rect[2], q.rect[3]))
             .collect()
     }
 
@@ -534,11 +564,7 @@ impl Painter {
         self.items
             .iter()
             .filter_map(|i| match i {
-                Item::Text(t)
-                    if t.style.color.a > 0.05
-                        && t.y + t.style.size * t.scale > t.clip.y
-                        && t.y < t.clip.y + t.clip.h =>
-                {
+                Item::Text(t) if t.visible() => {
                     let lines = t.style.max_lines.max(1) as f32;
                     let chars = t.text.chars().count() as f32;
                     let want = (chars * t.style.size * 0.55
