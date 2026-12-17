@@ -1,0 +1,22 @@
+[package]
+name = "glass_bench_check"
+description = "Test helpers for glass_bench screens: overlap, clipping, contrast over the real background, truncation, mid word wrapping and tap targets"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository = "https://github.com/v0l/glass_bench"
+keywords = ["ui", "testing", "layout", "contrast", "wcag"]
+categories = ["gui", "development-tools::testing"]
+readme = "README.md"
+
+[lints]
+workspace = true
+
+[dependencies]
+glass_bench_core = { version = "0.1.0", path = "../core" }
+glass_bench_paint = { version = "0.1.0", path = "../paint" }
+glass_bench_ui = { version = "0.1.0", path = "../ui", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+glass_bench_render = { path = "../render", features = ["bundled-fonts"] }
