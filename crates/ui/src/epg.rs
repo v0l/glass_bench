@@ -2,6 +2,7 @@ use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{Painter, TextAlign, TextStyle, TextureId, cover_uv};
 
 use crate::components::pill_focus;
+use crate::input::TextMeasure;
 use crate::theme::Skin;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,9 +31,9 @@ pub fn epg_block(p: &mut Painter, s: &Skin, rect: Rect, spec: &EpgBlockSpec) {
     let (ink, sub) = if lit {
         (s.theme.ink, s.theme.ink.alpha(0.65))
     } else if spec.empty {
-        (s.txt(0.45), s.txt(0.35))
+        (s.dim(), s.secondary())
     } else {
-        (s.txt(0.95), s.txt(0.6))
+        (s.txt(0.95), s.secondary())
     };
     if let Some(f) = spec.progress {
         let bar = Rect::new(
@@ -75,39 +76,52 @@ pub fn epg_block(p: &mut Painter, s: &Skin, rect: Rect, spec: &EpgBlockSpec) {
     }
 }
 
-const TICK_LABEL_W: f32 = 96.0;
-const TICK_LABEL_INSET: f32 = 8.0;
+const TICK_LABEL_SIZE: f32 = 22.0;
+
+fn tick_inset(s: &Skin) -> f32 {
+    s.theme.spacing.control_inset * 2.0
+}
 
 pub fn epg_time_tick(p: &mut Painter, s: &Skin, x: f32, y: f32, label: &str, label_fits: bool) {
-    epg_time_tick_within(p, s, x, y, label, label_fits, f32::MAX);
+    if label_fits {
+        p.text(
+            x + tick_inset(s),
+            y + 6.0,
+            label,
+            TextStyle::new(TICK_LABEL_SIZE, s.theme.type_scale.medium, s.txt(0.7)).lines(1),
+        );
+    }
+    p.fill(Rect::new(x, y + 4.0, 1.5, 30.0), 0.0, s.paper(0.18));
 }
 
 pub fn epg_time_tick_within(
     p: &mut Painter,
     s: &Skin,
+    m: &mut dyn TextMeasure,
     x: f32,
     y: f32,
     label: &str,
-    label_fits: bool,
     right_limit: f32,
 ) {
-    if label_fits {
-        let after = x + TICK_LABEL_INSET;
-        let (lx, align) = if after + TICK_LABEL_W <= right_limit {
-            (after, TextAlign::Left)
-        } else {
-            (x - TICK_LABEL_INSET - TICK_LABEL_W, TextAlign::Right)
-        };
-        p.text(
-            lx,
-            y + 6.0,
-            label,
-            TextStyle::new(22.0, s.theme.type_scale.medium, s.txt(0.7))
-                .width(TICK_LABEL_W)
-                .lines(1)
-                .align(align),
-        );
-    }
+    let inset = tick_inset(s);
+    let w = m
+        .width(label, TICK_LABEL_SIZE, s.theme.type_scale.medium)
+        .ceil()
+        + inset;
+    let (lx, align) = if x + inset + w <= right_limit {
+        (x + inset, TextAlign::Left)
+    } else {
+        (x - inset - w, TextAlign::Right)
+    };
+    p.text(
+        lx,
+        y + 6.0,
+        label,
+        TextStyle::new(TICK_LABEL_SIZE, s.theme.type_scale.medium, s.txt(0.7))
+            .width(w)
+            .lines(1)
+            .align(align),
+    );
     p.fill(Rect::new(x, y + 4.0, 1.5, 30.0), 0.0, s.paper(0.18));
 }
 
@@ -279,23 +293,33 @@ mod tests {
         assert_eq!(with, without + 1);
     }
 
+    struct Wide;
+
+    impl TextMeasure for Wide {
+        fn width(&mut self, text: &str, size: f32, _weight: u16) -> f32 {
+            text.chars().count() as f32 * size * 0.6
+        }
+    }
+
     #[test]
     fn a_tick_near_the_right_limit_puts_its_label_left_of_the_rule() {
         let at = |limit: f32| {
             let mut p = Painter::new(500.0, 100.0);
-            epg_time_tick_within(&mut p, &skin(), 375.0, 50.0, "22:00", true, limit);
+            epg_time_tick_within(&mut p, &skin(), &mut Wide, 375.0, 50.0, "22:00", limit);
             p.items
                 .iter()
                 .find_map(|i| match i {
-                    glass_bench_paint::Item::Text(t) => Some((t.x, t.style.align)),
+                    glass_bench_paint::Item::Text(t) => {
+                        Some((t.x, t.style.align, t.style.max_width.unwrap()))
+                    }
                     _ => None,
                 })
                 .unwrap()
         };
-        let (open_x, open_align) = at(1000.0);
+        let (open_x, open_align, _) = at(1000.0);
         assert!(open_x > 375.0 && open_align == TextAlign::Left);
-        let (x, align) = at(390.0);
-        assert!(x + TICK_LABEL_W <= 375.0 && align == TextAlign::Right);
+        let (x, align, w) = at(390.0);
+        assert!(x + w <= 375.0 && align == TextAlign::Right);
     }
 
     #[test]

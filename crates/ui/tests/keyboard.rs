@@ -120,3 +120,28 @@ fn a_digit_layout_lays_out_with_the_same_function() {
     let l = keyboard_layout(&k, Rect::new(0.0, 0.0, 390.0, 400.0), 96.0, 28.0);
     assert_eq!(l.keys.len(), 12 + 2);
 }
+
+struct Glyphs(f32);
+
+impl TextMeasure for Glyphs {
+    fn width(&mut self, text: &str, size: f32, _weight: u16) -> f32 {
+        text.chars().count() as f32 * size * self.0
+    }
+}
+
+#[test]
+fn a_key_label_is_sized_so_its_measured_width_fits_the_key() {
+    let skin = Skin::new(Theme::cinema());
+    let inset = skin.theme.spacing.control_inset * 2.0;
+    for glyph_em in [0.5, 0.62, 1.0, 1.4] {
+        for w in [24.0, 31.0, 44.0, 96.0] {
+            let rect = Rect::new(0.0, 0.0, w, 42.0);
+            let size = key_label_size(&mut Glyphs(glyph_em), &skin, rect, "@");
+            assert!(
+                size * glyph_em <= (w - inset).max(0.0) + 0.01,
+                "{glyph_em} {w}"
+            );
+            assert!(size <= 42.0 * 0.42 + 0.5);
+        }
+    }
+}

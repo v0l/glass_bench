@@ -656,10 +656,10 @@ fn main() {
                     parts::end_row_scene(&mut r, &skin, w, h, true),
                 ),
                 ("settings", parts::settings_scene(&skin, w, h)),
-                ("keyboard", parts::keyboard_scene(&skin, w, h)),
+                ("keyboard", parts::keyboard_scene(&mut r, &skin, w, h)),
                 ("transport", parts::transport_scene(&skin, w, h)),
                 ("hearts", parts::heart_scene(&skin, w, h)),
-                ("epg", parts::epg_scene(&skin, w, h)),
+                ("epg", parts::epg_scene(&mut r, &skin, w, h)),
                 ("dialog", parts::dialog_scene(&mut r, &skin, w, h)),
             ];
             for (name, p) in scenes {

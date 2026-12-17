@@ -972,6 +972,13 @@ pub struct SettingsTokens {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextTokens {
+    pub secondary: f32,
+    pub dim: f32,
+    pub accent_lift: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ToastTokens {
     pub radius: f32,
     pub pad: f32,
@@ -1033,6 +1040,7 @@ pub struct Theme {
     pub panel: PanelTokens,
     pub settings: SettingsTokens,
     pub toast: ToastTokens,
+    pub text: TextTokens,
     pub palette: Palette,
     pub frame: FrameStyle,
     pub frames: FrameOverrides,
@@ -1320,6 +1328,11 @@ impl Theme {
                 radius: PILL,
                 pad: 32.0,
             },
+            text: TextTokens {
+                secondary: 0.8,
+                dim: 0.78,
+                accent_lift: 0.1,
+            },
             frame: FrameStyle {
                 radius: 8.0,
                 pad: Insets::all(14.0),
@@ -1430,7 +1443,7 @@ impl Theme {
         t.name = "daylight";
         t.paper = Color::new(0.07, 0.09, 0.13, 1.0);
         t.ink = Color::new(0.96, 0.95, 0.92, 1.0);
-        t.accent = Color::new(0.2, 0.4, 0.85, 1.0);
+        t.accent = Color::new(0.118, 0.275, 0.686, 1.0);
         t.glass.tint = 0.09;
         t.glass.ring_alpha = 0.22;
         t.radii.panel = 24.0;
@@ -1445,6 +1458,7 @@ impl Theme {
         t.hero.body_alpha = 0.85;
         t.spacing.tab_pad = 28.0;
         t.toast.pad = 28.0;
+        t.text.accent_lift = 0.3;
         t.slider.track_h = 6.0;
         t.slider.thumb_d = 24.0;
         t.slider.fill_alpha = 0.85;
@@ -1566,6 +1580,29 @@ impl Skin {
 
     pub fn ink(&self, a: f32) -> Color {
         self.theme.ink.alpha(a)
+    }
+
+    pub fn on_accent(&self, fill: Color) -> Color {
+        let (ink, paper) = (self.theme.ink, self.theme.paper);
+        if crate::contrast_ratio(ink, fill) >= crate::contrast_ratio(paper, fill) {
+            ink
+        } else {
+            paper
+        }
+    }
+
+    pub fn accent_text(&self) -> Color {
+        self.theme
+            .accent
+            .mix(self.theme.paper, self.theme.text.accent_lift)
+    }
+
+    pub fn secondary(&self) -> Color {
+        self.txt(self.theme.text.secondary)
+    }
+
+    pub fn dim(&self) -> Color {
+        self.txt(self.theme.text.dim)
     }
 
     pub fn txt(&self, a: f32) -> Color {

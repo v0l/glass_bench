@@ -5,6 +5,7 @@ use glass_bench_core::router::Hits;
 use glass_bench_paint::{Painter, TextAlign, TextStyle};
 
 use crate::components::pill_focus;
+use crate::input::TextMeasure;
 use crate::theme::Skin;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -100,6 +101,43 @@ impl KeyTone {
 }
 
 pub fn key(p: &mut Painter, s: &Skin, rect: Rect, label: &str, focus: f32, tone: KeyTone) {
+    let size = fit_label((rect.h * 0.42).round(), rect.w, label);
+    paint_key(p, s, rect, label, focus, tone, size);
+}
+
+pub fn key_label_size(m: &mut dyn TextMeasure, s: &Skin, rect: Rect, label: &str) -> f32 {
+    let base = (rect.h * 0.42).round();
+    let inner = rect.w - s.theme.spacing.control_inset * 2.0;
+    let natural = m.width(label, base, s.theme.type_scale.medium);
+    if natural <= inner || natural <= 0.0 {
+        base
+    } else {
+        base * inner.max(0.0) / natural
+    }
+}
+
+pub fn key_fitted(
+    p: &mut Painter,
+    s: &Skin,
+    m: &mut dyn TextMeasure,
+    rect: Rect,
+    label: &str,
+    focus: f32,
+    tone: KeyTone,
+) {
+    let size = key_label_size(m, s, rect, label);
+    paint_key(p, s, rect, label, focus, tone, size);
+}
+
+fn paint_key(
+    p: &mut Painter,
+    s: &Skin,
+    rect: Rect,
+    label: &str,
+    focus: f32,
+    tone: KeyTone,
+    size: f32,
+) {
     let th = &s.theme;
     let rest = if tone == KeyTone::Plain { 0.09 } else { 0.24 };
     pill_focus(
@@ -114,7 +152,6 @@ pub fn key(p: &mut Painter, s: &Skin, rect: Rect, label: &str, focus: f32, tone:
     let ink = s
         .paper(0.95)
         .mix(th.ink, if s.pointer { 0.0 } else { focus });
-    let size = fit_label((rect.h * 0.42).round(), rect.w, label);
     p.text(
         rect.x,
         rect.y + (rect.h - size * th.type_scale.line_height) * 0.5,
@@ -133,6 +170,28 @@ pub fn keyboard(
     layout: &KeyboardLayout,
     focus: Option<(usize, f32)>,
 ) {
+    paint_board(p, s, None, kb, layout, focus);
+}
+
+pub fn keyboard_fitted(
+    p: &mut Painter,
+    s: &Skin,
+    m: &mut dyn TextMeasure,
+    kb: &Keyboard,
+    layout: &KeyboardLayout,
+    focus: Option<(usize, f32)>,
+) {
+    paint_board(p, s, Some(m), kb, layout, focus);
+}
+
+fn paint_board(
+    p: &mut Painter,
+    s: &Skin,
+    mut m: Option<&mut dyn TextMeasure>,
+    kb: &Keyboard,
+    layout: &KeyboardLayout,
+    focus: Option<(usize, f32)>,
+) {
     for k in &layout.keys {
         let Some(cell) = kb.cell(k.row, k.col) else {
             continue;
@@ -141,37 +200,18 @@ pub fn keyboard(
             Some((i, f)) if i == k.row * 1000 + k.col => f,
             _ => 0.0,
         };
-        key(
-            p,
-            s,
-            k.rect,
-            &kb.label(cell),
-            f,
-            KeyTone::of(cell, kb.shift),
-        );
+        let label = kb.label(cell);
+        let tone = KeyTone::of(cell, kb.shift);
+        match m.as_deref_mut() {
+            Some(m) => key_fitted(p, s, m, k.rect, &label, f, tone),
+            None => key(p, s, k.rect, &label, f, tone),
+        }
     }
 }
 
-const WIDE_GLYPH_EM: f32 = 1.0;
-const GLYPH_EM: f32 = 0.62;
-const WIDE_GLYPHS: &str = "@%&MWmw";
-
-fn label_ems(label: &str) -> f32 {
-    label
-        .chars()
-        .map(|c| {
-            if WIDE_GLYPHS.contains(c) {
-                WIDE_GLYPH_EM
-            } else {
-                GLYPH_EM
-            }
-        })
-        .sum::<f32>()
-        .max(GLYPH_EM)
-}
-
 fn fit_label(size: f32, width: f32, label: &str) -> f32 {
-    size.min(((width * 0.96 - 4.0) / label_ems(label)).max(6.0))
+    let n = label.chars().count().max(1) as f32;
+    size.min(((width - 4.0) / (n * 0.62)).max(6.0))
 }
 
 pub fn focus_key(kb: &Keyboard, amount: f32) -> Option<(usize, f32)> {

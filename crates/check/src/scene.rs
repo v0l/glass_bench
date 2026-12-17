@@ -405,11 +405,10 @@ pub fn audit(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
     }
 
     for (index, t, a, _) in &texts {
-        let center = a
-            .value
-            .intersect(&screen.bounds())
-            .unwrap_or(a.value)
-            .center();
+        let Some(on_screen) = a.value.intersect(&screen.bounds()) else {
+            continue;
+        };
+        let center = on_screen.center();
         let under = fills_under(p, *index, center);
         let bg = effective_background_over(screen.base, &under);
         let ratio = contrast(t.style.color, bg);

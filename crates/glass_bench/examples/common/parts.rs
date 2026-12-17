@@ -9,7 +9,7 @@ use glass_bench::ui::{
     ScrollController, ScrollViewStyle, Segment, SegmentedConfig, SegmentedState, SettingsView,
     SliderSpec, SliderState, TextInputState, ThemedText, ToastConfig, ToastSpec, ToastStack,
     back_pill, back_pill_layout, backdrop_gradient, bar_columns, card, dialog, dialog_layout,
-    focus_key, glowing_backdrop, glyph_badge, hint_bar, hint_bar_layout, keyboard, keyboard_layout,
+    focus_key, glowing_backdrop, glyph_badge, hint_bar, hint_bar_layout, keyboard_layout,
     layout_segments, layout_toasts, list_view, measure_segments, measure_toasts, panel,
     panel_frame_with, scroll_view, segmented_control, signal_bars, skeleton_row, slider,
     slider_layout, text_input, text_input_layout, themed_text, toast_stack,
@@ -262,7 +262,7 @@ pub fn settings_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
-pub fn keyboard_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+pub fn keyboard_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     let mut p = Painter::new(w, h);
     backdrop(&mut p, skin, w, h);
     let mut kb = Keyboard::qwerty(false, "Search").with_text("living ro");
@@ -270,7 +270,7 @@ pub fn keyboard_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let pad = (w * 0.04).min(48.0);
     let area = Rect::new(pad, h * 0.3, w - pad * 2.0, h * 0.6);
     let l = keyboard_layout(&kb, area, 96.0, 28.0);
-    keyboard(&mut p, skin, &kb, &l, focus_key(&kb, 1.0));
+    glass_bench::ui::keyboard_fitted(&mut p, skin, r, &kb, &l, focus_key(&kb, 1.0));
     p.text(
         pad,
         h * 0.12,
@@ -314,25 +314,23 @@ pub fn transport_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let states = [ChipState::Rest, ChipState::Focus, ChipState::Open];
     let labels = ["Pause", "Subs", "Audio"];
     let icons = glass_bench::ui::ICONS;
-    let gap = 10.0;
+    let gap = skin.theme.spacing.pill_gap;
     let avail = w - pad * 2.0;
-    let min_w = glass_bench::ui::ICON_EXTENT_W.max(glass_bench::core::scale::MIN_TOUCH_DP);
-    let cols = (((avail + gap) / (min_w + gap)).floor() as usize).clamp(1, 8);
-    let chip_w = ((avail + gap) / cols as f32 - gap).min(88.0);
+    let chip_h = glass_bench::core::scale::MIN_TOUCH_DP;
+    let chip_min_w = glass_bench::ui::ICON_EXTENT_W.max(chip_h);
+    let cols = (((avail + gap) / (chip_min_w + gap)).floor() as usize).clamp(1, icons.len());
+    let chip_w = ((avail + gap) / cols as f32 - gap).min(chip_min_w * 1.6);
     let rows = icons.len().div_ceil(cols);
-    let bottom = h - pad;
-    let roomy_top = h * 0.75 + 70.0;
-    let roomy_pitch = 62.0;
-    let (top, chip_h, pitch) = if roomy_top + rows as f32 * roomy_pitch <= bottom {
-        (roomy_top, 56.0, roomy_pitch)
-    } else {
-        let chip_h = glass_bench::core::scale::MIN_TOUCH_DP;
-        let pitch = chip_h + 6.0;
-        (bottom - rows as f32 * pitch + 6.0, chip_h, pitch)
-    };
-    let state_y = (top - 70.0).min(h * 0.75);
+    let pitch = chip_h + gap;
+    let top = h - pad - rows as f32 * pitch + gap;
+    let state_y = top - pitch - gap;
     for (i, (state, label)) in states.into_iter().zip(labels).enumerate() {
-        let r = Rect::new(pad + i as f32 * 98.0, state_y, 88.0, 56.0_f32.min(chip_h));
+        let r = Rect::new(
+            pad + i as f32 * (chip_min_w * 1.6 + gap),
+            state_y,
+            chip_min_w * 1.6,
+            chip_h,
+        );
         chip(&mut p, skin, r, state, skin.theme.accent);
         chip_label(&mut p, skin, r, label, 22.0, state);
     }
@@ -377,7 +375,7 @@ pub fn heart_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
-pub fn epg_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+pub fn epg_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     use glass_bench::ui::{EpgBlockSpec, epg_block, epg_now_line, epg_time_tick_within};
     let mut p = Painter::new(w, h);
     backdrop(&mut p, skin, w, h);
@@ -388,10 +386,10 @@ pub fn epg_scene(skin: &Skin, w: f32, h: f32) -> Painter {
         epg_time_tick_within(
             &mut p,
             skin,
+            r,
             pad + i as f32 * 180.0,
             y - 44.0,
             &format!("{}:00", 20 + i),
-            true,
             w - pad,
         );
     }
