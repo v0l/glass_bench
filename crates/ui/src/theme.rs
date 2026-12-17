@@ -1114,7 +1114,7 @@ impl Theme {
                 title_focus_lift: 8.0,
                 title_rest_alpha: 0.62,
                 initial_size: 0.34,
-                initial_alpha: 0.62,
+                initial_alpha: 0.22,
                 progress_inset: 18.0,
                 progress_bottom: 26.0,
                 progress_height: 8.0,

@@ -21,7 +21,13 @@ const SIZES: [(f32, f32); 9] = [
     (390.0, 844.0),
 ];
 
-const KNOWN: [(&str, FindingKind, &str, &str); 5] = [
+const KNOWN: [(&str, FindingKind, &str, &str); 6] = [
+    (
+        "frames",
+        FindingKind::LowContrast,
+        "C",
+        "decorative initial",
+    ),
     (
         "epg",
         FindingKind::Clipped,
