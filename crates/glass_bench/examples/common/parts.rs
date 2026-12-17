@@ -338,6 +338,27 @@ pub fn transport_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+pub fn heart_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    let boxes = [48.0, 96.0, 192.0];
+    let gap = 24.0;
+    let total: f32 = boxes.iter().sum::<f32>() + gap * (boxes.len() - 1) as f32;
+    for (row, which) in [glass_bench::ui::Icon::Like, glass_bench::ui::Icon::Liked]
+        .into_iter()
+        .enumerate()
+    {
+        let mut x = (w - total) * 0.5;
+        let y = h * 0.5 - 200.0 + row as f32 * 210.0;
+        for side in boxes {
+            let r = Rect::new(x, y + (192.0 - side) * 0.5, side, side);
+            glass_bench::ui::icon(&mut p, r, which, "", 700, skin.paper(0.95));
+            x += side + gap;
+        }
+    }
+    p
+}
+
 pub fn epg_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     use glass_bench::ui::{EpgBlockSpec, epg_block, epg_now_line, epg_time_tick};
     let mut p = Painter::new(w, h);
@@ -629,7 +650,12 @@ pub fn holes_scene(skin: &Skin, w: f32, h: f32) -> (Painter, Vec<(u32, Rect)>) {
 }
 
 const SVG_PLAY: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>"##;
-const SVG_HEART: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M12 21C5 15 2 11.5 2 8.2 2 5.4 4.2 3.5 6.7 3.5c1.9 0 3.7 1 5.3 3 1.6-2 3.4-3 5.3-3C19.8 3.5 22 5.4 22 8.2 22 11.5 19 15 12 21z"/></svg>"##;
+fn svg_heart() -> String {
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="{}"/></svg>"##,
+        glass_bench::ui::HEART_PATH
+    )
+}
 const SVG_RING: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="3"/><path d="M7 12l3.5 3.5L17 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>"##;
 const SVG_BADGE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a00"/><stop offset="1" stop-color="#0a84ff"/></linearGradient><clipPath id="c"><circle cx="12" cy="12" r="10"/></clipPath></defs><g clip-path="url(#c)"><rect width="24" height="24" fill="url(#g)"/><path d="M0 16C6 10 12 20 24 12V24H0z" fill="#ffffff" fill-opacity="0.35"/></g></svg>"##;
 
@@ -644,7 +670,7 @@ impl SvgDemo {
     pub fn new() -> SvgDemo {
         use glass_bench_svg::{SvgColor, SvgImage};
         SvgDemo {
-            mono: [SVG_PLAY, SVG_HEART, SVG_RING]
+            mono: [SVG_PLAY, &svg_heart(), SVG_RING]
                 .map(|s| SvgImage::parse(s.as_bytes(), SvgColor::Mono).unwrap()),
             own: SvgImage::parse(SVG_BADGE.as_bytes(), SvgColor::Own).unwrap(),
             slots: Vec::new(),
