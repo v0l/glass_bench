@@ -309,7 +309,7 @@ pub fn measure_toasts_with(
 pub fn measure_toasts(r: &mut dyn TextMeasurer, s: &Skin, views: &[ToastView]) -> Vec<(f32, f32)> {
     let t = &s.theme.type_scale;
     let style = TextStyle::new(t.hint, t.medium, s.txt(0.95)).lines(1);
-    let bold = TextStyle::new(t.hint, t.bold, s.theme.accent).lines(1);
+    let bold = TextStyle::new(t.hint, t.bold, s.accent_text()).lines(1);
     views
         .iter()
         .map(|v| {
@@ -513,7 +513,7 @@ pub fn toast_stack(p: &mut Painter, s: &Skin, views: &[ToastView], layout: &Toas
                 a.x + pad * 0.5,
                 rect.y + (rect.h - line_h) * 0.5,
                 label,
-                TextStyle::new(t.hint, t.bold, s.theme.accent)
+                TextStyle::new(t.hint, t.bold, s.accent_text())
                     .width(a.w)
                     .lines(1)
                     .align(TextAlign::Left),

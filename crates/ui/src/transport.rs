@@ -112,7 +112,8 @@ pub fn chip(p: &mut Painter, s: &Skin, rect: Rect, state: ChipState, accent: Col
 pub fn chip_ink(s: &Skin, state: ChipState) -> Color {
     match state {
         ChipState::Rest => s.paper(0.95),
-        ChipState::Open | ChipState::Focus => s.theme.ink,
+        ChipState::Open => s.on_accent(s.theme.accent),
+        ChipState::Focus => s.theme.ink,
     }
 }
 

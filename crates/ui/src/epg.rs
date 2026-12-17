@@ -30,9 +30,9 @@ pub fn epg_block(p: &mut Painter, s: &Skin, rect: Rect, spec: &EpgBlockSpec) {
     let (ink, sub) = if lit {
         (s.theme.ink, s.theme.ink.alpha(0.65))
     } else if spec.empty {
-        (s.txt(0.45), s.txt(0.35))
+        (s.dim(), s.secondary())
     } else {
-        (s.txt(0.95), s.txt(0.6))
+        (s.txt(0.95), s.secondary())
     };
     if let Some(f) = spec.progress {
         let bar = Rect::new(

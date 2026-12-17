@@ -69,6 +69,7 @@ fn audit(r: &mut Renderer, p: &Painter, w: f32, h: f32, scene: &str) -> Report {
 fn gallery_audit() {
     let mut r = Renderer::new(Arc::new(Gpu::noop().unwrap())).unwrap();
     let mut dirty = Vec::new();
+    let mut used = std::collections::HashSet::new();
     for theme in [Theme::cinema(), Theme::daylight()] {
         let skin = Skin::new(theme);
         for (w, h) in SIZES {
@@ -85,6 +86,7 @@ fn gallery_audit() {
             ];
             for (name, p) in scenes {
                 let report = audit(&mut r, &p, w, h, name);
+                used.extend(report.used_allows());
                 if !report.is_clean() {
                     dirty.push(format!(
                         "{} {name} {w}x{h}: {}",
@@ -93,6 +95,12 @@ fn gallery_audit() {
                     ));
                 }
             }
+        }
+    }
+    for (_, kind, label, reason) in KNOWN {
+        let line = format!("allowed {kind:?} {label:?}: {reason}");
+        if !used.contains(&line) {
+            dirty.push(format!("allow never used: {line}"));
         }
     }
     assert!(dirty.is_empty(), "{}", dirty.join("\n"));
