@@ -218,7 +218,7 @@ mod tests {
     use super::*;
 
     fn renderer() -> Renderer {
-        Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap()
+        Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap()
     }
 
     fn drawn(which: Icon, text: &str) -> (usize, Vec<String>) {

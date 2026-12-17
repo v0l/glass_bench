@@ -8,7 +8,7 @@ use glass_bench::bench::stage::Stage;
 use glass_bench::{Gpu, Quality, Renderer, Theme};
 
 fn renderer() -> Renderer {
-    Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap()
+    Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap()
 }
 
 fn stage(kind: ScenarioKind) -> Stage {

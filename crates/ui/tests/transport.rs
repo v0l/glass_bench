@@ -5,7 +5,7 @@ use glass_bench_render::{Gpu, Painter, Renderer};
 use glass_bench_ui::*;
 
 fn renderer() -> Renderer {
-    Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap()
+    Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap()
 }
 
 fn spec(text: &str, plate: f32) -> CaptionSpec<'_> {

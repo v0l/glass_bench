@@ -137,7 +137,7 @@ fn upload(g: &Gpu, w: u32, h: u32, f: wgpu::TextureFormat, d: &[u8]) -> wgpu::Te
 }
 
 fn render_hdr(f: &Frame, p: &ToneParams, ui: Option<(Rect, Color)>) -> Vec<[u32; 3]> {
-    let gpu = Arc::new(Gpu::headless().unwrap());
+    let gpu = Arc::new(Gpu::software().unwrap());
     let mut r = Renderer::new(gpu.clone()).unwrap();
     let layer = FakeLayer {
         mapper: HdrVideoMapper::new(&gpu.device),

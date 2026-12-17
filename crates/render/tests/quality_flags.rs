@@ -29,7 +29,7 @@ fn scene() -> Painter {
 }
 
 fn stats(quality: Quality, tweak: impl Fn(&mut Renderer)) -> (usize, usize) {
-    let gpu = Arc::new(Gpu::headless().unwrap());
+    let gpu = Arc::new(Gpu::software().unwrap());
     let mut r = Renderer::new(gpu).unwrap();
     r.quality = quality;
     tweak(&mut r);
@@ -39,7 +39,7 @@ fn stats(quality: Quality, tweak: impl Fn(&mut Renderer)) -> (usize, usize) {
 
 #[test]
 fn blur_is_reused_while_the_backdrop_is_unchanged_and_redone_when_it_moves() {
-    let gpu = Arc::new(Gpu::headless().unwrap());
+    let gpu = Arc::new(Gpu::software().unwrap());
     let mut r = Renderer::new(gpu).unwrap();
     r.quality = Quality::High;
     let backdrop = |x: f32| {

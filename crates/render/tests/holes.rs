@@ -6,7 +6,7 @@ const W: u32 = 200;
 const H: u32 = 120;
 
 fn renderer() -> Renderer {
-    Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap()
+    Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap()
 }
 
 fn ui(holes: &[(u32, Rect)]) -> Painter {

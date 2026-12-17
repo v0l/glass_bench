@@ -3,7 +3,7 @@ use glass_bench_render::tonemap::*;
 use wgpu::util::DeviceExt;
 
 pub fn gpu() -> glass_bench_render::Gpu {
-    glass_bench_render::Gpu::headless().unwrap()
+    glass_bench_render::Gpu::software().unwrap()
 }
 
 pub struct Frame {

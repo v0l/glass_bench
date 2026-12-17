@@ -59,6 +59,24 @@ impl Gpu {
         Self::with_instance(instance, None)
     }
 
+    pub fn software() -> Result<Gpu> {
+        static SOFTWARE: std::sync::OnceLock<Option<(wgpu::Instance, wgpu::Adapter)>> =
+            std::sync::OnceLock::new();
+        let (instance, adapter) = SOFTWARE
+            .get_or_init(|| {
+                let instance =
+                    wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+                let adapter =
+                    pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()))
+                        .into_iter()
+                        .find(|a| a.get_info().device_type == wgpu::DeviceType::Cpu)?;
+                Some((instance, adapter))
+            })
+            .clone()
+            .context("no software adapter (install lavapipe or llvmpipe)")?;
+        Self::with_adapter(adapter, instance)
+    }
+
     #[cfg(feature = "noop")]
     pub fn noop() -> Result<Gpu> {
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
@@ -78,6 +96,10 @@ impl Gpu {
             apply_limit_buckets: false,
         }))
         .context("no adapter")?;
+        Self::with_adapter(adapter, instance)
+    }
+
+    fn with_adapter(adapter: wgpu::Adapter, instance: wgpu::Instance) -> Result<Gpu> {
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("glass_bench"),
             required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),

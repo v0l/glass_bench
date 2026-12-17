@@ -24,7 +24,7 @@ pub fn fonts() -> Fonts {
 }
 
 pub fn wgpu_renderer(msaa: Option<u32>) -> Renderer {
-    let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
     r.quality = Quality::Low;
     r.msaa_override = msaa;
     r

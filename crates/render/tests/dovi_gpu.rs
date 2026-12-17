@@ -238,7 +238,7 @@ fn expected_bar(p: &DoviParams, bar: usize) -> [f64; 3] {
 fn profile_5_gpu_matches_the_cpu_reference_and_shows_the_intended_colours() {
     let p = profile5();
     let f = frame(&p);
-    let g = glass_bench_render::Gpu::headless().unwrap();
+    let g = glass_bench_render::Gpu::software().unwrap();
     let after = render_sdr(&g, &f, &p);
     let mut worst = 0.0f64;
     for row in 8..H - 8 {

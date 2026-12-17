@@ -14,7 +14,7 @@ fn fnv(bytes: &[u8]) -> u64 {
 
 #[test]
 fn sdr_showcase_is_byte_identical_to_the_pinned_hash() {
-    let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
     let p = showcase(&mut r, 640.0, 360.0);
     r.render(&p).unwrap();
     let (_, _, px) = r.read_rgba().unwrap();

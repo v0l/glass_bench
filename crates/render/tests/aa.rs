@@ -28,7 +28,7 @@ const TEXT_ALIGNED_REGION_MAE_MAX: f64 = 0.35;
 
 #[test]
 fn minified_posters_match_the_supersampled_reference_with_mips() {
-    let gpu = Arc::new(Gpu::headless().unwrap());
+    let gpu = Arc::new(Gpu::software().unwrap());
     let without = measure(&mut renderer(&gpu, false, 1), W, H);
     let with = measure(&mut renderer(&gpu, true, 1), W, H);
     for (name, max) in [
@@ -48,7 +48,7 @@ fn minified_posters_match_the_supersampled_reference_with_mips() {
 
 #[test]
 fn msaa_does_not_move_geometry() {
-    let gpu = Arc::new(Gpu::headless().unwrap());
+    let gpu = Arc::new(Gpu::software().unwrap());
     let flat = render_frame(&mut renderer(&gpu, true, 1), W, H);
     let msaa = render_frame(&mut renderer(&gpu, true, 4), W, H);
     let d = diff(&flat.rgba, &msaa.rgba, 0);
@@ -61,7 +61,7 @@ fn msaa_does_not_move_geometry() {
 #[cfg(not(windows))]
 #[test]
 fn text_stems_are_not_hinted_to_whole_pixels() {
-    let gpu = Arc::new(Gpu::headless().unwrap());
+    let gpu = Arc::new(Gpu::software().unwrap());
     let mut r = renderer(&gpu, true, 1);
     for (k, size) in [(1.0, 28.0), (1.5, 28.0), (2.0, 20.0)] {
         let e = glass_bench_render::aa::text_error_aligned(
@@ -95,7 +95,7 @@ fn edge_anti_aliasing_does_not_depend_on_the_quality_level() {
     let samples = Quality::High.msaa_samples();
     assert_eq!(Quality::Medium.msaa_samples(), samples);
     assert_eq!(Quality::Low.msaa_samples(), samples);
-    let gpu = Arc::new(Gpu::headless().unwrap());
+    let gpu = Arc::new(Gpu::software().unwrap());
     for q in [Quality::High, Quality::Medium, Quality::Low] {
         let mut r = Renderer::new(gpu.clone()).unwrap();
         r.quality = q;
@@ -126,7 +126,7 @@ fn edge_anti_aliasing_does_not_depend_on_the_quality_level() {
 
 #[test]
 fn white_text_has_grey_edges_with_no_colour_fringe() {
-    let gpu = Arc::new(Gpu::headless().unwrap());
+    let gpu = Arc::new(Gpu::software().unwrap());
     for msaa in [1, 4] {
         let mut r = renderer(&gpu, true, msaa);
         let mut p = Painter::new(640.0, 200.0);

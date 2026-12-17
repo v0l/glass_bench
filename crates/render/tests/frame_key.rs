@@ -24,7 +24,7 @@ impl VideoLayer for Layer {
 
 #[test]
 fn the_same_scene_has_the_same_frame_key_and_any_change_moves_it() {
-    let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
     let base = r.frame_key(&scene(10.0, "a")).unwrap();
     assert_eq!(r.frame_key(&scene(10.0, "a")), Some(base));
     assert_ne!(r.frame_key(&scene(11.0, "a")), Some(base));
@@ -47,7 +47,7 @@ fn the_same_scene_has_the_same_frame_key_and_any_change_moves_it() {
 
 #[test]
 fn a_playing_video_layer_has_no_frame_key_and_an_idle_one_does() {
-    let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
     r.set_video(Some(Arc::new(Layer(true))));
     assert_eq!(r.frame_key(&scene(10.0, "a")), None);
     r.set_video(Some(Arc::new(Layer(false))));

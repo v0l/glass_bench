@@ -407,7 +407,7 @@ mod caret_token {
 
     #[test]
     fn the_paper_caret_is_light_on_a_dark_field_and_the_default_is_not() {
-        let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+        let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
         let default = shot(&mut r, dark_field_theme(CaretColour::Auto));
         let paper = shot(&mut r, dark_field_theme(CaretColour::Paper));
         assert!(lum(paper.caret_pixel()) > 600, "{:?}", paper.caret_pixel());
@@ -420,7 +420,7 @@ mod caret_token {
 
     #[test]
     fn an_explicit_caret_colour_is_drawn_as_given() {
-        let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+        let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
         let s = shot(
             &mut r,
             dark_field_theme(CaretColour::Explicit(Color::hex(0xff0000))),
@@ -431,7 +431,7 @@ mod caret_token {
 
     #[test]
     fn the_caret_token_leaves_the_text_and_field_pixels_alone() {
-        let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+        let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
         let default = shot_with(&mut r, dark_field_theme(CaretColour::Ink), "abc");
         let paper = shot_with(&mut r, dark_field_theme(CaretColour::Paper), "abc");
         assert_eq!(default.outside_caret(), paper.outside_caret());
@@ -461,7 +461,7 @@ mod real_measure {
 
     #[test]
     fn spaces_move_the_caret_by_the_space_advance_and_selections_cover_them() {
-        let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+        let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
         let t = Theme::cinema();
         let l = text_input_layout(&t, Rect::new(0.0, 0.0, 400.0, 48.0));
         let mut s = TextInputState::new(&t);
@@ -495,7 +495,7 @@ mod real_measure {
 
     #[test]
     fn the_field_scrolls_to_keep_the_caret_visible_after_many_spaces() {
-        let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+        let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
         let t = Theme::cinema();
         let l = text_input_layout(&t, Rect::new(0.0, 0.0, 200.0, 48.0));
         let mut s = TextInputState::new(&t);

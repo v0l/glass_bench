@@ -3,7 +3,7 @@ use glass_bench_render::Gpu;
 const N: u32 = 1024;
 
 fn store_codes(fraction: f32) -> Vec<u32> {
-    let g = Gpu::headless().unwrap();
+    let g = Gpu::software().unwrap();
     let body = include_str!("data_store.wgsl").replace("0.37", &format!("{fraction}"));
     let shader = g.device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: None,

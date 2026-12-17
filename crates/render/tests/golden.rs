@@ -16,7 +16,7 @@ fn render(r: &mut Renderer, w: f32, h: f32) -> Vec<u8> {
 }
 
 fn renderer() -> Renderer {
-    Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap()
+    Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap()
 }
 
 const SELF_TOLERANCE: u8 = 0;

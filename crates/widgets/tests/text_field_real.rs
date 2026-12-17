@@ -29,7 +29,7 @@ fn key(k: KeyName) -> Event {
 
 #[test]
 fn a_space_typed_in_a_widgets_field_moves_the_caret_with_the_real_text_engine() {
-    let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
     let mut ui = Ui::new(
         Look::cinema(),
         Scale {

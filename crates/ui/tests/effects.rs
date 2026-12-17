@@ -7,7 +7,7 @@ use glass_bench_ui::{Skin, Theme, glass, pill_focus};
 
 fn same_pixels(a: &Painter, b: &Painter) -> bool {
     let mut r = glass_bench_render::Renderer::new(std::sync::Arc::new(
-        glass_bench_render::Gpu::headless().unwrap(),
+        glass_bench_render::Gpu::software().unwrap(),
     ))
     .unwrap();
     r.render(a).unwrap();

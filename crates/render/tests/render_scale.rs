@@ -30,7 +30,7 @@ impl glass_bench_render::VideoLayer for Idle {
 
 #[test]
 fn an_attached_video_layer_with_no_picture_keeps_the_render_scale() {
-    let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
     r.set_video(Some(Arc::new(Idle(false))));
     let (w, h, _) = shot(&mut r, 0.5);
     assert_eq!((w, h), (320, 180));
@@ -43,7 +43,7 @@ fn an_attached_video_layer_with_no_picture_keeps_the_render_scale() {
 
 #[test]
 fn full_scale_is_unchanged_by_the_scale_setting() {
-    let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
     let (_, _, a) = shot(&mut r, 1.0);
     r.render_scale = 1.0;
     let (_, _, b) = shot(&mut r, 1.0);
@@ -52,7 +52,7 @@ fn full_scale_is_unchanged_by_the_scale_setting() {
 
 #[test]
 fn half_scale_renders_a_half_size_target_that_matches_the_full_render_when_shrunk() {
-    let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
     let (fw, fh, full) = shot(&mut r, 1.0);
     let (hw, hh, half) = shot(&mut r, 0.5);
     assert_eq!((fw, fh), (640, 360));

@@ -117,7 +117,7 @@ fn the_clock_text_follows_the_frame_clock() {
 
 #[test]
 fn stills_render_at_the_app_sizes() {
-    let mut rd = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut rd = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
     for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0)] {
         for screen in [HOME, LIST] {
             let (pw, ph, rgba) = still(&mut rd, w, h, screen);

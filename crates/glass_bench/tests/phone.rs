@@ -130,7 +130,7 @@ fn nothing_is_narrower_than_a_touch_target_at_390() {
 
 #[test]
 fn stills_render_at_phone_sizes() {
-    let mut rd = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut rd = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
     for (w, h) in [(390.0, 844.0), (412.0, 900.0)] {
         for page in [None, Some("advanced")] {
             let (pw, ph, rgba) = still(&mut rd, w, h, page);

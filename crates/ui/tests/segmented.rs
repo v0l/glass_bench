@@ -20,7 +20,7 @@ const SIZES: [(f32, f32); 8] = [
 const SIX: [&str; 6] = ["All", "Controls", "Sensors", "Down", "Offline", "Archived"];
 
 fn renderer() -> Renderer {
-    Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap()
+    Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap()
 }
 
 fn skin() -> Skin {

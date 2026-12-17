@@ -74,7 +74,7 @@ fn scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> (Painter, Boxes) {
 
 #[test]
 fn both_themes_render_without_overlap_at_the_eight_sizes() {
-    let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
     for theme in [Theme::cinema(), Theme::daylight()] {
         let skin = Skin::new(theme);
         for (w, h) in SIZES {
@@ -128,7 +128,7 @@ fn both_themes_render_without_overlap_at_the_eight_sizes() {
 
 #[test]
 fn the_two_themes_draw_different_pictures() {
-    let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
     let mut shots = Vec::new();
     for theme in [Theme::cinema(), Theme::daylight()] {
         let (p, _) = scene(&mut r, &Skin::new(theme), 1280.0, 720.0);
@@ -157,7 +157,7 @@ fn cinema_keeps_the_original_values() {
 
 #[test]
 fn high_contrast_changes_the_glass_fill() {
-    let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
     let mut shots = Vec::new();
     for hc in [false, true] {
         let skin = Skin::new(Theme::cinema().with_high_contrast(hc));
