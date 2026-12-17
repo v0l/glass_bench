@@ -63,6 +63,16 @@ Remove the file to go back to the pinned revision. Edits in the checkout then sh
 
 See [app-guide.md](app-guide.md) for the parts an app screen composes (scroll, Back, key maps, router, keyboard, settings list, dialogs) and [parts.md](parts.md) for the index.
 
+## Testing a screen
+
+```rust
+let scale = Scale::fit(w, h, 1080.0, 1500.0);
+let report = glass_bench::check::audit(&mut renderer, &painter, &Screen::new(&painter, scale));
+report.assert_clean();
+```
+
+Enable the `check` feature of `glass_bench` in dev dependencies. The touch minimum defaults to `MIN_TOUCH_DP`; register targets with `Screen::target`.
+
 ## From any other app
 
 ```toml

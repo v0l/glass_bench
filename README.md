@@ -15,8 +15,24 @@ A themeable wgpu UI toolkit for TV, tablet and kiosk apps: an instanced renderer
 | `glass_bench_paint` (`crates/paint/`) | the command list (`Painter`, `TextStyle`, `Quality`), `no_std` with alloc |
 | `glass_bench_soft` (`crates/soft/`) | `no_std` CPU renderer into a caller supplied pixel buffer |
 | `glass_bench_ui` (`crates/ui/`) | `Theme` and the glass components |
+| `glass_bench_check` (`crates/check/`) | test helpers: overlap, clipping, contrast, wrapping, tap targets, scene audit |
 | `glass_bench_svg` (`crates/svg/`) | SVG icons through resvg, cached as textures, std only |
 | `glass_bench` (`crates/glass_bench/`) | facade and examples |
+
+## Checking screens in tests
+
+`glass_bench_check` (facade feature `check`) needs no GPU. Contrast ratios are the WCAG 2.x success criteria 1.4.3 and 1.4.11 numbers; a gradient counts as its mean colour and blur as its tint.
+
+| Helper | Does |
+|---|---|
+| `overlaps`, `overlapping_pairs` | rect intersection with a tolerance, every pair with area and labels |
+| `outside` | how far a rect leaves its container |
+| `contrast`, `contrast_ok` | WCAG ratio after compositing alpha over the background |
+| `ContrastKind` | Normal 4.5, Large 3, NonText 3 |
+| `effective_background` | composites the fills under a text |
+| `tap_target_ok` | smaller side in dp against a minimum the caller passes (`MIN_TOUCH_DP` by default) |
+| `wrap_report`, `words_split_mid_word` | lines, truncation, overflow, breaks inside a word |
+| `audit(...).assert_clean()` | all of the above over a painted scene, with `allow(kind, label, reason)` |
 
 ## Firmware demo
 

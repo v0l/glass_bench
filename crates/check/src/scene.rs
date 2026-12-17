@@ -1,0 +1,464 @@
+use std::fmt::Write;
+
+use glass_bench_core::scale::MIN_TOUCH_DP;
+use glass_bench_core::{Color, Rect, Scale};
+use glass_bench_paint::{
+    Instance, Item, KIND_FILL, KIND_RADIAL, Painter, TextItem, TextMeasurer, TextureId,
+};
+
+use crate::contrast::{ContrastKind, Fill, contrast, effective_background_over};
+use crate::geom::{Labelled, Overshoot, outside, overlap_area, overlaps, target_dp};
+use crate::wrap::{split_line, wrap_report};
+
+pub const SUBPIXEL_TOLERANCE_PX: f32 = 0.5;
+
+#[derive(Clone, Debug)]
+pub struct Screen {
+    pub width: f32,
+    pub height: f32,
+    pub dp_scale: f32,
+    pub min_touch_dp: f32,
+    pub tolerance: f32,
+    pub base: Color,
+    pub targets: Vec<Labelled<Rect>>,
+}
+
+impl Screen {
+    pub fn new(painter: &Painter, scale: Scale) -> Screen {
+        let (width, height) = painter.size();
+        Screen {
+            width,
+            height,
+            dp_scale: scale.factor,
+            min_touch_dp: MIN_TOUCH_DP,
+            tolerance: SUBPIXEL_TOLERANCE_PX,
+            base: Color::BLACK,
+            targets: Vec::new(),
+        }
+    }
+
+    pub fn min_touch_dp(mut self, dp: f32) -> Screen {
+        self.min_touch_dp = dp;
+        self
+    }
+
+    pub fn base(mut self, c: Color) -> Screen {
+        self.base = c;
+        self
+    }
+
+    pub fn tolerance(mut self, px: f32) -> Screen {
+        self.tolerance = px;
+        self
+    }
+
+    pub fn target(mut self, label: impl Into<String>, rect: Rect) -> Screen {
+        self.targets.push(Labelled::new(label, rect));
+        self
+    }
+
+    pub fn targets(mut self, list: impl IntoIterator<Item = Labelled<Rect>>) -> Screen {
+        self.targets.extend(list);
+        self
+    }
+
+    fn bounds(&self) -> Rect {
+        Rect::new(0.0, 0.0, self.width, self.height)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FindingKind {
+    Overlap,
+    Clipped,
+    LowContrast,
+    Truncated,
+    MidWordWrap,
+    TinyTarget,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Finding {
+    Overlap {
+        a: Labelled<Rect>,
+        b: Labelled<Rect>,
+        area: f32,
+    },
+    Clipped {
+        text: Labelled<Rect>,
+        container: String,
+        by: Overshoot,
+    },
+    LowContrast {
+        text: Labelled<Rect>,
+        ratio: f32,
+        needed: f32,
+        fg: Color,
+        bg: Color,
+    },
+    Truncated {
+        text: Labelled<Rect>,
+        shown: String,
+    },
+    MidWordWrap {
+        text: Labelled<Rect>,
+        line: usize,
+    },
+    TinyTarget {
+        rect: Labelled<Rect>,
+        dp: f32,
+        needed: f32,
+    },
+}
+
+fn at(r: &Rect) -> String {
+    format!("{:.0},{:.0} {:.0}x{:.0}", r.x, r.y, r.w, r.h)
+}
+
+impl Finding {
+    pub fn kind(&self) -> FindingKind {
+        match self {
+            Finding::Overlap { .. } => FindingKind::Overlap,
+            Finding::Clipped { .. } => FindingKind::Clipped,
+            Finding::LowContrast { .. } => FindingKind::LowContrast,
+            Finding::Truncated { .. } => FindingKind::Truncated,
+            Finding::MidWordWrap { .. } => FindingKind::MidWordWrap,
+            Finding::TinyTarget { .. } => FindingKind::TinyTarget,
+        }
+    }
+
+    pub fn labels(&self) -> Vec<&str> {
+        match self {
+            Finding::Overlap { a, b, .. } => vec![&a.label, &b.label],
+            Finding::Clipped { text, .. }
+            | Finding::LowContrast { text, .. }
+            | Finding::Truncated { text, .. }
+            | Finding::MidWordWrap { text, .. } => vec![&text.label],
+            Finding::TinyTarget { rect, .. } => vec![&rect.label],
+        }
+    }
+
+    pub fn describe(&self) -> String {
+        match self {
+            Finding::Overlap { a, b, area } => format!(
+                "overlap: {:?} [{}] over {:?} [{}], {:.0} px2. Fix: give them separate rows or lay them out through one stack",
+                a.label,
+                at(&a.value),
+                b.label,
+                at(&b.value),
+                area
+            ),
+            Finding::Clipped {
+                text,
+                container,
+                by,
+            } => format!(
+                "clipped: {:?} [{}] leaves {} by left {:.0} top {:.0} right {:.0} bottom {:.0}. Fix: give it a max width inside the container or shorten it",
+                text.label,
+                at(&text.value),
+                container,
+                by.left,
+                by.top,
+                by.right,
+                by.bottom
+            ),
+            Finding::LowContrast {
+                text,
+                ratio,
+                needed,
+                fg,
+                bg,
+            } => format!(
+                "low contrast: {:?} [{}] is {:.2}:1, needs {:.1}:1 (text {:?}, background {:?}). Fix: use the theme ink on its panel or raise the panel fill",
+                text.label,
+                at(&text.value),
+                ratio,
+                needed,
+                fg.to_rgba8(),
+                bg.to_rgba8()
+            ),
+            Finding::Truncated { text, shown } => format!(
+                "truncated: {:?} [{}] shows {:?}. Fix: widen the box, allow more lines or shorten the text",
+                text.label,
+                at(&text.value),
+                shown
+            ),
+            Finding::MidWordWrap { text, line } => format!(
+                "mid word wrap: {:?} [{}] breaks a word at line {}. Fix: widen the box or use a shorter label",
+                text.label,
+                at(&text.value),
+                line
+            ),
+            Finding::TinyTarget { rect, dp, needed } => format!(
+                "tiny target: {:?} [{}] is {:.1} dp, needs {:.1} dp. Fix: pad the hit area to the theme touch size",
+                rect.label,
+                at(&rect.value),
+                dp,
+                needed
+            ),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Allow {
+    kind: FindingKind,
+    label: String,
+    reason: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Report {
+    pub findings: Vec<Finding>,
+    allows: Vec<Allow>,
+}
+
+impl Report {
+    pub fn allow(mut self, kind: FindingKind, label: &str, reason: &str) -> Report {
+        self.allows.push(Allow {
+            kind,
+            label: label.to_string(),
+            reason: reason.to_string(),
+        });
+        self
+    }
+
+    fn allowed_by(&self, f: &Finding) -> Option<&Allow> {
+        self.allows
+            .iter()
+            .find(|a| a.kind == f.kind() && f.labels().contains(&a.label.as_str()))
+    }
+
+    pub fn remaining(&self) -> Vec<&Finding> {
+        self.findings
+            .iter()
+            .filter(|f| self.allowed_by(f).is_none())
+            .collect()
+    }
+
+    pub fn used_allows(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for f in &self.findings {
+            if let Some(a) = self.allowed_by(f) {
+                let line = format!("allowed {:?} {:?}: {}", a.kind, a.label, a.reason);
+                if !out.contains(&line) {
+                    out.push(line);
+                }
+            }
+        }
+        out
+    }
+
+    pub fn count(&self, kind: FindingKind) -> usize {
+        self.remaining().iter().filter(|f| f.kind() == kind).count()
+    }
+
+    pub fn is_clean(&self) -> bool {
+        self.remaining().is_empty()
+    }
+
+    pub fn message(&self) -> String {
+        let rest = self.remaining();
+        let mut out = format!("scene audit found {} problem(s)", rest.len());
+        for f in rest {
+            let _ = write!(out, "\n- {}", f.describe());
+        }
+        for line in self.used_allows() {
+            let _ = write!(out, "\n  {line}");
+        }
+        out
+    }
+
+    pub fn assert_clean(&self) {
+        if !self.is_clean() {
+            panic!("{}", self.message());
+        }
+        for line in self.used_allows() {
+            eprintln!("{line}");
+        }
+    }
+}
+
+struct Panel {
+    label: String,
+    rect: Rect,
+}
+
+fn instance_rect(q: &Instance) -> Rect {
+    Rect::new(q.rect[0], q.rect[1], q.rect[2], q.rect[3])
+}
+
+fn quad_clip(q: &Instance) -> Rect {
+    Rect::new(q.clip[0], q.clip[1], q.clip[2], q.clip[3])
+}
+
+fn color_of(c: [f32; 4]) -> Color {
+    Color::new(c[0], c[1], c[2], c[3])
+}
+
+fn fills_under(p: &Painter, text_index: usize, spot: (f32, f32)) -> Vec<Fill> {
+    p.items[..text_index]
+        .iter()
+        .filter_map(|i| match i {
+            Item::Quad(q, tex)
+                if (q.misc[2] == KIND_FILL || q.misc[2] == KIND_RADIAL)
+                    && *tex == TextureId::WHITE
+                    && q.c0[3] > 0.0
+                    && instance_rect(q).contains(spot.0, spot.1)
+                    && quad_clip(q).contains(spot.0, spot.1) =>
+            {
+                Some(Fill::gradient(color_of(q.c0), color_of(q.c1)))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn visible_part(t: &TextItem, full: Rect) -> Rect {
+    full.intersect(&t.clip).unwrap_or(full)
+}
+
+fn text_label(t: &TextItem) -> String {
+    t.text.clone()
+}
+
+pub struct Scene;
+
+impl Scene {
+    pub fn audit(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
+        audit(m, p, screen)
+    }
+}
+
+pub fn audit(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
+    let mut findings = Vec::new();
+    let panels: Vec<Panel> = p
+        .panel_instances(KIND_FILL)
+        .map(|q| {
+            let r = instance_rect(q);
+            Panel {
+                label: format!("panel {}", at(&r)),
+                rect: r,
+            }
+        })
+        .collect();
+    let mut texts: Vec<(usize, &TextItem, Labelled<Rect>, Rect)> = Vec::new();
+    for (index, item) in p.items.iter().enumerate() {
+        let Item::Text(t) = item else { continue };
+        if !t.visible() {
+            continue;
+        }
+        let metrics = m.measure_text(&t.text, &t.style);
+        let full = t.measured_rect(&metrics);
+        texts.push((
+            index,
+            t,
+            Labelled::new(text_label(t), full),
+            visible_part(t, full),
+        ));
+    }
+
+    for (i, (_, _, a, a_seen)) in texts.iter().enumerate() {
+        for (_, _, b, b_seen) in &texts[i + 1..] {
+            if overlaps(*a_seen, *b_seen, screen.tolerance) {
+                findings.push(Finding::Overlap {
+                    a: a.clone(),
+                    b: b.clone(),
+                    area: overlap_area(*a_seen, *b_seen),
+                });
+            }
+        }
+    }
+
+    for (_, t, a, seen) in &texts {
+        let anchor = (t.x, t.y);
+        let owner = panels
+            .iter()
+            .filter(|pn| pn.rect.contains(anchor.0, anchor.1))
+            .min_by(|x, y| (x.rect.w * x.rect.h).total_cmp(&(y.rect.w * y.rect.h)));
+        for pn in &panels {
+            let is_owner = pn.rect.contains(anchor.0, anchor.1);
+            if !is_owner && overlaps(*seen, pn.rect, screen.tolerance) {
+                findings.push(Finding::Overlap {
+                    a: a.clone(),
+                    b: Labelled::new(pn.label.clone(), pn.rect),
+                    area: overlap_area(*seen, pn.rect),
+                });
+            }
+        }
+        if let Some(by) = outside(*seen, screen.bounds(), screen.tolerance) {
+            findings.push(Finding::Clipped {
+                text: a.clone(),
+                container: "screen".to_string(),
+                by,
+            });
+        }
+        if let Some(pn) = owner
+            && let Some(by) = outside(a.value, pn.rect, screen.tolerance)
+        {
+            findings.push(Finding::Clipped {
+                text: a.clone(),
+                container: pn.label.clone(),
+                by,
+            });
+        }
+    }
+
+    for (index, t, a, _) in &texts {
+        let center = a
+            .value
+            .intersect(&screen.bounds())
+            .unwrap_or(a.value)
+            .center();
+        let under = fills_under(p, *index, center);
+        let bg = effective_background_over(screen.base, &under);
+        let ratio = contrast(t.style.color, bg);
+        let size_dp = t.style.size * t.scale / screen.dp_scale;
+        let needed = ContrastKind::for_text(size_dp, t.style.weight).needed();
+        if ratio < needed {
+            findings.push(Finding::LowContrast {
+                text: a.clone(),
+                ratio,
+                needed,
+                fg: t.style.color,
+                bg,
+            });
+        }
+        let metrics = m.measure_text(&t.text, &t.style);
+        if metrics.truncated {
+            let shown = match t.style.max_width {
+                Some(w) => wrap_report(m, &t.text, &t.style, w).lines.join(" "),
+                None => t.text.clone(),
+            };
+            findings.push(Finding::Truncated {
+                text: a.clone(),
+                shown,
+            });
+        }
+        if let Some(w) = t.style.max_width {
+            let report = wrap_report(m, &t.text, &t.style, w);
+            if let Some(line) = split_line(&t.text, &report.lines) {
+                findings.push(Finding::MidWordWrap {
+                    text: a.clone(),
+                    line,
+                });
+            }
+        }
+    }
+
+    for target in &screen.targets {
+        let dp = target_dp(target.value, screen.dp_scale);
+        if dp < screen.min_touch_dp {
+            findings.push(Finding::TinyTarget {
+                rect: target.clone(),
+                dp,
+                needed: screen.min_touch_dp,
+            });
+        }
+    }
+
+    Report {
+        findings,
+        allows: Vec::new(),
+    }
+}

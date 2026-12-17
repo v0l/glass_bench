@@ -699,26 +699,12 @@ impl Renderer {
             let glass_bench_paint::Item::Text(t) = item else {
                 continue;
             };
-            if t.style.color.a <= 0.05
-                || t.y + t.style.size * t.scale <= t.clip.y
-                || t.y >= t.clip.y + t.clip.h
-            {
+            if !t.visible() {
                 continue;
             }
             let m = self.text.measure(&t.text, &t.style);
-            let slack = (t.style.max_width.unwrap_or(m.width) - m.width).max(0.0);
-            let dx = match t.style.align {
-                glass_bench_paint::TextAlign::Left => 0.0,
-                glass_bench_paint::TextAlign::Center => slack * 0.5,
-                glass_bench_paint::TextAlign::Right => slack,
-            };
-            out.push((
-                t.text.clone(),
-                t.x + dx * t.scale,
-                t.y,
-                m.width * t.scale,
-                m.height * t.scale,
-            ));
+            let r = t.measured_rect(&m);
+            out.push((t.text.clone(), r.x, r.y, r.w, r.h));
         }
         out
     }
@@ -729,7 +715,7 @@ impl Renderer {
             let glass_bench_paint::Item::Text(t) = item else {
                 continue;
             };
-            if t.style.color.a <= 0.05 {
+            if !t.inked() {
                 continue;
             }
             if self.text.measure(&t.text, &t.style).truncated {
