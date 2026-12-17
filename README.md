@@ -38,6 +38,10 @@ cargo run -p glass_bench --example gallery -- out
 
 renders every component in both themes to PNG without a window. See [docs/consuming.md](docs/consuming.md) to depend on it and [docs/glass-bench.md](docs/glass-bench.md) for the design.
 
+## Agent skill
+
+`skills/glass-bench/SKILL.md` tells an agent which part to reach for. Install it with `ln -s <checkout>/skills/glass-bench ~/.agents/skills/glass-bench`. `scripts/check-skill.sh` runs in CI and fails when it drifts from `docs/parts.md` or the code.
+
 ## Licence
 
 MIT. Bundled fonts are SIL OFL 1.1.
