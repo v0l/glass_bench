@@ -313,17 +313,35 @@ pub fn transport_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     bubble(&mut p, skin, rect, "12:04", 56.0, 30.0);
     let states = [ChipState::Rest, ChipState::Focus, ChipState::Open];
     let labels = ["Pause", "Subs", "Audio"];
+    let icons = glass_bench::ui::ICONS;
+    let gap = 10.0;
+    let avail = w - pad * 2.0;
+    let min_w = glass_bench::ui::ICON_EXTENT_W.max(glass_bench::core::scale::MIN_TOUCH_DP);
+    let cols = (((avail + gap) / (min_w + gap)).floor() as usize).clamp(1, 8);
+    let chip_w = ((avail + gap) / cols as f32 - gap).min(88.0);
+    let rows = icons.len().div_ceil(cols);
+    let bottom = h - pad;
+    let roomy_top = h * 0.75 + 70.0;
+    let roomy_pitch = 62.0;
+    let (top, chip_h, pitch) = if roomy_top + rows as f32 * roomy_pitch <= bottom {
+        (roomy_top, 56.0, roomy_pitch)
+    } else {
+        let chip_h = glass_bench::core::scale::MIN_TOUCH_DP;
+        let pitch = chip_h + 6.0;
+        (bottom - rows as f32 * pitch + 6.0, chip_h, pitch)
+    };
+    let state_y = (top - 70.0).min(h * 0.75);
     for (i, (state, label)) in states.into_iter().zip(labels).enumerate() {
-        let r = Rect::new(pad + i as f32 * 98.0, h * 0.75, 88.0, 56.0);
+        let r = Rect::new(pad + i as f32 * 98.0, state_y, 88.0, 56.0_f32.min(chip_h));
         chip(&mut p, skin, r, state, skin.theme.accent);
         chip_label(&mut p, skin, r, label, 22.0, state);
     }
-    for (i, which) in glass_bench::ui::ICONS.into_iter().enumerate() {
+    for (i, which) in icons.into_iter().enumerate() {
         let r = Rect::new(
-            pad + (i % 8) as f32 * 98.0,
-            h * 0.75 + 70.0 + (i / 8) as f32 * 62.0,
-            88.0,
-            56.0,
+            pad + (i % cols) as f32 * (chip_w + gap),
+            top + (i / cols) as f32 * pitch,
+            chip_w,
+            chip_h,
         );
         chip(&mut p, skin, r, ChipState::Rest, skin.theme.accent);
         glass_bench::ui::icon(
@@ -360,20 +378,21 @@ pub fn heart_scene(skin: &Skin, w: f32, h: f32) -> Painter {
 }
 
 pub fn epg_scene(skin: &Skin, w: f32, h: f32) -> Painter {
-    use glass_bench::ui::{EpgBlockSpec, epg_block, epg_now_line, epg_time_tick};
+    use glass_bench::ui::{EpgBlockSpec, epg_block, epg_now_line, epg_time_tick_within};
     let mut p = Painter::new(w, h);
     backdrop(&mut p, skin, w, h);
     let pad = (w * 0.04).min(48.0);
     let y = h * 0.3;
     let area = Rect::new(pad, y, w - pad * 2.0, 300.0);
     for i in 0..3 {
-        epg_time_tick(
+        epg_time_tick_within(
             &mut p,
             skin,
             pad + i as f32 * 180.0,
             y - 44.0,
             &format!("{}:00", 20 + i),
             true,
+            w - pad,
         );
     }
     let rows = [

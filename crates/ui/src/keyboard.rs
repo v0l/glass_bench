@@ -152,9 +152,26 @@ pub fn keyboard(
     }
 }
 
+const WIDE_GLYPH_EM: f32 = 1.0;
+const GLYPH_EM: f32 = 0.62;
+const WIDE_GLYPHS: &str = "@%&MWmw";
+
+fn label_ems(label: &str) -> f32 {
+    label
+        .chars()
+        .map(|c| {
+            if WIDE_GLYPHS.contains(c) {
+                WIDE_GLYPH_EM
+            } else {
+                GLYPH_EM
+            }
+        })
+        .sum::<f32>()
+        .max(GLYPH_EM)
+}
+
 fn fit_label(size: f32, width: f32, label: &str) -> f32 {
-    let n = label.chars().count().max(1) as f32;
-    size.min(((width - 4.0) / (n * 0.62)).max(6.0))
+    size.min(((width * 0.96 - 4.0) / label_ems(label)).max(6.0))
 }
 
 pub fn focus_key(kb: &Keyboard, amount: f32) -> Option<(usize, f32)> {

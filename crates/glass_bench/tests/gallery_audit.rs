@@ -21,7 +21,7 @@ const SIZES: [(f32, f32); 9] = [
     (390.0, 844.0),
 ];
 
-const KNOWN: [(&str, FindingKind, &str, &str); 15] = [
+const KNOWN: [(&str, FindingKind, &str, &str); 8] = [
     (
         "settings",
         FindingKind::LowContrast,
@@ -65,52 +65,10 @@ const KNOWN: [(&str, FindingKind, &str, &str); 15] = [
         "block time at 35 to 60 percent alpha",
     ),
     (
-        "epg",
-        FindingKind::Clipped,
-        "22:00",
-        "time tick runs past the narrow screen",
-    ),
-    (
         "transport",
         FindingKind::LowContrast,
         "Audio",
         "open chip label on the accent fill in daylight",
-    ),
-    (
-        "transport",
-        FindingKind::LowContrast,
-        "10",
-        "icon label ink on a near black backdrop in daylight",
-    ),
-    (
-        "transport",
-        FindingKind::LowContrast,
-        "i",
-        "icon label ink on a near black backdrop in daylight",
-    ),
-    (
-        "transport",
-        FindingKind::Clipped,
-        "10",
-        "icon chips run off a narrow screen",
-    ),
-    (
-        "transport",
-        FindingKind::Clipped,
-        "i",
-        "icon chips run off a narrow screen",
-    ),
-    (
-        "keyboard",
-        FindingKind::Truncated,
-        "@",
-        "one glyph key reports truncated at the narrow sizes",
-    ),
-    (
-        "keyboard",
-        FindingKind::Truncated,
-        "%",
-        "one glyph key reports truncated at the narrow sizes",
     ),
 ];
 
@@ -129,6 +87,7 @@ fn audit(r: &mut Renderer, p: &Painter, w: f32, h: f32, scene: &str) -> Report {
 fn gallery_audit() {
     let mut r = Renderer::new(Arc::new(Gpu::noop().unwrap())).unwrap();
     let mut dirty = Vec::new();
+    let mut used = std::collections::HashSet::new();
     for theme in [Theme::cinema(), Theme::daylight()] {
         let skin = Skin::new(theme);
         for (w, h) in SIZES {
@@ -145,6 +104,9 @@ fn gallery_audit() {
             ];
             for (name, p) in scenes {
                 let report = audit(&mut r, &p, w, h, name);
+                for line in report.used_allows() {
+                    used.insert((name, line));
+                }
                 if !report.is_clean() {
                     dirty.push(format!(
                         "{} {name} {w}x{h}: {}",
@@ -156,4 +118,13 @@ fn gallery_audit() {
         }
     }
     assert!(dirty.is_empty(), "{}", dirty.join("\n"));
+    let unused: Vec<String> = KNOWN
+        .iter()
+        .filter(|(s, kind, label, reason)| {
+            let line = format!("allowed {kind:?} {label:?}: {reason}");
+            !used.contains(&(*s, line))
+        })
+        .map(|(s, kind, label, _)| format!("{s} {kind:?} {label:?}"))
+        .collect();
+    assert!(unused.is_empty(), "allow never used: {}", unused.join(", "));
 }

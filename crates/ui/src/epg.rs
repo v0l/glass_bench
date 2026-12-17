@@ -75,16 +75,37 @@ pub fn epg_block(p: &mut Painter, s: &Skin, rect: Rect, spec: &EpgBlockSpec) {
     }
 }
 
+const TICK_LABEL_W: f32 = 96.0;
+const TICK_LABEL_INSET: f32 = 8.0;
+
 pub fn epg_time_tick(p: &mut Painter, s: &Skin, x: f32, y: f32, label: &str, label_fits: bool) {
+    epg_time_tick_within(p, s, x, y, label, label_fits, f32::MAX);
+}
+
+pub fn epg_time_tick_within(
+    p: &mut Painter,
+    s: &Skin,
+    x: f32,
+    y: f32,
+    label: &str,
+    label_fits: bool,
+    right_limit: f32,
+) {
     if label_fits {
+        let after = x + TICK_LABEL_INSET;
+        let (lx, align) = if after + TICK_LABEL_W <= right_limit {
+            (after, TextAlign::Left)
+        } else {
+            (x - TICK_LABEL_INSET - TICK_LABEL_W, TextAlign::Right)
+        };
         p.text(
-            x + 8.0,
+            lx,
             y + 6.0,
             label,
             TextStyle::new(22.0, s.theme.type_scale.medium, s.txt(0.7))
-                .width(96.0)
+                .width(TICK_LABEL_W)
                 .lines(1)
-                .align(TextAlign::Left),
+                .align(align),
         );
     }
     p.fill(Rect::new(x, y + 4.0, 1.5, 30.0), 0.0, s.paper(0.18));
@@ -256,6 +277,25 @@ mod tests {
         let with = items(|p| epg_time_tick(p, &skin(), 100.0, 50.0, "20:00", true));
         let without = items(|p| epg_time_tick(p, &skin(), 100.0, 50.0, "20:00", false));
         assert_eq!(with, without + 1);
+    }
+
+    #[test]
+    fn a_tick_near_the_right_limit_puts_its_label_left_of_the_rule() {
+        let at = |limit: f32| {
+            let mut p = Painter::new(500.0, 100.0);
+            epg_time_tick_within(&mut p, &skin(), 375.0, 50.0, "22:00", true, limit);
+            p.items
+                .iter()
+                .find_map(|i| match i {
+                    glass_bench_paint::Item::Text(t) => Some((t.x, t.style.align)),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let (open_x, open_align) = at(1000.0);
+        assert!(open_x > 375.0 && open_align == TextAlign::Left);
+        let (x, align) = at(390.0);
+        assert!(x + TICK_LABEL_W <= 375.0 && align == TextAlign::Right);
     }
 
     #[test]

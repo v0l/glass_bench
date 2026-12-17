@@ -24,6 +24,8 @@ pub enum Icon {
     Liked,
 }
 
+pub const ICON_EXTENT_W: f32 = 56.0;
+
 pub const ICONS: [Icon; 18] = [
     Icon::Play,
     Icon::Pause,
