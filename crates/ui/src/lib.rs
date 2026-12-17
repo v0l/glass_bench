@@ -18,9 +18,11 @@ pub mod key_hints;
 pub mod keyboard;
 pub mod levels;
 pub mod list;
+pub mod lit_glow;
 pub mod look;
 #[cfg(feature = "qr")]
 pub mod qr;
+pub mod room_tile;
 pub mod scene_parts;
 pub mod scroll_view;
 pub mod segmented;
@@ -46,9 +48,11 @@ pub use key_hints::*;
 pub use keyboard::*;
 pub use levels::*;
 pub use list::*;
+pub use lit_glow::*;
 pub use look::{Look, PRESETS, SURFACES, Surface, glass_row_style};
 #[cfg(feature = "qr")]
 pub use qr::*;
+pub use room_tile::*;
 pub use scene_parts::*;
 pub use scroll_view::*;
 pub use segmented::*;
@@ -56,7 +60,7 @@ pub use settings_list::*;
 pub use slider::*;
 pub use theme::{
     CaretColour, ChartTokens, FLAT_FRAME, FrameOverrides, FrameStyle, FrameStyleOverride, Framed,
-    Insets, ListTokens, Paint, Palette, PanelTokens, SegmentedTokens, SettingsTokens, Skin,
+    Insets, ListTokens, Paint, Palette, PanelTokens, PlanTokens, SegmentedTokens, SettingsTokens, Skin,
     SliderTokens, Swatch, TextInputTokens, Theme, ToastTokens, default_look, default_theme,
     palette_color, parse_swatch, read_default_theme, set_default_frame, set_default_look,
     set_default_theme, with_default_look, with_default_theme,

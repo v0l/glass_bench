@@ -203,10 +203,11 @@ pub enum Framed {
     Toast,
     Settings,
     ChartBar,
+    PlanTile,
 }
 
 impl Framed {
-    pub const ALL: [Framed; 10] = [
+    pub const ALL: [Framed; 11] = [
         Framed::Panel,
         Framed::Card,
         Framed::Skeleton,
@@ -217,6 +218,7 @@ impl Framed {
         Framed::Toast,
         Framed::Settings,
         Framed::ChartBar,
+        Framed::PlanTile,
     ];
 
     pub fn name(self) -> &'static str {
@@ -231,6 +233,7 @@ impl Framed {
             Framed::Toast => "toast",
             Framed::Settings => "settings",
             Framed::ChartBar => "chart_bar",
+            Framed::PlanTile => "plan_tile",
         }
     }
 
@@ -251,6 +254,7 @@ pub struct FrameOverrides {
     pub toast: FrameStyleOverride,
     pub settings: FrameStyleOverride,
     pub chart_bar: FrameStyleOverride,
+    pub plan_tile: FrameStyleOverride,
 }
 
 impl FrameOverrides {
@@ -265,6 +269,7 @@ impl FrameOverrides {
         toast: FrameStyleOverride::NONE,
         settings: FrameStyleOverride::NONE,
         chart_bar: FrameStyleOverride::NONE,
+        plan_tile: FrameStyleOverride::NONE,
     };
 
     pub fn get(&self, part: Framed) -> &FrameStyleOverride {
@@ -279,6 +284,7 @@ impl FrameOverrides {
             Framed::Toast => &self.toast,
             Framed::Settings => &self.settings,
             Framed::ChartBar => &self.chart_bar,
+            Framed::PlanTile => &self.plan_tile,
         }
     }
 
@@ -294,6 +300,7 @@ impl FrameOverrides {
             Framed::Toast => &mut self.toast,
             Framed::Settings => &mut self.settings,
             Framed::ChartBar => &mut self.chart_bar,
+            Framed::PlanTile => &mut self.plan_tile,
         }
     }
 }
@@ -886,6 +893,28 @@ pub struct SliderTokens {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlanTokens {
+    pub radius: f32,
+    pub pad: f32,
+    pub gap: f32,
+    pub fill_alpha: f32,
+    pub name_scale: f32,
+    pub hero_scale: f32,
+    pub line_scale: f32,
+    pub focus_ring_width: f32,
+    pub focus_ring_grow: f32,
+    pub focus_ring_alpha: f32,
+    pub alarm_color: Color,
+    pub alarm_ring_width: f32,
+    pub alarm_ring_alpha: f32,
+    pub lit_color: Color,
+    pub lit_alpha: f32,
+    pub lit_flat_share: f32,
+    pub breath_depth: f32,
+    pub breath_period: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChartTokens {
     pub axis_scale: f32,
     pub value_scale: f32,
@@ -1000,6 +1029,7 @@ pub struct Theme {
     pub slider: SliderTokens,
     pub text_input: TextInputTokens,
     pub chart: ChartTokens,
+    pub plan: PlanTokens,
     pub panel: PanelTokens,
     pub settings: SettingsTokens,
     pub toast: ToastTokens,
@@ -1244,6 +1274,26 @@ impl Theme {
                 bar_radius: 8.0,
                 bar_alpha: 0.7,
             },
+            plan: PlanTokens {
+                radius: 20.0,
+                pad: 14.0,
+                gap: 10.0,
+                fill_alpha: 0.55,
+                name_scale: 0.8,
+                hero_scale: 1.0,
+                line_scale: 0.7,
+                focus_ring_width: 3.0,
+                focus_ring_grow: 4.0,
+                focus_ring_alpha: 0.92,
+                alarm_color: Color::new(0.94, 0.27, 0.27, 1.0),
+                alarm_ring_width: 4.0,
+                alarm_ring_alpha: 1.0,
+                lit_color: Color::new(1.0, 0.82, 0.45, 1.0),
+                lit_alpha: 0.6,
+                lit_flat_share: 0.3,
+                breath_depth: 0.12,
+                breath_period: 4.0,
+            },
             panel: PanelTokens {
                 pad_share: 0.05,
                 pad_min: 16.0,
@@ -1327,6 +1377,10 @@ impl Theme {
                     ..FrameStyleOverride::NONE
                 },
                 chart_bar: FrameStyleOverride::NONE,
+                plan_tile: FrameStyleOverride {
+                    radius: Some(20.0),
+                    ..FrameStyleOverride::NONE
+                },
             },
             radii: Radii {
                 panel: 44.0,
@@ -1406,6 +1460,8 @@ impl Theme {
         t.frames.text_input.radius = Some(12.0);
         t.frames.toast.pad = Some(Insets::all(28.0));
         t.frames.chart_bar.radius = Some(4.0);
+        t.frames.plan_tile.radius = Some(12.0);
+        t.plan.radius = 12.0;
         t
     }
 
@@ -1437,6 +1493,7 @@ impl Theme {
         let toast = f(Framed::Toast);
         let settings = f(Framed::Settings);
         let bar = f(Framed::ChartBar);
+        let tile = f(Framed::PlanTile);
         self.radii.panel = panel.radius;
         self.panel.pad_min = panel.pad.left;
         self.panel.gap = panel.gap;
@@ -1467,6 +1524,9 @@ impl Theme {
         self.settings.gap = settings.gap;
         self.settings.row_h = settings.min_height;
         self.chart.bar_radius = bar.radius;
+        self.plan.radius = tile.radius;
+        self.plan.pad = tile.pad.left;
+        self.plan.gap = tile.gap;
         self
     }
 
