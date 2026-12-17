@@ -27,6 +27,8 @@ jobs:
       - run: cargo run --release -p glass_bench --example frame_bench -- --noop --check --no-gpu
       - run: cargo check -p glass_bench_render --no-default-features
       - run: cargo check -p glass_bench_render --no-default-features --features hdr
+      - run: cargo check -p glass_bench_ui --no-default-features
+      - run: cargo check -p glass_bench_core --no-default-features
       - run: cargo doc --workspace --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings

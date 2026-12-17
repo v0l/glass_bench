@@ -1,3 +1,5 @@
+#[cfg(not(feature = "std"))]
+use glass_bench_core::prelude::F32Math;
 use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{Painter, TextAlign, TextStyle, TextureId, cover_uv};
 
