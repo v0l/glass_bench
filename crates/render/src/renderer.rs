@@ -46,6 +46,54 @@ pub fn request_gpu_timestamps(on: bool) {
     GPU_TIMESTAMPS.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+fn lavapipe_icd_candidates() -> Vec<std::path::PathBuf> {
+    let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+    if let Some(roots) = std::env::var_os("XDG_DATA_DIRS") {
+        dirs.extend(std::env::split_paths(&roots).map(|r| r.join("vulkan/icd.d")));
+    }
+    dirs.push("/usr/local/share/vulkan/icd.d".into());
+    dirs.push("/usr/share/vulkan/icd.d".into());
+    dirs.push("/etc/vulkan/icd.d".into());
+    let mut found = Vec::new();
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut names: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+        names.sort();
+        found.extend(names.into_iter().filter(|p| {
+            p.extension().is_some_and(|e| e == "json")
+                && p.file_name()
+                    .is_some_and(|n| n.to_string_lossy().contains("lvp"))
+        }));
+    }
+    found
+}
+
+#[allow(unsafe_code)]
+fn pin_loader_to_cpu_icd() -> bool {
+    static PINNED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PINNED.get_or_init(|| {
+        let caller_set = std::env::var_os("VK_ICD_FILENAMES").is_some()
+            || std::env::var_os("VK_DRIVER_FILES").is_some();
+        let icd = lavapipe_icd_candidates().into_iter().next();
+        if !caller_set && icd.is_none() {
+            return false;
+        }
+        // SAFETY: runs once under OnceLock before this process creates a software instance;
+        // the loader reads these variables only while creating an instance.
+        unsafe {
+            if let (false, Some(icd)) = (caller_set, icd) {
+                std::env::set_var("VK_ICD_FILENAMES", icd);
+            }
+            if std::env::var_os("__EGL_VENDOR_LIBRARY_FILENAMES").is_none() {
+                std::env::set_var("__EGL_VENDOR_LIBRARY_FILENAMES", "/nonexistent");
+            }
+        }
+        true
+    })
+}
+
 pub struct Gpu {
     pub instance: wgpu::Instance,
     pub adapter: wgpu::Adapter,
@@ -62,6 +110,7 @@ impl Gpu {
     pub fn software() -> Result<Gpu> {
         static SOFTWARE: std::sync::OnceLock<Option<(wgpu::Instance, wgpu::Adapter)>> =
             std::sync::OnceLock::new();
+        let pinned = pin_loader_to_cpu_icd();
         let (instance, adapter) = SOFTWARE
             .get_or_init(|| {
                 let instance =
@@ -73,7 +122,13 @@ impl Gpu {
                 Some((instance, adapter))
             })
             .clone()
-            .context("no software adapter (install lavapipe or llvmpipe)")?;
+            .with_context(|| {
+                if pinned {
+                    "no software adapter (install lavapipe or llvmpipe)"
+                } else {
+                    "no software adapter (no lavapipe ICD json found in the standard locations, so the loader was not pinned to the CPU ICD)"
+                }
+            })?;
         Self::with_adapter(adapter, instance)
     }
 
