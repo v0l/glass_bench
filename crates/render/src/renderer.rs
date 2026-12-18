@@ -340,6 +340,8 @@ pub struct Renderer {
     glass_key: Option<u64>,
     texture_generation: u64,
     target: Option<Target>,
+    readback: Option<wgpu::Buffer>,
+    readback_creations: u32,
     glass: Option<Glass>,
     blur_layout: wgpu::BindGroupLayout,
     blur_pipeline: wgpu::RenderPipeline,
@@ -647,6 +649,8 @@ impl Renderer {
             glass_key: None,
             texture_generation: 0,
             target: None,
+            readback: None,
+            readback_creations: 0,
             glass: None,
             blur_layout,
             blur_pipeline,
@@ -1764,15 +1768,37 @@ impl Renderer {
     }
 
     pub fn read_rgba(&mut self) -> Result<(u32, u32, Vec<u8>)> {
+        let mut out = Vec::new();
+        let (w, h) = self.read_rgba_into(&mut out)?;
+        Ok((w, h, out))
+    }
+
+    pub fn render_rgba_into(&mut self, painter: &Painter, out: &mut Vec<u8>) -> Result<(u32, u32)> {
+        self.render(painter)?;
+        self.read_rgba_into(out)
+    }
+
+    pub fn readback_buffer_creations(&self) -> u32 {
+        self.readback_creations
+    }
+
+    pub fn read_rgba_into(&mut self, out: &mut Vec<u8>) -> Result<(u32, u32)> {
         let target = self.target.as_ref().context("nothing rendered")?;
         let (w, h) = target.size;
-        let bpr = (w * 4).div_ceil(256) * 256;
-        let buf = self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("readback"),
-            size: (bpr * h) as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
+        let texture = target.texture.clone();
+        let bpr = (w * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+            * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let needed = (bpr * h) as u64;
+        if self.readback.as_ref().is_none_or(|b| b.size() != needed) {
+            self.readback = Some(self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("readback"),
+                size: needed,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            }));
+            self.readback_creations += 1;
+        }
+        let buf = self.readback.as_ref().context("readback buffer")?;
         let mut enc = self
             .gpu
             .device
@@ -1781,13 +1807,13 @@ impl Renderer {
             });
         enc.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
-                texture: &target.texture,
+                texture: &texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::TexelCopyBufferInfo {
-                buffer: &buf,
+                buffer: buf,
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(bpr),
@@ -1814,14 +1840,14 @@ impl Renderer {
         rx.recv()??;
         self.stats.gpu_wait_ms = t.elapsed().as_secs_f32() * 1000.0;
         let data = slice.get_mapped_range()?;
-        let mut out = Vec::with_capacity((w * h * 4) as usize);
+        out.clear();
         for row in 0..h {
             let start = (row * bpr) as usize;
             out.extend_from_slice(&data[start..start + (w * 4) as usize]);
         }
         drop(data);
         buf.unmap();
-        Ok((w, h, out))
+        Ok((w, h))
     }
 }
 

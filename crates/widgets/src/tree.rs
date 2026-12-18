@@ -84,6 +84,7 @@ pub enum Role {
     Hint,
     Button,
     Display,
+    Caption,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -97,6 +97,7 @@ pub struct Metrics {
     pub text_hint: f32,
     pub text_button: f32,
     pub text_display: f32,
+    pub text_caption: f32,
     pub line: f32,
     pub bold: u16,
     pub medium: u16,
@@ -131,6 +132,7 @@ impl Metrics {
             text_hint: t.type_scale.hint * 0.8,
             text_button: t.type_scale.button,
             text_display: t.type_scale.display,
+            text_caption: t.type_scale.caption,
             line: t.type_scale.line_height,
             bold: t.type_scale.bold,
             medium: t.type_scale.medium,
@@ -155,6 +157,7 @@ impl Metrics {
             Role::Hint => (self.text_hint, self.regular),
             Role::Button => (self.text_button, self.medium),
             Role::Display => (self.text_display, self.bold),
+            Role::Caption => (self.text_caption, self.regular),
         }
     }
 }

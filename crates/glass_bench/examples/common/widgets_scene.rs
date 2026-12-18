@@ -191,7 +191,7 @@ pub fn drawer_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {
             t.list_row(Id::new("drawer-item").index(i as u32)).h(50.0);
             t.label(if i % 2 == 0 { "Even row" } else { "Odd row" })
                 .flex(1.0);
-            t.label("3:20").role(Role::Hint).dim();
+            t.label("3:20").role(Role::Caption).dim();
             t.end();
         });
     };

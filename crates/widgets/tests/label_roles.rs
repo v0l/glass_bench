@@ -154,6 +154,25 @@ fn a_display_label_reads_the_display_size_and_bold_weight() {
 }
 
 #[test]
+fn a_caption_label_is_smaller_than_a_hint_in_every_theme() {
+    for look in [Look::cinema(), Look::flat(), Look::neon()] {
+        let theme = look.theme;
+        assert!(theme.type_scale.caption > 0.0);
+        assert!(theme.type_scale.caption < theme.type_scale.hint);
+        let mut h = Harness::new(look, 900.0, 700.0);
+        h.settle(&mut |t: &mut Tree, _: &Responses, _: &Query| {
+            t.col().align(Align::Start);
+            t.label("0:42").role(Role::Caption);
+            t.end();
+        });
+        h.ui.paint_ops();
+        let ops = text_ops(&h);
+        assert_eq!(ops[0].0, theme.type_scale.caption);
+        assert_eq!(ops[0].1, theme.type_scale.regular);
+    }
+}
+
+#[test]
 fn a_tinted_label_draws_in_its_tint_and_keeps_its_alpha() {
     let h = run(&mut |t: &mut Tree, _: &Responses, _: &Query| {
         t.col().align(Align::Start);
