@@ -21,6 +21,7 @@ use glass_bench::ui::{
     stepper_layout, tab_bar, text_input, text_input_layout, text_input_with, toast, toast_stack,
 };
 use glass_bench::ui::{ChartData, ChartKind, bar_chart, chart_layout, fps_overlay, line_chart};
+use glass_bench::ui::{MeterLayout, spectrum_bars};
 use glass_bench::{
     Color, FocusAnim, Gpu, Key, Painter, Rect, Renderer, Scale, Skin, TextStyle, Theme,
 };
@@ -251,6 +252,20 @@ fn chart_scene(skin: &Skin, w: f32, h: f32) -> Painter {
         clock.frame(1.0 / 58.0);
     }
     fps_overlay(&mut p, skin, Rect::new(0.0, 0.0, w, h), clock.stats());
+    p
+}
+
+fn meter_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    let pad = (w * 0.06).min(64.0);
+    let area = Rect::new(pad, pad, w - pad * 2.0, h - pad * 2.0);
+    let l = MeterLayout::new(skin, area, w * 0.012);
+    let levels: Vec<f32> = (0..l.count)
+        .map(|i| 0.5 + 0.45 * (i as f32 * 0.35).sin() * (1.0 - i as f32 / l.count as f32))
+        .collect();
+    spectrum_bars(&mut p, skin, &l, &levels);
     p
 }
 
@@ -608,6 +623,17 @@ fn main() {
         ("chart-phone", Theme::cinema(), 390.0, 844.0),
     ] {
         let p = chart_scene(&Skin::new(theme), w, h);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    for (name, theme, w, h) in [
+        ("meter-cinema", Theme::cinema(), 1280.0, 800.0),
+        ("meter-phone", Theme::daylight(), 390.0, 844.0),
+    ] {
+        let p = meter_scene(&Skin::new(theme), w, h);
         r.render(&p).unwrap();
         let (pw, ph, rgba) = r.read_rgba().unwrap();
         let path = out.join(format!("{name}.png"));
