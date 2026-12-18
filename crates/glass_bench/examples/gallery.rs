@@ -13,12 +13,13 @@ use std::sync::Arc;
 use glass_bench::core::text_field::{Edit, TextField};
 use glass_bench::render::image_out::write_png;
 use glass_bench::ui::{
-    CaretColour, ColumnWidth, ListMetrics, ListView, Overflow, ScrollState, Segment, SegmentWidth,
-    SegmentedConfig, SegmentedState, SliderSpec, SliderState, StepperState, TextInputOptions,
-    TextInputState, ToastConfig, ToastSpec, ToastStack, backdrop_gradient, blur_ramp, button,
-    column_rects, glass, layout_segments, layout_toasts_broken, list_view, measure_segments,
-    measure_toasts, message, pill, segmented_control, skeleton_row, slider, slider_layout, stepper,
-    stepper_layout, tab_bar, text_input, text_input_layout, text_input_with, toast, toast_stack,
+    CaretColour, ColumnWidth, FeedImage, FeedLayout, FeedRowSpec, FeedStack, ListMetrics, ListView,
+    Overflow, ScrollState, Segment, SegmentWidth, SegmentedConfig, SegmentedState, SliderSpec,
+    SliderState, StepperState, TextInputOptions, TextInputState, ToastConfig, ToastSpec,
+    ToastStack, backdrop_gradient, blur_ramp, button, column_rects, feed_stack, glass,
+    layout_segments, layout_toasts_broken, list_view, measure_segments, measure_toasts, message,
+    pill, segmented_control, skeleton_row, slider, slider_layout, stepper, stepper_layout, tab_bar,
+    text_input, text_input_layout, text_input_with, toast, toast_stack,
 };
 use glass_bench::ui::{ChartData, ChartKind, bar_chart, chart_layout, fps_overlay, line_chart};
 use glass_bench::ui::{MeterLayout, spectrum_bars};
@@ -480,6 +481,52 @@ fn toast_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
     p
 }
 
+fn feed_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    backdrop_gradient(
+        &mut p,
+        Rect::new(0.0, 0.0, w, h),
+        th.ink,
+        th.accent.alpha(0.35),
+        th.ink,
+        100.0,
+    );
+    p.snapshot_backdrop();
+    let margin = th.spacing.message_gap * 2.0;
+    let area = Rect::new(
+        margin,
+        h * 0.35,
+        if w < 700.0 { w - margin * 2.0 } else { w * 0.6 },
+        h * 0.65 - margin,
+    );
+    let layout = FeedLayout::new(&th, area, 2, (w / 1280.0).clamp(0.5, 1.0));
+    let mut st = FeedStack::new(&th, layout);
+    let rows = [
+        ("Ada", "Short line", false),
+        (
+            "Grace",
+            "A much longer line that wraps onto a second row and then keeps going until it has to be cut with an ellipsis at the width",
+            false,
+        ),
+        ("Linus", "Emphasised row", true),
+        ("Margaret", "Another one", false),
+        ("Alan", "Newest row sits at the bottom", false),
+    ];
+    for (title, body, emphasis) in rows {
+        st.push(
+            FeedRowSpec::new(title, body, 30.0)
+                .image(FeedImage::Initial)
+                .emphasis(emphasis),
+        );
+    }
+    for _ in 0..120 {
+        st.step(1.0 / 60.0);
+    }
+    feed_stack(&mut p, skin, r, &st.views(), &layout);
+    p
+}
+
 struct Window {
     skin: Skin,
 }
@@ -783,6 +830,19 @@ fn main() {
                 println!("{}", path.display());
             }
         }
+    }
+    for (name, w, h) in [
+        ("feed-desktop", 1280.0, 720.0),
+        ("feed-phone", 390.0, 844.0),
+        ("feed-phone-412", 412.0, 900.0),
+        ("feed-1080p", 1920.0, 1080.0),
+    ] {
+        let p = feed_scene(&Skin::new(Theme::cinema()), &mut r, w, h);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
     }
     let toasts = [
         ("toast-cinema", Theme::cinema(), 1280.0, 800.0),
