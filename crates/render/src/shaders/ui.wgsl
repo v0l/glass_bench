@@ -135,6 +135,77 @@ fn shade(v: VOut, kind: f32) -> vec4<f32> {
     return vec4<f32>(color.rgb + vec3<f32>(n), a);
 }
 
+struct LeanOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) color: vec4<f32>,
+    @location(1) uv: vec2<f32>,
+    @location(2) edge: vec4<f32>,
+    @location(3) clipd: vec4<f32>,
+};
+
+fn lean_at(p: vec2<f32>, inst: Inst) -> LeanOut {
+    var o: LeanOut;
+    let px = g.pad.x;
+    o.pos = vec4<f32>(p.x / g.size.x * 2.0 - 1.0, 1.0 - p.y / g.size.y * 2.0, 0.0, 1.0);
+    let center = inst.rect.xy + inst.rect.zw * 0.5;
+    let span = abs(inst.grad.x) * inst.rect.z + abs(inst.grad.y) * inst.rect.w;
+    var t = 0.0;
+    if (span > 0.0) {
+        t = dot(p - center, inst.grad) / span + 0.5;
+    }
+    o.color = mix(inst.c0, inst.c1, t);
+    o.uv = mix(inst.uv.xy, inst.uv.zw, (p - inst.rect.xy) / inst.rect.zw);
+    let far = inst.rect.xy + inst.rect.zw;
+    o.edge = vec4<f32>(p.x - inst.rect.x, far.x - p.x, p.y - inst.rect.y, far.y - p.y) * px + vec4<f32>(0.5);
+    let cfar = inst.clip.xy + inst.clip.zw;
+    o.clipd = vec4<f32>(p.x - inst.clip.x, cfar.x - p.x, p.y - inst.clip.y, cfar.y - p.y) * px + vec4<f32>(0.5);
+    return o;
+}
+
+@vertex
+fn vs_lean(@builtin(vertex_index) vi: u32, inst: Inst) -> LeanOut {
+    let corner = vec2<f32>(f32(vi & 1u), f32(vi >> 1u));
+    let pad = 1.5 / g.pad.x;
+    return lean_at(inst.rect.xy - vec2<f32>(pad) + corner * (inst.rect.zw + vec2<f32>(pad * 2.0)), inst);
+}
+
+@vertex
+fn vs_lean_opaque(@builtin(vertex_index) vi: u32, inst: Inst) -> LeanOut {
+    let corner = vec2<f32>(f32(vi & 1u), f32(vi >> 1u));
+    let p = clamp(inst.rect.xy + corner * inst.rect.zw, inst.clip.xy, inst.clip.xy + inst.clip.zw);
+    return lean_at(p, inst);
+}
+
+fn lean_cov(v: LeanOut) -> f32 {
+    let e = clamp(min(min(v.edge.x, v.edge.y), min(v.edge.z, v.edge.w)), 0.0, 1.0);
+    let cx = clamp(min(v.clipd.x, v.clipd.y), 0.0, 1.0);
+    let cy = clamp(min(v.clipd.z, v.clipd.w), 0.0, 1.0);
+    return e * cx * cy;
+}
+
+fn lean_noise(v: LeanOut) -> vec3<f32> {
+    return vec3<f32>((hash(v.pos.xy / g.pad.x) - 0.5) / 255.0);
+}
+
+@fragment
+fn fs_lean_fill(v: LeanOut) -> @location(0) vec4<f32> {
+    return vec4<f32>(v.color.rgb + lean_noise(v), v.color.a * lean_cov(v));
+}
+@fragment
+fn fs_lean_image(v: LeanOut) -> @location(0) vec4<f32> {
+    let c = textureSample(tex, samp, v.uv) * v.color;
+    return vec4<f32>(c.rgb + lean_noise(v), c.a * lean_cov(v));
+}
+@fragment
+fn fs_lean_fill_opaque(v: LeanOut) -> @location(0) vec4<f32> {
+    return vec4<f32>(v.color.rgb + lean_noise(v), 1.0);
+}
+@fragment
+fn fs_lean_image_opaque(v: LeanOut) -> @location(0) vec4<f32> {
+    let c = textureSample(tex, samp, v.uv) * v.color;
+    return vec4<f32>(c.rgb + lean_noise(v), 1.0);
+}
+
 @fragment
 fn fs_fill(v: VOut) -> @location(0) vec4<f32> { return shade(v, KIND_FILL); }
 @fragment

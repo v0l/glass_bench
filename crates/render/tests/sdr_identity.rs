@@ -20,5 +20,5 @@ fn sdr_showcase_is_byte_identical_to_the_pinned_hash() {
     let (_, _, px) = r.read_rgba().unwrap();
     let h = fnv(&px);
     eprintln!("sdr showcase hash {h:016x}");
-    assert_eq!(h, 0xa471671ed99d14bd, "{h:016x}");
+    assert_eq!(h, 0x5989651030da6562, "{h:016x}");
 }

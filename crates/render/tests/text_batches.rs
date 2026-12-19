@@ -55,7 +55,8 @@ fn a_quad_painted_over_a_text_still_covers_it() {
         seen_white |= px[0] > 200;
     }
     assert!(!seen_white, "the covered text shows through");
-    assert_eq!(r.stats.draws, 4);
+    assert_eq!(r.stats.hidden_quads, 1);
+    assert_eq!(r.stats.draws, 3);
 }
 
 #[test]

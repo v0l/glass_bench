@@ -188,6 +188,9 @@ pub struct FrameStats {
     pub gpu_wait_ms: f32,
     pub kind_mpx: [f32; 7],
     pub kind_count: [u32; 7],
+    pub opaque_quads: usize,
+    pub hidden_quads: usize,
+    pub lean_quads: usize,
     pub quads: usize,
     pub texts: usize,
     pub draws: usize,
@@ -226,6 +229,7 @@ struct Tex {
     bind: wgpu::BindGroup,
     size: (u32, u32),
     bytes: usize,
+    opaque: bool,
 }
 
 struct Target {
@@ -323,6 +327,7 @@ pub struct Renderer {
     pub mipmaps: bool,
     pub msaa_override: Option<u32>,
     pub render_scale: f32,
+    pub lean_pipelines: bool,
     swash: SwashCache,
     atlas: TextAtlas,
     viewport: Viewport,
@@ -413,15 +418,69 @@ const PREMUL_OVER: wgpu::BlendState = wgpu::BlendState {
     },
 };
 
-const FRAGMENT_ENTRIES: [&str; 7] = [
-    "fs_fill",
-    "fs_shadow",
-    "fs_ring",
-    "fs_image",
-    "fs_shine",
-    "fs_radial",
-    "fs_line",
+const UI_PIPES: [(&str, &str, bool); 11] = [
+    ("vs_main", "fs_fill", true),
+    ("vs_main", "fs_shadow", true),
+    ("vs_main", "fs_ring", true),
+    ("vs_main", "fs_image", true),
+    ("vs_main", "fs_shine", true),
+    ("vs_main", "fs_radial", true),
+    ("vs_main", "fs_line", true),
+    ("vs_lean", "fs_lean_fill", true),
+    ("vs_lean", "fs_lean_image", true),
+    ("vs_lean_opaque", "fs_lean_fill_opaque", false),
+    ("vs_lean_opaque", "fs_lean_image_opaque", false),
 ];
+const PAINT_KINDS: usize = 7;
+const LEAN_FILL: usize = 7;
+const LEAN_IMAGE: usize = 8;
+const OPAQUE_FILL: usize = 9;
+const OPAQUE_IMAGE: usize = 10;
+const PIXEL_GRID_SLACK: f32 = 1.0e-3;
+
+fn on_pixel_grid(v: f32, scale: f32) -> bool {
+    let t = v * scale;
+    (t - t.round()).abs() < PIXEL_GRID_SLACK
+}
+
+fn shown_rect(inst: &Instance, screen: Rect) -> Option<Rect> {
+    let [x, y, w, h] = inst.rect;
+    let [cx, cy, cw, ch] = inst.clip;
+    Rect::new(x, y, w, h)
+        .intersect(&Rect::new(cx, cy, cw, ch))
+        .and_then(|r| r.intersect(&screen))
+}
+
+fn covers(outer: &Rect, inner: &Rect) -> bool {
+    outer.x <= inner.x
+        && outer.y <= inner.y
+        && outer.right() >= inner.right()
+        && outer.bottom() >= inner.bottom()
+}
+
+fn lean_pipeline(inst: &Instance, texture_opaque: bool, screen: Rect, scale: f32) -> Option<usize> {
+    let kind = inst.misc[2];
+    let (fill, image) = (
+        kind == glass_bench_paint::KIND_FILL,
+        kind == glass_bench_paint::KIND_IMAGE,
+    );
+    if !(fill || image) || inst.misc[0] != 0.0 || inst.rect[2] <= 0.0 || inst.rect[3] <= 0.0 {
+        return None;
+    }
+    let solid = inst.c0[3] >= 1.0 && inst.c1[3] >= 1.0 && (fill || texture_opaque);
+    let shown = shown_rect(inst, screen);
+    let aligned = shown.is_some_and(|r| {
+        [r.x, r.y, r.right(), r.bottom()]
+            .into_iter()
+            .all(|v| on_pixel_grid(v, scale))
+    });
+    Some(match (solid && aligned, fill) {
+        (true, true) => OPAQUE_FILL,
+        (true, false) => OPAQUE_IMAGE,
+        (false, true) => LEAN_FILL,
+        (false, false) => LEAN_IMAGE,
+    })
+}
 
 fn make_ui_pipelines(
     device: &wgpu::Device,
@@ -429,9 +488,9 @@ fn make_ui_pipelines(
     layout: &wgpu::PipelineLayout,
     samples: u32,
 ) -> Vec<wgpu::RenderPipeline> {
-    FRAGMENT_ENTRIES
+    UI_PIPES
         .iter()
-        .map(|entry| make_ui_pipeline(device, shader, layout, samples, entry))
+        .map(|pipe| make_ui_pipeline(device, shader, layout, samples, *pipe))
         .collect()
 }
 
@@ -440,14 +499,14 @@ fn make_ui_pipeline(
     shader: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
     samples: u32,
-    fragment_entry: &str,
+    (vertex_entry, fragment_entry, blended): (&str, &str, bool),
 ) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("ui"),
         layout: Some(layout),
         vertex: wgpu::VertexState {
             module: shader,
-            entry_point: Some("vs_main"),
+            entry_point: Some(vertex_entry),
             compilation_options: Default::default(),
             buffers: &[Some(instance_layout())],
         },
@@ -457,7 +516,7 @@ fn make_ui_pipeline(
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {
                 format: SCENE_FORMAT,
-                blend: Some(PREMUL_OVER),
+                blend: blended.then_some(PREMUL_OVER),
                 write_mask: wgpu::ColorWrites::ALL,
             })],
         }),
@@ -650,6 +709,7 @@ impl Renderer {
             mipmaps: true,
             msaa_override: None,
             render_scale: 1.0,
+            lean_pipelines: true,
             swash: SwashCache::new(),
             atlas,
             viewport,
@@ -757,6 +817,7 @@ impl Renderer {
                 bind,
                 size: (w, h),
                 bytes: data.len(),
+                opaque: rgba.chunks_exact(4).all(|p| p[3] == u8::MAX),
             },
         );
         id
@@ -1244,10 +1305,41 @@ impl Renderer {
         self.stats.blur_passes += 3 + passes as usize * 2 + 1;
     }
 
-    fn build_batches(&mut self, items: &[Item], instances: &mut Vec<Instance>) -> Vec<Batch> {
+    fn build_batches(&mut self, painter: &Painter, instances: &mut Vec<Instance>) -> Vec<Batch> {
+        let items = &painter.items;
+        let screen = Rect::new(0.0, 0.0, painter.width, painter.height);
+        let scale = self.effective_scale();
+        let lean = self.lean_pipelines;
         let mut batches: Vec<Batch> = Vec::new();
         let mut open_text: Vec<Rect> = Vec::new();
         let profile = self.profile();
+        let mut hidden = vec![false; items.len()];
+        let mut cover: Option<Rect> = None;
+        for (i, it) in items.iter().enumerate().rev() {
+            match it {
+                Item::Snapshot if profile.blur => cover = None,
+                Item::Quad(inst, tex) if lean => {
+                    let shown = shown_rect(inst, screen);
+                    let padded = quad_bounds(inst).and_then(|r| r.intersect(&screen));
+                    hidden[i] = match (&cover, padded) {
+                        (Some(c), Some(p)) => covers(c, &p),
+                        (_, None) => true,
+                        _ => false,
+                    };
+                    let texture_opaque = self.textures.get(tex).is_some_and(|t| t.opaque);
+                    let opaque = matches!(
+                        lean_pipeline(inst, texture_opaque, screen, scale),
+                        Some(OPAQUE_FILL | OPAQUE_IMAGE)
+                    );
+                    if let (true, false, Some(s)) = (opaque, hidden[i], shown)
+                        && cover.is_none_or(|c| s.w * s.h > c.w * c.h)
+                    {
+                        cover = Some(s);
+                    }
+                }
+                _ => {}
+            }
+        }
         for (idx, it) in items.iter().enumerate() {
             match it {
                 Item::Quad(inst, tex) => {
@@ -1259,9 +1351,22 @@ impl Renderer {
                     {
                         continue;
                     }
+                    if hidden[idx] {
+                        self.stats.hidden_quads += 1;
+                        continue;
+                    }
                     let idx = instances.len() as u32;
                     instances.push(*inst);
-                    let kind = (inst.misc[2] as usize).min(FRAGMENT_ENTRIES.len() - 1);
+                    let texture_opaque = self.textures.get(tex).is_some_and(|t| t.opaque);
+                    let kind = lean
+                        .then(|| lean_pipeline(inst, texture_opaque, screen, scale))
+                        .flatten()
+                        .unwrap_or((inst.misc[2] as usize).min(PAINT_KINDS - 1));
+                    match kind {
+                        OPAQUE_FILL | OPAQUE_IMAGE => self.stats.opaque_quads += 1,
+                        LEAN_FILL | LEAN_IMAGE => self.stats.lean_quads += 1,
+                        _ => {}
+                    }
                     let clear_of_text = quad_bounds(inst)
                         .is_none_or(|q| !open_text.iter().any(|t| t.intersects(&q)));
                     let text = if clear_of_text && matches!(batches.last(), Some(Batch::Text(_))) {
@@ -1422,7 +1527,7 @@ impl Renderer {
         );
 
         let mut instances: Vec<Instance> = Vec::with_capacity(painter.items.len());
-        let batches = self.build_batches(&painter.items, &mut instances);
+        let batches = self.build_batches(painter, &mut instances);
         self.stats.quads = instances.len();
         for inst in &instances {
             let k = (inst.misc[2] as usize).min(6);
