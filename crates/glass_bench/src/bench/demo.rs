@@ -73,7 +73,7 @@ impl Frame<'_> {
             0.0,
             14.0 * u,
         );
-        if i % 3 == 0 {
+        if i.is_multiple_of(3) {
             self.p
                 .glow(rect, 18.0 * u, 34.0 * u, hue(i, self.clock).alpha(0.7));
         }
@@ -117,7 +117,7 @@ impl Frame<'_> {
         let columns = (self.w / pitch) as usize + 3;
         for row in 0..rows {
             let speed = 140.0 * u * (1.0 + row as f32 * 0.6);
-            let dir = if row % 2 == 0 { 1.0 } else { -1.0 };
+            let dir = if row.is_multiple_of(2) { 1.0 } else { -1.0 };
             let travel = (self.clock * speed).rem_euclid(pitch);
             let y = 50.0 * u + row as f32 * (card_h + 36.0 * u);
             let skip = (self.clock * speed / pitch) as usize;
@@ -193,7 +193,7 @@ impl Frame<'_> {
             let size = sizes[col % sizes.len()] * u;
             let line_h = size * 1.35;
             let speed = (30.0 + 25.0 * col as f32) * u;
-            let dir = if col % 2 == 0 { 1.0 } else { -1.0 };
+            let dir = if col.is_multiple_of(2) { 1.0 } else { -1.0 };
             let offset = (self.clock * speed).rem_euclid(line_h);
             let first = (self.clock * speed / line_h) as usize;
             let lines = (self.h / line_h) as usize + 2;
@@ -206,7 +206,7 @@ impl Frame<'_> {
                 } else {
                     self.h - (line as f32 + 1.0) * line_h + offset
                 };
-                let text = if line % 3 == 0 {
+                let text = if line.is_multiple_of(3) {
                     format!(
                         "{:07} {}",
                         frame * (col as u64 + 1) + n as u64,
@@ -221,7 +221,7 @@ impl Frame<'_> {
                     &text,
                     TextStyle::new(
                         size,
-                        if n % 2 == 0 {
+                        if n.is_multiple_of(2) {
                             self.skin.theme.type_scale.bold
                         } else {
                             self.skin.theme.type_scale.medium
