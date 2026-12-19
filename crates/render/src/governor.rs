@@ -3,7 +3,6 @@ use crate::Quality;
 const LATE_NUM: f64 = 7.0;
 const LATE_DEN: f64 = 5.0;
 const LATE_BURST: u32 = 20;
-const OK_RUN_INTERVALS: f64 = 120.0;
 const WARM_UP_INTERVALS: f64 = 120.0;
 const HOLD_INTERVALS: f64 = 30.0;
 const STEP_UP_INTERVALS: f64 = 3600.0;
@@ -14,7 +13,7 @@ pub struct Ladder {
     pub pinned: bool,
     interval: f64,
     late: u32,
-    ok_run: f64,
+    late_frames: u32,
     quiet_until: f64,
     ok_since: f64,
     pub stepped_down: u32,
@@ -32,7 +31,7 @@ impl Ladder {
             pinned: false,
             interval: 1.0 / 60.0,
             late: 0,
-            ok_run: 0.0,
+            late_frames: 0,
             quiet_until: WARM_UP_INTERVALS / 60.0,
             ok_since: 0.0,
             stepped_down: 0,
@@ -64,9 +63,14 @@ impl Ladder {
 
     pub fn hold(&mut self, now: f64) {
         self.quiet_until = self.quiet_until.max(now + HOLD_INTERVALS * self.interval);
-        self.late = 0;
-        self.ok_run = 0.0;
+        self.clear_late();
         self.ok_since = self.quiet_until;
+    }
+
+    fn clear_late(&mut self) {
+        self.late = 0;
+        self.late_frames = 0;
+        self.late_ms_sum = 0.0;
     }
 
     pub fn frame(&mut self, now: f64, ms: f32) {
@@ -76,31 +80,30 @@ impl Ladder {
         }
         if ms as f64 > self.interval * 1000.0 * LATE_NUM / LATE_DEN {
             self.late += 1;
+            self.late_frames += 1;
             self.late_ms_sum += ms as f64;
-            self.ok_run = 0.0;
-            self.ok_since = now;
+            if self.late > 1 {
+                self.ok_since = now;
+            }
         } else {
-            self.ok_run += 1.0;
-            if self.ok_run > OK_RUN_INTERVALS {
-                self.late = 0;
-                self.late_ms_sum = 0.0;
+            self.late = self.late.saturating_sub(1);
+            if self.late == 0 {
+                self.clear_late();
             }
         }
         if self.late >= LATE_BURST
             && let Some(q) = self.level.step_down()
         {
             self.level = q;
-            self.late = 0;
-            self.late_ms_sum = 0.0;
+            self.clear_late();
             self.stepped_down += 1;
             self.last_step = Some(now);
             self.ok_since = now;
         } else if self.late >= LATE_BURST && self.render_scale > MIN_RENDER_SCALE {
-            let mean_late = self.late_ms_sum / self.late as f64;
+            let mean_late = self.late_ms_sum / self.late_frames as f64;
             let fit = (self.interval * 1000.0 / mean_late).sqrt() as f32;
             self.render_scale = (self.render_scale * fit).clamp(MIN_RENDER_SCALE, 1.0);
-            self.late = 0;
-            self.late_ms_sum = 0.0;
+            self.clear_late();
             self.stepped_down += 1;
             self.last_step = Some(now);
             self.ok_since = now;
@@ -260,7 +263,7 @@ mod tests {
     }
 
     #[test]
-    fn long_good_frames_step_back_up_and_a_late_frame_restarts_the_wait() {
+    fn long_good_frames_step_back_up_and_a_late_run_restarts_the_wait() {
         let mut l = Ladder::new(Quality::High);
         let mut t = 3.0;
         run(&mut l, &mut t, 20, 25.0);
@@ -268,7 +271,7 @@ mod tests {
         let stepped_at = t;
         run(&mut l, &mut t, 1500, 8.0);
         assert_eq!(l.level, Quality::Medium);
-        run(&mut l, &mut t, 1, 25.0);
+        run(&mut l, &mut t, 3, 25.0);
         run(&mut l, &mut t, 3000, 8.0);
         assert_eq!(l.level, Quality::Medium);
         run(&mut l, &mut t, 2000, 8.0);
@@ -322,6 +325,43 @@ mod tests {
         let mut t = 3.0;
         run(&mut f, &mut t, 400, 12.0);
         assert_eq!(f.render_scale, 1.0);
+    }
+
+    #[test]
+    fn a_hitch_every_second_never_costs_a_quality_level_or_render_scale() {
+        for start in Quality::ALL {
+            let mut l = Ladder::new(start);
+            let mut t = 3.0;
+            for _ in 0..600 {
+                run(&mut l, &mut t, 59, 6.0);
+                run(&mut l, &mut t, 1, 90.0);
+            }
+            assert_eq!(l.stepped_down, 0, "{start:?}");
+            assert_eq!(l.render_scale, 1.0, "{start:?}");
+        }
+    }
+
+    #[test]
+    fn hitches_do_not_hold_a_stepped_down_level_down() {
+        let mut l = Ladder::new(Quality::High);
+        let mut t = 3.0;
+        run(&mut l, &mut t, 20, 25.0);
+        assert_eq!(l.level, Quality::Medium);
+        for _ in 0..70 {
+            run(&mut l, &mut t, 59, 6.0);
+            run(&mut l, &mut t, 1, 90.0);
+        }
+        assert_eq!(l.level, Quality::High);
+    }
+
+    #[test]
+    fn a_level_that_stays_too_slow_never_steps_back_up() {
+        let mut l = Ladder::new(Quality::Low);
+        let mut t = 3.0;
+        run(&mut l, &mut t, 8000, 300.0);
+        assert_eq!(l.level, Quality::Low);
+        assert_eq!(l.render_scale, 0.5);
+        assert_eq!(l.stepped_up, 0);
     }
 
     #[test]
