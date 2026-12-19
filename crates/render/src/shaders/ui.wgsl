@@ -139,13 +139,13 @@ struct LeanOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) color: vec4<f32>,
     @location(1) uv: vec2<f32>,
-    @location(2) edge: vec4<f32>,
+    @location(2) local: vec2<f32>,
     @location(3) clipd: vec4<f32>,
+    @location(4) @interpolate(flat) shape: vec3<f32>,
 };
 
 fn lean_at(p: vec2<f32>, inst: Inst) -> LeanOut {
     var o: LeanOut;
-    let px = g.pad.x;
     o.pos = vec4<f32>(p.x / g.size.x * 2.0 - 1.0, 1.0 - p.y / g.size.y * 2.0, 0.0, 1.0);
     let center = inst.rect.xy + inst.rect.zw * 0.5;
     let span = abs(inst.grad.x) * inst.rect.z + abs(inst.grad.y) * inst.rect.w;
@@ -155,10 +155,12 @@ fn lean_at(p: vec2<f32>, inst: Inst) -> LeanOut {
     }
     o.color = mix(inst.c0, inst.c1, t);
     o.uv = mix(inst.uv.xy, inst.uv.zw, (p - inst.rect.xy) / inst.rect.zw);
-    let far = inst.rect.xy + inst.rect.zw;
-    o.edge = vec4<f32>(p.x - inst.rect.x, far.x - p.x, p.y - inst.rect.y, far.y - p.y) * px + vec4<f32>(0.5);
+    let half = inst.rect.zw * 0.5;
+    let r = min(inst.misc.x, min(half.x, half.y));
+    o.local = p - center;
+    o.shape = vec3<f32>(half - vec2<f32>(r), r);
     let cfar = inst.clip.xy + inst.clip.zw;
-    o.clipd = vec4<f32>(p.x - inst.clip.x, cfar.x - p.x, p.y - inst.clip.y, cfar.y - p.y) * px + vec4<f32>(0.5);
+    o.clipd = vec4<f32>(p.x - inst.clip.x, cfar.x - p.x, p.y - inst.clip.y, cfar.y - p.y) * g.pad.x + vec4<f32>(0.5);
     return o;
 }
 
@@ -177,7 +179,9 @@ fn vs_lean_opaque(@builtin(vertex_index) vi: u32, inst: Inst) -> LeanOut {
 }
 
 fn lean_cov(v: LeanOut) -> f32 {
-    let e = clamp(min(min(v.edge.x, v.edge.y), min(v.edge.z, v.edge.w)), 0.0, 1.0);
+    let q = abs(v.local) - v.shape.xy;
+    let d = length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - v.shape.z;
+    let e = clamp(0.5 - d * g.pad.x, 0.0, 1.0);
     let cx = clamp(min(v.clipd.x, v.clipd.y), 0.0, 1.0);
     let cy = clamp(min(v.clipd.z, v.clipd.w), 0.0, 1.0);
     return e * cx * cy;

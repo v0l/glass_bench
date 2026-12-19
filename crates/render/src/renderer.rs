@@ -464,10 +464,11 @@ fn lean_pipeline(inst: &Instance, texture_opaque: bool, screen: Rect, scale: f32
         kind == glass_bench_paint::KIND_FILL,
         kind == glass_bench_paint::KIND_IMAGE,
     );
-    if !(fill || image) || inst.misc[0] != 0.0 || inst.rect[2] <= 0.0 || inst.rect[3] <= 0.0 {
+    if !(fill || image) || inst.rect[2] <= 0.0 || inst.rect[3] <= 0.0 {
         return None;
     }
-    let solid = inst.c0[3] >= 1.0 && inst.c1[3] >= 1.0 && (fill || texture_opaque);
+    let solid =
+        inst.misc[0] == 0.0 && inst.c0[3] >= 1.0 && inst.c1[3] >= 1.0 && (fill || texture_opaque);
     let shown = shown_rect(inst, screen);
     let aligned = shown.is_some_and(|r| {
         [r.x, r.y, r.right(), r.bottom()]
@@ -817,7 +818,7 @@ impl Renderer {
                 bind,
                 size: (w, h),
                 bytes: data.len(),
-                opaque: rgba.chunks_exact(4).all(|p| p[3] == u8::MAX),
+                opaque: rgba.as_chunks::<4>().0.iter().all(|p| p[3] == u8::MAX),
             },
         );
         id

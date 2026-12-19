@@ -134,13 +134,15 @@ fn a_quad_under_a_later_solid_cover_is_skipped_but_not_when_glass_samples_it() {
     assert_eq!(r.stats.hidden_quads, 0, "the snapshot needs the red card");
 }
 
+type PaintCase = (&'static str, Box<dyn Fn(&mut Painter)>, usize);
+
 #[test]
 fn only_solid_square_quads_on_the_pixel_grid_skip_blending() {
     let mut r = renderer();
     let clear = r.create_texture(2, 2, &[255, 255, 255, 128].repeat(4));
     let full = Rect::new(0.0, 0.0, 320.0, 180.0);
     let uv = Rect::new(0.0, 0.0, 1.0, 1.0);
-    let cases: [(&str, Box<dyn Fn(&mut Painter)>, usize); 6] = [
+    let cases: [PaintCase; 6] = [
         (
             "solid",
             Box::new(move |p| p.fill(full, 0.0, Color::BLACK)),
