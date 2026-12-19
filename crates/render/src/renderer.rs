@@ -418,7 +418,7 @@ const PREMUL_OVER: wgpu::BlendState = wgpu::BlendState {
     },
 };
 
-const UI_PIPES: [(&str, &str, bool); 11] = [
+const UI_PIPES: [(&str, &str, bool); 13] = [
     ("vs_main", "fs_fill", true),
     ("vs_main", "fs_shadow", true),
     ("vs_main", "fs_ring", true),
@@ -428,14 +428,18 @@ const UI_PIPES: [(&str, &str, bool); 11] = [
     ("vs_main", "fs_line", true),
     ("vs_lean", "fs_lean_fill", true),
     ("vs_lean", "fs_lean_image", true),
-    ("vs_lean_opaque", "fs_lean_fill_opaque", false),
-    ("vs_lean_opaque", "fs_lean_image_opaque", false),
+    ("vs_flat", "fs_flat_fill", true),
+    ("vs_flat", "fs_flat_image", true),
+    ("vs_flat", "fs_flat_fill", false),
+    ("vs_flat", "fs_flat_image", false),
 ];
 const PAINT_KINDS: usize = 7;
 const LEAN_FILL: usize = 7;
 const LEAN_IMAGE: usize = 8;
-const OPAQUE_FILL: usize = 9;
-const OPAQUE_IMAGE: usize = 10;
+const FLAT_FILL: usize = 9;
+const FLAT_IMAGE: usize = 10;
+const OPAQUE_FILL: usize = 11;
+const OPAQUE_IMAGE: usize = 12;
 const PIXEL_GRID_SLACK: f32 = 1.0e-3;
 
 fn on_pixel_grid(v: f32, scale: f32) -> bool {
@@ -467,19 +471,21 @@ fn lean_pipeline(inst: &Instance, texture_opaque: bool, screen: Rect, scale: f32
     if !(fill || image) || inst.rect[2] <= 0.0 || inst.rect[3] <= 0.0 {
         return None;
     }
-    let solid =
-        inst.misc[0] == 0.0 && inst.c0[3] >= 1.0 && inst.c1[3] >= 1.0 && (fill || texture_opaque);
+    let square = inst.misc[0] == 0.0;
+    let solid = square && inst.c0[3] >= 1.0 && inst.c1[3] >= 1.0 && (fill || texture_opaque);
     let shown = shown_rect(inst, screen);
     let aligned = shown.is_some_and(|r| {
         [r.x, r.y, r.right(), r.bottom()]
             .into_iter()
             .all(|v| on_pixel_grid(v, scale))
     });
-    Some(match (solid && aligned, fill) {
-        (true, true) => OPAQUE_FILL,
-        (true, false) => OPAQUE_IMAGE,
-        (false, true) => LEAN_FILL,
-        (false, false) => LEAN_IMAGE,
+    Some(match (square && aligned, solid, fill) {
+        (true, true, true) => OPAQUE_FILL,
+        (true, true, false) => OPAQUE_IMAGE,
+        (true, false, true) => FLAT_FILL,
+        (true, false, false) => FLAT_IMAGE,
+        (false, _, true) => LEAN_FILL,
+        (false, _, false) => LEAN_IMAGE,
     })
 }
 
@@ -1365,7 +1371,9 @@ impl Renderer {
                         .unwrap_or((inst.misc[2] as usize).min(PAINT_KINDS - 1));
                     match kind {
                         OPAQUE_FILL | OPAQUE_IMAGE => self.stats.opaque_quads += 1,
-                        LEAN_FILL | LEAN_IMAGE => self.stats.lean_quads += 1,
+                        LEAN_FILL | LEAN_IMAGE | FLAT_FILL | FLAT_IMAGE => {
+                            self.stats.lean_quads += 1
+                        }
                         _ => {}
                     }
                     let clear_of_text = quad_bounds(inst)

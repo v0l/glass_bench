@@ -171,11 +171,22 @@ fn vs_lean(@builtin(vertex_index) vi: u32, inst: Inst) -> LeanOut {
     return lean_at(inst.rect.xy - vec2<f32>(pad) + corner * (inst.rect.zw + vec2<f32>(pad * 2.0)), inst);
 }
 
+struct FlatOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) color: vec4<f32>,
+    @location(1) uv: vec2<f32>,
+};
+
 @vertex
-fn vs_lean_opaque(@builtin(vertex_index) vi: u32, inst: Inst) -> LeanOut {
+fn vs_flat(@builtin(vertex_index) vi: u32, inst: Inst) -> FlatOut {
     let corner = vec2<f32>(f32(vi & 1u), f32(vi >> 1u));
     let p = clamp(inst.rect.xy + corner * inst.rect.zw, inst.clip.xy, inst.clip.xy + inst.clip.zw);
-    return lean_at(p, inst);
+    let v = lean_at(p, inst);
+    var o: FlatOut;
+    o.pos = v.pos;
+    o.color = v.color;
+    o.uv = v.uv;
+    return o;
 }
 
 fn lean_cov(v: LeanOut) -> f32 {
@@ -187,27 +198,26 @@ fn lean_cov(v: LeanOut) -> f32 {
     return e * cx * cy;
 }
 
-fn lean_noise(v: LeanOut) -> vec3<f32> {
-    return vec3<f32>((hash(v.pos.xy / g.pad.x) - 0.5) / 255.0);
+fn lean_noise(pos: vec4<f32>) -> vec3<f32> {
+    return vec3<f32>((hash(pos.xy / g.pad.x) - 0.5) / 255.0);
 }
 
 @fragment
 fn fs_lean_fill(v: LeanOut) -> @location(0) vec4<f32> {
-    return vec4<f32>(v.color.rgb + lean_noise(v), v.color.a * lean_cov(v));
+    return vec4<f32>(v.color.rgb + lean_noise(v.pos), v.color.a * lean_cov(v));
 }
 @fragment
 fn fs_lean_image(v: LeanOut) -> @location(0) vec4<f32> {
     let c = textureSample(tex, samp, v.uv) * v.color;
-    return vec4<f32>(c.rgb + lean_noise(v), c.a * lean_cov(v));
+    return vec4<f32>(c.rgb, c.a * lean_cov(v));
 }
 @fragment
-fn fs_lean_fill_opaque(v: LeanOut) -> @location(0) vec4<f32> {
-    return vec4<f32>(v.color.rgb + lean_noise(v), 1.0);
+fn fs_flat_fill(v: FlatOut) -> @location(0) vec4<f32> {
+    return vec4<f32>(v.color.rgb + lean_noise(v.pos), v.color.a);
 }
 @fragment
-fn fs_lean_image_opaque(v: LeanOut) -> @location(0) vec4<f32> {
-    let c = textureSample(tex, samp, v.uv) * v.color;
-    return vec4<f32>(c.rgb + lean_noise(v), 1.0);
+fn fs_flat_image(v: FlatOut) -> @location(0) vec4<f32> {
+    return textureSample(tex, samp, v.uv) * v.color;
 }
 
 @fragment
