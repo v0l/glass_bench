@@ -74,6 +74,9 @@ fn hash(p: vec2<f32>) -> f32 {
 }
 
 fn shade(v: VOut, kind: f32) -> vec4<f32> {
+    if (g.pad.y == 1.0) {
+        return v.c0;
+    }
     let radius = v.misc.x;
     let param = v.misc.y;
     let d = rrect_sd(v.p, v.rect, radius);

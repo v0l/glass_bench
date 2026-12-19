@@ -182,6 +182,9 @@ impl Gpu {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FrameStats {
     pub cpu_ms: f32,
+    pub prepare_ms: f32,
+    pub encode_ms: f32,
+    pub submit_ms: f32,
     pub gpu_wait_ms: f32,
     pub kind_mpx: [f32; 7],
     pub kind_count: [u32; 7],
@@ -360,6 +363,24 @@ pub struct Renderer {
     hdr_video: Option<Target>,
     #[cfg(feature = "hdr")]
     hdr_composer: Option<crate::tonemap::HdrComposer>,
+}
+
+const TEXT_BLEED: f32 = 0.5;
+
+fn quad_pad(inst: &Instance) -> f32 {
+    if inst.misc[2] == glass_bench_paint::KIND_SHADOW {
+        inst.misc[1] * 3.0 + 2.0
+    } else {
+        1.5
+    }
+}
+
+fn quad_bounds(inst: &Instance) -> Option<Rect> {
+    let [x, y, w, h] = inst.rect;
+    let [cx, cy, cw, ch] = inst.clip;
+    Rect::new(x, y, w, h)
+        .inflate(quad_pad(inst))
+        .intersect(&Rect::new(cx, cy, cw, ch))
 }
 
 fn instance_layout() -> wgpu::VertexBufferLayout<'static> {
@@ -1225,6 +1246,7 @@ impl Renderer {
 
     fn build_batches(&mut self, items: &[Item], instances: &mut Vec<Instance>) -> Vec<Batch> {
         let mut batches: Vec<Batch> = Vec::new();
+        let mut open_text: Vec<Rect> = Vec::new();
         let profile = self.profile();
         for (idx, it) in items.iter().enumerate() {
             match it {
@@ -1240,6 +1262,14 @@ impl Renderer {
                     let idx = instances.len() as u32;
                     instances.push(*inst);
                     let kind = (inst.misc[2] as usize).min(FRAGMENT_ENTRIES.len() - 1);
+                    let clear_of_text = quad_bounds(inst)
+                        .is_none_or(|q| !open_text.iter().any(|t| t.intersects(&q)));
+                    let text = if clear_of_text && matches!(batches.last(), Some(Batch::Text(_))) {
+                        batches.pop()
+                    } else {
+                        open_text.clear();
+                        None
+                    };
                     match batches.last_mut() {
                         Some(Batch::Quads {
                             tex: t,
@@ -1252,13 +1282,22 @@ impl Renderer {
                             range: idx..idx + 1,
                         }),
                     }
+                    batches.extend(text);
                 }
-                Item::Text(t) => match batches.last_mut() {
-                    Some(Batch::Text(v)) => v.push(t.clone()),
-                    _ => batches.push(Batch::Text(vec![t.clone()])),
-                },
+                Item::Text(t) => {
+                    let m = self.text.measure(&t.text, &t.style);
+                    let bleed = t.style.size * t.scale * TEXT_BLEED;
+                    if let Some(b) = t.measured_rect(&m).inflate(bleed).intersect(&t.clip) {
+                        open_text.push(b);
+                    }
+                    match batches.last_mut() {
+                        Some(Batch::Text(v)) => v.push(t.clone()),
+                        _ => batches.push(Batch::Text(vec![t.clone()])),
+                    }
+                }
                 Item::Snapshot => {
                     if profile.blur {
+                        open_text.clear();
                         let key = hash_items(&items[..idx]);
                         batches.push(Batch::Snapshot { region: None, key });
                     }
@@ -1387,11 +1426,7 @@ impl Renderer {
         self.stats.quads = instances.len();
         for inst in &instances {
             let k = (inst.misc[2] as usize).min(6);
-            let pad = if k == 1 {
-                inst.misc[1] * 3.0 + 2.0
-            } else {
-                1.5
-            };
+            let pad = quad_pad(inst);
             let (tw_f, th_f) = (w as f32, h as f32);
             let x0 = (inst.rect[0] - pad).max(0.0);
             let y0 = (inst.rect[1] - pad).max(0.0);
@@ -1467,6 +1502,7 @@ impl Renderer {
             }
         }
 
+        let prepare_ms = started.elapsed().as_secs_f32() * 1000.0;
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("frame"),
         });
@@ -1675,7 +1711,12 @@ impl Renderer {
         if let Some(t) = &self.timer {
             t.resolve(&mut encoder);
         }
+        let encoded_ms = started.elapsed().as_secs_f32() * 1000.0;
         queue.submit(Some(encoder.finish()));
+        let submitted_ms = started.elapsed().as_secs_f32() * 1000.0;
+        self.stats.prepare_ms = prepare_ms;
+        self.stats.encode_ms = encoded_ms - prepare_ms;
+        self.stats.submit_ms = submitted_ms - encoded_ms;
         if let Some(t) = &self.timer {
             self.pass_times = t.read(&device);
         }
