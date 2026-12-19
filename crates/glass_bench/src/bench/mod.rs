@@ -1,4 +1,5 @@
 pub mod cli;
+pub mod demo;
 pub mod images;
 pub mod json;
 pub mod ramp;

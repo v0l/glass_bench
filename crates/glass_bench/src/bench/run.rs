@@ -156,6 +156,11 @@ impl Session {
             }
         }
         self.stage.step();
+        if self.cfg.scenario == ScenarioKind::Demo {
+            let wall = self.wall();
+            self.stage.clock = wall;
+            self.stage.scene = super::demo::scene_at(wall, self.cfg.seconds);
+        }
         let p = self.stage.paint(r);
         self.build_ms = self.built.elapsed().as_secs_f32() * 1000.0;
         let glyphs: usize = p.text_runs().iter().map(|t| t.chars().count()).sum();
@@ -185,6 +190,11 @@ impl Session {
             blur_passes: r.stats.blur_passes,
             quality: level_name(self.level),
             phase: self.phase.name(),
+            scene: if self.cfg.scenario == ScenarioKind::Demo {
+                super::demo::SCENES[self.stage.scene]
+            } else {
+                ""
+            },
             step: if self.phase == Phase::Ramp {
                 self.ramp.step_index()
             } else {

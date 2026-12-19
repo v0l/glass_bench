@@ -36,6 +36,7 @@ fn frame(index: u64, t: f32, ms: f32) -> FrameRecord {
         blur_passes: 3,
         quality: "High",
         phase: "main",
+        scene: "",
         step: 0,
         upload_bytes: 1000,
         tex_bytes: 4000,

@@ -2,6 +2,7 @@ use std::fs;
 use std::sync::Arc;
 
 use glass_bench::bench::cli::{Config, ScenarioKind};
+use glass_bench::bench::demo::SCENES;
 use glass_bench::bench::json::Json;
 use glass_bench::bench::run::run_headless;
 use glass_bench::bench::stage::Stage;
@@ -119,6 +120,53 @@ fn run_one(kind: ScenarioKind, name: &str, quality: Option<Quality>, cycle: bool
     assert!(doc.f("frames").unwrap() >= 1.0);
     let _ = fs::remove_dir_all(out);
     doc
+}
+
+#[test]
+fn demo_run_visits_every_scene_and_reports_fps_per_scene() {
+    let doc = run_one(ScenarioKind::Demo, "demo", Some(Quality::High), false);
+    let scenes = doc.get("scenes").and_then(Json::as_arr).unwrap();
+    let names: Vec<&str> = scenes.iter().filter_map(|s| s.s("scene")).collect();
+    assert!(!names.is_empty());
+    assert!(names.iter().all(|n| SCENES.contains(n)), "{names:?}");
+    let report = glass_bench::bench::report::text_report(&doc);
+    for name in &names {
+        assert!(report.contains(name), "{name} missing in\n{report}");
+    }
+    assert!(report.contains("1% low"));
+}
+
+#[test]
+fn every_demo_scene_draws_and_moves_between_frames() {
+    let mut r = renderer();
+    for (i, name) in SCENES.iter().enumerate() {
+        let mut s = stage(ScenarioKind::Demo);
+        s.scene = i;
+        let first = s.paint(&mut r);
+        assert!(
+            first.item_count() > 20,
+            "{name} draws {}",
+            first.item_count()
+        );
+        r.render(&first).unwrap();
+        assert!(r.stats.quads + r.stats.texts > 20, "{name}");
+        for _ in 0..30 {
+            s.step();
+        }
+        let later = s.paint(&mut r);
+        assert_ne!(first.dump(), later.dump(), "{name} did not animate");
+    }
+}
+
+#[test]
+fn demo_scenes_split_the_run_evenly_and_stop_on_the_last() {
+    use glass_bench::bench::demo::scene_at;
+    let n = SCENES.len();
+    for i in 0..n {
+        assert_eq!(scene_at(i as f32 * 10.0 + 5.0, n as f32 * 10.0), i);
+    }
+    assert_eq!(scene_at(1.0e6, 60.0), n - 1);
+    assert_eq!(scene_at(-1.0, 60.0), 0);
 }
 
 #[test]

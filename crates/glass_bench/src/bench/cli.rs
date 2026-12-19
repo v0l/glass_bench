@@ -10,16 +10,18 @@ pub enum ScenarioKind {
     Fx,
     Images,
     Ramp,
+    Demo,
 }
 
 impl ScenarioKind {
-    pub const ALL: [ScenarioKind; 6] = [
+    pub const ALL: [ScenarioKind; 7] = [
         ScenarioKind::Widgets,
         ScenarioKind::Scroll,
         ScenarioKind::Tabs,
         ScenarioKind::Fx,
         ScenarioKind::Images,
         ScenarioKind::Ramp,
+        ScenarioKind::Demo,
     ];
 
     pub fn name(self) -> &'static str {
@@ -30,6 +32,7 @@ impl ScenarioKind {
             ScenarioKind::Fx => "fx",
             ScenarioKind::Images => "images",
             ScenarioKind::Ramp => "ramp",
+            ScenarioKind::Demo => "demo",
         }
     }
 
@@ -78,7 +81,7 @@ pub enum Action {
 }
 
 pub const USAGE: &str = "usage:
-  bench [--scenario widgets|scroll|tabs|fx|images|ramp] [--headless] [--size WxH]
+  bench [--scenario widgets|scroll|tabs|fx|images|ramp|demo] [--headless] [--size WxH]
         [--hz N] [--quality auto|high|medium|low] [--seconds N] [--soak MINUTES] [--out DIR]
   bench report FILE [FILE2]
   bench html FILE [OUT.html]";

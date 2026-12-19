@@ -53,7 +53,7 @@ pub fn fold(h: u64, v: f32) -> u64 {
     (h ^ v.to_bits() as u64).wrapping_mul(0x100_0000_01b3)
 }
 
-fn hue(i: usize, seed: f32) -> Color {
+pub(crate) fn hue(i: usize, seed: f32) -> Color {
     let a = i as f32 * 0.61 + seed;
     Color::new(
         0.5 + 0.4 * a.sin(),
@@ -69,7 +69,7 @@ fn scene(dw: f32, dh: f32, factor: f32) -> Painter {
     p
 }
 
-fn backdrop(p: &mut Painter, skin: &Skin, w: f32, h: f32) {
+pub(crate) fn backdrop(p: &mut Painter, skin: &Skin, w: f32, h: f32) {
     let th = skin.theme;
     p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
     p.gradient(
@@ -788,6 +788,7 @@ pub struct Stage {
     pub clock: f32,
     pub frame: u64,
     pub load: Load,
+    pub scene: usize,
     w: f32,
     h: f32,
     sc: Scale,
@@ -809,6 +810,7 @@ impl Stage {
             clock: 0.0,
             frame: 0,
             load: Load::step(1),
+            scene: 0,
             w,
             h,
             sc,
@@ -893,6 +895,15 @@ impl Stage {
             ScenarioKind::Fx => Fx::paint(&skin, w, h, clock),
             ScenarioKind::Images => self.paint_images(r),
             ScenarioKind::Ramp => self.paint_ramp(r),
+            ScenarioKind::Demo => super::demo::paint(
+                r,
+                &mut self.pool,
+                &skin,
+                (w, h),
+                clock,
+                self.frame,
+                self.scene,
+            ),
         }
     }
 

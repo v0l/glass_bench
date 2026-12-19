@@ -24,6 +24,23 @@ fn line(label: &str, j: &Json) -> String {
     )
 }
 
+fn fps(ms: f64) -> f64 {
+    if ms > 0.0 { 1000.0 / ms } else { 0.0 }
+}
+
+fn scene_line(s: &Json) -> String {
+    let g = |k| s.f(k).unwrap_or(0.0);
+    format!(
+        "{:<10} frames {:>6}  avg {:>7.1} fps  1% low {:>7.1} fps  p50 {:>7.2} ms  p99 {:>7.2} ms",
+        s.s("scene").unwrap_or("?"),
+        g("n") as u64,
+        fps(g("mean")),
+        fps(g("p99")),
+        g("p50"),
+        g("p99")
+    )
+}
+
 fn head(doc: &Json) -> String {
     format!(
         "{} on {} at {}x{}, {} Hz (interval {:.2} ms), quality {}",
@@ -67,6 +84,9 @@ pub fn text_report(doc: &Json) -> String {
     }
     for l in doc.get("levels").and_then(Json::as_arr).unwrap_or(&[]) {
         let _ = writeln!(out, "{}", line(l.s("quality").unwrap_or("?"), l));
+    }
+    for s in doc.get("scenes").and_then(Json::as_arr).unwrap_or(&[]) {
+        let _ = writeln!(out, "{}", scene_line(s));
     }
     if let Some(r) = doc.get("ramp") {
         let _ = writeln!(out, "{}", step_text("sustained load", r.get("sustained")));

@@ -6,7 +6,7 @@ use super::json::Json;
 use super::stats::Dist;
 use super::sys::{Sample, SysReader};
 
-pub const CSV_HEADER: &str = "index,t,build_ms,encode_ms,present_ms,total_ms,quads,glyphs,draws,blur_passes,quality,phase,step,upload_bytes,tex_bytes,tex_count";
+pub const CSV_HEADER: &str = "index,t,build_ms,encode_ms,present_ms,total_ms,quads,glyphs,draws,blur_passes,quality,phase,step,upload_bytes,tex_bytes,tex_count,scene";
 
 #[derive(Clone, Copy, Debug)]
 pub struct FrameRecord {
@@ -22,6 +22,7 @@ pub struct FrameRecord {
     pub blur_passes: usize,
     pub quality: &'static str,
     pub phase: &'static str,
+    pub scene: &'static str,
     pub step: usize,
     pub upload_bytes: u64,
     pub tex_bytes: u64,
@@ -31,7 +32,7 @@ pub struct FrameRecord {
 impl FrameRecord {
     fn csv(&self) -> String {
         format!(
-            "{},{:.4},{:.3},{:.3},{:.3},{:.3},{},{},{},{},{},{},{},{},{},{}",
+            "{},{:.4},{:.3},{:.3},{:.3},{:.3},{},{},{},{},{},{},{},{},{},{},{}",
             self.index,
             self.t,
             self.build_ms,
@@ -47,7 +48,8 @@ impl FrameRecord {
             self.step,
             self.upload_bytes,
             self.tex_bytes,
-            self.tex_count
+            self.tex_count,
+            self.scene
         )
     }
 }
@@ -76,6 +78,7 @@ pub struct Recorder {
     seen: [bool; 4],
     totals: Vec<f32>,
     by_level: Vec<(&'static str, Vec<f32>)>,
+    by_scene: Vec<(&'static str, Vec<f32>)>,
     seconds: Vec<Json>,
     current: Second,
     current_second: u64,
@@ -100,6 +103,7 @@ impl Recorder {
             seen: [false; 4],
             totals: Vec::new(),
             by_level: Vec::new(),
+            by_scene: Vec::new(),
             seconds: Vec::new(),
             current: Second::default(),
             current_second: 0,
@@ -127,6 +131,12 @@ impl Recorder {
         match self.by_level.iter_mut().find(|(q, _)| *q == f.quality) {
             Some((_, v)) => v.push(f.total_ms),
             None => self.by_level.push((f.quality, vec![f.total_ms])),
+        }
+        if !f.scene.is_empty() {
+            match self.by_scene.iter_mut().find(|(n, _)| *n == f.scene) {
+                Some((_, v)) => v.push(f.total_ms),
+                None => self.by_scene.push((f.scene, vec![f.total_ms])),
+            }
         }
         let s = &mut self.current;
         s.frames.push(f.total_ms);
@@ -198,6 +208,19 @@ impl Recorder {
                     .map(|(q, v)| {
                         let mut j = Dist::of(v, self.interval_ms).to_json();
                         j.set("quality", Json::Str(q.to_string()));
+                        j
+                    })
+                    .collect(),
+            ),
+        );
+        doc.set(
+            "scenes",
+            Json::Arr(
+                self.by_scene
+                    .iter()
+                    .map(|(n, v)| {
+                        let mut j = Dist::of(v, self.interval_ms).to_json();
+                        j.set("scene", Json::Str(n.to_string()));
                         j
                     })
                     .collect(),
