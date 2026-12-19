@@ -328,6 +328,7 @@ pub struct Renderer {
     pub msaa_override: Option<u32>,
     pub render_scale: f32,
     pub lean_pipelines: bool,
+    pub direct_present: bool,
     swash: SwashCache,
     atlas: TextAtlas,
     viewport: Viewport,
@@ -717,6 +718,7 @@ impl Renderer {
             msaa_override: None,
             render_scale: 1.0,
             lean_pipelines: true,
+            direct_present: false,
             swash: SwashCache::new(),
             atlas,
             viewport,
@@ -1699,6 +1701,15 @@ impl Renderer {
             }
         }
         let mut text_i = 0;
+        let direct = present.filter(|(_, format)| {
+            self.direct_present
+                && *format == SCENE_FORMAT
+                && !hdr_path
+                && !self.layered()
+                && samples == 1
+                && scale >= 1.0
+                && !batches.iter().any(|b| matches!(b, Batch::Snapshot { .. }))
+        });
         let mut open: Option<wgpu::RenderPass<'static>> = None;
         let mut draws = 0usize;
 
@@ -1725,8 +1736,9 @@ impl Renderer {
                 self.work
                     .target_bytes
                     .set(self.work.target_bytes.get() + tw as u64 * th as u64 * 4);
-                let (view, resolve) = match (&self.msaa_target, samples > 1) {
-                    (Some(m), true) => (&m.view, Some(&target.view)),
+                let (view, resolve) = match (&self.msaa_target, samples > 1, direct) {
+                    (_, _, Some((surface, _))) => (surface, None),
+                    (Some(m), true, _) => (&m.view, Some(&target.view)),
                     _ => (&target.view, None),
                 };
                 let pass = encoder
@@ -1818,7 +1830,7 @@ impl Renderer {
                         view,
                     );
                 }
-            } else {
+            } else if direct.is_none() || first {
                 self.blit(&mut encoder, view, format);
             }
         }
