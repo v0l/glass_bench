@@ -11,7 +11,7 @@ cargo run --release --example bench -- report DIR/bench-ramp-1.json DIR2/bench-r
 cargo run --release --example bench -- html DIR/bench-ramp-1.json
 ```
 
-Flags: `--scenario widgets|scroll|tabs|fx|images|ramp`, `--headless` (a real adapter or lavapipe without a window) or `--window` (the default, opens a window), `--size WxH`, `--hz N` (the refresh interval to hold, from the display mode in a window), `--quality auto|high|medium|low|all`, `--seconds N`, `--soak MINUTES` (ramp only), `--out DIR`.
+Flags: `--scenario widgets|scroll|tabs|fx|images|ramp|demo`, `--headless` (a real adapter or lavapipe without a window) or `--window` (the default, opens a window), `--size WxH`, `--hz N` (the refresh interval to hold, from the display mode in a window), `--quality auto|high|medium|low|all`, `--seconds N`, `--soak MINUTES` (ramp only), `--out DIR`.
 
 `auto` leaves the governor on so you can watch it step down. A pinned level turns the governor off. `all` splits the run into three equal parts, High then Medium then Low, for a per level comparison. The ramp always pins High unless a level is given.
 
@@ -24,6 +24,7 @@ Flags: `--scenario widgets|scroll|tabs|fx|images|ramp`, `--headless` (a real ada
 | `tabs` | five pages of 24 cards each, switched with select on the tab bar every few frames, with a crossfade and focus restored per page |
 | `fx` | 48 shadowed, glowing, gradient cards with rings and radial lights, 14 frosted panels over a snapshot, and a blur ramp, at the pinned or cycled level |
 | `images` | 96 live textures from 64 px to 4096 px (noise, gradients, digits drawn to a bitmap) as a cover crop grid and a scrolling wall, plus two new uploads per frame that replace the oldest of 24 |
+| `demo` | six animated scenes in turn, each a sixth of `--seconds`: 2400 glowing particles, a three row poster carousel with shadows, glows, shine sweeps and titles, two layers of frosted panels over a moving carousel, a scrolling wall of text in six sizes and three scripts, 4000 line segments with clipped gradients, then all of them at once. The report gives average fps and 1% low per scene |
 | `ramp` | quads, glyphs, blurred panels and live textures together, raised 30 percent per step (`Load::step`), 2 s per step |
 
 All scripted input goes through core `Command` values and the real list, focus, segmented, slider and stepper state. The fake clock is the frame counter divided by the hz flag, so the same script gives the same digest every run. Timings come from the wall clock.
