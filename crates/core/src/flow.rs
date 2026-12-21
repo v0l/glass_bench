@@ -649,7 +649,128 @@ pub fn content_size(style: &FlexStyle, items: &[Item], main: Option<f32>) -> (f3
     flex_fit(area, style, items).1
 }
 
+fn plain_main(item: &Item) -> bool {
+    item.grow == 0.0
+        && item.aspect.is_none()
+        && item.absolute.is_none()
+        && item.min == (0.0, 0.0)
+        && item.max == (f32::INFINITY, f32::INFINITY)
+        && !matches!(item.width, Dim::Percent(_))
+        && !matches!(item.height, Dim::Percent(_))
+}
+
+fn flex_direct(area: Area, style: &FlexStyle, items: &[Item]) -> Option<(Vec<Rect>, (f32, f32))> {
+    let horizontal = match style.direction {
+        Direction::Row => true,
+        Direction::Column => false,
+        _ => return None,
+    };
+    if style.wrap || !items.iter().all(plain_main) {
+        return None;
+    }
+    let pick = |(w, h): (f32, f32)| if horizontal { (w, h) } else { (h, w) };
+    let (area_main, area_cross) = if horizontal {
+        (area.w, area.h)
+    } else {
+        (area.h, area.w)
+    };
+    let dims = |it: &Item| {
+        if horizontal {
+            (it.width, it.height)
+        } else {
+            (it.height, it.width)
+        }
+    };
+    let margins = |it: &Item| {
+        if horizontal {
+            (it.margin.left, it.margin.right, it.margin.top, it.margin.bottom)
+        } else {
+            (it.margin.top, it.margin.bottom, it.margin.left, it.margin.right)
+        }
+    };
+    let sizes = |it: &Item| {
+        let (nm, nc) = pick(it.natural);
+        let (dm, dc) = dims(it);
+        let main = if let Dim::Px(v) = dm { v } else { nm };
+        let cross = if let Dim::Px(v) = dc { Some(v) } else { None };
+        (main, cross, nc)
+    };
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    order.sort_by_key(|&i| items[i].order);
+    let n = items.len();
+    let mut used = style.gap_main * n.saturating_sub(1) as f32;
+    let mut max_cross = 0.0f32;
+    for it in items {
+        let (main, cross, nc) = sizes(it);
+        let (m0, m1, c0, c1) = margins(it);
+        used += main + m0 + m1;
+        max_cross = max_cross.max(cross.unwrap_or(nc) + c0 + c1);
+    }
+    let free = match area_main {
+        Some(m) => {
+            let f = m - used;
+            if f < 0.0 {
+                return None;
+            }
+            f
+        }
+        None => 0.0,
+    };
+    let container_main = area_main.unwrap_or(used);
+    let line_cross = area_cross.unwrap_or(max_cross);
+    let (mut cursor, step) = match style.justify {
+        Justify::Start => (0.0, 0.0),
+        Justify::Center => (free / 2.0, 0.0),
+        Justify::End => (free, 0.0),
+        Justify::SpaceBetween if n > 1 => (0.0, free / (n - 1) as f32),
+        Justify::SpaceBetween => (0.0, 0.0),
+        Justify::SpaceAround => (free / n.max(1) as f32 / 2.0, free / n.max(1) as f32),
+        Justify::SpaceEvenly => {
+            let s = free / (n + 1) as f32;
+            (s, s)
+        }
+    };
+    let mut out = vec![Rect::default(); n];
+    for &i in &order {
+        let it = &items[i];
+        let (main, fixed_cross, nc) = sizes(it);
+        let (m0, m1, c0, c1) = margins(it);
+        let align = it.align.unwrap_or(style.align_items);
+        let cross = match fixed_cross {
+            Some(v) => v,
+            None if align == Align::Stretch => (line_cross - c0 - c1).max(0.0),
+            None => nc,
+        };
+        let cross_pos = match align {
+            Align::Start | Align::Stretch => c0,
+            Align::Center => (line_cross - (cross + c0 + c1)) / 2.0 + c0,
+            Align::End => line_cross - cross - c1,
+        };
+        let main_pos = cursor + m0;
+        cursor += main + m0 + m1 + style.gap_main + step;
+        let (x, y, w, h) = if horizontal {
+            (main_pos, cross_pos, main, cross)
+        } else {
+            (cross_pos, main_pos, cross, main)
+        };
+        out[i] = Rect::new(area.x + x, area.y + y, w, h);
+    }
+    let size = if horizontal {
+        (container_main, line_cross)
+    } else {
+        (line_cross, container_main)
+    };
+    Some((out, size))
+}
+
 pub fn flex_fit(area: Area, style: &FlexStyle, items: &[Item]) -> (Vec<Rect>, (f32, f32)) {
+    match flex_direct(area, style, items) {
+        Some(done) => done,
+        None => flex_taffy(area, style, items),
+    }
+}
+
+fn flex_taffy(area: Area, style: &FlexStyle, items: &[Item]) -> (Vec<Rect>, (f32, f32)) {
     use taffy::geometry::Size;
     use taffy::style::{Display, FlexWrap, LengthPercentage};
     let horizontal = matches!(style.direction, Direction::Row | Direction::RowReverse);
@@ -748,4 +869,87 @@ pub fn grid_fit(area: Area, style: &GridStyle, items: &[GridItem]) -> (Vec<Rect>
         })
         .collect();
     solve(area, root, &children)
+}
+
+#[cfg(test)]
+mod direct_tests {
+    use super::*;
+
+    fn close(a: &[Rect], b: &[Rect]) -> bool {
+        a.len() == b.len()
+            && a.iter().zip(b).all(|(p, q)| {
+                (p.x - q.x).abs() < 1e-3
+                    && (p.y - q.y).abs() < 1e-3
+                    && (p.w - q.w).abs() < 1e-3
+                    && (p.h - q.h).abs() < 1e-3
+            })
+    }
+
+    #[test]
+    fn direct_flex_matches_taffy_over_generated_cases() {
+        let items_sets: Vec<Vec<Item>> = vec![
+            vec![],
+            vec![Item::auto(30.0, 20.0)],
+            vec![Item::auto(30.0, 20.0), Item::auto(50.0, 10.0)],
+            vec![
+                Item::auto(30.0, 20.0).margin(Edges::xy(4.0, 2.0)),
+                Item::sized(40.0, 15.0).align_self(Align::End),
+                Item::auto(10.0, 40.0).align_self(Align::Center).order(-1),
+            ],
+            vec![
+                Item::auto(30.0, 20.0).width(Dim::Px(60.0)),
+                Item::auto(30.0, 20.0)
+                    .height(Dim::Px(7.0))
+                    .align_self(Align::Start),
+                Item::auto(5.0, 5.0).order(3),
+                Item::auto(8.0, 9.0),
+            ],
+        ];
+        let justifies = [
+            Justify::Start,
+            Justify::Center,
+            Justify::End,
+            Justify::SpaceBetween,
+            Justify::SpaceAround,
+            Justify::SpaceEvenly,
+        ];
+        let aligns = [Align::Start, Align::Center, Align::End, Align::Stretch];
+        let areas = [
+            Area::fit(3.0, 5.0, Some(400.0), Some(200.0)),
+            Area::fit(0.0, 0.0, Some(400.0), None),
+            Area::fit(0.0, 0.0, None, Some(200.0)),
+            Area::fit(1.0, 2.0, None, None),
+        ];
+        let mut direct = 0;
+        for items in &items_sets {
+            for d in [Direction::Row, Direction::Column] {
+                for j in justifies {
+                    for a in aligns {
+                        for gap in [0.0, 6.0] {
+                            for area in areas {
+                                let style = FlexStyle::row()
+                                    .direction(d)
+                                    .justify(j)
+                                    .align_items(a)
+                                    .gap(gap);
+                                if let Some((r, s)) = flex_direct(area, &style, items) {
+                                    direct += 1;
+                                    let (tr, ts) = flex_taffy(area, &style, items);
+                                    assert!(
+                                        close(&r, &tr),
+                                        "{d:?} {j:?} {a:?} {gap} {area:?} {items:?}\n{r:?}\n{tr:?}"
+                                    );
+                                    assert!(
+                                        (s.0 - ts.0).abs() < 1e-3 && (s.1 - ts.1).abs() < 1e-3,
+                                        "size {s:?} {ts:?}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(direct > 400);
+    }
 }
