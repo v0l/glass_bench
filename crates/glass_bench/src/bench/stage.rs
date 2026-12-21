@@ -6,9 +6,9 @@ use glass_bench_ui::{
     CardArt, CardLook, ColumnWidth, FocusAnim, ListMetrics, ListView, Overflow, ScrollState,
     Segment, SegmentWidth, SegmentedConfig, SegmentedState, Skin, SliderLayout, SliderSpec,
     SliderState, SliderTokens, StepperLayout, StepperState, Theme, blur_ramp, button, card,
-    column_rects, glass, layout_segments, list_view,
-    measure_segments, message, pill, segmented_control, skeleton_row, slider, slider_layout,
-    stepper, stepper_layout, tab_bar, toast,
+    column_rects, glass, layout_segments, list_view, measure_segments, message, pill,
+    segmented_control, skeleton_row, slider, slider_layout, stepper, stepper_layout, tab_bar,
+    toast,
 };
 
 use super::cli::ScenarioKind;
@@ -1086,10 +1086,10 @@ mod tests {
     fn control_column_keeps_the_slider_above_the_stepper() {
         let t = Theme::cinema().slider;
         let (s, st) = control_column(&t);
-        assert!(near(s.hit, slider_layout(&t, Rect::new(60.0, 400.0, 900.0, 56.0)).hit));
-        assert_eq!(
-            st,
-            stepper_layout(&t, Rect::new(60.0, 480.0, 900.0, 56.0))
-        );
+        assert!(near(
+            s.hit,
+            slider_layout(&t, Rect::new(60.0, 400.0, 900.0, 56.0)).hit
+        ));
+        assert_eq!(st, stepper_layout(&t, Rect::new(60.0, 480.0, 900.0, 56.0)));
     }
 }

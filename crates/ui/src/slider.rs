@@ -210,11 +210,7 @@ impl SliderLayout {
 }
 
 fn centered(area: Rect, item: Item) -> Rect {
-    flex(
-        area,
-        &FlexStyle::column().justify(Justify::Center),
-        &[item],
-    )[0]
+    flex(area, &FlexStyle::column().justify(Justify::Center), &[item])[0]
 }
 
 pub fn slider_layout(t: &SliderTokens, area: Rect) -> SliderLayout {
@@ -409,10 +405,7 @@ pub fn stepper_layout(t: &SliderTokens, area: Rect) -> StepperLayout {
         .min(t.stepper_max_w)
         .max(side * 2.0 + t.stepper_gap * 2.0);
     let h = side.max(area.h.min(side));
-    let bounds = centered(
-        area,
-        Item::sized(w, h).shrink(0.0).align_self(Align::Start),
-    );
+    let bounds = centered(area, Item::sized(w, h).shrink(0.0).align_self(Align::Start));
     let cells = flex(
         bounds,
         &FlexStyle::row().gap(t.stepper_gap),
