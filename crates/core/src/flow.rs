@@ -633,6 +633,27 @@ pub fn flex(area: Rect, style: &FlexStyle, items: &[Item]) -> Vec<Rect> {
     flex_fit(area.into(), style, items).0
 }
 
+#[derive(Clone, Debug)]
+pub struct Memo<K, V> {
+    slot: Option<(K, V)>,
+}
+
+impl<K, V> Default for Memo<K, V> {
+    fn default() -> Self {
+        Self { slot: None }
+    }
+}
+
+impl<K: PartialEq, V> Memo<K, V> {
+    pub fn get(&mut self, key: K, solve: impl FnOnce(&K) -> V) -> &V {
+        if self.slot.as_ref().is_none_or(|(k, _)| *k != key) {
+            let value = solve(&key);
+            self.slot = Some((key, value));
+        }
+        &self.slot.as_ref().expect("memo filled").1
+    }
+}
+
 pub fn content_size(style: &FlexStyle, items: &[Item], main: Option<f32>) -> (f32, f32) {
     let horizontal = matches!(style.direction, Direction::Row | Direction::RowReverse);
     let (w, h) = if horizontal {

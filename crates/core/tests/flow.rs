@@ -433,3 +433,22 @@ fn reversing_input_with_explicit_order_gives_the_same_rects() {
     b.reverse();
     assert_eq!(a, b);
 }
+
+#[test]
+fn memo_solves_once_per_distinct_input() {
+    let mut memo: Memo<(Rect, usize), Vec<Rect>> = Memo::default();
+    let mut runs = 0;
+    let mut solve = |key: &(Rect, usize)| {
+        runs += 1;
+        flex(
+            key.0,
+            &FlexStyle::row().gap(4.0),
+            &vec![Item::auto(0.0, 0.0).grow(1.0); key.1],
+        )
+    };
+    let a = memo.get((area(), 2), &mut solve).clone();
+    let b = memo.get((area(), 2), &mut solve).clone();
+    assert_eq!(a, b);
+    assert_eq!(memo.get((area(), 3), &mut solve).len(), 3);
+    assert_eq!(runs, 2);
+}
