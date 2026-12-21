@@ -22,11 +22,12 @@ pub enum Icon {
     Check,
     Like,
     Liked,
+    External,
 }
 
 pub const ICON_EXTENT_W: f32 = 56.0;
 
-pub const ICONS: [Icon; 18] = [
+pub const ICONS: [Icon; 19] = [
     Icon::Play,
     Icon::Pause,
     Icon::Previous,
@@ -45,6 +46,7 @@ pub const ICONS: [Icon; 18] = [
     Icon::Check,
     Icon::Like,
     Icon::Liked,
+    Icon::External,
 ];
 
 #[derive(Clone, Copy)]
@@ -189,6 +191,23 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
         }
         Icon::Like => heart(p, rect, false, color),
         Icon::Liked => heart(p, rect, true, color),
+        Icon::External => {
+            let w = 2.5;
+            p.fill(Rect::new(cx - 17.0, cy - 8.0, 20.0, w), 1.0, color);
+            p.fill(Rect::new(cx - 17.0, cy + 13.0, 26.0, w), 1.0, color);
+            p.fill(Rect::new(cx - 17.0, cy - 8.0, w, 23.5), 1.0, color);
+            p.fill(Rect::new(cx + 6.5, cy + 3.0, w, 12.5), 1.0, color);
+            p.fill(Rect::new(cx + 2.0, cy - 15.0, 16.0, w), 1.0, color);
+            p.fill(Rect::new(cx + 15.5, cy - 15.0, w, 16.0), 1.0, color);
+            let steps = 12;
+            let d = 3.0;
+            for i in 0..=steps {
+                let k = i as f32 / steps as f32;
+                let x = cx - 2.0 + k * 18.0;
+                let y = cy + 2.0 - k * 16.0;
+                p.fill(Rect::new(x - d * 0.5, y - d * 0.5, d, d), d * 0.5, color);
+            }
+        }
         Icon::Check => {
             let s = rect.w.min(rect.h) / 220.0;
             let at = |dx: f32, dy: f32| (rect.x + dx * s, rect.y + dy * s);
@@ -268,6 +287,37 @@ mod tests {
             } else {
                 assert!(runs.is_empty(), "{i:?} {runs:?}");
             }
+        }
+    }
+
+    #[test]
+    fn the_external_icon_stays_inside_its_box_and_differs_from_every_other_icon() {
+        let box_ = Rect::new(50.0, 20.0, 88.0, 56.0);
+        let mut r = renderer();
+        let mut lit = |which: Icon| {
+            let mut p = Painter::new(200.0, 100.0);
+            icon(&mut p, box_, which, "", 700, Color::WHITE);
+            r.render(&p).unwrap();
+            let (w, _, px) = r.read_rgba().unwrap();
+            let w = w as usize;
+            px.as_chunks::<4>()
+                .0
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c[0] > 128)
+                .map(|(i, _)| ((i % w) as f32, (i / w) as f32))
+                .collect::<Vec<_>>()
+        };
+        let ext = lit(Icon::External);
+        assert!(ext.len() > 100, "{}", ext.len());
+        for (x, y) in &ext {
+            assert!(
+                *x >= box_.x && *x <= box_.right() && *y >= box_.y && *y <= box_.bottom(),
+                "({x}, {y}) is outside the icon box"
+            );
+        }
+        for other in ICONS.iter().filter(|i| **i != Icon::External) {
+            assert!(lit(*other) != ext, "{other:?} looks the same");
         }
     }
 
