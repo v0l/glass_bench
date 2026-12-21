@@ -1844,6 +1844,7 @@ impl Ui {
             active: match n.kind {
                 Kind::Toggle => n.value,
                 Kind::Row if n.surface == Some(Surface::Row) => n.value,
+                Kind::Button if n.surface == Some(Surface::Pill) => n.value.clamp(0.0, 1.0),
                 _ => 0.0,
             },
             disabled: if n.disabled() { 1.0 } else { 0.0 },

@@ -1493,13 +1493,42 @@ impl Theme {
         t.radii.card = 12.0;
         t.radii.skeleton = 12.0;
         t.type_scale.bold = 600;
+        t.type_scale.tab = 14.0;
+        t.type_scale.button = 14.0;
+        t.type_scale.title = 18.0;
+        t.type_scale.hint = 14.0;
+        t.type_scale.caption = 12.0;
+        t.type_scale.display = 34.0;
+        t.spacing.tab_height = 44.0;
+        t.spacing.tab_pad = 24.0;
+        t.spacing.tab_gap = 8.0;
+        t.spacing.button_height = 44.0;
+        t.spacing.button_pad = 16.0;
+        t.spacing.pill_gap = 8.0;
+        t.spacing.message_gap = 8.0;
+        t.spacing.toast_max_w = 360.0;
         t.card.rest_shadow_alpha = 0.0;
         t.card.focus_shadow_alpha = 0.0;
         t.text_input.radius = 12.0;
+        t.text_input.min_height = 44.0;
+        t.segmented.height = 44.0;
+        t.segmented.pad = 12.0;
+        t.segmented.gap = 4.0;
         t.frames.panel.radius = Some(16.0);
+        t.frames.panel.pad = Some(Insets::all(12.0));
+        t.frames.panel.gap = Some(12.0);
+        t.frames.panel.min_height = Some(44.0);
         t.frames.card.radius = Some(12.0);
+        t.frames.card.pad = Some(Insets::all(8.0));
+        t.frames.card.gap = Some(6.0);
+        t.frames.card.border = Some(1.0);
         t.frames.skeleton.radius = Some(12.0);
         t.frames.text_input.radius = Some(12.0);
+        t.frames.text_input.pad = Some(Insets::symmetric(12.0, 10.0));
+        t.frames.text_input.min_height = Some(44.0);
+        t.frames.segmented.pad = Some(Insets::all(12.0));
+        t.frames.segmented.min_height = Some(44.0);
+        t.frames.toast.pad = Some(Insets::all(16.0));
         t
     }
 
