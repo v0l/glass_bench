@@ -43,6 +43,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `transfer` | core | transfer function ids | gallery.rs gallery | self |
 | `back_pill` | ui | labelled Back pill, 44 dp target | gallery.rs scroll_scene | tests/scroll_nav.rs |
 | `card` | ui | card | hello.rs main | tests/components.rs |
+| `texture_cache` | ui | byte budgeted LRU of uploaded textures over `TextureUpload`, refuses what the device side limit or the budget cannot hold | gallery.rs gallery | self |
 | `chart` | ui | line and bar charts | gallery.rs chart_scene | tests/chart.rs |
 | `components` | ui | glass panel, pill focus, tabs, button, message, skeleton, toast, backdrop gradient | gallery.rs gallery | tests/components.rs tests/adoption.rs |
 | `dialog` | ui | panel frame, scrim, dialog | gallery.rs dialog_scene | tests/dialog.rs |

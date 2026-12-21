@@ -17,7 +17,7 @@ fn flat() -> FrameStyle {
 
 #[test]
 fn shipped_themes_already_match_their_resolved_frames() {
-    for t in [Theme::cinema(), Theme::daylight()] {
+    for t in [Theme::cinema(), Theme::daylight(), Theme::zap_stream()] {
         assert_eq!(t.resolve(), t, "{}", t.name);
     }
 }

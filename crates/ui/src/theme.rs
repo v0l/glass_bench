@@ -1481,6 +1481,28 @@ impl Theme {
         t
     }
 
+    pub fn zap_stream() -> Theme {
+        let mut t = Theme::cinema();
+        t.name = "zap_stream";
+        t.paper = Color::new(0.949, 0.933, 0.910, 1.0);
+        t.ink = Color::new(0.051, 0.047, 0.059, 1.0);
+        t.accent = Color::new(1.0, 0.690, 0.0, 1.0);
+        t.glass.tint = 0.04;
+        t.glass.ring_alpha = 0.12;
+        t.radii.panel = 16.0;
+        t.radii.card = 12.0;
+        t.radii.skeleton = 12.0;
+        t.type_scale.bold = 600;
+        t.card.rest_shadow_alpha = 0.0;
+        t.card.focus_shadow_alpha = 0.0;
+        t.text_input.radius = 12.0;
+        t.frames.panel.radius = Some(16.0);
+        t.frames.card.radius = Some(12.0);
+        t.frames.skeleton.radius = Some(12.0);
+        t.frames.text_input.radius = Some(12.0);
+        t
+    }
+
     pub fn with_frame(mut self, frame: FrameStyle) -> Theme {
         self.frame = frame;
         self.frames = FrameOverrides::NONE;

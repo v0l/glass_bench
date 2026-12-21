@@ -31,6 +31,7 @@ pub mod segmented;
 pub mod settings_list;
 pub mod slider;
 mod sync;
+pub mod texture_cache;
 pub mod theme;
 pub mod toast;
 pub mod transport;
@@ -62,6 +63,7 @@ pub use scroll_view::*;
 pub use segmented::*;
 pub use settings_list::*;
 pub use slider::*;
+pub use texture_cache::*;
 pub use theme::{
     CaretColour, ChartTokens, FLAT_FRAME, FrameOverrides, FrameStyle, FrameStyleOverride, Framed,
     Insets, ListTokens, Paint, Palette, PanelTokens, PlanTokens, SegmentedTokens, SettingsTokens,
