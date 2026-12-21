@@ -45,6 +45,7 @@ pub struct Session {
     started: Instant,
     step_started: f32,
     soak_started: f32,
+    cycle_level: Option<usize>,
     built: Instant,
     build_ms: f32,
     quads_glyphs: (usize, usize),
@@ -104,6 +105,7 @@ impl Session {
             started: Instant::now(),
             step_started: 0.0,
             soak_started: 0.0,
+            cycle_level: None,
             built: Instant::now(),
             build_ms: 0.0,
             quads_glyphs: (0, 0),
@@ -132,10 +134,10 @@ impl Session {
         self.index
     }
 
-    fn quality_now(&self) -> Quality {
+    fn quality_now(&mut self) -> Quality {
         if self.cfg.cycle_quality {
-            let third = (self.cfg.seconds / 3.0).max(0.001);
-            let i = ((self.wall() / third) as usize).min(2);
+            let i = next_cycle_level(self.cycle_level, self.wall(), self.cfg.seconds);
+            self.cycle_level = Some(i);
             Quality::ALL[i]
         } else {
             self.ladder.level
@@ -211,7 +213,10 @@ impl Session {
             self.ladder.frame(t as f64, total_ms);
         }
         match self.phase {
-            Phase::Main => self.finished = t >= self.cfg.seconds,
+            Phase::Main => {
+                let cycled = !self.cfg.cycle_quality || self.cycle_level == Some(2);
+                self.finished = t >= self.cfg.seconds && cycled;
+            }
             Phase::Ramp => {
                 self.ramp.push(total_ms);
                 let due = t - self.step_started >= RAMP_STEP_SECONDS
@@ -256,6 +261,15 @@ impl Session {
     }
 }
 
+pub fn next_cycle_level(previous: Option<usize>, wall: f32, seconds: f32) -> usize {
+    let third = (seconds / 3.0).max(0.001);
+    let target = ((wall / third) as usize).min(2);
+    match previous {
+        None => 0,
+        Some(p) => target.min(p + 1).max(p),
+    }
+}
+
 pub fn run_headless(cfg: Config, renderer: &mut Renderer) -> Result<(PathBuf, PathBuf)> {
     let adapter = renderer.gpu.adapter_name();
     let (w, h) = (cfg.width, cfg.height);
@@ -275,4 +289,33 @@ pub fn run_headless(cfg: Config, renderer: &mut Renderer) -> Result<(PathBuf, Pa
         s.end(renderer, encode_ms, present_ms, total)?;
     }
     Ok(s.finish()?)
+}
+
+#[cfg(test)]
+mod cycle_tests {
+    use super::next_cycle_level;
+
+    fn visited(frame_seconds: f32, seconds: f32) -> Vec<usize> {
+        let mut seen = Vec::new();
+        let mut level = None;
+        let mut wall = 0.0;
+        loop {
+            let i = next_cycle_level(level, wall, seconds);
+            level = Some(i);
+            if seen.last() != Some(&i) {
+                seen.push(i);
+            }
+            wall += frame_seconds;
+            if wall >= seconds && i == 2 {
+                return seen;
+            }
+        }
+    }
+
+    #[test]
+    fn cycling_visits_every_level_for_any_frame_duration() {
+        for frame in [0.001, 0.016, 0.2, 0.5, 0.9, 1.0, 5.0] {
+            assert_eq!(visited(frame, 1.0), vec![0, 1, 2], "frame {frame}");
+        }
+    }
 }
