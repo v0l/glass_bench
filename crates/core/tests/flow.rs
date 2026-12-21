@@ -188,7 +188,7 @@ fn feature_test(f: Feature) {
             let r = flex(
                 Rect::new(0.0, 0.0, 160.0, 100.0),
                 &FlexStyle::row().align_items(Align::Start),
-                &[Item::auto(160.0, 0.0).aspect(16.0 / 9.0)],
+                &[Item::sized(160.0, 0.0).height(Dim::Auto).aspect(16.0 / 9.0)],
             );
             close(r[0], 0.0, 0.0, 160.0, 90.0);
         }
@@ -396,4 +396,18 @@ fn same_input_gives_identical_rects() {
     let b = flex(Rect::new(0.0, 0.0, 333.3, 500.0), &style, &items);
     assert_eq!(a, b);
     assert_eq!(a[0].w, 13.0);
+}
+
+#[test]
+fn reversing_input_with_explicit_order_gives_the_same_rects() {
+    let style = FlexStyle::row().gap(5.0).align_items(Align::Start);
+    let forward: Vec<Item> = (0..6)
+        .map(|i| Item::sized(10.0 + i as f32, 8.0).order(i as i16))
+        .collect();
+    let mut backward = forward.clone();
+    backward.reverse();
+    let a = flex(Rect::new(0.0, 0.0, 400.0, 50.0), &style, &forward);
+    let mut b = flex(Rect::new(0.0, 0.0, 400.0, 50.0), &style, &backward);
+    b.reverse();
+    assert_eq!(a, b);
 }

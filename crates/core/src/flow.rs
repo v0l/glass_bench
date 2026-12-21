@@ -444,10 +444,243 @@ impl GridStyle {
     }
 }
 
-pub fn flex(area: Rect, _style: &FlexStyle, items: &[Item]) -> Vec<Rect> {
-    vec![area; items.len()]
+type Tree = taffy::TaffyTree<(f32, f32)>;
+
+fn len(v: f32) -> taffy::style::LengthPercentageAuto {
+    if v.is_finite() {
+        taffy::style::LengthPercentageAuto::length(v)
+    } else {
+        taffy::style::LengthPercentageAuto::auto()
+    }
 }
 
-pub fn grid(area: Rect, _style: &GridStyle, items: &[GridItem]) -> Vec<Rect> {
-    vec![area; items.len()]
+fn dimension(d: Dim) -> taffy::style::Dimension {
+    match d {
+        Dim::Auto => taffy::style::Dimension::auto(),
+        Dim::Px(v) => taffy::style::Dimension::length(v),
+        Dim::Percent(p) => taffy::style::Dimension::percent(p),
+    }
+}
+
+fn align_items(a: Align) -> taffy::style::AlignItems {
+    match a {
+        Align::Start => taffy::style::AlignItems::START,
+        Align::Center => taffy::style::AlignItems::CENTER,
+        Align::End => taffy::style::AlignItems::END,
+        Align::Stretch => taffy::style::AlignItems::STRETCH,
+    }
+}
+
+fn align_content(j: Justify) -> taffy::style::AlignContent {
+    match j {
+        Justify::Start => taffy::style::AlignContent::FLEX_START,
+        Justify::Center => taffy::style::AlignContent::CENTER,
+        Justify::End => taffy::style::AlignContent::FLEX_END,
+        Justify::SpaceBetween => taffy::style::AlignContent::SPACE_BETWEEN,
+        Justify::SpaceAround => taffy::style::AlignContent::SPACE_AROUND,
+        Justify::SpaceEvenly => taffy::style::AlignContent::SPACE_EVENLY,
+    }
+}
+
+fn direction(d: Direction) -> taffy::style::FlexDirection {
+    match d {
+        Direction::Row => taffy::style::FlexDirection::Row,
+        Direction::RowReverse => taffy::style::FlexDirection::RowReverse,
+        Direction::Column => taffy::style::FlexDirection::Column,
+        Direction::ColumnReverse => taffy::style::FlexDirection::ColumnReverse,
+    }
+}
+
+fn item_style(item: &Item) -> taffy::style::Style {
+    use taffy::geometry::{Rect as Sides, Size};
+    use taffy::style::{LengthPercentageAuto as Lpa, Position};
+    let mut s = taffy::style::Style {
+        size: Size {
+            width: dimension(item.width),
+            height: dimension(item.height),
+        },
+        min_size: Size {
+            width: len(item.min.0),
+            height: len(item.min.1),
+        },
+        max_size: Size {
+            width: len(item.max.0),
+            height: len(item.max.1),
+        },
+        flex_grow: item.grow,
+        flex_shrink: item.shrink,
+        margin: Sides {
+            left: Lpa::length(item.margin.left),
+            right: Lpa::length(item.margin.right),
+            top: Lpa::length(item.margin.top),
+            bottom: Lpa::length(item.margin.bottom),
+        },
+        aspect_ratio: item.aspect,
+        align_self: item.align.map(align_items),
+        justify_self: item.align.map(align_items),
+        ..taffy::style::Style::default()
+    };
+    if let Some(inset) = item.absolute {
+        let side = |v: Option<f32>| v.map_or(Lpa::auto(), Lpa::length);
+        s.position = Position::Absolute;
+        s.inset = Sides {
+            left: side(inset.left),
+            right: side(inset.right),
+            top: side(inset.top),
+            bottom: side(inset.bottom),
+        };
+    }
+    s
+}
+
+fn solve(
+    area: Rect,
+    root: taffy::style::Style,
+    children: &[(taffy::style::Style, (f32, f32))],
+) -> Vec<Rect> {
+    use taffy::geometry::Size;
+    use taffy::style::{AvailableSpace, Dimension};
+    let mut tree = Tree::with_capacity(children.len() + 1);
+    tree.disable_rounding();
+    let ids: Vec<_> = children
+        .iter()
+        .map(|(style, natural)| {
+            tree.new_leaf_with_context(style.clone(), *natural)
+                .expect("leaf")
+        })
+        .collect();
+    let mut root = root;
+    root.size = Size {
+        width: Dimension::length(area.w),
+        height: Dimension::length(area.h),
+    };
+    let root_id = tree.new_with_children(root, &ids).expect("root");
+    tree.compute_layout_with_measure(
+        root_id,
+        Size {
+            width: AvailableSpace::Definite(area.w),
+            height: AvailableSpace::Definite(area.h),
+        },
+        |inputs, _, natural, style| {
+            let natural = natural.copied().unwrap_or((0.0, 0.0));
+            taffy::compute_leaf_layout(
+                inputs,
+                style,
+                |_, _| 0.0,
+                |known, _| Size {
+                    width: known.width.unwrap_or(natural.0),
+                    height: known.height.unwrap_or(natural.1),
+                },
+            )
+        },
+    )
+    .expect("layout");
+    ids.iter()
+        .map(|id| {
+            let l = tree.layout(*id).expect("layout of leaf");
+            Rect::new(
+                area.x + l.location.x,
+                area.y + l.location.y,
+                l.size.width,
+                l.size.height,
+            )
+        })
+        .collect()
+}
+
+pub fn flex(area: Rect, style: &FlexStyle, items: &[Item]) -> Vec<Rect> {
+    use taffy::geometry::Size;
+    use taffy::style::{Display, FlexWrap, LengthPercentage};
+    let horizontal = matches!(style.direction, Direction::Row | Direction::RowReverse);
+    let (column_gap, row_gap) = if horizontal {
+        (style.gap_main, style.gap_cross)
+    } else {
+        (style.gap_cross, style.gap_main)
+    };
+    let root = taffy::style::Style {
+        display: Display::Flex,
+        flex_direction: direction(style.direction),
+        flex_wrap: if style.wrap {
+            FlexWrap::Wrap
+        } else {
+            FlexWrap::NoWrap
+        },
+        gap: Size {
+            width: LengthPercentage::length(column_gap),
+            height: LengthPercentage::length(row_gap),
+        },
+        justify_content: align_content(style.justify),
+        align_items: align_items(style.align_items),
+        align_content: if style.align_content_stretch {
+            taffy::style::AlignContent::STRETCH
+        } else {
+            align_content(style.align_content)
+        },
+        ..taffy::style::Style::default()
+    };
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    order.sort_by_key(|&i| items[i].order);
+    let children: Vec<_> = order
+        .iter()
+        .map(|&i| (item_style(&items[i]), items[i].natural))
+        .collect();
+    let placed = solve(area, root, &children);
+    let mut out = vec![Rect::default(); items.len()];
+    for (slot, rect) in order.into_iter().zip(placed) {
+        out[slot] = rect;
+    }
+    out
+}
+
+fn track(t: Track) -> taffy::style::TrackSizingFunction {
+    use taffy::style::{MaxTrackSizingFunction as Max, MinTrackSizingFunction as Min};
+    match t {
+        Track::Px(p) => taffy::style_helpers::length(p),
+        Track::Fr(f) => taffy::style_helpers::fr(f),
+        Track::Auto => taffy::style_helpers::auto(),
+        Track::MinMax(lo, hi) => taffy::style_helpers::minmax(Min::length(lo), Max::length(hi)),
+        Track::MinFr(lo, f) => taffy::style_helpers::minmax(Min::length(lo), Max::fr(f)),
+    }
+}
+
+fn template(tracks: &[Track]) -> Vec<taffy::style::GridTemplateComponent<String>> {
+    tracks
+        .iter()
+        .map(|t| taffy::style::GridTemplateComponent::Single(track(*t)))
+        .collect()
+}
+
+pub fn grid(area: Rect, style: &GridStyle, items: &[GridItem]) -> Vec<Rect> {
+    use taffy::geometry::{Line, Size};
+    use taffy::style::{Display, GridPlacement, LengthPercentage};
+    let root = taffy::style::Style {
+        display: Display::Grid,
+        grid_template_columns: template(&style.columns),
+        grid_template_rows: template(&style.rows),
+        grid_auto_rows: vec![track(style.auto_row)],
+        gap: Size {
+            width: LengthPercentage::length(style.gap_x),
+            height: LengthPercentage::length(style.gap_y),
+        },
+        justify_items: align_items(style.justify_items),
+        align_items: align_items(style.align_items),
+        ..taffy::style::Style::default()
+    };
+    let axis = |at: Option<usize>, span: usize| Line {
+        start: at.map_or(GridPlacement::Auto, |i| {
+            taffy::style_helpers::line(i as i16 + 1)
+        }),
+        end: taffy::style_helpers::span(span.max(1) as u16),
+    };
+    let children: Vec<_> = items
+        .iter()
+        .map(|g| {
+            let mut s = item_style(&g.item);
+            s.justify_self = None;
+            s.grid_column = axis(g.at.col, g.at.col_span);
+            s.grid_row = axis(g.at.row, g.at.row_span);
+            (s, g.item.natural)
+        })
+        .collect();
+    solve(area, root, &children)
 }
