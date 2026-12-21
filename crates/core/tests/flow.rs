@@ -299,10 +299,14 @@ fn feature_test(f: Feature) {
                 GridItem::new(Item::auto(0.0, 10.0), Placement::auto().span(2, 1)),
                 GridItem::new(Item::auto(0.0, 10.0), Placement::auto()),
             ];
-            let spots = grid_place(3, 0, &items);
-            assert_eq!(spots[0], (0, 0, 2, 1));
-            assert_eq!(spots[1], (0, 1, 2, 1));
-            assert_eq!(spots[2], (2, 1, 1, 1));
+            let g = grid(
+                Rect::new(0.0, 0.0, 300.0, 20.0),
+                &GridStyle::new(repeat(3, Track::Fr(1.0))).auto_row(Track::Px(10.0)),
+                &items,
+            );
+            close(g[0], 0.0, 0.0, 200.0, 10.0);
+            close(g[1], 0.0, 10.0, 200.0, 10.0);
+            close(g[2], 200.0, 10.0, 100.0, 10.0);
         }
         Feature::GridGap => {
             let g = grid(
