@@ -27,6 +27,7 @@ pub enum Feature {
     GridAutoPlacement,
     GridGap,
     GridCellAlignment,
+    ContentSize,
 }
 
 impl Feature {
@@ -55,6 +56,7 @@ impl Feature {
         Feature::GridAutoPlacement,
         Feature::GridGap,
         Feature::GridCellAlignment,
+        Feature::ContentSize,
     ];
 }
 
@@ -533,11 +535,36 @@ fn item_style(item: &Item) -> taffy::style::Style {
     s
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Area {
+    pub x: f32,
+    pub y: f32,
+    pub w: Option<f32>,
+    pub h: Option<f32>,
+}
+
+impl Area {
+    pub const fn fit(x: f32, y: f32, w: Option<f32>, h: Option<f32>) -> Self {
+        Self { x, y, w, h }
+    }
+}
+
+impl From<Rect> for Area {
+    fn from(r: Rect) -> Self {
+        Self {
+            x: r.x,
+            y: r.y,
+            w: Some(r.w),
+            h: Some(r.h),
+        }
+    }
+}
+
 fn solve(
-    area: Rect,
+    area: Area,
     root: taffy::style::Style,
     children: &[(taffy::style::Style, (f32, f32))],
-) -> Vec<Rect> {
+) -> (Vec<Rect>, (f32, f32)) {
     use taffy::geometry::Size;
     use taffy::style::{AvailableSpace, Dimension};
     let mut tree = Tree::with_capacity(children.len() + 1);
@@ -551,15 +578,19 @@ fn solve(
         .collect();
     let mut root = root;
     root.size = Size {
-        width: Dimension::length(area.w),
-        height: Dimension::length(area.h),
+        width: area.w.map_or(Dimension::auto(), Dimension::length),
+        height: area.h.map_or(Dimension::auto(), Dimension::length),
     };
     let root_id = tree.new_with_children(root, &ids).expect("root");
     tree.compute_layout_with_measure(
         root_id,
         Size {
-            width: AvailableSpace::Definite(area.w),
-            height: AvailableSpace::Definite(area.h),
+            width: area
+                .w
+                .map_or(AvailableSpace::MaxContent, AvailableSpace::Definite),
+            height: area
+                .h
+                .map_or(AvailableSpace::MaxContent, AvailableSpace::Definite),
         },
         |inputs, _, natural, style| {
             let natural = natural.copied().unwrap_or((0.0, 0.0));
@@ -575,7 +606,9 @@ fn solve(
         },
     )
     .expect("layout");
-    ids.iter()
+    let root_size = tree.layout(root_id).expect("layout of root").size;
+    let rects = ids
+        .iter()
         .map(|id| {
             let l = tree.layout(*id).expect("layout of leaf");
             Rect::new(
@@ -585,10 +618,31 @@ fn solve(
                 l.size.height,
             )
         })
-        .collect()
+        .collect();
+    (rects, (root_size.width, root_size.height))
 }
 
 pub fn flex(area: Rect, style: &FlexStyle, items: &[Item]) -> Vec<Rect> {
+    flex_fit(area.into(), style, items).0
+}
+
+pub fn content_size(style: &FlexStyle, items: &[Item], main: Option<f32>) -> (f32, f32) {
+    let horizontal = matches!(style.direction, Direction::Row | Direction::RowReverse);
+    let (w, h) = if horizontal {
+        (main, None)
+    } else {
+        (None, main)
+    };
+    let area = Area {
+        x: 0.0,
+        y: 0.0,
+        w,
+        h,
+    };
+    flex_fit(area, style, items).1
+}
+
+pub fn flex_fit(area: Area, style: &FlexStyle, items: &[Item]) -> (Vec<Rect>, (f32, f32)) {
     use taffy::geometry::Size;
     use taffy::style::{Display, FlexWrap, LengthPercentage};
     let horizontal = matches!(style.direction, Direction::Row | Direction::RowReverse);
@@ -624,12 +678,12 @@ pub fn flex(area: Rect, style: &FlexStyle, items: &[Item]) -> Vec<Rect> {
         .iter()
         .map(|&i| (item_style(&items[i]), items[i].natural))
         .collect();
-    let placed = solve(area, root, &children);
+    let (placed, size) = solve(area, root, &children);
     let mut out = vec![Rect::default(); items.len()];
     for (slot, rect) in order.into_iter().zip(placed) {
         out[slot] = rect;
     }
-    out
+    (out, size)
 }
 
 fn track(t: Track) -> taffy::style::TrackSizingFunction {
@@ -682,5 +736,5 @@ pub fn grid(area: Rect, style: &GridStyle, items: &[GridItem]) -> Vec<Rect> {
             (s, g.item.natural)
         })
         .collect();
-    solve(area, root, &children)
+    solve(area.into(), root, &children).0
 }

@@ -334,6 +334,28 @@ fn feature_test(f: Feature) {
             );
             close(g[0], 40.0, 90.0, 20.0, 10.0);
         }
+        Feature::ContentSize => {
+            let items = [Item::auto(30.0, 10.0), Item::auto(20.0, 40.0)];
+            let row = content_size(&FlexStyle::row().gap(5.0), &items, None);
+            assert_eq!(row, (55.0, 40.0));
+            let col = content_size(&FlexStyle::column().gap(5.0), &items, None);
+            assert_eq!(col, (30.0, 55.0));
+            let sized = content_size(&FlexStyle::row().gap(5.0), &items, Some(200.0));
+            assert_eq!(sized, (200.0, 40.0));
+            let grown = [Item::auto(0.0, 10.0).grow(1.0), Item::auto(20.0, 40.0)];
+            let filled = flex_fit(
+                Area {
+                    x: 0.0,
+                    y: 0.0,
+                    w: Some(200.0),
+                    h: None,
+                },
+                &FlexStyle::row(),
+                &grown,
+            );
+            assert_eq!(filled.1, (200.0, 40.0));
+            close(filled.0[0], 0.0, 0.0, 180.0, 40.0);
+        }
     }
 }
 

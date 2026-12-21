@@ -173,19 +173,46 @@ impl Offsets for () {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy, PartialEq)]
+enum Main {
+    Fixed,
+    Shrinks,
+    Grows(f32),
+}
+
+impl Main {
+    fn same_kind(self, other: Main) -> bool {
+        core::mem::discriminant(&self) == core::mem::discriminant(&other)
+    }
+}
+
 struct FlowEntry {
     valid: bool,
-    area: Rect,
-    style: Option<flow::FlexStyle>,
+    area: flow::Area,
+    style: flow::FlexStyle,
     key: Vec<flow::Item>,
-    probe: Vec<flow::Item>,
     rects: Vec<Rect>,
+    size: (f32, f32),
+}
+
+impl Default for FlowEntry {
+    fn default() -> Self {
+        Self {
+            valid: false,
+            area: flow::Area::from(Rect::default()),
+            style: flow::FlexStyle::row(),
+            key: Vec::new(),
+            rects: Vec::new(),
+            size: (0.0, 0.0),
+        }
+    }
 }
 
 #[derive(Default)]
 pub struct FlowCache {
     entries: Vec<FlowEntry>,
+    pool: Vec<Vec<flow::Item>>,
+    mode_pool: Vec<Vec<Main>>,
     cursor: usize,
     pub solved: u32,
     pub reused: u32,
@@ -196,43 +223,55 @@ impl FlowCache {
         self.cursor = 0;
     }
 
-    pub fn begin_entry(&mut self) -> usize {
-        if self.cursor == self.entries.len() {
-            self.entries.push(FlowEntry::default());
-        }
-        self.cursor += 1;
-        self.cursor - 1
-    }
-
-    pub fn take_probe(&mut self, slot: usize) -> Vec<flow::Item> {
-        let mut v = core::mem::take(&mut self.entries[slot].probe);
+    fn take_items(&mut self) -> Vec<flow::Item> {
+        let mut v = self.pool.pop().unwrap_or_default();
         v.clear();
         v
     }
 
-    pub fn resolve(
-        &mut self,
-        slot: usize,
-        area: Rect,
-        style: flow::FlexStyle,
-        probe: Vec<flow::Item>,
-    ) {
-        let e = &mut self.entries[slot];
-        if e.valid && e.area == area && e.style == Some(style) && e.key == probe {
-            e.probe = probe;
-            self.reused += 1;
-            return;
-        }
-        e.probe = core::mem::replace(&mut e.key, probe);
-        e.rects = flow::flex(area, &style, &e.key);
-        e.area = area;
-        e.style = Some(style);
-        e.valid = true;
-        self.solved += 1;
+    fn give_items(&mut self, v: Vec<flow::Item>) {
+        self.pool.push(v);
     }
 
-    pub fn rect(&self, slot: usize, k: usize) -> Rect {
+    fn take_modes(&mut self) -> Vec<Main> {
+        let mut v = self.mode_pool.pop().unwrap_or_default();
+        v.clear();
+        v
+    }
+
+    fn give_modes(&mut self, v: Vec<Main>) {
+        self.mode_pool.push(v);
+    }
+
+    fn solve(&mut self, area: flow::Area, style: flow::FlexStyle, items: &[flow::Item]) -> usize {
+        if self.cursor == self.entries.len() {
+            self.entries.push(FlowEntry::default());
+        }
+        let slot = self.cursor;
+        self.cursor += 1;
+        let e = &mut self.entries[slot];
+        if e.valid && e.area == area && e.style == style && e.key == items {
+            self.reused += 1;
+            return slot;
+        }
+        e.key.clear();
+        e.key.extend_from_slice(items);
+        let (rects, size) = flow::flex_fit(area, &style, &e.key);
+        e.rects = rects;
+        e.size = size;
+        e.area = area;
+        e.style = style;
+        e.valid = true;
+        self.solved += 1;
+        slot
+    }
+
+    fn rect(&self, slot: usize, k: usize) -> Rect {
         self.entries[slot].rects[k]
+    }
+
+    fn size(&self, slot: usize) -> (f32, f32) {
+        self.entries[slot].size
     }
 }
 
@@ -470,129 +509,147 @@ impl<'a> Layout<'a> {
         (widest.min(avail), lines.len() as f32 * size * self.m.line)
     }
 
+    fn flow_item(
+        horizontal: bool,
+        cn: &Node,
+        size: (f32, f32),
+        parent: &Node,
+        mode: Main,
+    ) -> flow::Item {
+        let (cw, ch) = size;
+        let nat_cross = if horizontal { ch } else { cw };
+        let fixed_cross = if horizontal { set(cn.h) } else { set(cn.w) };
+        let own = if horizontal { cn.self_y } else { cn.self_x };
+        let align = if own == Align::Inherit {
+            parent.cross
+        } else {
+            own
+        };
+        let cross = if fixed_cross {
+            flow::Dim::Px(nat_cross)
+        } else {
+            flow::Dim::Auto
+        };
+        let (main_dim, grow, shrink) = match mode {
+            Main::Fixed => (flow::Dim::Px(if horizontal { cw } else { ch }), 0.0, 0.0),
+            Main::Shrinks => (flow::Dim::Auto, 0.0, 1.0),
+            Main::Grows(share) => (flow::Dim::Px(0.0), share, 0.0),
+        };
+        let (width, height) = if horizontal {
+            (main_dim, cross)
+        } else {
+            (cross, main_dim)
+        };
+        flow::Item::auto(cw, ch)
+            .width(width)
+            .height(height)
+            .grow(grow)
+            .shrink(shrink)
+            .align_self(flow_align(align))
+    }
+
+    fn measure_axis(&mut self, c: u32, horizontal: bool, main: f32, cross: f32) -> (f32, f32) {
+        if horizontal {
+            self.measure(c, main, cross)
+        } else {
+            self.measure(c, cross, main)
+        }
+    }
+
     fn flow_axis(&mut self, i: u32, n: &Node, iw: f32, ih: f32, place: Option<Rect>) -> (f32, f32) {
         let horizontal = n.kind == Kind::Row;
         let (amain, across) = Self::main_cross(horizontal, iw, ih);
+        let bounded = amain.is_finite();
         let gap = self.m.space(n.gap);
-        let mut count = 0u32;
-        let mut used = 0.0f32;
-        let mut flex_total = 0.0f32;
-        let mut cross_max = 0.0f32;
-        let mut c = n.first;
-        let mut shrink = false;
-        while c != NIL {
-            let cn = self.tree.nodes[c as usize];
-            count += 1;
-            if horizontal
-                && amain.is_finite()
-                && cn.kind == Kind::Label
-                && cn.flags & crate::tree::WRAP != 0
-            {
-                shrink = true;
-            } else if cn.flex > 0.0 && amain.is_finite() {
-                flex_total += cn.flex;
+        let style = flow::FlexStyle::row()
+            .direction(if horizontal {
+                flow::Direction::Row
             } else {
-                let (cw, ch) = if horizontal {
-                    self.measure(c, f32::INFINITY.min(amain), across)
-                } else {
-                    self.measure(c, across, f32::INFINITY.min(amain))
-                };
-                let (m, x) = Self::main_cross(horizontal, cw, ch);
-                used += m;
-                cross_max = cross_max.max(x);
+                flow::Direction::Column
+            })
+            .gap(gap);
+        let mut flex_total = 0.0f32;
+        let mut c = n.first;
+        while c != NIL {
+            let cn = &self.tree.nodes[c as usize];
+            if cn.flex > 0.0 && bounded {
+                flex_total += cn.flex;
             }
             c = cn.next;
         }
-        let gaps = gap * count.saturating_sub(1) as f32;
-        if shrink {
-            let room = (amain - used - gaps).max(0.0);
-            let mut c = n.first;
-            while c != NIL {
-                let cn = self.tree.nodes[c as usize];
-                if cn.kind == Kind::Label && cn.flags & crate::tree::WRAP != 0 {
-                    let (cw, ch) = self.measure(c, room, across);
-                    used += cw;
-                    cross_max = cross_max.max(ch);
-                }
-                c = cn.next;
-            }
+        let mut items = self.tree.flow.take_items();
+        let mut modes = self.tree.flow.take_modes();
+        let mut c = n.first;
+        while c != NIL {
+            let cn = self.tree.nodes[c as usize];
+            let shrinks = horizontal
+                && bounded
+                && cn.kind == Kind::Label
+                && cn.flags & crate::tree::WRAP != 0;
+            let (mode, size) = if cn.flex > 0.0 && bounded {
+                (Main::Grows(cn.flex / flex_total), (0.0, 0.0))
+            } else {
+                let size = self.measure_axis(c, horizontal, amain, across);
+                (if shrinks { Main::Shrinks } else { Main::Fixed }, size)
+            };
+            items.push(Self::flow_item(horizontal, &cn, size, n, mode));
+            modes.push(mode);
+            c = cn.next;
         }
-        let leftover = if amain.is_finite() {
-            (amain - used - gaps).max(0.0)
-        } else {
-            0.0
+        let main_area = |main: Option<f32>, cross: Option<f32>| {
+            let (w, h) = if horizontal {
+                (main, cross)
+            } else {
+                (cross, main)
+            };
+            flow::Area::fit(0.0, 0.0, w, h)
         };
-        if flex_total > 0.0 {
+        let phase_area = main_area(bounded.then_some(amain), None);
+        for pass in [Main::Shrinks, Main::Grows(0.0)] {
+            if !modes.iter().any(|m| m.same_kind(pass)) {
+                continue;
+            }
+            let slot = self.tree.flow.solve(phase_area, style, &items);
             let mut c = n.first;
+            let mut k = 0;
             while c != NIL {
-                let cn = self.tree.nodes[c as usize];
-                if cn.flex > 0.0 {
-                    let share = leftover * cn.flex / flex_total;
-                    let (cw, ch) = if horizontal {
-                        self.measure(c, share, across)
-                    } else {
-                        self.measure(c, across, share)
+                let next = self.next(c);
+                if modes[k].same_kind(pass) {
+                    let rect = self.tree.flow.rect(slot, k);
+                    let main = if horizontal { rect.w } else { rect.h };
+                    let size = self.measure_axis(c, horizontal, main, across);
+                    let cn = self.tree.nodes[c as usize];
+                    items[k] = match pass {
+                        Main::Shrinks => Self::flow_item(horizontal, &cn, size, n, Main::Fixed),
+                        _ => Self::flow_item(
+                            horizontal,
+                            &cn,
+                            if horizontal {
+                                (0.0, size.1)
+                            } else {
+                                (size.0, 0.0)
+                            },
+                            n,
+                            modes[k],
+                        ),
                     };
-                    let (_, x) = Self::main_cross(horizontal, cw, ch);
-                    cross_max = cross_max.max(x);
+                    if matches!(pass, Main::Shrinks) {
+                        modes[k] = Main::Fixed;
+                    }
                 }
-                c = cn.next;
+                k += 1;
+                c = next;
             }
         }
-        let total_main = if flex_total > 0.0 { amain } else { used + gaps };
-        let (w, h) = if horizontal {
-            (total_main, cross_max)
-        } else {
-            (cross_max, total_main)
+        let has_grow = flex_total > 0.0;
+        let area = match place {
+            Some(r) => flow::Area::from(r),
+            None => main_area(has_grow.then_some(amain), None),
         };
+        let slot = self.tree.flow.solve(area, style, &items);
+        let size = self.tree.flow.size(slot);
         if let Some(r) = place {
             let cross_len = if horizontal { r.h } else { r.w };
-            let slot = self.tree.flow.begin_entry();
-            let mut probe = self.tree.flow.take_probe(slot);
-            let mut c = n.first;
-            while c != NIL {
-                let cn = self.tree.nodes[c as usize];
-                let align = {
-                    let own = if horizontal { cn.self_y } else { cn.self_x };
-                    if own == Align::Inherit { n.cross } else { own }
-                };
-                let (cw, ch) = cn.size;
-                let nat_cross = if horizontal { ch } else { cw };
-                let fixed_cross = if horizontal { set(cn.h) } else { set(cn.w) };
-                let grows = cn.flex > 0.0 && flex_total > 0.0;
-                let main = if grows {
-                    flow::Dim::Px(0.0)
-                } else {
-                    flow::Dim::Auto
-                };
-                let cross = if fixed_cross {
-                    flow::Dim::Px(nat_cross)
-                } else {
-                    flow::Dim::Auto
-                };
-                let (width, height) = if horizontal {
-                    (main, cross)
-                } else {
-                    (cross, main)
-                };
-                probe.push(
-                    flow::Item::auto(cw, ch)
-                        .width(width)
-                        .height(height)
-                        .grow(if grows { cn.flex / flex_total } else { 0.0 })
-                        .shrink(0.0)
-                        .align_self(flow_align(align)),
-                );
-                c = cn.next;
-            }
-            let style = flow::FlexStyle::row()
-                .direction(if horizontal {
-                    flow::Direction::Row
-                } else {
-                    flow::Direction::Column
-                })
-                .gap(gap);
-            self.tree.flow.resolve(slot, r, style, probe);
             let mut c = n.first;
             let mut k = 0;
             while c != NIL {
@@ -608,8 +665,10 @@ impl<'a> Layout<'a> {
                 c = next;
             }
         }
+        self.tree.flow.give_items(items);
+        self.tree.flow.give_modes(modes);
         let _ = i;
-        (w, h)
+        size
     }
 
     fn stack(&mut self, i: u32, n: &Node, iw: f32, ih: f32, place: Option<Rect>) -> (f32, f32) {
