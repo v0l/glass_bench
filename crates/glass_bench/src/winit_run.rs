@@ -85,7 +85,11 @@ pub fn wheel_event(delta: MouseScrollDelta, mods: Mods) -> Event {
     }
 }
 
-pub fn input_event(event: &WindowEvent, pointer: &mut Point, mods: ModifiersState) -> Option<Event> {
+pub fn input_event(
+    event: &WindowEvent,
+    pointer: &mut Point,
+    mods: ModifiersState,
+) -> Option<Event> {
     match event {
         WindowEvent::CursorMoved { position, .. } => {
             *pointer = Point {
@@ -280,6 +284,10 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
 
 pub fn run<A: WindowApp>(app: A, opts: Options) -> Result<A> {
     let el = EventLoop::new().context("create the event loop")?;
+    run_on(el, app, opts)
+}
+
+pub fn run_on<A: WindowApp>(el: EventLoop<()>, app: A, opts: Options) -> Result<A> {
     el.set_control_flow(ControlFlow::Poll);
     let mut runner = Runner {
         app,

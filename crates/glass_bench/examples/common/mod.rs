@@ -1,5 +1,5 @@
 use glass_bench::core::input::{Event, KeyName};
-use glass_bench::winit_run::{self, FrameTimes, Flow, Options, WindowApp};
+use glass_bench::winit_run::{self, Flow, FrameTimes, Options, WindowApp};
 use glass_bench::{Key, Painter, Renderer};
 use winit::event::WindowEvent;
 
