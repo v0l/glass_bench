@@ -1,12 +1,7 @@
-use std::sync::Arc;
-use std::time::Instant;
-
-use glass_bench::{Gpu, Key, Painter, Renderer};
-use winit::application::ApplicationHandler;
-use winit::event::{ElementState, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::{KeyCode, PhysicalKey};
-use winit::window::{Window, WindowId};
+use glass_bench::core::input::{Event, KeyName};
+use glass_bench::winit_run::{self, FrameTimes, Flow, Options, WindowApp};
+use glass_bench::{Key, Painter, Renderer};
+use winit::event::WindowEvent;
 
 pub trait Demo {
     fn key(&mut self, key: Key);
@@ -14,99 +9,52 @@ pub trait Demo {
     fn after(&mut self, _r: &mut Renderer, _encode_ms: f32, _present_ms: f32, _total_ms: f32) {}
 }
 
-struct Live {
-    window: Arc<Window>,
-    surface: wgpu::Surface<'static>,
-    config: wgpu::SurfaceConfiguration,
-    renderer: Renderer,
-    last: Instant,
-}
+struct Adapter<D: Demo>(D);
 
-struct Runner<D: Demo> {
-    demo: D,
-    live: Option<Live>,
-}
-
-impl<D: Demo> ApplicationHandler for Runner<D> {
-    fn resumed(&mut self, el: &ActiveEventLoop) {
-        let attrs = Window::default_attributes().with_title("glass_bench");
-        let window = Arc::new(el.create_window(attrs).unwrap());
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let surface = instance.create_surface(window.clone()).unwrap();
-        let gpu = Arc::new(Gpu::with_instance(instance, Some(&surface)).unwrap());
-        let size = window.inner_size();
-        let mut config = surface
-            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
-            .unwrap();
-        config.format = config.format.remove_srgb_suffix();
-        config.view_formats = vec![];
-        surface.configure(&gpu.device, &config);
-        let renderer = Renderer::new(gpu).unwrap();
-        self.live = Some(Live {
-            window,
-            surface,
-            config,
-            renderer,
-            last: Instant::now(),
-        });
+impl<D: Demo> WindowApp for Adapter<D> {
+    fn event(&mut self, event: &WindowEvent) -> Flow {
+        match event {
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == winit::event::ElementState::Pressed
+                    && event.logical_key
+                        == winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape) =>
+            {
+                Flow::Exit
+            }
+            _ => Flow::Continue,
+        }
     }
 
-    fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        let Some(l) = self.live.as_mut() else { return };
-        match event {
-            WindowEvent::CloseRequested => el.exit(),
-            WindowEvent::Resized(s) => {
-                l.config.width = s.width.max(1);
-                l.config.height = s.height.max(1);
-                l.surface.configure(&l.renderer.gpu.device, &l.config);
-            }
-            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-                match event.physical_key {
-                    PhysicalKey::Code(KeyCode::Escape) => el.exit(),
-                    PhysicalKey::Code(KeyCode::ArrowLeft) => self.demo.key(Key::Left),
-                    PhysicalKey::Code(KeyCode::ArrowRight) => self.demo.key(Key::Right),
-                    PhysicalKey::Code(KeyCode::ArrowUp) => self.demo.key(Key::Up),
-                    PhysicalKey::Code(KeyCode::ArrowDown) => self.demo.key(Key::Down),
-                    PhysicalKey::Code(KeyCode::Enter) => self.demo.key(Key::Select),
-                    _ => {}
-                }
-            }
-            WindowEvent::RedrawRequested => {
-                let frame_start = Instant::now();
-                let dt = l.last.elapsed().as_secs_f32().min(0.1);
-                l.last = Instant::now();
-                let p = self.demo.frame(
-                    &mut l.renderer,
-                    dt,
-                    l.config.width as f32,
-                    l.config.height as f32,
-                );
-                let encode_start = Instant::now();
-                let mut present_ms = 0.0;
-                if let wgpu::CurrentSurfaceTexture::Success(f)
-                | wgpu::CurrentSurfaceTexture::Suboptimal(f) = l.surface.get_current_texture()
-                {
-                    let view = f.texture.create_view(&Default::default());
-                    l.renderer
-                        .render_to(&p, Some((&view, l.config.format)))
-                        .unwrap();
-                    let present_start = Instant::now();
-                    l.renderer.gpu.queue.present(f);
-                    present_ms = present_start.elapsed().as_secs_f32() * 1000.0;
-                }
-                let encode_ms = encode_start.elapsed().as_secs_f32() * 1000.0 - present_ms;
-                let total_ms = frame_start.elapsed().as_secs_f32() * 1000.0;
-                self.demo
-                    .after(&mut l.renderer, encode_ms, present_ms, total_ms);
-                l.window.request_redraw();
-            }
+    fn input(&mut self, event: Event) {
+        let Event::Key {
+            key, down: true, ..
+        } = event
+        else {
+            return;
+        };
+        match key {
+            KeyName::Left => self.0.key(Key::Left),
+            KeyName::Right => self.0.key(Key::Right),
+            KeyName::Up => self.0.key(Key::Up),
+            KeyName::Down => self.0.key(Key::Down),
+            KeyName::Enter => self.0.key(Key::Select),
             _ => {}
         }
+    }
+
+    fn frame(&mut self, r: &mut Renderer, dt: f32, w: f32, h: f32) -> Painter {
+        self.0.frame(r, dt, w, h)
+    }
+
+    fn after(&mut self, r: &mut Renderer, t: FrameTimes) {
+        self.0.after(r, t.encode_ms, t.present_ms, t.total_ms);
     }
 }
 
 pub fn run_window(demo: impl Demo) {
-    let el = EventLoop::new().unwrap();
-    el.set_control_flow(ControlFlow::Poll);
-    el.run_app(&mut Runner { demo, live: None }).unwrap();
+    let opts = Options {
+        title: "glass_bench".to_string(),
+        ..Options::default()
+    };
+    winit_run::run(Adapter(demo), opts).unwrap();
 }

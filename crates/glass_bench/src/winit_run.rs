@@ -1,0 +1,342 @@
+use std::sync::Arc;
+use std::time::Instant;
+
+use anyhow::{Context, Result};
+use glass_bench_core::input::{Button, Event, KeyName, Mods, Point, TouchPhase};
+use glass_bench_render::{Gpu, Painter, Renderer};
+use winit::application::ApplicationHandler;
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::ModifiersState;
+use winit::window::{Window, WindowId};
+
+use crate::winit_keys::{key_name_physical, mods_of};
+
+#[derive(Clone, Debug, Default)]
+pub struct Options {
+    pub title: String,
+    pub size: Option<(u32, u32)>,
+    pub software: bool,
+    pub max_frames: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flow {
+    Continue,
+    Exit,
+}
+
+pub struct Ready<'a> {
+    pub window: &'a Window,
+    pub gpu: &'a Gpu,
+    pub format: wgpu::TextureFormat,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FrameTimes {
+    pub encode_ms: f32,
+    pub present_ms: f32,
+    pub total_ms: f32,
+}
+
+pub trait WindowApp {
+    fn ready(&mut self, _ready: &Ready) {}
+    fn resized(&mut self, _width: u32, _height: u32, _scale_factor: f64) {}
+    fn event(&mut self, _event: &WindowEvent) -> Flow {
+        Flow::Continue
+    }
+    fn input(&mut self, _event: Event) {}
+    fn frame(&mut self, r: &mut Renderer, dt: f32, width: f32, height: f32) -> Painter;
+    fn after(&mut self, _r: &mut Renderer, _times: FrameTimes) {}
+}
+
+pub fn button_of(b: MouseButton) -> Option<Button> {
+    match b {
+        MouseButton::Left => Some(Button::Left),
+        MouseButton::Right => Some(Button::Right),
+        MouseButton::Middle => Some(Button::Middle),
+        MouseButton::Back => Some(Button::Back),
+        MouseButton::Forward => Some(Button::Forward),
+        MouseButton::Other(_) => None,
+    }
+}
+
+pub fn touch_phase_of(p: winit::event::TouchPhase) -> TouchPhase {
+    match p {
+        winit::event::TouchPhase::Started => TouchPhase::Started,
+        winit::event::TouchPhase::Moved => TouchPhase::Moved,
+        winit::event::TouchPhase::Ended => TouchPhase::Ended,
+        winit::event::TouchPhase::Cancelled => TouchPhase::Cancelled,
+    }
+}
+
+pub fn wheel_event(delta: MouseScrollDelta, mods: Mods) -> Event {
+    let (dx, dy, lines) = match delta {
+        MouseScrollDelta::LineDelta(x, y) => (-x, -y, true),
+        MouseScrollDelta::PixelDelta(p) => (-p.x as f32, -p.y as f32, false),
+    };
+    Event::Wheel {
+        dx,
+        dy,
+        lines,
+        mods,
+    }
+}
+
+pub fn input_event(event: &WindowEvent, pointer: &mut Point, mods: ModifiersState) -> Option<Event> {
+    match event {
+        WindowEvent::CursorMoved { position, .. } => {
+            *pointer = Point {
+                x: position.x as f32,
+                y: position.y as f32,
+            };
+            Some(Event::PointerMoved(*pointer))
+        }
+        WindowEvent::CursorLeft { .. } => Some(Event::PointerLeft),
+        WindowEvent::MouseInput { state, button, .. } => Some(Event::PointerButton {
+            button: button_of(*button)?,
+            down: *state == ElementState::Pressed,
+        }),
+        WindowEvent::MouseWheel { delta, .. } => Some(wheel_event(*delta, mods_of(mods))),
+        WindowEvent::Touch(t) => Some(Event::Touch {
+            id: t.id,
+            phase: touch_phase_of(t.phase),
+            at: Point {
+                x: t.location.x as f32,
+                y: t.location.y as f32,
+            },
+        }),
+        WindowEvent::KeyboardInput { event, .. } => {
+            let key = key_name_physical(&event.logical_key, &event.physical_key);
+            (key != KeyName::Other).then(|| Event::Key {
+                key,
+                down: event.state == ElementState::Pressed,
+                mods: mods_of(mods),
+                repeat: event.repeat,
+            })
+        }
+        _ => None,
+    }
+}
+
+struct Live {
+    window: Arc<Window>,
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    renderer: Renderer,
+    last: Instant,
+    pointer: Point,
+    mods: ModifiersState,
+    drawn: u32,
+}
+
+struct Runner<A: WindowApp> {
+    app: A,
+    opts: Options,
+    live: Option<Live>,
+    error: Option<anyhow::Error>,
+}
+
+impl<A: WindowApp> Runner<A> {
+    fn start(&mut self, el: &ActiveEventLoop) -> Result<Live> {
+        let mut attrs = Window::default_attributes().with_title(self.opts.title.as_str());
+        if let Some((w, h)) = self.opts.size {
+            attrs = attrs.with_inner_size(winit::dpi::PhysicalSize::new(w, h));
+        }
+        let window = Arc::new(el.create_window(attrs).context("create the window")?);
+        let (gpu, surface) = if self.opts.software {
+            let gpu = Gpu::software()?;
+            let surface = gpu
+                .instance
+                .create_surface(window.clone())
+                .context("create the surface")?;
+            (gpu, surface)
+        } else {
+            let instance =
+                wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+            let surface = instance
+                .create_surface(window.clone())
+                .context("create the surface")?;
+            (Gpu::with_instance(instance, Some(&surface))?, surface)
+        };
+        let gpu = Arc::new(gpu);
+        let size = window.inner_size();
+        let mut config = surface
+            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
+            .context("the adapter cannot present to this surface")?;
+        config.format = config.format.remove_srgb_suffix();
+        config.view_formats = vec![];
+        surface.configure(&gpu.device, &config);
+        self.app.ready(&Ready {
+            window: &window,
+            gpu: &gpu,
+            format: config.format,
+            width: config.width,
+            height: config.height,
+        });
+        let renderer = Renderer::new(gpu)?;
+        Ok(Live {
+            window,
+            surface,
+            config,
+            renderer,
+            last: Instant::now(),
+            pointer: Point { x: 0.0, y: 0.0 },
+            mods: ModifiersState::empty(),
+            drawn: 0,
+        })
+    }
+}
+
+impl<A: WindowApp> ApplicationHandler for Runner<A> {
+    fn resumed(&mut self, el: &ActiveEventLoop) {
+        if self.live.is_some() {
+            return;
+        }
+        match self.start(el) {
+            Ok(live) => {
+                live.window.request_redraw();
+                self.live = Some(live);
+            }
+            Err(e) => {
+                self.error = Some(e);
+                el.exit();
+            }
+        }
+    }
+
+    fn suspended(&mut self, _: &ActiveEventLoop) {
+        self.live = None;
+    }
+
+    fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        let Some(l) = self.live.as_mut() else { return };
+        if self.app.event(&event) == Flow::Exit {
+            el.exit();
+            return;
+        }
+        match &event {
+            WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::Resized(s) => {
+                l.config.width = s.width.max(1);
+                l.config.height = s.height.max(1);
+                l.surface.configure(&l.renderer.gpu.device, &l.config);
+                self.app
+                    .resized(l.config.width, l.config.height, l.window.scale_factor());
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                self.app
+                    .resized(l.config.width, l.config.height, *scale_factor);
+            }
+            WindowEvent::ModifiersChanged(m) => l.mods = m.state(),
+            WindowEvent::RedrawRequested => {
+                let frame_start = Instant::now();
+                let dt = l.last.elapsed().as_secs_f32().min(0.1);
+                l.last = Instant::now();
+                let p = self.app.frame(
+                    &mut l.renderer,
+                    dt,
+                    l.config.width as f32,
+                    l.config.height as f32,
+                );
+                let encode_start = Instant::now();
+                let mut present_ms = 0.0;
+                if let wgpu::CurrentSurfaceTexture::Success(f)
+                | wgpu::CurrentSurfaceTexture::Suboptimal(f) = l.surface.get_current_texture()
+                {
+                    let view = f.texture.create_view(&Default::default());
+                    if let Err(e) = l.renderer.render_to(&p, Some((&view, l.config.format))) {
+                        self.error = Some(e);
+                        el.exit();
+                        return;
+                    }
+                    let present_start = Instant::now();
+                    l.renderer.gpu.queue.present(f);
+                    present_ms = present_start.elapsed().as_secs_f32() * 1000.0;
+                }
+                l.drawn += 1;
+                let times = FrameTimes {
+                    encode_ms: encode_start.elapsed().as_secs_f32() * 1000.0 - present_ms,
+                    present_ms,
+                    total_ms: frame_start.elapsed().as_secs_f32() * 1000.0,
+                };
+                self.app.after(&mut l.renderer, times);
+                if self.opts.max_frames.is_some_and(|m| l.drawn >= m) {
+                    el.exit();
+                    return;
+                }
+                l.window.request_redraw();
+            }
+            other => {
+                if let Some(e) = input_event(other, &mut l.pointer, l.mods) {
+                    self.app.input(e);
+                }
+            }
+        }
+    }
+}
+
+pub fn run<A: WindowApp>(app: A, opts: Options) -> Result<A> {
+    let el = EventLoop::new().context("create the event loop")?;
+    el.set_control_flow(ControlFlow::Poll);
+    let mut runner = Runner {
+        app,
+        opts,
+        live: None,
+        error: None,
+    };
+    el.run_app(&mut runner).context("run the event loop")?;
+    match runner.error {
+        Some(e) => Err(e),
+        None => Ok(runner.app),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mouse_buttons_map_and_unknown_ones_are_dropped() {
+        assert_eq!(button_of(MouseButton::Left), Some(Button::Left));
+        assert_eq!(button_of(MouseButton::Back), Some(Button::Back));
+        assert_eq!(button_of(MouseButton::Other(9)), None);
+    }
+
+    #[test]
+    fn wheel_lines_and_pixels_flip_sign_and_keep_the_unit() {
+        let mods = Mods::default();
+        assert_eq!(
+            wheel_event(MouseScrollDelta::LineDelta(0.0, 2.0), mods),
+            Event::Wheel {
+                dx: 0.0,
+                dy: -2.0,
+                lines: true,
+                mods
+            }
+        );
+        let px = winit::dpi::PhysicalPosition::new(0.0, 30.0);
+        assert!(matches!(
+            wheel_event(MouseScrollDelta::PixelDelta(px), mods),
+            Event::Wheel {
+                lines: false,
+                dy,
+                ..
+            } if dy == -30.0
+        ));
+    }
+
+    #[test]
+    fn touch_phases_map_one_to_one() {
+        assert_eq!(
+            touch_phase_of(winit::event::TouchPhase::Cancelled),
+            TouchPhase::Cancelled
+        );
+        assert_eq!(
+            touch_phase_of(winit::event::TouchPhase::Started),
+            TouchPhase::Started
+        );
+    }
+}
