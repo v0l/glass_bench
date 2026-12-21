@@ -26,7 +26,7 @@ r.render(&p)?;
 
 ## Examples
 
-`cargo run --example gallery -- out` renders every component in both themes headless. `cargo run --example gallery -- --window` and `cargo run --example hello` open a window.
+`winit_run` passes the window safe area in dp as `Ready::safe_dp` and `WindowApp::safe_area` (zero where the platform reports none); `cargo run --example safe_area` shows it. `cargo run --example gallery -- out` renders every component in both themes headless. `cargo run --example gallery -- --window` and `cargo run --example hello` open a window.
 
 ## Licence
 
