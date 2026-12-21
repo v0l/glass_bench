@@ -1,4 +1,5 @@
 use glass_bench_core::Rect;
+use glass_bench_core::flow;
 use glass_bench_core::prelude::*;
 use glass_bench_paint::TextMeasurer;
 use glass_bench_ui::Theme;
@@ -172,6 +173,69 @@ impl Offsets for () {
     }
 }
 
+#[derive(Default)]
+struct FlowEntry {
+    valid: bool,
+    area: Rect,
+    style: Option<flow::FlexStyle>,
+    key: Vec<flow::Item>,
+    probe: Vec<flow::Item>,
+    rects: Vec<Rect>,
+}
+
+#[derive(Default)]
+pub struct FlowCache {
+    entries: Vec<FlowEntry>,
+    cursor: usize,
+    pub solved: u32,
+    pub reused: u32,
+}
+
+impl FlowCache {
+    pub fn rewind(&mut self) {
+        self.cursor = 0;
+    }
+
+    pub fn begin_entry(&mut self) -> usize {
+        if self.cursor == self.entries.len() {
+            self.entries.push(FlowEntry::default());
+        }
+        self.cursor += 1;
+        self.cursor - 1
+    }
+
+    pub fn take_probe(&mut self, slot: usize) -> Vec<flow::Item> {
+        let mut v = core::mem::take(&mut self.entries[slot].probe);
+        v.clear();
+        v
+    }
+
+    pub fn resolve(
+        &mut self,
+        slot: usize,
+        area: Rect,
+        style: flow::FlexStyle,
+        probe: Vec<flow::Item>,
+    ) {
+        let e = &mut self.entries[slot];
+        if e.valid && e.area == area && e.style == Some(style) && e.key == probe {
+            e.probe = probe;
+            self.reused += 1;
+            return;
+        }
+        e.probe = core::mem::replace(&mut e.key, probe);
+        e.rects = flow::flex(area, &style, &e.key);
+        e.area = area;
+        e.style = Some(style);
+        e.valid = true;
+        self.solved += 1;
+    }
+
+    pub fn rect(&self, slot: usize, k: usize) -> Rect {
+        self.entries[slot].rects[k]
+    }
+}
+
 pub struct Layout<'a> {
     pub tree: &'a mut Tree,
     pub m: &'a Metrics,
@@ -201,6 +265,7 @@ impl<'a> Layout<'a> {
         if self.tree.nodes.is_empty() {
             return;
         }
+        self.tree.flow.rewind();
         let inset = self.tree.inset;
         let (w, h) = (self.tree.width, self.tree.height);
         let rw = (w - inset[0] - inset[2]).max(0.0);
@@ -481,9 +546,9 @@ impl<'a> Layout<'a> {
             (cross_max, total_main)
         };
         if let Some(r) = place {
-            let mut pos = if horizontal { r.x } else { r.y };
             let cross_len = if horizontal { r.h } else { r.w };
-            let cross0 = if horizontal { r.y } else { r.x };
+            let slot = self.tree.flow.begin_entry();
+            let mut probe = self.tree.flow.take_probe(slot);
             let mut c = n.first;
             while c != NIL {
                 let cn = self.tree.nodes[c as usize];
@@ -503,27 +568,43 @@ impl<'a> Layout<'a> {
                     self.measure(c, cross_len, main_len)
                 };
                 let nat_cross = if horizontal { ch } else { cw };
-                let (len_cross, off) = match align {
-                    Align::Stretch | Align::Inherit => (cross_len, 0.0),
-                    Align::Start => (nat_cross, 0.0),
-                    Align::Center => (nat_cross, (cross_len - nat_cross) * 0.5),
-                    Align::End => (nat_cross, cross_len - nat_cross),
-                };
                 let fixed_cross = if horizontal { set(cn.h) } else { set(cn.w) };
-                let len_cross = if fixed_cross { nat_cross } else { len_cross };
-                let off = if fixed_cross && matches!(align, Align::Stretch | Align::Inherit) {
-                    0.0
+                let main = flow::Dim::Px(main_len);
+                let cross = if fixed_cross {
+                    flow::Dim::Px(nat_cross)
                 } else {
-                    off
+                    flow::Dim::Auto
                 };
-                let rect = if horizontal {
-                    Rect::new(pos, cross0 + off, main_len, len_cross)
+                let (width, height) = if horizontal {
+                    (main, cross)
                 } else {
-                    Rect::new(cross0 + off, pos, len_cross, main_len)
+                    (cross, main)
                 };
-                self.place(c, rect);
-                pos += main_len + gap;
+                probe.push(
+                    flow::Item::auto(cw, ch)
+                        .width(width)
+                        .height(height)
+                        .shrink(0.0)
+                        .align_self(flow_align(align)),
+                );
                 c = cn.next;
+            }
+            let style = flow::FlexStyle::row()
+                .direction(if horizontal {
+                    flow::Direction::Row
+                } else {
+                    flow::Direction::Column
+                })
+                .gap(gap);
+            self.tree.flow.resolve(slot, r, style, probe);
+            let mut c = n.first;
+            let mut k = 0;
+            while c != NIL {
+                let rect = self.tree.flow.rect(slot, k);
+                let next = self.next(c);
+                self.place(c, rect);
+                k += 1;
+                c = next;
             }
         }
         let _ = i;
@@ -715,6 +796,15 @@ impl<'a> Layout<'a> {
             }
             _ => {}
         }
+    }
+}
+
+fn flow_align(a: Align) -> flow::Align {
+    match a {
+        Align::Start => flow::Align::Start,
+        Align::Center => flow::Align::Center,
+        Align::End => flow::Align::End,
+        Align::Stretch | Align::Inherit => flow::Align::Stretch,
     }
 }
 
