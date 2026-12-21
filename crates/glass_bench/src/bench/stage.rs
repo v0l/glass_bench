@@ -1,13 +1,14 @@
 use glass_bench_core::focus::{FocusGrid, Key, RowSpec};
 use glass_bench_core::input::{Command, Point};
-use glass_bench_core::{Color, Rect, Scale};
+use glass_bench_core::{Color, Rect, Scale, flow};
 use glass_bench_render::{Painter, Renderer, TextStyle};
 use glass_bench_ui::{
     CardArt, CardLook, ColumnWidth, FocusAnim, ListMetrics, ListView, Overflow, ScrollState,
-    Segment, SegmentWidth, SegmentedConfig, SegmentedState, Skin, SliderSpec, SliderState,
-    StepperState, Theme, blur_ramp, button, card, column_rects, glass, layout_segments, list_view,
-    measure_segments, message, pill, segmented_control, skeleton_row, slider, slider_layout,
-    stepper, stepper_layout, tab_bar, toast,
+    Segment, SegmentWidth, SegmentedConfig, SegmentedState, Skin, SliderLayout, SliderSpec,
+    SliderState, SliderTokens, StepperLayout, StepperState, Theme, blur_ramp, button, card,
+    column_rects, glass, layout_segments, list_view, measure_segments, message, pill,
+    segmented_control, skeleton_row, slider, slider_layout, stepper, stepper_layout, tab_bar,
+    toast,
 };
 
 use super::cli::ScenarioKind;
@@ -87,17 +88,28 @@ fn grid_cells(n: usize, area: Rect) -> Vec<Rect> {
     }
     let cols = ((n as f32 * area.w / area.h.max(1.0)).sqrt().ceil() as usize).max(1);
     let rows = n.div_ceil(cols);
-    let (cw, ch) = (area.w / cols as f32, area.h / rows as f32);
-    (0..n)
-        .map(|i| {
-            Rect::new(
-                area.x + (i % cols) as f32 * cw,
-                area.y + (i / cols) as f32 * ch,
-                cw,
-                ch,
-            )
-        })
-        .collect()
+    let style = flow::GridStyle::new(flow::repeat(cols, flow::Track::MinFr(0.0, 1.0)))
+        .rows(flow::repeat(rows, flow::Track::MinFr(0.0, 1.0)));
+    let cells = vec![flow::GridItem::new(flow::Item::auto(0.0, 0.0), flow::Placement::auto()); n];
+    flow::grid(area, &style, &cells)
+}
+
+#[derive(Default)]
+struct Cells(flow::Memo<(usize, Rect), Vec<Rect>>);
+
+impl Cells {
+    fn get(&mut self, n: usize, area: Rect) -> &[Rect] {
+        self.0.get((n, area), |&(n, area)| grid_cells(n, area))
+    }
+}
+
+fn control_column(t: &SliderTokens) -> (SliderLayout, StepperLayout) {
+    let rows = flow::flex(
+        Rect::new(60.0, 400.0, 900.0, 136.0),
+        &flow::FlexStyle::column().gap(24.0),
+        &[flow::Item::auto(0.0, 56.0), flow::Item::auto(0.0, 56.0)],
+    );
+    (slider_layout(t, rows[0]), stepper_layout(t, rows[1]))
 }
 
 struct Widgets {
@@ -108,6 +120,8 @@ struct Widgets {
     seg: SegmentedState,
     tab: usize,
     toast: f32,
+    controls: flow::Memo<SliderTokens, (SliderLayout, StepperLayout)>,
+    cards: flow::Memo<f32, Vec<Rect>>,
 }
 
 impl Widgets {
@@ -124,6 +138,8 @@ impl Widgets {
             seg: SegmentedState::new(theme, 6, 0),
             tab: 1,
             toast: 0.0,
+            controls: flow::Memo::default(),
+            cards: flow::Memo::default(),
         }
     }
 
@@ -144,8 +160,7 @@ impl Widgets {
             self.anim.sync(&self.grid, false);
             let f = self.grid.focus();
             self.seg.sync_focus((f.row == 2).then_some(f.col));
-            let l = slider_layout(&theme.slider, Rect::new(60.0, 400.0, 900.0, 56.0));
-            let sl = stepper_layout(&theme.slider, Rect::new(60.0, 480.0, 900.0, 56.0));
+            let (l, sl) = *self.controls.get(theme.slider, control_column);
             let dir = if n % 4 < 2 { Key::Right } else { Key::Left };
             self.slider.apply(&Command::Key(dir, true), &l);
             self.stepper.apply(&Command::Key(dir, true), &sl);
@@ -229,9 +244,8 @@ impl Widgets {
         );
         self.seg.fit(&l);
         segmented_control(&mut p, skin, &segs, &l, &self.seg);
-        let sl = slider_layout(&th.slider, Rect::new(60.0, 400.0, 900.0, 56.0));
+        let (sl, st) = *self.controls.get(th.slider, control_column);
         slider(&mut p, skin, &sl, &self.slider, 1.0, "Volume");
-        let st = stepper_layout(&th.slider, Rect::new(60.0, 480.0, 900.0, 56.0));
         stepper(&mut p, skin, &st, &self.stepper, 0.0, "Size");
         let mut ty = 580.0;
         let samples = [
@@ -252,13 +266,16 @@ impl Widgets {
             );
             ty += size * 1.3;
         }
-        for i in 0..4 {
-            let rect = Rect::new(
-                dw * 0.55 + (i % 2) as f32 * 270.0,
-                580.0 + (i / 2) as f32 * 190.0,
-                250.0,
-                150.0,
-            );
+        let cards = self.cards.get(dw, |&dw| {
+            flow::grid(
+                Rect::new(dw * 0.55, 580.0, 520.0, 340.0),
+                &flow::GridStyle::new(flow::repeat(2, flow::Track::Px(250.0)))
+                    .rows(flow::repeat(2, flow::Track::Px(150.0)))
+                    .gap(20.0, 40.0),
+                &[flow::GridItem::new(flow::Item::auto(0.0, 0.0), flow::Placement::auto()); 4],
+            )
+        });
+        for (i, &rect) in cards.iter().enumerate() {
             let art = CardArt {
                 title: "Sample card",
                 from: hue(i, 0.3),
@@ -585,6 +602,7 @@ struct Tabs {
     fade: glass_bench_core::motion::Crossfade,
     saved: [usize; 5],
     switches: u64,
+    cells: flow::Memo<f32, Vec<Rect>>,
 }
 
 impl Tabs {
@@ -598,6 +616,7 @@ impl Tabs {
             fade,
             saved: [0; 5],
             switches: 0,
+            cells: flow::Memo::default(),
         }
     }
 
@@ -632,7 +651,7 @@ impl Tabs {
     }
 
     fn page_cards(
-        &self,
+        &mut self,
         r: &mut Renderer,
         p: &mut Painter,
         skin: &Skin,
@@ -641,16 +660,25 @@ impl Tabs {
         clock: f32,
     ) {
         p.push_alpha(alpha);
+        let cells = self.cells.get(dw, |&dw| {
+            flow::grid(
+                Rect::new(60.0, 180.0, dw - 120.0, 740.0),
+                &flow::GridStyle::new(flow::repeat(8, flow::Track::MinFr(0.0, 1.0)))
+                    .rows(flow::repeat(3, flow::Track::Px(220.0)))
+                    .gap(0.0, 40.0),
+                &[flow::GridItem::new(
+                    flow::Item::auto(0.0, 0.0).margin(flow::Edges {
+                        right: 12.0,
+                        ..flow::Edges::all(0.0)
+                    }),
+                    flow::Placement::auto(),
+                ); 24],
+            )
+        });
         for row in 0..3 {
             for col in 0..8 {
                 let i = page * 100 + row * 8 + col;
-                let w = (dw - 120.0) / 8.0 - 12.0;
-                let rect = Rect::new(
-                    60.0 + col as f32 * (w + 12.0),
-                    180.0 + row as f32 * 260.0,
-                    w,
-                    220.0,
-                );
+                let rect = cells[row * 8 + col];
                 let art = CardArt {
                     title: "Item",
                     from: hue(i, page as f32),
@@ -683,7 +711,7 @@ impl Tabs {
     }
 
     fn paint(
-        &self,
+        &mut self,
         r: &mut Renderer,
         skin: &Skin,
         dw: f32,
@@ -796,6 +824,7 @@ pub struct Stage {
     scroll: Option<Scroll>,
     tabs: Tabs,
     pub pool: ImagePool,
+    cells: [Cells; 4],
 }
 
 impl Stage {
@@ -818,6 +847,7 @@ impl Stage {
             scroll: None,
             tabs: Tabs::new(&theme),
             pool: ImagePool::new(),
+            cells: Default::default(),
         }
     }
 
@@ -926,7 +956,7 @@ impl Stage {
         backdrop(&mut p, &skin, w, h);
         let live = self.pool.live().to_vec();
         let top = Rect::new(8.0, 8.0, w - 16.0, h * 0.55);
-        for (cell, (tex, size)) in grid_cells(live.len(), top).into_iter().zip(&live) {
+        for (cell, (tex, size)) in self.cells[0].get(live.len(), top).iter().zip(&live) {
             p.image_cover(
                 *tex,
                 (*size, *size),
@@ -964,7 +994,7 @@ impl Stage {
         let mut p = Painter::new(w, h);
         backdrop(&mut p, &skin, w, h);
         let area = Rect::new(0.0, 0.0, w, h);
-        for (i, c) in grid_cells(load.quads, area).into_iter().enumerate() {
+        for (i, c) in self.cells[1].get(load.quads, area).iter().enumerate() {
             let wob = (clock * 2.0 + i as f32 * 0.37).sin() * 0.1 + 0.8;
             p.fill(
                 c.inflate(-c.w * (1.0 - wob) * 0.5 - 1.0),
@@ -973,8 +1003,9 @@ impl Stage {
             );
         }
         let live = self.pool.live().to_vec();
-        for (c, (tex, size)) in grid_cells(live.len(), Rect::new(0.0, h * 0.5, w, h * 0.5))
-            .into_iter()
+        for (c, (tex, size)) in self.cells[2]
+            .get(live.len(), Rect::new(0.0, h * 0.5, w, h * 0.5))
+            .iter()
             .zip(&live)
         {
             p.image_cover(
@@ -999,7 +1030,7 @@ impl Stage {
             glass(&mut p, &skin, rect, 18.0 * u, 0.2);
         }
         let runs = load.glyphs / 8;
-        for (i, c) in grid_cells(runs, area).into_iter().enumerate() {
+        for (i, c) in self.cells[3].get(runs, area).iter().enumerate() {
             p.text(
                 c.x,
                 c.y,
@@ -1019,3 +1050,46 @@ impl Stage {
 }
 
 use std::ops::Range;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn near(a: Rect, b: Rect) -> bool {
+        (a.x - b.x).abs() < 1e-3
+            && (a.y - b.y).abs() < 1e-3
+            && (a.w - b.w).abs() < 1e-3
+            && (a.h - b.h).abs() < 1e-3
+    }
+
+    #[test]
+    fn grid_cells_split_the_area_evenly_in_reading_order() {
+        let area = Rect::new(8.0, 8.0, 1264.0, 396.0);
+        for n in [1, 5, 24, 77] {
+            let cells = grid_cells(n, area);
+            let cols = ((n as f32 * area.w / area.h).sqrt().ceil() as usize).max(1);
+            let rows = n.div_ceil(cols);
+            let (cw, ch) = (area.w / cols as f32, area.h / rows as f32);
+            for (i, c) in cells.iter().enumerate() {
+                let want = Rect::new(
+                    area.x + (i % cols) as f32 * cw,
+                    area.y + (i / cols) as f32 * ch,
+                    cw,
+                    ch,
+                );
+                assert!(near(*c, want), "{n} {i} {c:?} != {want:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn control_column_keeps_the_slider_above_the_stepper() {
+        let t = Theme::cinema().slider;
+        let (s, st) = control_column(&t);
+        assert!(near(
+            s.hit,
+            slider_layout(&t, Rect::new(60.0, 400.0, 900.0, 56.0)).hit
+        ));
+        assert_eq!(st, stepper_layout(&t, Rect::new(60.0, 480.0, 900.0, 56.0)));
+    }
+}

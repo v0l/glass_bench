@@ -1,3 +1,4 @@
+use glass_bench_core::flow::{Align, Dim, Edges, FlexStyle, Item, Justify, flex};
 use glass_bench_core::prelude::*;
 use glass_bench_core::{Rect, Scale};
 use glass_bench_paint::{Painter, QualityProfile, TextStyle};
@@ -45,10 +46,13 @@ impl PlanPlacement {
 
 pub fn touch_target(rect: Rect, scale: &Scale) -> Rect {
     let min = scale.dp(scale.min_touch());
-    let w = rect.w.max(min);
-    let h = rect.h.max(min);
-    let (cx, cy) = rect.center();
-    Rect::new(cx - w * 0.5, cy - h * 0.5, w, h)
+    flex(
+        rect,
+        &FlexStyle::column()
+            .justify(Justify::Center)
+            .align_items(Align::Center),
+        &[Item::sized(rect.w.max(min), rect.h.max(min)).shrink(0.0)],
+    )[0]
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -100,32 +104,30 @@ pub fn room_tile_layout(
     let hero_h = th.type_scale.display * t.hero_scale * lh;
     let line_h = th.type_scale.hint * t.line_scale * lh;
     let pad = t.pad.min(((hit.h - name_h) * 0.5).max(0.0));
-    let inner = Rect::new(
-        hit.x + pad,
-        hit.y + pad,
-        (hit.w - pad * 2.0).max(0.0),
-        (hit.h - pad * 2.0).max(0.0),
-    );
-    let name = Rect::new(inner.x, inner.y, inner.w, name_h.min(inner.h));
-    let mut y = name.bottom();
-    let hero = if !spec.hero.is_empty() && y + t.gap * 0.5 + hero_h <= inner.bottom() {
-        let r = Rect::new(inner.x, y + t.gap * 0.5, inner.w, hero_h);
-        y = r.bottom();
-        Some(r)
-    } else {
-        None
+    let inner = flex(
+        hit,
+        &FlexStyle::column(),
+        &[Item::auto(0.0, 0.0).grow(1.0).margin(Edges::all(pad))],
+    )[0];
+    let step = Edges {
+        top: t.gap * 0.5,
+        ..Edges::all(0.0)
     };
-    let mut lines = Vec::new();
-    if hero.is_some() {
-        for _ in spec.lines {
-            let top = y + t.gap * 0.5;
-            if top + line_h > inner.bottom() {
-                break;
-            }
-            lines.push(Rect::new(inner.x, top, inner.w, line_h));
-            y = top + line_h;
-        }
+    let row = |h: f32| Item::auto(0.0, h).height(Dim::Px(h)).shrink(0.0);
+    let mut items = vec![row(name_h).max(f32::INFINITY, inner.h)];
+    if !spec.hero.is_empty() {
+        items.push(row(hero_h).margin(step));
+        items.extend(spec.lines.iter().map(|_| row(line_h).margin(step)));
     }
+    let placed = flex(inner, &FlexStyle::column(), &items);
+    let fits = |r: &&Rect| r.bottom() <= inner.bottom();
+    let name = placed[0];
+    let hero = placed.get(1).filter(fits).copied();
+    let lines: Vec<Rect> = if hero.is_some() {
+        placed[2..].iter().take_while(fits).copied().collect()
+    } else {
+        Vec::new()
+    };
     RoomTileLayout {
         hit,
         tile: hit,

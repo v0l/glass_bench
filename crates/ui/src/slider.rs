@@ -1,4 +1,5 @@
 use glass_bench_core::Rect;
+use glass_bench_core::flow::{Align, Dim, Edges, FlexStyle, Item, Justify, flex};
 use glass_bench_core::focus::{InputConfig, Jump, Key};
 use glass_bench_core::input::{Command, LINE_PX};
 use glass_bench_core::motion::{Spring, SpringConfig, time};
@@ -208,25 +209,37 @@ impl SliderLayout {
     }
 }
 
-fn centered_hit(t: &SliderTokens, area: Rect, content_h: f32) -> Rect {
-    let h = area.h.max(t.min_height).max(content_h);
-    let cy = area.y + area.h * 0.5;
-    Rect::new(area.x, cy - h * 0.5, area.w, h)
+fn centered(area: Rect, item: Item) -> Rect {
+    flex(area, &FlexStyle::column().justify(Justify::Center), &[item])[0]
 }
 
 pub fn slider_layout(t: &SliderTokens, area: Rect) -> SliderLayout {
     let ring_r = t.thumb_d * 0.5 + t.ring_grow;
-    let hit = centered_hit(t, area, ring_r * 2.0);
-    let label = Rect::new(hit.right() - t.label_w, hit.y, t.label_w, hit.h);
-    let x0 = hit.x + ring_r;
-    let x1 = (label.x - t.gap - ring_r).max(x0 + 1.0);
-    let cy = hit.y + hit.h * 0.5;
+    let h = area.h.max(t.min_height).max(ring_r * 2.0);
+    let hit = centered(area, Item::auto(0.0, h).height(Dim::Px(h)).shrink(0.0));
+    let row = flex(
+        hit,
+        &FlexStyle::row().align_items(Align::Center),
+        &[
+            Item::auto(0.0, t.track_h)
+                .height(Dim::Px(t.track_h))
+                .grow(1.0)
+                .min(1.0, 0.0)
+                .margin(Edges {
+                    left: ring_r,
+                    right: ring_r + t.gap,
+                    ..Edges::all(0.0)
+                }),
+            Item::sized(t.label_w, hit.h).shrink(0.0),
+        ],
+    );
+    let (track, label) = (row[0], row[1]);
     SliderLayout {
         hit,
-        track: Rect::new(x0, cy - t.track_h * 0.5, x1 - x0, t.track_h),
+        track,
         label,
-        x0,
-        x1,
+        x0: track.x,
+        x1: track.right(),
         thumb_d: t.thumb_d,
         ring_r,
     }
@@ -392,20 +405,21 @@ pub fn stepper_layout(t: &SliderTokens, area: Rect) -> StepperLayout {
         .min(t.stepper_max_w)
         .max(side * 2.0 + t.stepper_gap * 2.0);
     let h = side.max(area.h.min(side));
-    let bounds = Rect::new(area.x, area.y + (area.h - h) * 0.5, w, h);
-    let minus = Rect::new(bounds.x, bounds.y, side, h);
-    let plus = Rect::new(bounds.right() - side, bounds.y, side, h);
-    let value = Rect::new(
-        minus.right() + t.stepper_gap,
-        bounds.y,
-        (plus.x - minus.right() - t.stepper_gap * 2.0).max(0.0),
-        h,
+    let bounds = centered(area, Item::sized(w, h).shrink(0.0).align_self(Align::Start));
+    let cells = flex(
+        bounds,
+        &FlexStyle::row().gap(t.stepper_gap),
+        &[
+            Item::sized(side, h),
+            Item::auto(0.0, h).grow(1.0),
+            Item::sized(side, h),
+        ],
     );
     StepperLayout {
         bounds,
-        minus,
-        plus,
-        value,
+        minus: cells[0],
+        value: cells[1],
+        plus: cells[2],
     }
 }
 

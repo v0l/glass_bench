@@ -1,4 +1,8 @@
 use glass_bench::core::dialog::Dialog;
+use glass_bench::core::flow::{
+    Align, Edges, FlexStyle, GridItem, GridStyle, Item, Justify, Placement, Track, flex, grid,
+    repeat,
+};
 use glass_bench::core::keyboard::Keyboard;
 use glass_bench::core::scroll::{Axis, FocusVia, ScrollSource};
 use glass_bench::core::settings::{Category, Row, SettingsModel};
@@ -15,6 +19,14 @@ use glass_bench::ui::{
     slider_layout, text_input, text_input_layout, themed_text, toast_stack,
 };
 use glass_bench::{Rect, Scale, Skin};
+
+fn list_rows(content: Rect, row_h: f32, n: usize) -> Vec<Rect> {
+    flex(
+        Rect::new(content.x, content.y, content.w, row_h * n as f32),
+        &FlexStyle::column().gap(6.0),
+        &vec![Item::auto(0.0, row_h - 6.0).shrink(0.0); n],
+    )
+}
 
 pub const SIZES: [(&str, f32, f32); 4] = [
     ("1280x720", 1280.0, 720.0),
@@ -120,13 +132,7 @@ pub fn scroll_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
         &ctl,
         ScrollViewStyle::default(),
         |p, content| {
-            for i in 0..120 {
-                let rect = Rect::new(
-                    content.x,
-                    content.y + i as f32 * row_h,
-                    content.w,
-                    row_h - 6.0,
-                );
+            for (i, rect) in list_rows(content, row_h, 120).into_iter().enumerate() {
                 p.fill(
                     rect,
                     th.list.row_radius,
@@ -185,13 +191,7 @@ pub fn end_row_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32, inset: bool)
         &ctl,
         ScrollViewStyle::default(),
         |p, content| {
-            for i in 0..rows {
-                let rect = Rect::new(
-                    content.x,
-                    content.y + i as f32 * row_h,
-                    content.w,
-                    row_h - 6.0,
-                );
+            for (i, rect) in list_rows(content, row_h, rows).into_iter().enumerate() {
                 let on = i == last;
                 p.fill(
                     rect,
@@ -285,9 +285,6 @@ pub fn keyboard_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter 
 }
 
 pub fn transport_scene(skin: &Skin, w: f32, h: f32) -> Painter {
-    use glass_bench::core::flow::{
-        Align, FlexStyle, GridItem, GridStyle, Item, Placement, Track, flex, grid, repeat,
-    };
     use glass_bench::ui::{
         ChipState, SeekSpec, bubble, bubble_rect, chip, chip_label, seek_bar, seek_times,
     };
@@ -363,17 +360,25 @@ pub fn heart_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     backdrop(&mut p, skin, w, h);
     let boxes = [48.0, 96.0, 192.0];
     let gap = 24.0;
-    let total: f32 = boxes.iter().sum::<f32>() + gap * (boxes.len() - 1) as f32;
-    for (row, which) in [glass_bench::ui::Icon::Like, glass_bench::ui::Icon::Liked]
+    let rows = flex(
+        Rect::new(0.0, h * 0.5 - 200.0, w, 402.0),
+        &FlexStyle::column().gap(18.0),
+        &[Item::auto(0.0, 192.0), Item::auto(0.0, 192.0)],
+    );
+    for (row, which) in rows
         .into_iter()
-        .enumerate()
+        .zip([glass_bench::ui::Icon::Like, glass_bench::ui::Icon::Liked])
     {
-        let mut x = (w - total) * 0.5;
-        let y = h * 0.5 - 200.0 + row as f32 * 210.0;
-        for side in boxes {
-            let r = Rect::new(x, y + (192.0 - side) * 0.5, side, side);
+        let cells = flex(
+            row,
+            &FlexStyle::row()
+                .gap(gap)
+                .justify(Justify::Center)
+                .align_items(Align::Center),
+            &boxes.map(|side| Item::sized(side, side).shrink(0.0)),
+        );
+        for r in cells {
             glass_bench::ui::icon(&mut p, r, which, "", 700, skin.paper(0.95));
-            x += side + gap;
         }
     }
     p
@@ -402,8 +407,12 @@ pub fn epg_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
         ("Late Film", None, false, true, false),
         ("No guide data", None, true, false, false),
     ];
-    for (i, (title, progress, empty, focused, _)) in rows.into_iter().enumerate() {
-        let r = Rect::new(pad, y + i as f32 * 82.0, (w - pad * 2.0).min(420.0), 76.0);
+    let blocks = flex(
+        Rect::new(pad, y, w - pad * 2.0, 3.0 * 82.0),
+        &FlexStyle::column().gap(6.0).align_items(Align::Start),
+        &[Item::sized((w - pad * 2.0).min(420.0), 76.0); 3],
+    );
+    for ((title, progress, empty, focused, _), r) in rows.into_iter().zip(blocks) {
         epg_block(
             &mut p,
             skin,
@@ -471,10 +480,15 @@ pub fn levels_scene(_r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     );
     let tile = 72.0;
     let cols = ((w - 48.0) / (tile + 16.0)).floor().max(1.0) as usize;
-    for (i, g) in GLYPHS.iter().enumerate() {
-        let x = 24.0 + (i % cols) as f32 * (tile + 16.0);
-        let y = 24.0 + (i / cols) as f32 * (tile + 16.0);
-        glyph_badge(&mut p, Rect::new(x, y, tile, tile), *g, th.accent, th.ink);
+    let tiles = grid(
+        Rect::new(24.0, 24.0, w - 48.0, h),
+        &GridStyle::new(repeat(cols, Track::Px(tile)))
+            .auto_row(Track::Px(tile))
+            .gap(16.0, 16.0),
+        &vec![GridItem::new(Item::auto(0.0, 0.0), Placement::auto()); GLYPHS.len()],
+    );
+    for (g, r) in GLYPHS.iter().zip(tiles) {
+        glyph_badge(&mut p, r, *g, th.accent, th.ink);
     }
     let rows = GLYPHS.len().div_ceil(cols) as f32;
     let y = 24.0 + rows * (tile + 16.0) + 16.0;
@@ -648,24 +662,41 @@ pub fn holes_scene(skin: &Skin, w: f32, h: f32) -> (Painter, Vec<(u32, Rect)>) {
     let pad = (w.min(h) * 0.08).round();
     let side = ((w - pad * 3.0) / 2.0).min(h - pad * 2.0).max(8.0);
     let top = ((h - side) / 2.0).round();
-    let left = Rect::new(pad, top, side, side);
-    let right = Rect::new(pad * 2.0 + side, top, side, side);
-    let strips = [
-        Rect::new(0.0, 0.0, w, top),
-        Rect::new(0.0, top + side, w, h - top - side),
-        Rect::new(0.0, top, pad, side),
-        Rect::new(pad + side, top, pad, side),
-        Rect::new(
-            pad * 2.0 + side * 2.0,
-            top,
-            w - pad * 2.0 - side * 2.0,
-            side,
-        ),
-    ];
-    for s in strips {
-        p.fill(s, 0.0, th.accent.alpha(0.35));
+    let cells = grid(
+        Rect::new(0.0, 0.0, w, h),
+        &GridStyle::new(vec![
+            Track::Px(pad),
+            Track::Px(side),
+            Track::Px(pad),
+            Track::Px(side),
+            Track::MinFr(0.0, 1.0),
+        ])
+        .rows(vec![
+            Track::Px(top),
+            Track::Px(side),
+            Track::MinFr(0.0, 1.0),
+        ]),
+        &[
+            GridItem::new(Item::auto(0.0, 0.0), Placement::at(1, 1)),
+            GridItem::new(Item::auto(0.0, 0.0), Placement::at(3, 1)),
+            GridItem::new(Item::auto(0.0, 0.0), Placement::at(0, 0).span(5, 1)),
+            GridItem::new(Item::auto(0.0, 0.0), Placement::at(0, 2).span(5, 1)),
+            GridItem::new(Item::auto(0.0, 0.0), Placement::at(0, 1)),
+            GridItem::new(Item::auto(0.0, 0.0), Placement::at(2, 1)),
+            GridItem::new(Item::auto(0.0, 0.0), Placement::at(4, 1)),
+            GridItem::new(
+                Item::sized(side * 0.4, 28.0)
+                    .margin(Edges::all(12.0))
+                    .align_self(Align::Start)
+                    .justify_self(Align::Start),
+                Placement::at(1, 1),
+            ),
+        ],
+    );
+    let (left, right, badge) = (cells[0], cells[1], cells[7]);
+    for s in &cells[2..7] {
+        p.fill(*s, 0.0, th.accent.alpha(0.35));
     }
-    let badge = Rect::new(left.x + 12.0, left.y + 12.0, side * 0.4, 28.0);
     p.fill(badge, 14.0, th.accent.alpha(0.85));
     (p, vec![(1, left), (2, right)])
 }
@@ -746,14 +777,15 @@ pub fn svg_scene(
     let tints = [th.ink, th.accent, th.paper];
     let mut y = 32.0;
     for size in [24.0, 48.0, 96.0] {
-        let mut x = 32.0;
-        for (i, tint) in tints.into_iter().enumerate() {
-            let cell = Rect::new(x, y, size, size);
-            demo.draw((&mut p, r, cache), Some(i), cell, SvgFit::Contain, tint);
-            x += size + 24.0;
+        let cells = flex(
+            Rect::new(32.0, y, sc.width_dp, size),
+            &FlexStyle::row().gap(24.0),
+            &[Item::sized(size, size).shrink(0.0); 4],
+        );
+        for (i, cell) in cells.into_iter().enumerate() {
+            let (which, tint) = tints.get(i).map_or((None, th.accent), |t| (Some(i), *t));
+            demo.draw((&mut p, r, cache), which, cell, SvgFit::Contain, tint);
         }
-        let cell = Rect::new(x, y, size, size);
-        demo.draw((&mut p, r, cache), None, cell, SvgFit::Contain, th.accent);
         y += size + 24.0;
     }
     let strip = Rect::new(32.0, y, (sc.width_dp - 64.0).min(360.0), 56.0);
