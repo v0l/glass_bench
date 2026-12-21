@@ -650,7 +650,7 @@ pub fn content_size(style: &FlexStyle, items: &[Item], main: Option<f32>) -> (f3
 }
 
 fn plain_main(item: &Item) -> bool {
-    item.grow == 0.0
+    item.grow >= 0.0
         && item.aspect.is_none()
         && item.absolute.is_none()
         && item.min == (0.0, 0.0)
@@ -683,9 +683,19 @@ fn flex_direct(area: Area, style: &FlexStyle, items: &[Item]) -> Option<(Vec<Rec
     };
     let margins = |it: &Item| {
         if horizontal {
-            (it.margin.left, it.margin.right, it.margin.top, it.margin.bottom)
+            (
+                it.margin.left,
+                it.margin.right,
+                it.margin.top,
+                it.margin.bottom,
+            )
         } else {
-            (it.margin.top, it.margin.bottom, it.margin.left, it.margin.right)
+            (
+                it.margin.top,
+                it.margin.bottom,
+                it.margin.left,
+                it.margin.right,
+            )
         }
     };
     let sizes = |it: &Item| {
@@ -701,6 +711,9 @@ fn flex_direct(area: Area, style: &FlexStyle, items: &[Item]) -> Option<(Vec<Rec
     let mut used = style.gap_main * n.saturating_sub(1) as f32;
     let mut max_cross = 0.0f32;
     for it in items {
+        if it.grow > 0.0 && !matches!(dims(it).0, Dim::Px(_)) {
+            return None;
+        }
         let (main, cross, nc) = sizes(it);
         let (m0, m1, c0, c1) = margins(it);
         used += main + m0 + m1;
@@ -715,6 +728,17 @@ fn flex_direct(area: Area, style: &FlexStyle, items: &[Item]) -> Option<(Vec<Rec
             f
         }
         None => 0.0,
+    };
+    let total_grow: f32 = items.iter().map(|it| it.grow).sum();
+    let grow_pool = if total_grow >= 1.0 {
+        free
+    } else {
+        free * total_grow
+    };
+    let free = if total_grow > 0.0 {
+        free - grow_pool
+    } else {
+        free
     };
     let container_main = area_main.unwrap_or(used);
     let line_cross = area_cross.unwrap_or(max_cross);
@@ -733,7 +757,12 @@ fn flex_direct(area: Area, style: &FlexStyle, items: &[Item]) -> Option<(Vec<Rec
     let mut out = vec![Rect::default(); n];
     for &i in &order {
         let it = &items[i];
-        let (main, fixed_cross, nc) = sizes(it);
+        let (base, fixed_cross, nc) = sizes(it);
+        let main = if total_grow > 0.0 && it.grow > 0.0 {
+            base + grow_pool * it.grow / total_grow
+        } else {
+            base
+        };
         let (m0, m1, c0, c1) = margins(it);
         let align = it.align.unwrap_or(style.align_items);
         let cross = match fixed_cross {
@@ -904,6 +933,25 @@ mod direct_tests {
                 Item::auto(5.0, 5.0).order(3),
                 Item::auto(8.0, 9.0),
             ],
+            vec![
+                Item::auto(30.0, 20.0)
+                    .width(Dim::Px(0.0))
+                    .height(Dim::Px(0.0))
+                    .grow(1.0),
+                Item::auto(10.0, 20.0)
+                    .width(Dim::Px(10.0))
+                    .height(Dim::Px(0.0))
+                    .grow(3.0),
+                Item::auto(5.0, 5.0),
+            ],
+            vec![
+                Item::auto(30.0, 20.0)
+                    .width(Dim::Px(20.0))
+                    .height(Dim::Px(20.0))
+                    .grow(0.25),
+                Item::auto(5.0, 5.0),
+            ],
+            vec![Item::auto(30.0, 20.0).grow(1.0), Item::auto(5.0, 5.0)],
         ];
         let justifies = [
             Justify::Start,

@@ -8,7 +8,8 @@ fn build(t: &mut Tree, wobble: f32) {
         t.label("Row label");
         t.spacer();
         t.button(Id::new("b").index(i), "Go");
-        t.slider(Id::new("s").index(i), 0.4, 0.0, 1.0, 0.1).w(200.0 + wobble);
+        t.slider(Id::new("s").index(i), 0.4, 0.0, 1.0, 0.1)
+            .w(200.0 + wobble);
         t.end();
     }
     t.end();
