@@ -1,4 +1,5 @@
 use glass_bench_core::Rect;
+#[cfg(not(feature = "std"))]
 use glass_bench_core::prelude::F32Math;
 use glass_bench_paint::Painter;
 
