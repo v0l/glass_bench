@@ -13,7 +13,70 @@ pub const EDGE_SWIPE_DP: f32 = 24.0;
 pub const EDGE_SWIPE_TRAVEL_DP: f32 = 72.0;
 pub const DOUBLE_TAP_DP: f32 = 16.0;
 
+pub const SIZE_COMPACT_MAX_DP: f32 = 720.0;
+pub const SIZE_MEDIUM_MAX_DP: f32 = 1020.0;
+pub const SIZE_SIDE_NAV_MIN_DP: f32 = 1280.0;
+pub const SIZE_LARGE_MIN_DP: f32 = 1600.0;
+pub const SIZE_HUGE_MIN_DP: f32 = 2000.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SizeClass {
+    Compact,
+    Medium,
+    Expanded,
+    Wide,
+    Large,
+    Huge,
+}
+
+impl SizeClass {
+    pub fn of_width_dp(width_dp: f32) -> SizeClass {
+        if width_dp <= SIZE_COMPACT_MAX_DP {
+            SizeClass::Compact
+        } else if width_dp <= SIZE_MEDIUM_MAX_DP {
+            SizeClass::Medium
+        } else if width_dp < SIZE_SIDE_NAV_MIN_DP {
+            SizeClass::Expanded
+        } else if width_dp < SIZE_LARGE_MIN_DP {
+            SizeClass::Wide
+        } else if width_dp < SIZE_HUGE_MIN_DP {
+            SizeClass::Large
+        } else {
+            SizeClass::Huge
+        }
+    }
+
+    pub fn side_nav(self) -> bool {
+        self >= SizeClass::Wide
+    }
+
+    pub fn columns(self) -> usize {
+        match self {
+            SizeClass::Compact => 1,
+            SizeClass::Medium => 2,
+            SizeClass::Expanded | SizeClass::Wide => 4,
+            SizeClass::Large => 6,
+            SizeClass::Huge => 8,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            SizeClass::Compact => "compact",
+            SizeClass::Medium => "medium",
+            SizeClass::Expanded => "expanded",
+            SizeClass::Wide => "wide",
+            SizeClass::Large => "large",
+            SizeClass::Huge => "huge",
+        }
+    }
+}
+
 impl Scale {
+    pub fn size_class(&self) -> SizeClass {
+        SizeClass::of_width_dp(self.width_dp)
+    }
+
     pub fn touch_slop(&self) -> f32 {
         self.px(TOUCH_SLOP_DP)
     }
@@ -58,6 +121,41 @@ mod tests {
         let s = Scale::fit(1920.0, 1080.0, DESIGN_H, MIN_W);
         assert_eq!(s.factor, 1.0);
         assert_eq!(s.px(96.0), 96.0);
+    }
+
+    #[test]
+    fn size_class_follows_the_web_breakpoints() {
+        let at = SizeClass::of_width_dp;
+        assert_eq!(at(390.0), SizeClass::Compact);
+        assert_eq!(at(720.0), SizeClass::Compact);
+        assert_eq!(at(721.0), SizeClass::Medium);
+        assert_eq!(at(1020.0), SizeClass::Medium);
+        assert_eq!(at(1021.0), SizeClass::Expanded);
+        assert_eq!(at(1279.0), SizeClass::Expanded);
+        assert_eq!(at(1280.0), SizeClass::Wide);
+        assert_eq!(at(1599.0), SizeClass::Wide);
+        assert_eq!(at(1600.0), SizeClass::Large);
+        assert_eq!(at(1999.0), SizeClass::Large);
+        assert_eq!(at(2000.0), SizeClass::Huge);
+    }
+
+    #[test]
+    fn size_class_columns_and_side_nav() {
+        let cols = [390.0, 900.0, 1100.0, 1280.0, 1920.0, 2560.0]
+            .map(|w| SizeClass::of_width_dp(w).columns());
+        assert_eq!(cols, [1, 2, 4, 4, 6, 8]);
+        assert!(!SizeClass::Expanded.side_nav());
+        assert!(SizeClass::Wide.side_nav());
+    }
+
+    #[test]
+    fn size_class_uses_dp_not_pixels() {
+        let s = Scale {
+            factor: 2.0,
+            width_dp: 2560.0 / 2.0,
+            height_dp: 800.0,
+        };
+        assert_eq!(s.size_class(), SizeClass::Wide);
     }
 
     #[test]

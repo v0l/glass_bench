@@ -30,7 +30,7 @@ pub mod text_touch;
 pub mod transfer;
 
 pub use geom::{Color, Rect};
-pub use scale::Scale;
+pub use scale::{Scale, SizeClass};
 pub use transfer::Transfer;
 
 #[cfg(test)]

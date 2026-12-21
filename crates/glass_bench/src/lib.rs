@@ -8,7 +8,7 @@ pub use glass_bench_widgets as widgets;
 pub mod bench;
 
 pub use glass_bench_core::focus::{Focus, FocusGrid, Key, RowSpec};
-pub use glass_bench_core::{Color, Rect, Scale, Transfer};
+pub use glass_bench_core::{Color, Rect, Scale, SizeClass, Transfer};
 pub use glass_bench_render::{
     FontSet, Gpu, Painter, Quality, Renderer, TextAlign, TextStyle, TextureId,
 };
