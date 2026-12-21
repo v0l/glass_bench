@@ -21,6 +21,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `dialog` | core | confirm and choice dialog model with safe default focus | gallery.rs dialog_scene | self |
 | `focus` | core | directional focus grid with column memory, key repeat | gallery.rs scroll_scene | self |
 | `geom` | core | Rect and Color | gallery.rs gallery | self |
+| `flow` | core | rect level flex and grid for painted components: `flex(area, &FlexStyle, &[Item])` and `grid(area, &GridStyle, &[GridItem])` return `Rect`s (direction, wrap, grow, shrink, gap, justify, align, order, margins, min and max, aspect, percent, absolute, px fr auto minmax tracks, spans, named areas, auto placement), pure f32, no_std; `Feature::ALL` lists what is covered; `cargo run -p glass_bench --example layout_rects -- chips 390 844 --json` prints rects | gallery.rs transport_scene | tests/flow.rs |
 | `gestures` | core | pointer classifier: hover, tap, drag, long press, wheel, edge swipe | gallery.rs scroll_scene | self |
 | `idle` | core | idle clock | gallery.rs gallery | self |
 | `input` | core | devices, events, commands, IME | gallery.rs input_scene | src/input_tests.rs tests/input_routing.rs |

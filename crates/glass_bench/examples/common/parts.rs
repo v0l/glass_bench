@@ -285,6 +285,9 @@ pub fn keyboard_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter 
 }
 
 pub fn transport_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    use glass_bench::core::flow::{
+        Align, FlexStyle, GridItem, GridStyle, Item, Placement, Track, flex, grid, repeat,
+    };
     use glass_bench::ui::{
         ChipState, SeekSpec, bubble, bubble_rect, chip, chip_label, seek_bar, seek_times,
     };
@@ -324,23 +327,24 @@ pub fn transport_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let pitch = chip_h + gap;
     let top = h - pad - rows as f32 * pitch + gap;
     let state_y = top - pitch - gap;
-    for (i, (state, label)) in states.into_iter().zip(labels).enumerate() {
-        let r = Rect::new(
-            pad + i as f32 * (chip_min_w * 1.6 + gap),
-            state_y,
-            chip_min_w * 1.6,
-            chip_h,
-        );
+    let state_w = chip_min_w * 1.6;
+    let state_rects = flex(
+        Rect::new(pad, state_y, avail, chip_h),
+        &FlexStyle::row().gap(gap).align_items(Align::Start),
+        &[Item::sized(state_w, chip_h); 3],
+    );
+    for ((state, label), r) in states.into_iter().zip(labels).zip(state_rects) {
         chip(&mut p, skin, r, state, skin.theme.accent);
         chip_label(&mut p, skin, r, label, 22.0, state);
     }
-    for (i, which) in icons.into_iter().enumerate() {
-        let r = Rect::new(
-            pad + (i % cols) as f32 * (chip_w + gap),
-            top + (i / cols) as f32 * pitch,
-            chip_w,
-            chip_h,
-        );
+    let icon_rects = grid(
+        Rect::new(pad, top, avail, rows as f32 * pitch),
+        &GridStyle::new(repeat(cols, Track::Px(chip_w)))
+            .auto_row(Track::Px(chip_h))
+            .gap(gap, gap),
+        &vec![GridItem::new(Item::auto(0.0, 0.0), Placement::auto()); icons.len()],
+    );
+    for (which, r) in icons.into_iter().zip(icon_rects) {
         chip(&mut p, skin, r, ChipState::Rest, skin.theme.accent);
         glass_bench::ui::icon(
             &mut p,

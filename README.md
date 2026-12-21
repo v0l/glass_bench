@@ -52,7 +52,7 @@ Copy the ISO to a Ventoy USB drive, boot it in UEFI mode and pick it from the Ve
 cargo run -p glass_bench --example gallery -- out
 ```
 
-renders every component in both themes to PNG without a window. See [docs/consuming.md](docs/consuming.md) to depend on it and [docs/glass-bench.md](docs/glass-bench.md) for the design.
+renders every component in both themes to PNG without a window. `cargo run -p glass_bench --example layout_rects -- chips 390 844 --json` prints the rects of a named flex or grid layout (`glass_bench::core::flow`) as text or JSON. See [docs/consuming.md](docs/consuming.md) to depend on it and [docs/glass-bench.md](docs/glass-bench.md) for the design.
 
 ## Agent skill
 
