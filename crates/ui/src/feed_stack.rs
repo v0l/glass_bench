@@ -3,6 +3,7 @@ use alloc::vec::Vec;
 
 use glass_bench_core::Rect;
 use glass_bench_core::motion::{Spring, spring_cfg};
+use glass_bench_core::prelude::F32Math;
 use glass_bench_paint::{Painter, TextAlign, TextStyle, TextureId};
 
 use crate::components::glass;

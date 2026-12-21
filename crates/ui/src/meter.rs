@@ -1,4 +1,5 @@
 use glass_bench_core::Rect;
+use glass_bench_core::prelude::F32Math;
 use glass_bench_paint::Painter;
 
 use crate::theme::Skin;
