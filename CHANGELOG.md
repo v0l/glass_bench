@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0
+
+First release.
+
+- Renderer: instanced SDF drawing on wgpu (rounded rects, rings, glow, shadows, gradients, images with cover crop, text), frosted backdrop blur, analytic anti-aliasing, a quality ladder and optional HDR tone mapping (`glass_bench_render`).
+- Painter: the command list shared by every backend, `no_std` with alloc (`glass_bench_paint`), and a CPU renderer into a caller supplied pixel buffer (`glass_bench_soft`).
+- Motion: springs and tweens with reduced motion, frame clock and repaint requests (`glass_bench_core`).
+- Focus and input: directional focus grid with column memory, pointer and focus modes, key maps, gestures, scroll, text fields with IME and clipboard hooks, back stack.
+- Layout: `core::flow`, flex and grid on taffy, with a dp scale.
+- Components and themes: glass panel, pill focus, tabs, buttons, rails, toasts, skeletons, dialogs, settings rows and keyboard on the painter, `Theme::cinema()` and a second theme (`glass_bench_ui`), plus a widget layer (`glass_bench_widgets`).
+- Headless stills: render any scene to PNG without a window, with deterministic layout helpers.
+- Check crate: overlap, clipping, contrast over the real background, truncation, mid word wrapping and tap target tests (`glass_bench_check`).
+- SVG icons through resvg cached as textures (`glass_bench_svg`), optional Inter and Noto subsets (`glass_bench_fonts`, OFL-1.1), and the `glass_bench` facade with a gallery and minimal examples.

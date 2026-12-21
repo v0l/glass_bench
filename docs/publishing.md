@@ -1,16 +1,16 @@
 # Publishing
 
-Status of the six crates, checked with the dry run below. Nothing has been published.
+Status of the ten crates, checked with the dry run below. Nothing has been published.
 
 ## Order
 
-`glass_bench_core`, `glass_bench_fonts`, `glass_bench_render`, `glass_bench_ui`, `glass_bench_widgets`, `glass_bench`. Every path dependency also carries `version = "0.1.0"`, so the published manifests resolve from the registry.
+`glass_bench_core`, `glass_bench_fonts`, `glass_bench_paint`, `glass_bench_render`, `glass_bench_soft`, `glass_bench_svg`, `glass_bench_ui`, `glass_bench_check`, `glass_bench_widgets`, `glass_bench`. `dupcheck` stays unpublished (`publish = false`, repo tooling). Every path dependency also carries `version = "0.1.0"`, so the published manifests resolve from the registry.
 
 ```
-cargo publish --dry-run --workspace
+cargo publish --workspace --exclude dupcheck --dry-run --locked
 ```
 
-This packages and builds each crate from its tarball in dependency order against a temporary registry, and ends with "aborting upload due to dry run" for all six. A real publish is the same command without `--dry-run`, and needs the owner's registry token and go ahead.
+This packages and builds each crate from its tarball in dependency order against a temporary registry, and ends with "aborting upload due to dry run" for all ten. A real publish is the same command without `--dry-run`, and needs the owner's registry token and go ahead.
 
 ## Checks
 

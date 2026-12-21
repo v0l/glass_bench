@@ -36,3 +36,6 @@ dolby_vision = { version = "3.4.0", default-features = false, optional = true }
 [dev-dependencies]
 glass_bench_render = { path = ".", features = ["bundled-fonts", "hdr", "dolby_vision", "kit"] }
 dolby_vision = { version = "3.4.0", default-features = false }
+
+[package.metadata.docs.rs]
+all-features = true

@@ -76,3 +76,6 @@ required-features = ["bundled-fonts"]
 [[example]]
 name = "hello"
 required-features = ["bundled-fonts"]
+
+[package.metadata.docs.rs]
+all-features = true

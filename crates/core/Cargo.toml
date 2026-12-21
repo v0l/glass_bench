@@ -23,3 +23,6 @@ libm = "0.2"
 taffy = { version = "0.17.0", default-features = false, features = ["alloc", "flexbox", "grid", "taffy_tree"] }
 unicode-segmentation = { version = "1.13.3", default-features = false }
 serde = { version = "1", features = ["derive"], optional = true }
+
+[package.metadata.docs.rs]
+all-features = true
