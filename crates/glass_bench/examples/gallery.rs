@@ -53,6 +53,18 @@ fn gallery(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     );
     let mut anim = FocusAnim::new();
     anim.step(0.0, true);
+    let mut cache =
+        glass_bench::ui::TextureCache::new(r.gpu.device.limits().max_buffer_size as usize);
+    let swatch = [200u8; 8 * 8 * 4];
+    if let Some(t) = cache.insert(r, 1, 8, 8, &swatch) {
+        p.image(
+            t.id,
+            Rect::new(1180.0, 150.0, 96.0, 54.0),
+            8.0,
+            Rect::new(0.0, 0.0, 1.0, 1.0),
+            th.accent,
+        );
+    }
     tab_bar(r, &mut p, skin, &TABS, &anim, None, 110.0, 48.0, 1);
     let mut x = 110.0;
     for (label, primary) in [("Play", true), ("More info", false)] {
@@ -580,7 +592,7 @@ fn main() {
     }
     let out = PathBuf::from(args.first().cloned().unwrap_or("out/gallery".into()));
     let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
-    for theme in [Theme::cinema(), Theme::daylight()] {
+    for theme in [Theme::cinema(), Theme::daylight(), Theme::zap_stream()] {
         let p = gallery(&mut r, &Skin::new(theme), 960.0, 540.0);
         r.render(&p).unwrap();
         let (w, h, rgba) = r.read_rgba().unwrap();
