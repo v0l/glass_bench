@@ -158,8 +158,7 @@ impl<A: WindowApp> Runner<A> {
                 .context("create the surface")?;
             (gpu, surface)
         } else {
-            let instance =
-                wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+            let instance = wgpu::Instance::new(Gpu::instance_descriptor());
             let surface = instance
                 .create_surface(window.clone())
                 .context("create the surface")?;
@@ -180,6 +179,16 @@ impl<A: WindowApp> Runner<A> {
             width: config.width,
             height: config.height,
         });
+        let info = gpu.adapter.get_info();
+        log::info!(
+            "window ready: adapter {} ({:?}), {}x{} at scale {}, format {:?}",
+            info.name,
+            info.backend,
+            config.width,
+            config.height,
+            window.scale_factor(),
+            config.format
+        );
         let renderer = Renderer::new(gpu)?;
         Ok(Live {
             window,
@@ -196,6 +205,7 @@ impl<A: WindowApp> Runner<A> {
 
 impl<A: WindowApp> ApplicationHandler for Runner<A> {
     fn resumed(&mut self, el: &ActiveEventLoop) {
+        log::info!("resumed, live: {}", self.live.is_some());
         if self.live.is_some() {
             return;
         }
@@ -212,6 +222,7 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
     }
 
     fn suspended(&mut self, _: &ActiveEventLoop) {
+        log::info!("suspended");
         self.live = None;
     }
 
@@ -261,6 +272,9 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
                     present_ms = present_start.elapsed().as_secs_f32() * 1000.0;
                 }
                 l.drawn += 1;
+                if l.drawn == 1 {
+                    log::info!("first frame presented");
+                }
                 let times = FrameTimes {
                     encode_ms: encode_start.elapsed().as_secs_f32() * 1000.0 - present_ms,
                     present_ms,

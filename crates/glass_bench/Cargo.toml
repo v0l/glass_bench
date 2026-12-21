@@ -33,6 +33,7 @@ glass_bench_ui = { version = "0.1.0", path = "../ui" }
 glass_bench_widgets = { version = "0.1.0", path = "../widgets" }
 glass_bench_check = { version = "0.1.0", path = "../check", optional = true }
 anyhow = "1"
+log = "0.4"
 
 [dev-dependencies]
 glass_bench_svg = { path = "../svg" }
@@ -42,6 +43,11 @@ wgpu = { version = "30", default-features = false, features = ["std", "parking_l
 pollster = "0.4"
 libc = "0.2"
 anyhow = "1"
+
+[target.'cfg(target_os = "android")'.dev-dependencies]
+android-activity = { version = "0.6", features = ["native-activity"] }
+android_logger = "0.14"
+winit = { version = "0.30", features = ["android-native-activity"] }
 
 [[example]]
 name = "gallery"
@@ -61,6 +67,11 @@ required-features = ["bundled-fonts", "noop"]
 
 [[example]]
 name = "svg_cost"
+
+[[example]]
+name = "android_hello"
+crate-type = ["cdylib"]
+required-features = ["bundled-fonts"]
 
 [[example]]
 name = "hello"

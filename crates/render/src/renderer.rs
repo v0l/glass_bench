@@ -102,8 +102,20 @@ pub struct Gpu {
 }
 
 impl Gpu {
+    pub fn instance_descriptor() -> wgpu::InstanceDescriptor {
+        Self::instance_descriptor_for(cfg!(target_os = "android"))
+    }
+
+    pub fn instance_descriptor_for(android: bool) -> wgpu::InstanceDescriptor {
+        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+        if android {
+            desc.flags.remove(wgpu::InstanceFlags::DEBUG);
+        }
+        desc
+    }
+
     pub fn headless() -> Result<Gpu> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let instance = wgpu::Instance::new(Self::instance_descriptor());
         Self::with_instance(instance, None)
     }
 
@@ -113,8 +125,7 @@ impl Gpu {
         let pinned = pin_loader_to_cpu_icd();
         let (instance, adapter) = SOFTWARE
             .get_or_init(|| {
-                let instance =
-                    wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+                let instance = wgpu::Instance::new(Gpu::instance_descriptor());
                 let adapter =
                     pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()))
                         .into_iter()
