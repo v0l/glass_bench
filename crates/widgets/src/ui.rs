@@ -2183,11 +2183,7 @@ impl Ui {
                         } else {
                             0.95
                         };
-                        let ink = if stepper && current {
-                            self.look.theme.ink
-                        } else {
-                            paper
-                        };
+                        let ink = if current { self.look.theme.ink } else { paper };
                         let st = TextStyle::new(size, weight, ink.alpha(a))
                             .width(cw)
                             .align(TextAlign::Center);

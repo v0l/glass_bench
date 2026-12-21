@@ -96,6 +96,7 @@ pub fn pill_style(theme: &Theme, rest: f32, glow: f32) -> SurfaceStyle {
     }
     focus.push(paper(t.fill));
     SurfaceStyle::new(Stack::new().with(paper(rest)))
+        .active(Stack::new().with(paper(t.fill)))
         .focus(focus)
         .pointer_focus(
             Stack::new()
