@@ -80,6 +80,7 @@ Every public module of core, ui and widgets has a row. The scene is where the ga
 | `ui::icons` | transport icons from wedges, bars and rings | `gallery.rs transport_scene` | pasted glyph characters |
 | `ui::epg` | guide grid cells: programme block, time tick, now line, channel logo | `gallery.rs epg_scene` | a private grid of timed blocks |
 | `ui::toast` | `ToastStack` | `gallery.rs toast_scene` | a private timed popup |
+| `ui::texture_cache` | `TextureCache`: byte budgeted LRU of uploaded images | `gallery.rs gallery` | an app side image cache |
 | `ui::fps_overlay` | render fps plate drawn last in a corner | `gallery.rs chart_scene` | fps text drawn per screen |
 | `ui::effects` | effect stacks per surface state, with the quality ladder | `gallery.rs widgets_scene` | shadow or glow baked into a widget |
 | `ui::look` | `Look`: surface slots, cinema, flat and neon, glass rows | `gallery.rs widgets_scene` | per widget style structs |

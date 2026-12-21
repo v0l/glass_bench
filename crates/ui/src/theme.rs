@@ -1511,6 +1511,7 @@ impl Theme {
         t.card.focus_shadow_alpha = 0.0;
         t.text_input.radius = 12.0;
         t.text_input.min_height = 44.0;
+        t.text_input.pad = 12.0;
         t.segmented.height = 44.0;
         t.segmented.pad = 12.0;
         t.segmented.gap = 4.0;
@@ -1529,6 +1530,14 @@ impl Theme {
         t.frames.segmented.pad = Some(Insets::all(12.0));
         t.frames.segmented.min_height = Some(44.0);
         t.frames.toast.pad = Some(Insets::all(16.0));
+        t.card.edge_ring_width = 1.0;
+        t.card.chip_inset = 8.0;
+        t.card.pill_inset = 8.0;
+        t.card.pill_gap = 6.0;
+        t.panel.pad_min = 12.0;
+        t.panel.min_h = 44.0;
+        t.panel.gap = 12.0;
+        t.toast.pad = 16.0;
         t
     }
 
