@@ -17,11 +17,11 @@ pub mod icons;
 pub mod input;
 pub mod key_hints;
 pub mod keyboard;
-pub mod meter;
 pub mod levels;
 pub mod list;
 pub mod lit_glow;
 pub mod look;
+pub mod meter;
 #[cfg(feature = "qr")]
 pub mod qr;
 pub mod room_tile;
@@ -49,11 +49,11 @@ pub use icons::*;
 pub use input::*;
 pub use key_hints::*;
 pub use keyboard::*;
-pub use meter::*;
 pub use levels::*;
 pub use list::*;
 pub use lit_glow::*;
 pub use look::{Look, PRESETS, SURFACES, Surface, glass_row_style};
+pub use meter::*;
 #[cfg(feature = "qr")]
 pub use qr::*;
 pub use room_tile::*;
