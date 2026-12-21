@@ -32,6 +32,9 @@ Every public module of core, ui and widgets has a row. The scene is where the ga
 | module | what it gives | gallery scene | never |
 |---|---|---|---|
 | `core::dialog` | confirm and choice dialog model, safe default focus | `gallery.rs dialog_scene` | a bool and an if let ladder for the open dialog |
+| `core::flow` | `flex` and `grid` rect layout for painted components | `gallery.rs` | hand placed rect arithmetic |
+| `ui::meter` | spectrum bars from levels | `gallery.rs meter_scene` | a private bar loop |
+| `ui::feed_stack` | bottom anchored stack of fading rows | `gallery.rs` | a private fading list |
 | `core::focus` | `FocusGrid`, directional focus with column memory, key repeat | `gallery.rs scroll_scene` | an arrow key handler over indexes |
 | `core::geom` | `Rect` and `Color` | `gallery.rs gallery` | a private rect or colour type |
 | `core::gestures` | `Gestures`: hover, tap, drag, long press, wheel, edge swipe | `gallery.rs scroll_scene` | mouse down and up bookkeeping in a screen |
