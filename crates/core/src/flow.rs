@@ -140,6 +140,7 @@ pub struct Item {
     pub shrink: f32,
     pub margin: Edges,
     pub align: Option<Align>,
+    pub justify: Option<Align>,
     pub order: i16,
     pub aspect: Option<f32>,
     pub absolute: Option<Inset>,
@@ -157,6 +158,7 @@ impl Item {
             shrink: 1.0,
             margin: Edges::all(0.0),
             align: None,
+            justify: None,
             order: 0,
             aspect: None,
             absolute: None,
@@ -197,6 +199,11 @@ impl Item {
 
     pub const fn align_self(mut self, a: Align) -> Self {
         self.align = Some(a);
+        self
+    }
+
+    pub const fn justify_self(mut self, a: Align) -> Self {
+        self.justify = Some(a);
         self
     }
 
@@ -705,6 +712,10 @@ fn template(tracks: &[Track]) -> Vec<taffy::style::GridTemplateComponent<String>
 }
 
 pub fn grid(area: Rect, style: &GridStyle, items: &[GridItem]) -> Vec<Rect> {
+    grid_fit(area.into(), style, items).0
+}
+
+pub fn grid_fit(area: Area, style: &GridStyle, items: &[GridItem]) -> (Vec<Rect>, (f32, f32)) {
     use taffy::geometry::{Line, Size};
     use taffy::style::{Display, GridPlacement, LengthPercentage};
     let root = taffy::style::Style {
@@ -730,11 +741,11 @@ pub fn grid(area: Rect, style: &GridStyle, items: &[GridItem]) -> Vec<Rect> {
         .iter()
         .map(|g| {
             let mut s = item_style(&g.item);
-            s.justify_self = None;
+            s.justify_self = g.item.justify.map(align_items);
             s.grid_column = axis(g.at.col, g.at.col_span);
             s.grid_row = axis(g.at.row, g.at.row_span);
             (s, g.item.natural)
         })
         .collect();
-    solve(area.into(), root, &children).0
+    solve(area, root, &children)
 }

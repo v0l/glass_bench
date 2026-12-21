@@ -186,10 +186,72 @@ impl Main {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Shape {
+    Flex(flow::FlexStyle),
+    Grid { cols: usize, gap: f32 },
+    Stack,
+    Wrap { gap: f32 },
+}
+
+impl Shape {
+    fn stack() -> Self {
+        Shape::Stack
+    }
+
+    fn grid(cols: usize, gap: f32) -> Self {
+        Shape::Grid { cols, gap }
+    }
+
+    fn wrap(gap: f32) -> Self {
+        Shape::Wrap { gap }
+    }
+
+    fn run(self, area: flow::Area, items: &[flow::Item]) -> (Vec<Rect>, (f32, f32)) {
+        match self {
+            Shape::Flex(style) => flow::flex_fit(area, &style, items),
+            Shape::Wrap { gap } => flow::flex_fit(
+                area,
+                &flow::FlexStyle::row()
+                    .wrap()
+                    .gap(gap)
+                    .align_items(flow::Align::Start),
+                items,
+            ),
+            Shape::Stack => {
+                let style = flow::GridStyle::new(vec![flow::Track::MinFr(0.0, 1.0)])
+                    .rows(vec![flow::Track::MinFr(0.0, 1.0)]);
+                let cells: Vec<_> = items
+                    .iter()
+                    .map(|it| flow::GridItem::new(*it, flow::Placement::at(0, 0)))
+                    .collect();
+                flow::grid_fit(area, &style, &cells)
+            }
+            Shape::Grid { cols, gap } => {
+                let style = flow::GridStyle::new(flow::repeat(cols, flow::Track::MinFr(0.0, 1.0)))
+                    .gap(gap, gap);
+                let cells: Vec<_> = items
+                    .iter()
+                    .map(|it| flow::GridItem::new(*it, flow::Placement::auto()))
+                    .collect();
+                flow::grid_fit(area, &style, &cells)
+            }
+        }
+    }
+}
+
+fn fixed_dim(fixed: bool, len: f32) -> flow::Dim {
+    if fixed {
+        flow::Dim::Px(len)
+    } else {
+        flow::Dim::Auto
+    }
+}
+
 struct FlowEntry {
     valid: bool,
     area: flow::Area,
-    style: flow::FlexStyle,
+    style: Shape,
     key: Vec<flow::Item>,
     rects: Vec<Rect>,
     size: (f32, f32),
@@ -200,7 +262,7 @@ impl Default for FlowEntry {
         Self {
             valid: false,
             area: flow::Area::from(Rect::default()),
-            style: flow::FlexStyle::row(),
+            style: Shape::Stack,
             key: Vec::new(),
             rects: Vec::new(),
             size: (0.0, 0.0),
@@ -243,7 +305,8 @@ impl FlowCache {
         self.mode_pool.push(v);
     }
 
-    fn solve(&mut self, area: flow::Area, style: flow::FlexStyle, items: &[flow::Item]) -> usize {
+    fn solve(&mut self, area: flow::Area, style: impl Into<Shape>, items: &[flow::Item]) -> usize {
+        let style = style.into();
         if self.cursor == self.entries.len() {
             self.entries.push(FlowEntry::default());
         }
@@ -256,7 +319,7 @@ impl FlowCache {
         }
         e.key.clear();
         e.key.extend_from_slice(items);
-        let (rects, size) = flow::flex_fit(area, &style, &e.key);
+        let (rects, size) = style.run(area, &e.key);
         e.rects = rects;
         e.size = size;
         e.area = area;
@@ -272,6 +335,19 @@ impl FlowCache {
 
     fn size(&self, slot: usize) -> (f32, f32) {
         self.entries[slot].size
+    }
+
+    fn extent(&self, slot: usize, x: f32, y: f32) -> (f32, f32) {
+        let rects = &self.entries[slot].rects;
+        let right = rects.iter().map(|r| r.x + r.w).fold(x, f32::max);
+        let bottom = rects.iter().map(|r| r.y + r.h).fold(y, f32::max);
+        (right - x, bottom - y)
+    }
+}
+
+impl From<flow::FlexStyle> for Shape {
+    fn from(s: flow::FlexStyle) -> Self {
+        Shape::Flex(s)
     }
 }
 
@@ -672,131 +748,114 @@ impl<'a> Layout<'a> {
     }
 
     fn stack(&mut self, i: u32, n: &Node, iw: f32, ih: f32, place: Option<Rect>) -> (f32, f32) {
-        let mut mw = 0.0f32;
-        let mut mh = 0.0f32;
+        let dialog = n.kind == Kind::Dialog;
+        let default = if dialog {
+            Align::Center
+        } else {
+            Align::Stretch
+        };
+        let mut items = self.tree.flow.take_items();
         let mut c = n.first;
         while c != NIL {
+            let cn = self.tree.nodes[c as usize];
             let (cw, ch) = self.measure(c, iw, ih);
-            mw = mw.max(cw);
-            mh = mh.max(ch);
-            c = self.next(c);
+            let pick = |own: Align| flow_align(if own == Align::Inherit { default } else { own });
+            items.push(
+                flow::Item::auto(cw, ch)
+                    .width(fixed_dim(set(cn.w), cw))
+                    .height(fixed_dim(set(cn.h), ch))
+                    .shrink(0.0)
+                    .justify_self(pick(cn.self_x))
+                    .align_self(pick(cn.self_y)),
+            );
+            c = cn.next;
         }
-        if n.kind == Kind::Dialog {
-            mw = if iw.is_finite() { iw } else { mw };
-            mh = if ih.is_finite() { ih } else { mh };
-        }
-        if let Some(r) = place {
-            let default = if n.kind == Kind::Dialog {
-                Align::Center
-            } else {
-                Align::Stretch
-            };
-            let mut c = n.first;
-            while c != NIL {
-                let cn = self.tree.nodes[c as usize];
-                let (cw, ch) = self.measure(c, r.w, r.h);
-                let ax = if cn.self_x == Align::Inherit {
-                    default
-                } else {
-                    cn.self_x
-                };
-                let ay = if cn.self_y == Align::Inherit {
-                    default
-                } else {
-                    cn.self_y
-                };
-                let (x, w) = place_axis(ax, r.x, r.w, cw, set(cn.w));
-                let (y, h) = place_axis(ay, r.y, r.h, ch, set(cn.h));
-                self.place(c, Rect::new(x, y, w, h));
-                c = cn.next;
-            }
-        }
+        let area = match place {
+            Some(r) => flow::Area::from(r),
+            None => flow::Area::fit(
+                0.0,
+                0.0,
+                (dialog && iw.is_finite()).then_some(iw),
+                (dialog && ih.is_finite()).then_some(ih),
+            ),
+        };
+        let slot = self.tree.flow.solve(area, Shape::stack(), &items);
+        self.tree.flow.give_items(items);
+        self.place_slot(n, slot, place.is_some());
         let _ = i;
-        (mw, mh)
+        self.tree.flow.size(slot)
+    }
+
+    fn place_slot(&mut self, n: &Node, slot: usize, placing: bool) {
+        if !placing {
+            return;
+        }
+        let mut c = n.first;
+        let mut k = 0;
+        while c != NIL {
+            let next = self.next(c);
+            let rect = self.tree.flow.rect(slot, k);
+            self.place(c, rect);
+            k += 1;
+            c = next;
+        }
     }
 
     fn grid(&mut self, i: u32, n: &Node, iw: f32, ih: f32, place: Option<Rect>) -> (f32, f32) {
         let cols = n.count.max(1);
         let gap = self.m.space(n.gap);
-        let cell_w = if iw.is_finite() {
-            ((iw - gap * (cols - 1) as f32) / cols as f32).max(0.0)
+        let width = if iw.is_finite() {
+            iw
         } else {
-            0.0
+            gap * (cols - 1) as f32
         };
-        let mut total_h = 0.0f32;
-        let mut row_h = 0.0f32;
-        let mut k = 0u32;
-        let mut rows = 0u32;
+        let (x, y) = place.map_or((0.0, 0.0), |r| (r.x, r.y));
+        let area = flow::Area::fit(x, y, Some(width), None);
+        let shape = Shape::grid(cols as usize, gap);
+        let mut items = self.tree.flow.take_items();
         let mut c = n.first;
         while c != NIL {
-            let (_, ch) = self.measure(c, cell_w, ih);
-            row_h = row_h.max(ch);
-            k += 1;
-            if k.is_multiple_of(cols) {
-                total_h += row_h;
-                rows += 1;
-                row_h = 0.0;
-            }
+            items.push(flow::Item::auto(0.0, 0.0).shrink(0.0));
             c = self.next(c);
         }
-        if !k.is_multiple_of(cols) {
-            total_h += row_h;
-            rows += 1;
+        let slot = self.tree.flow.solve(area, shape, &items);
+        let mut c = n.first;
+        let mut k = 0;
+        while c != NIL {
+            let cell_w = self.tree.flow.rect(slot, k).w;
+            let (cw, ch) = self.measure(c, cell_w, ih);
+            items[k] = flow::Item::auto(cw, ch).shrink(0.0);
+            k += 1;
+            c = self.next(c);
         }
-        total_h += gap * rows.saturating_sub(1) as f32;
-        let used_w = cell_w * cols as f32 + gap * (cols - 1) as f32;
-        if let Some(r) = place {
-            let mut y = r.y;
-            let mut c = n.first;
-            while c != NIL {
-                let mut rh = 0.0f32;
-                let mut cc = c;
-                let mut j = 0;
-                while cc != NIL && j < cols {
-                    rh = rh.max(self.tree.nodes[cc as usize].size.1);
-                    cc = self.next(cc);
-                    j += 1;
-                }
-                let mut cc = c;
-                let mut j = 0;
-                while cc != NIL && j < cols {
-                    let x = r.x + j as f32 * (cell_w + gap);
-                    self.place(cc, Rect::new(x, y, cell_w, rh));
-                    cc = self.next(cc);
-                    j += 1;
-                }
-                c = cc;
-                y += rh + gap;
-            }
-        }
+        let slot = self.tree.flow.solve(area, shape, &items);
+        self.tree.flow.give_items(items);
+        self.place_slot(n, slot, place.is_some());
         let _ = i;
-        (used_w, total_h)
+        self.tree.flow.size(slot)
     }
 
     fn wrap(&mut self, i: u32, n: &Node, iw: f32, ih: f32, place: Option<Rect>) -> (f32, f32) {
         let gap = self.m.space(n.gap);
-        let mut x = 0.0f32;
-        let mut y = 0.0f32;
-        let mut line_h = 0.0f32;
-        let mut max_w = 0.0f32;
+        let mut items = self.tree.flow.take_items();
         let mut c = n.first;
         while c != NIL {
             let (cw, ch) = self.measure(c, iw, ih);
-            if x > 0.0 && iw.is_finite() && x + cw > iw {
-                y += line_h + gap;
-                x = 0.0;
-                line_h = 0.0;
-            }
-            if let Some(r) = place {
-                self.place(c, Rect::new(r.x + x, r.y + y, cw, ch));
-            }
-            x += cw + gap;
-            max_w = max_w.max(x - gap);
-            line_h = line_h.max(ch);
+            items.push(
+                flow::Item::auto(cw, ch)
+                    .width(flow::Dim::Px(cw))
+                    .height(flow::Dim::Px(ch))
+                    .shrink(0.0),
+            );
             c = self.next(c);
         }
+        let (x, y) = place.map_or((0.0, 0.0), |r| (r.x, r.y));
+        let area = flow::Area::fit(x, y, iw.is_finite().then_some(iw), None);
+        let slot = self.tree.flow.solve(area, Shape::wrap(gap), &items);
+        self.tree.flow.give_items(items);
+        self.place_slot(n, slot, place.is_some());
         let _ = i;
-        (max_w, y + line_h)
+        self.tree.flow.extent(slot, x, y)
     }
 
     pub fn place(&mut self, i: u32, rect: Rect) {
@@ -865,21 +924,6 @@ fn flow_align(a: Align) -> flow::Align {
         Align::Center => flow::Align::Center,
         Align::End => flow::Align::End,
         Align::Stretch | Align::Inherit => flow::Align::Stretch,
-    }
-}
-
-fn place_axis(a: Align, start: f32, len: f32, natural: f32, fixed: bool) -> (f32, f32) {
-    match a {
-        Align::Stretch | Align::Inherit => {
-            if fixed {
-                (start, natural)
-            } else {
-                (start, len)
-            }
-        }
-        Align::Start => (start, natural),
-        Align::Center => (start + (len - natural) * 0.5, natural),
-        Align::End => (start + len - natural, natural),
     }
 }
 
