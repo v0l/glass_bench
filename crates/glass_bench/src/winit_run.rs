@@ -32,6 +32,68 @@ pub struct Ready<'a> {
     pub format: wgpu::TextureFormat,
     pub width: u32,
     pub height: u32,
+    pub safe_dp: [f32; 4],
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PhysicalInsets {
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+}
+
+impl PhysicalInsets {
+    pub fn to_dp(self, scale_factor: f64) -> [f32; 4] {
+        let s = if scale_factor.is_finite() && scale_factor > 0.0 {
+            scale_factor as f32
+        } else {
+            1.0
+        };
+        [self.left, self.top, self.right, self.bottom].map(|v| (v / s).max(0.0))
+    }
+}
+
+pub trait SafeAreaSource {
+    fn insets(&self) -> PhysicalInsets;
+}
+
+pub struct FixedInsets(pub PhysicalInsets);
+
+impl SafeAreaSource for FixedInsets {
+    fn insets(&self) -> PhysicalInsets {
+        self.0
+    }
+}
+
+pub struct WindowSafeArea<'a>(pub &'a Window);
+
+impl SafeAreaSource for WindowSafeArea<'_> {
+    #[cfg(target_os = "ios")]
+    fn insets(&self) -> PhysicalInsets {
+        let w = self.0;
+        let (Ok(inner), Ok(outer)) = (w.inner_position(), w.outer_position()) else {
+            return PhysicalInsets::default();
+        };
+        let (inner_size, outer_size) = (w.inner_size(), w.outer_size());
+        let left = (inner.x - outer.x) as f32;
+        let top = (inner.y - outer.y) as f32;
+        PhysicalInsets {
+            left,
+            top,
+            right: outer_size.width as f32 - inner_size.width as f32 - left,
+            bottom: outer_size.height as f32 - inner_size.height as f32 - top,
+        }
+    }
+
+    #[cfg(not(target_os = "ios"))]
+    fn insets(&self) -> PhysicalInsets {
+        PhysicalInsets::default()
+    }
+}
+
+pub fn safe_dp(source: &dyn SafeAreaSource, scale_factor: f64) -> [f32; 4] {
+    source.insets().to_dp(scale_factor)
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -44,6 +106,7 @@ pub struct FrameTimes {
 pub trait WindowApp {
     fn ready(&mut self, _ready: &Ready) {}
     fn resized(&mut self, _width: u32, _height: u32, _scale_factor: f64) {}
+    fn safe_area(&mut self, _insets_dp: [f32; 4]) {}
     fn event(&mut self, _event: &WindowEvent) -> Flow {
         Flow::Continue
     }
@@ -179,6 +242,7 @@ impl<A: WindowApp> Runner<A> {
             format: config.format,
             width: config.width,
             height: config.height,
+            safe_dp: safe_dp(&WindowSafeArea(&window), window.scale_factor()),
         });
         let renderer = Renderer::new(gpu)?;
         Ok(Live {
@@ -229,10 +293,14 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
                 l.surface.configure(&l.renderer.gpu.device, &l.config);
                 self.app
                     .resized(l.config.width, l.config.height, l.window.scale_factor());
+                let insets = safe_dp(&WindowSafeArea(&l.window), l.window.scale_factor());
+                self.app.safe_area(insets);
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.app
                     .resized(l.config.width, l.config.height, *scale_factor);
+                let insets = safe_dp(&WindowSafeArea(&l.window), *scale_factor);
+                self.app.safe_area(insets);
             }
             WindowEvent::ModifiersChanged(m) => l.mods = m.state(),
             WindowEvent::RedrawRequested => {
@@ -334,6 +402,32 @@ mod tests {
                 ..
             } if dy == -30.0
         ));
+    }
+
+    #[test]
+    fn insets_map_physical_px_to_dp_per_edge() {
+        let src = FixedInsets(PhysicalInsets {
+            left: 0.0,
+            top: 177.0,
+            right: 12.0,
+            bottom: 102.0,
+        });
+        assert_eq!(safe_dp(&src, 3.0), [0.0, 59.0, 4.0, 34.0]);
+    }
+
+    #[test]
+    fn no_insets_and_bad_scales_give_zero_or_unscaled() {
+        assert_eq!(
+            safe_dp(&FixedInsets(PhysicalInsets::default()), 2.0),
+            [0.0; 4]
+        );
+        let one = FixedInsets(PhysicalInsets {
+            left: 5.0,
+            top: -3.0,
+            right: 0.0,
+            bottom: 0.0,
+        });
+        assert_eq!(safe_dp(&one, 0.0), [5.0, 0.0, 0.0, 0.0]);
     }
 
     #[test]
