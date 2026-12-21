@@ -28,6 +28,12 @@ r.render(&p)?;
 
 `cargo run --example gallery -- out` renders every component in both themes headless. `cargo run --example gallery -- --window` and `cargo run --example hello` open a window.
 
+## Android
+
+`FLAG= bash crates/glass_bench/packaging/android/build.sh` builds `target/android/glass_bench_hello.apk` (the `android_hello` example, x86_64, debug; drop `FLAG=` for release).
+`emulator -avd <avd> -no-window -no-audio -gpu swiftshader_indirect` then `adb install -r target/android/glass_bench_hello.apk`.
+`adb shell am start -n dev.glassbench.hello/android.app.NativeActivity`, then `adb logcat -s glassbench:I` shows `first frame presented` and `adb exec-out screencap -p > frame.png` reads it.
+
 ## Licence
 
 MIT. Bundled fonts are SIL OFL 1.1.
