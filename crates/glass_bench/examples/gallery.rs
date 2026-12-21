@@ -10,6 +10,7 @@ mod widgets_scene;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use glass_bench::core::flow::{Edges, FlexStyle, Item, flex};
 use glass_bench::core::text_field::{Edit, TextField};
 use glass_bench::render::image_out::write_png;
 use glass_bench::ui::{
@@ -117,7 +118,15 @@ fn list_scene(skin: &Skin, w: f32, h: f32, row_h: f32, loading: Option<f32>) -> 
     );
     let m = ListMetrics::new(1100, row_h, 2.0, 2);
     let pad = (w * 0.04).min(48.0);
-    let area = Rect::new(pad, pad + row_h, w - pad * 2.0, h - pad * 2.0 - row_h);
+    let split = flex(
+        Rect::new(pad, pad, w - pad * 2.0, h - pad * 2.0),
+        &FlexStyle::column(),
+        &[
+            Item::auto(0.0, row_h).shrink(0.0),
+            Item::auto(0.0, 0.0).grow(1.0),
+        ],
+    );
+    let (head, area) = (split[0], split[1]);
     let cols = if w < 600.0 {
         vec![ColumnWidth::Fixed(66.0), ColumnWidth::Flex(1.0)]
     } else {
@@ -132,7 +141,6 @@ fn list_scene(skin: &Skin, w: f32, h: f32, row_h: f32, loading: Option<f32>) -> 
     scroll.set_extent(m.content_height(), area.h);
     scroll.scroll_by(m.pitch() * 40.0);
     let size = (row_h * 0.38).round();
-    let head = Rect::new(area.x, pad, area.w, row_h);
     let hcells = column_rects(head, &cols, th.list.cell_pad, th.list.cell_gap);
     let labels = ["No", "Device", "Room", "State"];
     for (c, label) in hcells.iter().zip(labels) {
@@ -189,25 +197,33 @@ fn controls_scene(skin: &Skin, w: f32, h: f32) -> Painter {
         100.0,
     );
     let pad = (w * 0.06).min(64.0);
-    let area = |y: f32| Rect::new(pad, y, w - pad * 2.0, 56.0);
+    let step = Edges {
+        top: 20.0,
+        ..Edges::all(0.0)
+    };
+    let row = Item::auto(0.0, 56.0).shrink(0.0);
+    let cells = flex(
+        Rect::new(pad, pad, w - pad * 2.0, h),
+        &FlexStyle::column().gap(34.0),
+        &[row, row, row, row.margin(step), row],
+    );
     let rows = [
         (0.0, 0.0, 0.0, "0%"),
         (40.0, 0.0, 1.0, "40%"),
         (100.0, 0.0, 0.0, "100%"),
     ];
-    let mut y = pad;
-    for (value, _, focus, label) in rows {
-        let l = slider_layout(&th.slider, area(y));
+    for ((value, _, focus, label), area) in rows.into_iter().zip(&cells) {
+        let l = slider_layout(&th.slider, *area);
         let s = SliderState::new(&th, SliderSpec::new(0.0, 100.0, 10.0), value);
         slider(&mut p, skin, &l, &s, focus, label);
-        y += 90.0;
     }
-    y += 20.0;
-    for (value, focus, label) in [(21.5, 1.0, "21.5"), (30.0, 0.0, "30.0")] {
-        let l = stepper_layout(&th.slider, area(y));
+    for ((value, focus, label), area) in [(21.5, 1.0, "21.5"), (30.0, 0.0, "30.0")]
+        .into_iter()
+        .zip(&cells[3..])
+    {
+        let l = stepper_layout(&th.slider, *area);
         let s = StepperState::new(&th, SliderSpec::new(16.0, 30.0, 0.5), value);
         stepper(&mut p, skin, &l, &s, focus, label);
-        y += 90.0;
     }
     p
 }
@@ -224,7 +240,6 @@ fn chart_scene(skin: &Skin, w: f32, h: f32) -> Painter {
         100.0,
     );
     let pad = (w * 0.06).min(64.0);
-    let half = (h - pad * 3.0) * 0.5;
     let over_time = [
         12.0, 18.0, 15.0, 27.0, 31.0, 26.0, 38.0, 44.0, 41.0, 52.0, 49.0, 60.0,
     ];
@@ -242,11 +257,17 @@ fn chart_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     };
     let line = ChartData::new(&line_values, &months);
     let bars = ChartData::new(&totals, &rooms);
-    let a = Rect::new(pad, pad, w - pad * 2.0, half);
-    let l = chart_layout(&th, ChartKind::Line, &line, a);
+    let halves = flex(
+        Rect::new(pad, pad, w - pad * 2.0, h - pad * 2.0),
+        &FlexStyle::column().gap(pad),
+        &[
+            Item::auto(0.0, 0.0).grow(1.0),
+            Item::auto(0.0, 0.0).grow(1.0),
+        ],
+    );
+    let l = chart_layout(&th, ChartKind::Line, &line, halves[0]);
     line_chart(&mut p, skin, &l, &line, Some(7), 1.0);
-    let a = Rect::new(pad, pad * 2.0 + half, w - pad * 2.0, half);
-    let l = chart_layout(&th, ChartKind::Bar, &bars, a);
+    let l = chart_layout(&th, ChartKind::Bar, &bars, halves[1]);
     bar_chart(&mut p, skin, &l, &bars, Some(1), 1.0);
     let mut clock = glass_bench::core::frame_clock::FrameClock::new();
     for _ in 0..30 {
@@ -319,9 +340,13 @@ fn input_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
         (&secret, 0.0, "Password"),
         (&empty, 0.0, "Search"),
     ];
-    let mut y = pad;
-    for (field, focus, placeholder) in fields {
-        let l = text_input_layout(&th, Rect::new(pad, y, w - pad * 2.0, 56.0));
+    let rows = flex(
+        Rect::new(pad, pad, w - pad * 2.0, h),
+        &FlexStyle::column().gap(24.0),
+        &[Item::auto(0.0, 56.0).shrink(0.0); 8],
+    );
+    for ((field, focus, placeholder), row) in fields.into_iter().zip(&rows) {
+        let l = text_input_layout(&th, *row);
         let mut st = TextInputState::new(&th);
         st.fit(
             r,
@@ -331,10 +356,9 @@ fn input_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
             th.type_scale.medium,
         );
         text_input(&mut p, skin, r, &l, field, &st, focus, placeholder);
-        y += 80.0;
     }
     let cjk = TextField::new(400).with_text(&"検索語".repeat(40));
-    let l = text_input_layout(&th, Rect::new(pad, y, w - pad * 2.0, 56.0));
+    let l = text_input_layout(&th, rows[6]);
     let mut st = TextInputState::new(&th);
     st.fit(r, &th.text_input, &l, &cjk.display(), th.type_scale.medium);
     text_input_with(
@@ -348,11 +372,10 @@ fn input_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
         "Search",
         TextInputOptions { fill: false },
     );
-    y += 80.0;
     let mut light_caret = *skin;
     light_caret.theme.text_input.caret = CaretColour::Paper;
     let light = TextField::new(40).with_text("Light caret");
-    let l = text_input_layout(&th, Rect::new(pad, y, w - pad * 2.0, 56.0));
+    let l = text_input_layout(&th, rows[7]);
     let mut st = TextInputState::new(&th);
     st.fit(
         r,
