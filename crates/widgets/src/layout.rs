@@ -552,24 +552,19 @@ impl<'a> Layout<'a> {
             let mut c = n.first;
             while c != NIL {
                 let cn = self.tree.nodes[c as usize];
-                let main_len = if cn.flex > 0.0 && flex_total > 0.0 {
-                    leftover * cn.flex / flex_total
-                } else {
-                    let (cw, ch) = self.tree.nodes[c as usize].size;
-                    if horizontal { cw } else { ch }
-                };
                 let align = {
                     let own = if horizontal { cn.self_y } else { cn.self_x };
                     if own == Align::Inherit { n.cross } else { own }
                 };
-                let (cw, ch) = if horizontal {
-                    self.measure(c, main_len, cross_len)
-                } else {
-                    self.measure(c, cross_len, main_len)
-                };
+                let (cw, ch) = cn.size;
                 let nat_cross = if horizontal { ch } else { cw };
                 let fixed_cross = if horizontal { set(cn.h) } else { set(cn.w) };
-                let main = flow::Dim::Px(main_len);
+                let grows = cn.flex > 0.0 && flex_total > 0.0;
+                let main = if grows {
+                    flow::Dim::Px(0.0)
+                } else {
+                    flow::Dim::Auto
+                };
                 let cross = if fixed_cross {
                     flow::Dim::Px(nat_cross)
                 } else {
@@ -584,6 +579,7 @@ impl<'a> Layout<'a> {
                     flow::Item::auto(cw, ch)
                         .width(width)
                         .height(height)
+                        .grow(if grows { cn.flex / flex_total } else { 0.0 })
                         .shrink(0.0)
                         .align_self(flow_align(align)),
                 );
@@ -602,6 +598,11 @@ impl<'a> Layout<'a> {
             while c != NIL {
                 let rect = self.tree.flow.rect(slot, k);
                 let next = self.next(c);
+                if horizontal {
+                    self.measure(c, rect.w, cross_len);
+                } else {
+                    self.measure(c, cross_len, rect.h);
+                }
                 self.place(c, rect);
                 k += 1;
                 c = next;
