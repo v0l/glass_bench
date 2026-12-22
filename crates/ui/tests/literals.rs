@@ -1,7 +1,12 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-const MATHS: [&str; 4] = ["0.0", "0.5", "1.0", "2.0"];
+const MATHS: [(&str, &str); 4] = [
+    ("0.0", "zero origin or empty extent"),
+    ("0.5", "half, centring"),
+    ("1.0", "unit, full alpha or whole"),
+    ("2.0", "two, doubling or halving"),
+];
 
 const BASELINE: &[(&str, usize)] = &[
     ("back_pill.rs", 10),
@@ -83,7 +88,7 @@ fn offenders() -> BTreeMap<String, Vec<usize>> {
         let lines: Vec<usize> = body
             .lines()
             .enumerate()
-            .filter(|(_, l)| float_literals(l).iter().any(|v| !MATHS.contains(&v.as_str())))
+            .filter(|(_, l)| float_literals(l).iter().any(|v| !MATHS.iter().any(|(m, _)| m == v)))
             .map(|(n, _)| n + 1)
             .collect();
         if !lines.is_empty() {
