@@ -753,6 +753,16 @@ fn main() {
             println!("{}", path.display());
         }
     }
+    for (size, w, h) in [("390x844", 390.0, 844.0), ("1280x800", 1280.0, 800.0)] {
+        for theme in [Theme::cinema(), Theme::daylight()] {
+            let p = parts::badge_scene(&mut r, &Skin::new(theme), w, h);
+            r.render(&p).unwrap();
+            let (pw, ph, rgba) = r.read_rgba().unwrap();
+            let path = out.join(format!("parts-badge-{}-{size}.png", theme.name));
+            write_png(&path, pw, ph, &rgba).unwrap();
+            println!("{}", path.display());
+        }
+    }
     for (size, w, h) in parts::SIZES {
         for theme in [Theme::cinema(), Theme::daylight()] {
             let skin = Skin::new(theme);

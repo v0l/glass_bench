@@ -101,6 +101,32 @@ const fn c(
 pub const COMPONENTS: &[Component] = &[
     c("back_pill", "back_pill", &[(Focus, "focus.fill")]),
     c(
+        "badge",
+        "badge",
+        &[
+            (Pad, "badge.pad_x"),
+            (Pad, "badge.pad_y"),
+            (Text, "badge.text"),
+            (Icon, "badge.mark"),
+            (Icon, "badge.dot"),
+            (Gap, "badge.gap"),
+            (Radius, "badge.radius"),
+            (Paint, "badge.fill_alpha"),
+            (Focus, "badge.halo"),
+            (Focus, "badge.halo_alpha"),
+        ],
+    ),
+    c(
+        "badge",
+        "corner_badge",
+        &[(Pad, "badge.inset"), (Text, "badge.text")],
+    ),
+    c(
+        "badge",
+        "badge_pair",
+        &[(Pad, "badge.inset"), (Gap, "badge.gap")],
+    ),
+    c(
         "card",
         "card",
         &[
