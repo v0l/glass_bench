@@ -4,7 +4,7 @@ use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
 use glass_bench_core::input::Command;
 use glass_bench_core::motion::{Spring, SpringConfig};
 use glass_bench_core::prelude::*;
-use glass_bench_paint::{Painter, TextMeasurer, TextStyle};
+use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
 
 use crate::components::pill_focus;
 use crate::icons::{Icon, icon_fit};
@@ -238,10 +238,27 @@ pub fn layout_segments(
     let mut rows = 1;
     let mut max_scroll = 0.0;
     if n > 0 {
+        let share = ((inner_w - gaps(n)) / n as f32).floor();
+        let needed = if equal {
+            widest * n as f32
+        } else {
+            natural.iter().sum()
+        } + gaps(n);
+        let beside = measures
+            .iter()
+            .map(|m| m.inner(t) - m.label.max(m.mark))
+            .reduce(f32::max)
+            .unwrap_or_default();
+        let shared =
+            cfg.floating && needed > inner_w && share >= beside + t.mark_size + t.track_pad * 2.0;
         match cfg.overflow {
+            _ if shared => widths = vec![share; n],
             Overflow::Scroll => {
                 if equal {
                     widths = vec![widest; n];
+                }
+                for w in &mut widths {
+                    *w = w.min(inner_w);
                 }
                 let total: f32 = widths.iter().sum::<f32>() + gaps(n);
                 if total > inner_w {
@@ -583,7 +600,11 @@ pub fn segmented_control(
         } else {
             th.type_scale.medium
         };
-        let inner = m.inner(t);
+        let extra = m.inner(t) - m.label.max(m.mark);
+        let room = (rect.w - t.track_pad * 2.0 - extra).max(0.0);
+        let cut = m.label > room;
+        let label_w = m.label.min(room);
+        let inner = if cut { label_w + extra } else { m.inner(t) };
         let mut x = rect.x + ((rect.w - inner) * 0.5).max(0.0);
         let mut label_y = rect.y + (rect.h - text_size * th.type_scale.line_height) * 0.5;
         if let (Some(mark), true) = (seg.mark, m.mark > 0.0) {
@@ -597,7 +618,7 @@ pub fn segmented_control(
             );
             icon_fit(p, box_, mark, label_c);
             label_y = top + t.mark_size + t.mark_gap;
-            x = rect.center().0 - m.label * 0.5;
+            x = rect.center().0 - (label_w + extra) * 0.5;
         }
         let ty = |size: f32| {
             if size == text_size {
@@ -617,16 +638,15 @@ pub fn segmented_control(
             );
             x += m.icon + t.icon_gap;
         }
-        p.text(
-            x,
-            ty(text_size),
-            seg.label,
-            TextStyle::new(text_size, weight, label_c)
-                .width(m.label + t.text_slack)
-                .lines(1),
-        );
+        let style = TextStyle::new(text_size, weight, label_c).lines(1);
+        let style = if cut {
+            style.width(label_w).align(TextAlign::Center)
+        } else {
+            style.width(m.label + t.text_slack)
+        };
+        p.text(x, ty(text_size), seg.label, style);
         if let Some(c) = seg.count {
-            x += m.label + t.count_gap;
+            x += label_w + t.count_gap;
             p.text(
                 x,
                 ty(count_size),

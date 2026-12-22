@@ -25,7 +25,7 @@ pub fn header_bar_layout(
 ) -> HeaderBarLayout {
     let bar = Rect::new(area.x, area.y, area.w, m.height.min(area.h.max(m.height)));
     let inner = Rect::new(bar.x + m.pad, bar.y, (bar.w - m.pad * 2.0).max(0.0), bar.h);
-    let side = |w: f32| Item::auto(w, 0.0).width(Dim::Px(w)).shrink(0.0);
+    let side = |w: f32| Item::auto(0.0, 0.0).width(Dim::Px(w));
     let cells = flex(
         inner,
         &FlexStyle::row().gap(m.gap).align_items(Align::Stretch),
