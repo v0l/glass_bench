@@ -86,9 +86,33 @@ impl SafeAreaSource for WindowSafeArea<'_> {
         }
     }
 
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(target_os = "android")]
+    fn insets(&self) -> PhysicalInsets {
+        use winit::platform::android::WindowExtAndroid;
+        let size = self.0.inner_size();
+        let r = self.0.content_rect();
+        content_insets(
+            (size.width, size.height),
+            [r.left, r.top, r.right, r.bottom],
+        )
+    }
+
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     fn insets(&self) -> PhysicalInsets {
         PhysicalInsets::default()
+    }
+}
+
+#[cfg(any(target_os = "android", test))]
+fn content_insets(size: (u32, u32), [left, top, right, bottom]: [i32; 4]) -> PhysicalInsets {
+    if right <= left || bottom <= top {
+        return PhysicalInsets::default();
+    }
+    PhysicalInsets {
+        left: left as f32,
+        top: top as f32,
+        right: size.0 as f32 - right as f32,
+        bottom: size.1 as f32 - bottom as f32,
     }
 }
 
@@ -315,6 +339,8 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
             }
             WindowEvent::ModifiersChanged(m) => l.mods = m.state(),
             WindowEvent::RedrawRequested => {
+                let insets = safe_dp(&WindowSafeArea(&l.window), l.window.scale_factor());
+                self.app.safe_area(insets);
                 let frame_start = Instant::now();
                 let dt = l.last.elapsed().as_secs_f32().min(0.1);
                 l.last = Instant::now();
@@ -416,6 +442,16 @@ mod tests {
                 ..
             } if dy == -30.0
         ));
+    }
+
+    #[test]
+    fn content_rect_gives_the_insets_round_it() {
+        let got = content_insets((1080, 2400), [0, 136, 1080, 2337]);
+        assert_eq!(safe_dp(&FixedInsets(got), 1.0), [0.0, 136.0, 0.0, 63.0]);
+        let side = content_insets((2400, 1080), [136, 66, 2337, 1080]);
+        assert_eq!(safe_dp(&FixedInsets(side), 1.0), [136.0, 66.0, 63.0, 0.0]);
+        let none = content_insets((1080, 2400), [0, 0, 0, 0]);
+        assert_eq!(safe_dp(&FixedInsets(none), 1.0), [0.0; 4]);
     }
 
     #[test]
