@@ -42,9 +42,15 @@ impl<T: TomlToken> TomlToken for Option<T> {
 #[cfg(feature = "toml")]
 impl TomlToken for f32 {
     fn from_toml(v: &toml::Value, at: &str) -> Result<f32, String> {
+        if v.as_str() == Some("pill") {
+            return Ok(PILL);
+        }
         toml_num(v, at)
     }
     fn to_toml(&self) -> toml::Value {
+        if *self == PILL {
+            return toml::Value::String("pill".into());
+        }
         toml::Value::Float(f64::from(*self))
     }
 }
@@ -1257,6 +1263,28 @@ pub struct TextTokens {
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ButtonTokens {
+    pub radius: f32,
+    pub accent_radius: Option<f32>,
+    pub fill: Option<Color>,
+    pub fill_alpha: f32,
+    pub primary_fill_alpha: f32,
+    pub ring_alpha: f32,
+    pub high_contrast_ring_alpha: f32,
+    pub shadow_blur: f32,
+    pub shadow_alpha: f32,
+    pub shadow_dy: f32,
+    pub hover_grow: f32,
+    pub hover_ring_width: f32,
+    pub hover_ring_alpha: f32,
+    pub label_alpha: f32,
+    pub shine_alpha: f32,
+    pub text_gap: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ToastTokens {
     pub radius: f32,
     pub pad: f32,
@@ -1323,6 +1351,7 @@ pub struct Theme {
     pub panel: PanelTokens,
     pub settings: SettingsTokens,
     pub toast: ToastTokens,
+    pub button: ButtonTokens,
     pub text: TextTokens,
     pub palette: Palette,
     pub frame: FrameStyle,
@@ -1643,6 +1672,24 @@ impl Theme {
                 radius: PILL,
                 pad: 32.0,
             },
+            button: ButtonTokens {
+                radius: PILL,
+                accent_radius: None,
+                fill: None,
+                fill_alpha: 0.12,
+                primary_fill_alpha: 0.16,
+                ring_alpha: 0.2,
+                high_contrast_ring_alpha: 0.8,
+                shadow_blur: 40.0,
+                shadow_alpha: 0.45,
+                shadow_dy: 10.0,
+                hover_grow: 3.0,
+                hover_ring_width: 4.0,
+                hover_ring_alpha: 0.95,
+                label_alpha: 0.95,
+                shine_alpha: 0.35,
+                text_gap: 4.0,
+            },
             text: TextTokens {
                 secondary: 0.8,
                 dim: 0.78,
@@ -1813,7 +1860,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 19] = [
+    pub const SECTIONS: [&'static str; 20] = [
         "glass",
         "focus",
         "card",
@@ -1828,6 +1875,7 @@ impl Theme {
         "panel",
         "settings",
         "toast",
+        "button",
         "text",
         "radii",
         "type_scale",
@@ -1851,6 +1899,7 @@ impl Theme {
             "panel" => &self.panel,
             "settings" => &self.settings,
             "toast" => &self.toast,
+            "button" => &self.button,
             "text" => &self.text,
             "radii" => &self.radii,
             "type_scale" => &self.type_scale,
@@ -1877,6 +1926,7 @@ impl Theme {
             "panel" => &mut self.panel,
             "settings" => &mut self.settings,
             "toast" => &mut self.toast,
+            "button" => &mut self.button,
             "text" => &mut self.text,
             "radii" => &mut self.radii,
             "type_scale" => &mut self.type_scale,

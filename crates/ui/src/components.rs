@@ -241,6 +241,8 @@ pub fn button(
     let tw = r.measure_text(label, &style).width;
     let w = tw + th.spacing.button_pad * 2.0;
     let hgt = th.spacing.button_height;
+    let bt = &th.button;
+    let radius = bt.radius.min(hgt * 0.5);
     let rect = Rect::new(x, y, w, hgt);
     let f = focus.clamp(0.0, 1.2);
     p.push_scale_about(
@@ -251,74 +253,81 @@ pub fn button(
     if f > 0.02 {
         p.glow(
             rect,
-            hgt * 0.5,
+            radius,
             th.focus.button_glow_blur,
             accent.alpha(th.focus.button_glow_alpha * f.min(1.0)),
         );
         p.shadow(
             rect,
-            hgt * 0.5,
-            40.0,
-            Color::BLACK.alpha(0.45 * f.min(1.0)),
+            radius,
+            bt.shadow_blur,
+            Color::BLACK.alpha(bt.shadow_alpha * f.min(1.0)),
             0.0,
-            10.0,
+            bt.shadow_dy,
         );
     }
     let hc = th.high_contrast;
     let hover = s.pointer && f > 0.02;
     let hover_ring = f.min(1.0);
     let f = if hover { 0.0 } else { f };
+    let rest_fill = match bt.fill {
+        Some(c) => c.alpha(c.a * bt.fill_alpha),
+        None => s.paper(bt.fill_alpha),
+    };
     if primary || f > 0.02 {
         p.fill(
             rect,
-            hgt * 0.5,
-            if primary { s.paper(0.16) } else { s.paper(0.0) },
+            radius,
+            if primary {
+                s.paper(bt.primary_fill_alpha)
+            } else {
+                s.paper(0.0)
+            },
         );
-        p.fill(rect, hgt * 0.5, s.paper(th.focus.fill).fade(f.min(1.0)));
+        p.fill(rect, radius, s.paper(th.focus.fill).fade(f.min(1.0)));
     } else if hc {
-        p.fill(rect, hgt * 0.5, s.ink(th.glass.high_contrast_fill));
+        p.fill(rect, radius, s.ink(th.glass.high_contrast_fill));
     } else {
-        p.fill(rect, hgt * 0.5, s.paper(0.12));
+        p.fill(rect, radius, rest_fill);
     }
     if !primary {
-        let ring_a = if hc { 0.8 } else { 0.2 };
+        let ring_a = if hc {
+            bt.high_contrast_ring_alpha
+        } else {
+            bt.ring_alpha
+        };
         let ring_w = if hc {
             th.glass.high_contrast_ring_width
         } else {
             th.glass.ring_width
         };
-        p.ring(
-            rect,
-            hgt * 0.5,
-            ring_w,
-            s.paper(ring_a * (1.0 - f.min(1.0))),
-        );
+        p.ring(rect, radius, ring_w, s.paper(ring_a * (1.0 - f.min(1.0))));
     }
     if hc && f > 0.02 {
         p.ring(
             rect.inflate(th.focus.high_contrast_ring_grow),
-            hgt * 0.5 + th.focus.high_contrast_ring_grow,
+            radius + th.focus.high_contrast_ring_grow,
             th.focus.high_contrast_ring_width,
             Color::WHITE.alpha(f.min(1.0)),
         );
     }
     if hover {
         p.ring(
-            rect.inflate(3.0),
-            hgt * 0.5 + 3.0,
-            4.0,
-            s.paper(0.95 * hover_ring),
+            rect.inflate(bt.hover_grow),
+            radius + bt.hover_grow,
+            bt.hover_ring_width,
+            s.paper(bt.hover_ring_alpha * hover_ring),
         );
     }
-    let c = s.paper(0.95).mix(th.ink, f.min(1.0));
+    let c = s.paper(bt.label_alpha).mix(th.ink, f.min(1.0));
     p.text(
         x + th.spacing.button_pad,
         y + (hgt - size * th.type_scale.line_height) * 0.5,
         label,
-        TextStyle::new(size, th.type_scale.bold, c).width(tw + 4.0),
+        TextStyle::new(size, th.type_scale.bold, c).width(tw + bt.text_gap),
     );
     if let Some(sh) = shine {
-        p.shine(rect, hgt * 0.5, sh, s.paper(0.35));
+        p.shine(rect, radius, sh, s.paper(bt.shine_alpha));
     }
     p.pop_transform();
     w
@@ -344,7 +353,11 @@ pub fn accent_button(
     let w = accent_button_width(r, s, label);
     let rect = Rect::new(x, y, w, th.spacing.button_height);
     let f = focus.clamp(0.0, 1.0);
-    let radius = th.radii.card.min(rect.h * 0.5);
+    let radius = th
+        .button
+        .accent_radius
+        .unwrap_or(th.radii.card)
+        .min(rect.h * 0.5);
     if f > 0.02 {
         p.glow(
             rect,
@@ -368,7 +381,7 @@ pub fn accent_button(
         y + (rect.h - size * th.type_scale.line_height) * 0.5,
         label,
         TextStyle::new(size, th.type_scale.bold, th.on_accent)
-            .width(w - th.spacing.button_pad * 2.0 + 4.0),
+            .width(w - th.spacing.button_pad * 2.0 + th.button.text_gap),
     );
     rect
 }

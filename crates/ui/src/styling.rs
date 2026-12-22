@@ -193,6 +193,12 @@ pub const COMPONENTS: &[Component] = &[
         "components",
         "button",
         &[
+            (Radius, "button.radius"),
+            (Paint, "button.fill"),
+            (Rest, "button.fill_alpha"),
+            (Border, "button.ring_alpha"),
+            (Gap, "button.text_gap"),
+            (Hover, "button.hover_ring_width"),
             (Pad, "spacing.button_pad"),
             (MinHit, "spacing.button_height"),
             (Text, "type_scale.button"),
@@ -204,6 +210,8 @@ pub const COMPONENTS: &[Component] = &[
         "components",
         "accent_button",
         &[
+            (Radius, "button.accent_radius"),
+            (Gap, "button.text_gap"),
             (Pad, "spacing.button_pad"),
             (MinHit, "spacing.button_height"),
             (Text, "type_scale.button"),

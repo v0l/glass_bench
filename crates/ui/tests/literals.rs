@@ -12,7 +12,7 @@ const BASELINE: &[(&str, usize)] = &[
     ("back_pill.rs", 10),
     ("card.rs", 18),
     ("chart.rs", 11),
-    ("components.rs", 71),
+    ("components.rs", 57),
     ("dialog.rs", 16),
     ("effects.rs", 1),
     ("epg.rs", 32),
