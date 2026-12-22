@@ -4,6 +4,8 @@ use glass_bench_core::prelude::F32Math;
 use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{Painter, Path, Polyline, TextAlign, TextStyle};
 
+use crate::theme::{IconTokens, read_default_theme};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
     Play,
@@ -204,6 +206,28 @@ fn glyph(p: &mut Painter, rect: Rect, text: &str, size: f32, weight: u16, color:
 }
 
 pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, color: Color) {
+    icon_with(
+        p,
+        rect,
+        which,
+        text,
+        weight,
+        color,
+        &read_default_theme(|t| t.icons),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn icon_with(
+    p: &mut Painter,
+    rect: Rect,
+    which: Icon,
+    text: &str,
+    weight: u16,
+    color: Color,
+    tokens: &IconTokens,
+) {
+    let stroke = tokens.stroke;
     let (cx, cy) = rect.center();
     match which {
         Icon::Play => wedge(p, cx - 8.0, cy, 22.0, 26.0, Dir::Right, color),
@@ -247,8 +271,13 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
             if which == Icon::Muted {
                 p.fill(Rect::new(cx + 10.0, cy - 1.5, 14.0, 3.0), 1.5, color);
             } else {
-                p.ring(Rect::new(cx + 4.0, cy - 8.0, 16.0, 16.0), 8.0, 2.5, color);
-                p.ring(Rect::new(cx, cy - 13.0, 26.0, 26.0), 13.0, 2.5, color);
+                p.ring(
+                    Rect::new(cx + 4.0, cy - 8.0, 16.0, 16.0),
+                    8.0,
+                    stroke,
+                    color,
+                );
+                p.ring(Rect::new(cx, cy - 13.0, 26.0, 26.0), 13.0, stroke, color);
             }
         }
         Icon::Waveform => {
@@ -257,7 +286,12 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
             }
         }
         Icon::Captions => {
-            p.ring(Rect::new(cx - 20.0, cy - 14.0, 40.0, 28.0), 6.0, 2.5, color);
+            p.ring(
+                Rect::new(cx - 20.0, cy - 14.0, 40.0, 28.0),
+                6.0,
+                stroke,
+                color,
+            );
             bar(p, cx - 13.0, cy - 2.0, 12.0, 4.0, color);
             bar(p, cx + 3.0, cy - 2.0, 10.0, 4.0, color);
             bar(p, cx - 13.0, cy + 6.0, 8.0, 4.0, color);
@@ -266,7 +300,12 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
         Icon::Quality => glyph(p, rect, text, 26.0, weight, color),
         Icon::Speed => glyph(p, rect, text, 24.0, weight, color),
         Icon::Fit | Icon::Fill => {
-            p.ring(Rect::new(cx - 20.0, cy - 13.0, 40.0, 26.0), 4.0, 2.5, color);
+            p.ring(
+                Rect::new(cx - 20.0, cy - 13.0, 40.0, 26.0),
+                4.0,
+                stroke,
+                color,
+            );
             let inner = if which == Icon::Fit {
                 Rect::new(cx - 11.0, cy - 7.0, 22.0, 14.0)
             } else {
@@ -276,13 +315,13 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
         }
         Icon::Info => {
             let r = Rect::new(cx - 15.0, cy - 15.0, 30.0, 30.0);
-            p.ring(r, 15.0, 2.5, color);
+            p.ring(r, 15.0, stroke, color);
             glyph(p, r, "i", 22.0, weight, color);
         }
         Icon::Like => heart(p, rect, false, color),
         Icon::Liked => heart(p, rect, true, color),
         Icon::External => {
-            let w = 2.5;
+            let w = stroke;
             p.fill(Rect::new(cx - 17.0, cy - 8.0, 20.0, w), 1.0, color);
             p.fill(Rect::new(cx - 17.0, cy + 13.0, 26.0, w), 1.0, color);
             p.fill(Rect::new(cx - 17.0, cy - 8.0, w, 23.5), 1.0, color);
@@ -308,13 +347,13 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
             p.ring(
                 Rect::new(cx - 11.0, cy - 11.0, 22.0, 22.0),
                 11.0,
-                2.5,
+                stroke,
                 color,
             );
             p.ring(
                 Rect::new(cx - 18.0, cy - 18.0, 36.0, 36.0),
                 18.0,
-                2.5,
+                stroke,
                 color,
             );
         }
@@ -322,13 +361,18 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
             p.ring(
                 Rect::new(cx - 20.0, cy - 20.0, 40.0, 40.0),
                 20.0,
-                2.5,
+                stroke,
                 color,
             );
             wedge(p, cx - 6.0, cy, 14.0, 18.0, Dir::Right, color);
         }
         Icon::Film => {
-            p.ring(Rect::new(cx - 15.0, cy - 20.0, 30.0, 40.0), 5.0, 2.5, color);
+            p.ring(
+                Rect::new(cx - 15.0, cy - 20.0, 30.0, 40.0),
+                5.0,
+                stroke,
+                color,
+            );
             for dy in [-12.0, 0.0, 12.0] {
                 p.fill(Rect::new(cx - 11.0, cy + dy - 2.0, 4.0, 4.0), 1.0, color);
                 p.fill(Rect::new(cx + 7.0, cy + dy - 2.0, 4.0, 4.0), 1.0, color);
@@ -337,7 +381,7 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
         Icon::Grid => {
             for dx in [-17.0, 3.0] {
                 for dy in [-17.0, 3.0] {
-                    p.ring(Rect::new(cx + dx, cy + dy, 14.0, 14.0), 3.0, 2.5, color);
+                    p.ring(Rect::new(cx + dx, cy + dy, 14.0, 14.0), 3.0, stroke, color);
                 }
             }
         }

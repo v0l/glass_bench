@@ -1291,6 +1291,13 @@ pub struct SettingsTokens {
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IconTokens {
+    pub stroke: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextTokens {
     pub secondary: f32,
     pub dim: f32,
@@ -1448,6 +1455,7 @@ pub struct Theme {
     pub button: ButtonTokens,
     pub tab: TabTokens,
     pub chip: ChipTokens,
+    pub icons: IconTokens,
     pub text: TextTokens,
     pub palette: Palette,
     pub frame: FrameStyle,
@@ -1830,6 +1838,7 @@ impl Theme {
                 pad_ratio: 1.1,
                 inset_ratio: 0.55,
             },
+            icons: IconTokens { stroke: 2.5 },
             button: ButtonTokens {
                 radius: PILL,
                 accent_radius: None,
@@ -2018,7 +2027,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 22] = [
+    pub const SECTIONS: [&'static str; 23] = [
         "glass",
         "focus",
         "card",
@@ -2036,6 +2045,7 @@ impl Theme {
         "button",
         "tab",
         "chip",
+        "icons",
         "text",
         "radii",
         "type_scale",
@@ -2062,6 +2072,7 @@ impl Theme {
             "button" => &self.button,
             "tab" => &self.tab,
             "chip" => &self.chip,
+            "icons" => &self.icons,
             "text" => &self.text,
             "radii" => &self.radii,
             "type_scale" => &self.type_scale,
@@ -2091,6 +2102,7 @@ impl Theme {
             "button" => &mut self.button,
             "tab" => &mut self.tab,
             "chip" => &mut self.chip,
+            "icons" => &mut self.icons,
             "text" => &mut self.text,
             "radii" => &mut self.radii,
             "type_scale" => &mut self.type_scale,

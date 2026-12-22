@@ -321,7 +321,8 @@ pub const COMPONENTS: &[Component] = &[
     c("glyphs", "glyph", &[]),
     c("glyphs", "glyph_badge", &[]),
     c("glyphs", "skip_badge", &[]),
-    c("icons", "icon", &[]),
+    c("icons", "icon", &[(Border, "icons.stroke")]),
+    c("icons", "icon_with", &[(Border, "icons.stroke")]),
     c(
         "image_card",
         "image_card",

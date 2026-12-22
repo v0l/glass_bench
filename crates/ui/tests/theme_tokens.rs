@@ -31,11 +31,14 @@ alarm_color = "#ff0000"
 [tokens.chart]
 target_ticks = 7
 
+[tokens.icons]
+stroke = 4.0
+
 [segmented.frame]
 pad = [10.0]
 "##;
 
-const STRUCTS: [(&str, &str); 22] = [
+const STRUCTS: [(&str, &str); 23] = [
     ("glass", "GlassTokens"),
     ("focus", "FocusTokens"),
     ("card", "CardTokens"),
@@ -53,6 +56,7 @@ const STRUCTS: [(&str, &str); 22] = [
     ("button", "ButtonTokens"),
     ("tab", "TabTokens"),
     ("chip", "ChipTokens"),
+    ("icons", "IconTokens"),
     ("text", "TextTokens"),
     ("radii", "Radii"),
     ("type_scale", "TypeScale"),
@@ -93,6 +97,7 @@ fn a_toml_theme_sets_tokens_in_every_section() {
     assert_eq!(t.type_scale.bold, 700);
     assert_eq!(t.spacing.button_height, 48.0);
     assert_eq!(t.chart.target_ticks, 7);
+    assert_eq!(t.icons.stroke, 4.0);
     assert!((t.accent.b - 0.451).abs() < 0.01);
     assert_eq!(t.segmented.pad, 10.0);
 }

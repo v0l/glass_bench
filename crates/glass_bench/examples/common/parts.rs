@@ -346,13 +346,14 @@ pub fn transport_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     );
     for (which, r) in icons.into_iter().zip(icon_rects) {
         chip(&mut p, skin, r, ChipState::Rest, skin.theme.accent);
-        glass_bench::ui::icon(
+        glass_bench::ui::icon_with(
             &mut p,
             r,
             which,
             "10",
             skin.theme.type_scale.bold,
             skin.paper(0.95),
+            &skin.theme.icons,
         );
     }
     p
@@ -381,7 +382,15 @@ pub fn heart_scene(skin: &Skin, w: f32, h: f32) -> Painter {
             &boxes.map(|side| Item::sized(side, side).shrink(0.0)),
         );
         for r in cells {
-            glass_bench::ui::icon(&mut p, r, which, "", 700, skin.paper(0.95));
+            glass_bench::ui::icon_with(
+                &mut p,
+                r,
+                which,
+                "",
+                700,
+                skin.paper(0.95),
+                &skin.theme.icons,
+            );
         }
     }
     p

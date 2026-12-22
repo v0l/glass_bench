@@ -29,10 +29,34 @@ pad = 30
 
 [panel.frame]
 pad = 33
+
+[tokens.icons]
+stroke = 7.0
 "##;
 
 fn renderer() -> Renderer {
     Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap()
+}
+
+fn icon_lit(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> usize {
+    let mut p = Painter::new(w, h);
+    p.fill(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        Color::new(0.0, 0.0, 0.0, 1.0),
+    );
+    icon_with(
+        &mut p,
+        Rect::new((w - 160.0) * 0.5, (h - 160.0) * 0.5, 160.0, 160.0),
+        Icon::Info,
+        "",
+        700,
+        Color::WHITE,
+        &theme.icons,
+    );
+    r.render(&p).unwrap();
+    let (_, _, px) = r.read_rgba().unwrap();
+    px.as_chunks::<4>().0.iter().filter(|c| c[0] > 128).count()
 }
 
 fn corner_pixel(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> [u8; 3] {
@@ -76,6 +100,7 @@ fn a_toml_only_theme_restyles_card_input_panel_and_type_scale() {
         assert_eq!(t.type_scale.title, 47.0);
         assert_eq!(t.type_scale.hint, 21.0);
         assert_eq!(t.type_scale.caption, 15.0);
+        assert_eq!(t.icons.stroke, 7.0);
         for (w, h) in [(390.0, 844.0), (1280.0, 800.0)] {
             let square = corner_pixel(&mut r, t, w, h);
             let round = corner_pixel(&mut r, base, w, h);
@@ -84,6 +109,9 @@ fn a_toml_only_theme_restyles_card_input_panel_and_type_scale() {
             let area = Rect::new(0.0, 0.0, w - 20.0, 48.0);
             assert_eq!(text_input_layout(&t, area).bounds.h, 90.0);
             assert_eq!(text_input_layout(&t, area).text.x, 30.0);
+            let thick = icon_lit(&mut r, t, w, h);
+            let thin = icon_lit(&mut r, base, w, h);
+            assert!(thick > thin, "{w}x{h}: icon stroke {thick} <= {thin}");
         }
     }
 }
