@@ -51,6 +51,9 @@ android_logger = "0.14"
 winit = { version = "0.30", features = ["android-native-activity"] }
 
 [[example]]
+name = "styling_table"
+
+[[example]]
 name = "gallery"
 required-features = ["bundled-fonts", "kit"]
 

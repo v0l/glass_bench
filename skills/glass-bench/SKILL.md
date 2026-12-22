@@ -76,6 +76,7 @@ Every public module of core, ui and widgets has a row. The scene is where the ga
 | `ui::segmented` | segmented control | `gallery.rs segmented_scene` | two buttons that look joined |
 | `ui::settings_list` | `SettingsView`: category column or stack | `gallery.rs settings_scene` | a private settings screen |
 | `ui::slider` | slider and stepper | `gallery.rs controls_scene` | a drag handler on a rect |
+| `ui::styling` | which token styles each aspect of each painted component | `styling_table.rs main` | a literal in a painter |
 | `ui::theme` | `Theme`, `Skin`, tokens, `FrameStyle` | `gallery.rs gallery` | colour literals or a second theme file |
 | `ui::transport` | player transport: seek track with marks, knob, times | `gallery.rs transport_scene` | a private progress bar with a knob |
 | `ui::icons` | transport icons from wedges, bars and rings | `gallery.rs transport_scene` | pasted glyph characters |
