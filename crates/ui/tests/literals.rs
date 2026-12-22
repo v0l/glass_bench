@@ -10,7 +10,7 @@ const MATHS: [(&str, &str); 4] = [
 
 const BASELINE: &[(&str, usize)] = &[
     ("back_pill.rs", 10),
-    ("card.rs", 18),
+    ("card.rs", 10),
     ("chart.rs", 11),
     ("components.rs", 71),
     ("dialog.rs", 16),
