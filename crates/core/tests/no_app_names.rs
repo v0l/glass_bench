@@ -150,6 +150,10 @@ fn every_allowance_has_a_reason() {
 #[test]
 fn the_scan_finds_a_planted_name() {
     let mut out = Vec::new();
-    hits_in("x.rs", "pub fn zap_stream() {}\nlet a = Icon::Zap;\n", &mut out);
+    hits_in(
+        "x.rs",
+        "pub fn zap_stream() {}\nlet a = Icon::Zap;\n",
+        &mut out,
+    );
     assert_eq!(out.len(), 3, "{out:?}");
 }

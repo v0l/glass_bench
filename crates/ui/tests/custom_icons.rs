@@ -9,7 +9,11 @@ const BLOB: &str = "M0 0H10V6H0Z";
 fn lit(which: Icon, size: f32, color: Color) -> Vec<[u8; 4]> {
     let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
     let mut p = Painter::new(size * 2.0, size * 2.0);
-    p.fill(Rect::new(0.0, 0.0, size * 2.0, size * 2.0), 0.0, Color::BLACK);
+    p.fill(
+        Rect::new(0.0, 0.0, size * 2.0, size * 2.0),
+        0.0,
+        Color::BLACK,
+    );
     icon(
         &mut p,
         Rect::new(size * 0.5, size * 0.5, size, size),
@@ -33,7 +37,11 @@ fn a_custom_icon_draws_tinted_pixels_at_every_size() {
     let which = Icon::custom("test_blob", BLOB, 10.0, 6.0).unwrap();
     for size in [24.0, 48.0, 96.0] {
         let red = lit(which, size, Color::new(1.0, 0.0, 0.0, 1.0));
-        assert!(red.len() as f32 > size * size * 0.1, "{size}: {}", red.len());
+        assert!(
+            red.len() as f32 > size * size * 0.1,
+            "{size}: {}",
+            red.len()
+        );
         assert!(red.iter().all(|c| c[0] > 40 && c[1] < 20 && c[2] < 20));
         let green = lit(which, size, Color::new(0.0, 1.0, 0.0, 1.0));
         assert!(green.iter().all(|c| c[1] > 40 && c[0] < 20 && c[2] < 20));

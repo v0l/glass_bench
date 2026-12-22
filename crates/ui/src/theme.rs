@@ -1806,9 +1806,7 @@ impl Theme {
             let at = format!("tokens.{k}");
             match k.as_str() {
                 "name" => {
-                    let s = v
-                        .as_str()
-                        .ok_or_else(|| format!("{at} must be a string"))?;
+                    let s = v.as_str().ok_or_else(|| format!("{at} must be a string"))?;
                     self.name = Box::leak(s.to_string().into_boxed_str());
                 }
                 "high_contrast" => {
@@ -1854,7 +1852,10 @@ impl Theme {
         if !palette.is_empty() {
             doc.insert("palette".into(), palette.into());
         }
-        doc.insert("frame".into(), frame_to_toml(&FrameStyleOverride::from_style(self.frame)).into());
+        doc.insert(
+            "frame".into(),
+            frame_to_toml(&FrameStyleOverride::from_style(self.frame)).into(),
+        );
         let mut tokens = toml::Table::new();
         tokens.insert("name".into(), self.name.into());
         tokens.insert("high_contrast".into(), self.high_contrast.into());
