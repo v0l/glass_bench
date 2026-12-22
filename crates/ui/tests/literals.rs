@@ -32,7 +32,6 @@ const BASELINE: &[(&str, usize)] = &[
     ("segmented.rs", 4),
     ("settings_list.rs", 1),
     ("toast.rs", 9),
-    ("transport.rs", 21),
 ];
 
 fn float_literals(line: &str) -> Vec<String> {

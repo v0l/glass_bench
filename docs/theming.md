@@ -112,6 +112,10 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 | settings row | radius, padding | 8, 14 | same | list_row |
 | chart | bar radius | 8 | 4 | chart_bar radius, `theme.chart.bar_radius` |
 | chart | gap | 10 | 10 | `theme.chart.gap` |
+| transport | knob radius, focus knob radius | 12, 18 | same | `theme.transport.knob_r`, `knob_r_focus` |
+| transport | track alpha, played alpha, mark alpha | 0.2, 0.95, 0.9 | same | `theme.transport.track_alpha`, `played_alpha`, `mark_alpha` |
+| transport | bubble radius, shadow blur, fill alpha | 20, 30, 0.96 | same | `theme.transport.bubble_radius`, `bubble_shadow_blur`, `bubble_fill_alpha` |
+| transport | caption plate padding, radius | 18, 16 | same | `theme.transport.plate_pad`, `plate_radius` |
 | tab bar | padding, gap | 32, 12 | 28, 12 | `theme.spacing.tab_pad`, `tab_gap` |
 | tab pill | radius | pill | pill | code, crates/ui/src/components.rs |
 | button | padding | 48 | 48 | `theme.spacing.button_pad` |

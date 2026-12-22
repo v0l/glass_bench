@@ -590,13 +590,65 @@ pub const COMPONENTS: &[Component] = &[
             (Pad, "frame.toast.pad"),
         ],
     ),
-    c("transport", "seek_bar", &[(Text, "type_scale.caption")]),
-    c("transport", "seek_times", &[(Text, "type_scale.caption")]),
-    c("transport", "chip", &[(Paint, "accent")]),
-    c("transport", "chip_label", &[]),
-    c("transport", "level_bar", &[]),
-    c("transport", "bubble", &[]),
-    c("transport", "caption", &[]),
+    c(
+        "transport",
+        "seek_bar",
+        &[
+            (Text, "type_scale.caption"),
+            (Paint, "transport.track_alpha"),
+            (Paint, "transport.played_alpha"),
+            (Paint, "transport.mark_alpha"),
+            (Shadow, "transport.knob_glow_blur"),
+            (Radius, "transport.knob_r"),
+            (Radius, "transport.knob_r_focus"),
+        ],
+    ),
+    c(
+        "transport",
+        "seek_times",
+        &[
+            (Text, "type_scale.caption"),
+            (Text, "transport.time_alpha"),
+            (Text, "transport.remain_alpha"),
+        ],
+    ),
+    c(
+        "transport",
+        "chip",
+        &[
+            (Paint, "accent"),
+            (Focus, "transport.focus_glow_alpha"),
+            (Rest, "transport.open_alpha"),
+            (Rest, "transport.rest_alpha"),
+        ],
+    ),
+    c(
+        "transport",
+        "chip_label",
+        &[(Text, "transport.chip_ink_alpha")],
+    ),
+    c(
+        "transport",
+        "level_bar",
+        &[(Paint, "transport.level_track_alpha")],
+    ),
+    c(
+        "transport",
+        "bubble",
+        &[
+            (Radius, "transport.bubble_radius"),
+            (Shadow, "transport.bubble_shadow_blur"),
+            (Paint, "transport.bubble_fill_alpha"),
+        ],
+    ),
+    c(
+        "transport",
+        "caption",
+        &[
+            (Pad, "transport.plate_pad"),
+            (Radius, "transport.plate_radius"),
+        ],
+    ),
 ];
 
 pub fn components() -> &'static [Component] {

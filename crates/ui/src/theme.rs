@@ -1125,6 +1125,42 @@ pub struct SegmentedTokens {
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TransportTokens {
+    pub mark_edge: f32,
+    pub knob_r: f32,
+    pub knob_r_focus: f32,
+    pub track_alpha: f32,
+    pub played_alpha: f32,
+    pub mark_w: f32,
+    pub mark_lift: f32,
+    pub mark_radius: f32,
+    pub mark_alpha: f32,
+    pub knob_glow_blur: f32,
+    pub knob_glow_alpha: f32,
+    pub time_alpha: f32,
+    pub remain_alpha: f32,
+    pub focus_glow_alpha: f32,
+    pub open_alpha: f32,
+    pub contrast_ink_alpha: f32,
+    pub contrast_ring_width: f32,
+    pub contrast_ring_alpha: f32,
+    pub rest_alpha: f32,
+    pub rest_ring_alpha: f32,
+    pub chip_ink_alpha: f32,
+    pub level_track_alpha: f32,
+    pub bubble_radius: f32,
+    pub bubble_shadow_blur: f32,
+    pub bubble_shadow_alpha: f32,
+    pub bubble_shadow_dy: f32,
+    pub bubble_fill_alpha: f32,
+    pub plate_pad: f32,
+    pub plate_epsilon: f32,
+    pub plate_radius: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SliderTokens {
     pub min_height: f32,
     pub track_h: f32,
@@ -1521,6 +1557,7 @@ pub struct Theme {
     pub key_hints: KeyHintTokens,
     pub back_pill: BackPillTokens,
     pub scroll_view: ScrollViewTokens,
+    pub transport: TransportTokens,
     pub badge: BadgeTokens,
     pub text: TextTokens,
     pub palette: Palette,
@@ -1990,6 +2027,38 @@ impl Theme {
                 fade: 28.0,
                 edge_alpha: 0.55,
             },
+            transport: TransportTokens {
+                mark_edge: 0.002,
+                knob_r: 12.0,
+                knob_r_focus: 18.0,
+                track_alpha: 0.2,
+                played_alpha: 0.95,
+                mark_w: 4.0,
+                mark_lift: 6.0,
+                mark_radius: 2.0,
+                mark_alpha: 0.9,
+                knob_glow_blur: 36.0,
+                knob_glow_alpha: 0.6,
+                time_alpha: 0.9,
+                remain_alpha: 0.7,
+                focus_glow_alpha: 0.5,
+                open_alpha: 0.9,
+                contrast_ink_alpha: 0.96,
+                contrast_ring_width: 2.0,
+                contrast_ring_alpha: 0.8,
+                rest_alpha: 0.12,
+                rest_ring_alpha: 0.2,
+                chip_ink_alpha: 0.95,
+                level_track_alpha: 0.2,
+                bubble_radius: 20.0,
+                bubble_shadow_blur: 30.0,
+                bubble_shadow_alpha: 0.5,
+                bubble_shadow_dy: 8.0,
+                bubble_fill_alpha: 0.96,
+                plate_pad: 18.0,
+                plate_epsilon: 0.01,
+                plate_radius: 16.0,
+            },
             back_pill: BackPillTokens {
                 pad_ratio: 0.6,
                 fill_alpha: 0.55,
@@ -2192,7 +2261,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 26] = [
+    pub const SECTIONS: [&'static str; 27] = [
         "glass",
         "focus",
         "card",
@@ -2213,6 +2282,7 @@ impl Theme {
         "key_hints",
         "back_pill",
         "scroll_view",
+        "transport",
         "badge",
         "text",
         "radii",
@@ -2243,6 +2313,7 @@ impl Theme {
             "key_hints" => &self.key_hints,
             "back_pill" => &self.back_pill,
             "scroll_view" => &self.scroll_view,
+            "transport" => &self.transport,
             "badge" => &self.badge,
             "text" => &self.text,
             "radii" => &self.radii,
@@ -2276,6 +2347,7 @@ impl Theme {
             "key_hints" => &mut self.key_hints,
             "back_pill" => &mut self.back_pill,
             "scroll_view" => &mut self.scroll_view,
+            "transport" => &mut self.transport,
             "badge" => &mut self.badge,
             "text" => &mut self.text,
             "radii" => &mut self.radii,

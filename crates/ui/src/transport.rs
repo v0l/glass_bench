@@ -1,7 +1,7 @@
 use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
 
-use crate::theme::Skin;
+use crate::theme::{Skin, TransportTokens, read_default_theme};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChipState {
@@ -18,17 +18,20 @@ pub struct SeekSpec<'a> {
     pub focus: bool,
 }
 
-const MARK_EDGE: f32 = 0.002;
-
 pub fn seek_knob(track: Rect, shown: f32, focus: bool) -> Rect {
-    let r = if focus { 18.0 } else { 12.0 };
+    read_default_theme(|th| seek_knob_themed(track, shown, focus, &th.transport))
+}
+
+pub fn seek_knob_themed(track: Rect, shown: f32, focus: bool, t: &TransportTokens) -> Rect {
+    let r = if focus { t.knob_r_focus } else { t.knob_r };
     let x = track.x + track.w * shown.clamp(0.0, 1.0);
     Rect::new(x - r, track.y + track.h * 0.5 - r, r * 2.0, r * 2.0)
 }
 
 pub fn seek_bar(p: &mut Painter, s: &Skin, track: Rect, spec: &SeekSpec) -> Rect {
+    let t = &s.theme.transport;
     let r = track.h * 0.5;
-    p.fill(track, r, s.paper(0.2));
+    p.fill(track, r, s.paper(t.track_alpha));
     let played = Rect::new(
         track.x,
         track.y,
@@ -36,22 +39,32 @@ pub fn seek_bar(p: &mut Painter, s: &Skin, track: Rect, spec: &SeekSpec) -> Rect
         track.h,
     );
     if played.w > 1.0 {
-        p.fill(played, r, s.paper(0.95));
+        p.fill(played, r, s.paper(t.played_alpha));
     }
     for m in spec.marks {
-        if *m > MARK_EDGE && *m < 1.0 - MARK_EDGE {
+        if *m > t.mark_edge && *m < 1.0 - t.mark_edge {
             let cx = track.x + track.w * m;
             p.fill(
-                Rect::new(cx - 2.0, track.y - 6.0, 4.0, track.h + 12.0),
-                2.0,
-                s.ink(0.9),
+                Rect::new(
+                    cx - t.mark_w * 0.5,
+                    track.y - t.mark_lift,
+                    t.mark_w,
+                    track.h + t.mark_lift * 2.0,
+                ),
+                t.mark_radius,
+                s.ink(t.mark_alpha),
             );
         }
     }
-    let knob = seek_knob(track, spec.shown, spec.focus);
+    let knob = seek_knob_themed(track, spec.shown, spec.focus, t);
     let kr = knob.w * 0.5;
     if spec.focus {
-        p.glow(knob, kr, 36.0, spec.accent.alpha(0.6));
+        p.glow(
+            knob,
+            kr,
+            t.knob_glow_blur,
+            spec.accent.alpha(t.knob_glow_alpha),
+        );
     }
     p.fill(knob, kr, s.paper(1.0));
     knob
@@ -69,12 +82,13 @@ pub fn seek_times(
     gap: f32,
 ) {
     let th = &s.theme;
+    let t = &th.transport;
     let y = track.y + track.h * 0.5 - size * th.type_scale.line_height * 0.5;
     p.text(
         track.x - side_w - gap,
         y,
         left,
-        TextStyle::new(size, th.type_scale.medium, s.txt(0.9))
+        TextStyle::new(size, th.type_scale.medium, s.txt(t.time_alpha))
             .width(side_w)
             .lines(1),
     );
@@ -82,7 +96,7 @@ pub fn seek_times(
         track.right() + gap,
         y,
         right,
-        TextStyle::new(size, th.type_scale.medium, s.txt(0.7))
+        TextStyle::new(size, th.type_scale.medium, s.txt(t.remain_alpha))
             .width(side_w)
             .align(TextAlign::Right)
             .lines(1),
@@ -91,27 +105,38 @@ pub fn seek_times(
 
 pub fn chip(p: &mut Painter, s: &Skin, rect: Rect, state: ChipState, accent: Color) {
     let th = &s.theme;
+    let t = &th.transport;
     let r = rect.h * 0.5;
     match state {
         ChipState::Focus => {
-            p.glow(rect, r, th.focus.button_glow_blur, accent.alpha(0.5));
+            p.glow(
+                rect,
+                r,
+                th.focus.button_glow_blur,
+                accent.alpha(t.focus_glow_alpha),
+            );
             p.fill(rect, r, s.paper(th.focus.fill));
         }
-        ChipState::Open => p.fill(rect, r, accent.alpha(0.9)),
+        ChipState::Open => p.fill(rect, r, accent.alpha(t.open_alpha)),
         ChipState::Rest if th.high_contrast => {
-            p.fill(rect, r, s.ink(0.96));
-            p.ring(rect, r, 2.0, s.paper(0.8));
+            p.fill(rect, r, s.ink(t.contrast_ink_alpha));
+            p.ring(
+                rect,
+                r,
+                t.contrast_ring_width,
+                s.paper(t.contrast_ring_alpha),
+            );
         }
         ChipState::Rest => {
-            p.fill(rect, r, s.paper(0.12));
-            p.ring(rect, r, th.glass.ring_width, s.paper(0.2));
+            p.fill(rect, r, s.paper(t.rest_alpha));
+            p.ring(rect, r, th.glass.ring_width, s.paper(t.rest_ring_alpha));
         }
     }
 }
 
 pub fn chip_ink(s: &Skin, state: ChipState) -> Color {
     match state {
-        ChipState::Rest => s.paper(0.95),
+        ChipState::Rest => s.paper(s.theme.transport.chip_ink_alpha),
         ChipState::Open => s.on_accent(s.theme.accent),
         ChipState::Focus => s.theme.ink,
     }
@@ -132,7 +157,7 @@ pub fn chip_label(p: &mut Painter, s: &Skin, rect: Rect, label: &str, size: f32,
 
 pub fn level_bar(p: &mut Painter, s: &Skin, track: Rect, level: f32) {
     let r = track.h * 0.5;
-    p.fill(track, r, s.ink(0.2));
+    p.fill(track, r, s.ink(s.theme.transport.level_track_alpha));
     p.fill(
         Rect::new(track.x, track.y, track.w * level.clamp(0.0, 1.0), track.h),
         r,
@@ -147,8 +172,16 @@ pub fn bubble_rect(track: Rect, above: f32, knob_x: f32, w: f32, h: f32, lift: f
 
 pub fn bubble(p: &mut Painter, s: &Skin, rect: Rect, label: &str, label_h: f32, size: f32) {
     let th = &s.theme;
-    p.shadow(rect, 20.0, 30.0, s.ink(0.5), 0.0, 8.0);
-    p.fill(rect, 20.0, s.paper(0.96));
+    let t = &th.transport;
+    p.shadow(
+        rect,
+        t.bubble_radius,
+        t.bubble_shadow_blur,
+        s.ink(t.bubble_shadow_alpha),
+        0.0,
+        t.bubble_shadow_dy,
+    );
+    p.fill(rect, t.bubble_radius, s.paper(t.bubble_fill_alpha));
     let y = rect.bottom() - label_h + (label_h - size * th.type_scale.line_height) * 0.5;
     p.text(
         rect.x,
@@ -175,7 +208,18 @@ pub struct CaptionSpec<'a> {
 }
 
 pub fn caption_plate(text_w: f32, text_h: f32, x: f32, y: f32, w: f32) -> Rect {
-    let pad = 18.0;
+    read_default_theme(|th| caption_plate_themed(text_w, text_h, x, y, w, &th.transport))
+}
+
+pub fn caption_plate_themed(
+    text_w: f32,
+    text_h: f32,
+    x: f32,
+    y: f32,
+    w: f32,
+    t: &TransportTokens,
+) -> Rect {
+    let pad = t.plate_pad;
     let tw = text_w.min(w);
     Rect::new(
         x + (w - tw) * 0.5 - pad,
@@ -194,15 +238,17 @@ pub fn caption(
     if spec.text.is_empty() {
         return None;
     }
+    let t = &s.theme.transport;
     let style = TextStyle::new(spec.size, spec.weight, spec.color)
         .width(spec.w)
         .lines(spec.lines)
         .align(TextAlign::Center);
     let m = r.measure_text(spec.text, &style);
     let y = spec.bottom - m.height;
-    let plate = (spec.plate > 0.01).then(|| caption_plate(m.width, m.height, spec.x, y, spec.w));
+    let plate = (spec.plate > t.plate_epsilon)
+        .then(|| caption_plate_themed(m.width, m.height, spec.x, y, spec.w, t));
     if let Some(rect) = plate {
-        p.fill(rect, 16.0, s.theme.ink.alpha(spec.plate));
+        p.fill(rect, t.plate_radius, s.theme.ink.alpha(spec.plate));
     }
     p.text(spec.x, y, spec.text, style);
     plate
