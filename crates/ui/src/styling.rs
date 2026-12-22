@@ -99,7 +99,16 @@ const fn c(
 }
 
 pub const COMPONENTS: &[Component] = &[
-    c("back_pill", "back_pill", &[(Focus, "focus.fill")]),
+    c(
+        "back_pill",
+        "back_pill",
+        &[
+            (Focus, "focus.fill"),
+            (Pad, "back_pill.pad_ratio"),
+            (Rest, "back_pill.fill_alpha"),
+            (Paint, "back_pill.ink_alpha"),
+        ],
+    ),
     c(
         "card",
         "card",

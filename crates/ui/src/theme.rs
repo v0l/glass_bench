@@ -1336,6 +1336,24 @@ pub struct TabTokens {
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BackPillTokens {
+    pub pad_ratio: f32,
+    pub fill_alpha: f32,
+    pub focus_fill: f32,
+    pub glow_ratio: f32,
+    pub ink_alpha: f32,
+    pub chevron_arm: f32,
+    pub chevron_x: f32,
+    pub chevron_stroke: f32,
+    pub chevron_len: f32,
+    pub arm_rise: f32,
+    pub arm_h: f32,
+    pub arm_drop: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct KeyHintTokens {
     pub cap_size: f32,
     pub label_size: f32,
@@ -1472,6 +1490,7 @@ pub struct Theme {
     pub tab: TabTokens,
     pub chip: ChipTokens,
     pub key_hints: KeyHintTokens,
+    pub back_pill: BackPillTokens,
     pub text: TextTokens,
     pub palette: Palette,
     pub frame: FrameStyle,
@@ -1873,6 +1892,20 @@ impl Theme {
                 label_alpha: 0.9,
                 bar_dark: 0.5,
             },
+            back_pill: BackPillTokens {
+                pad_ratio: 0.6,
+                fill_alpha: 0.55,
+                focus_fill: 0.12,
+                glow_ratio: 0.5,
+                ink_alpha: 0.95,
+                chevron_arm: 0.28,
+                chevron_x: 0.55,
+                chevron_stroke: 0.12,
+                chevron_len: 1.6,
+                arm_rise: 0.9,
+                arm_h: 1.2,
+                arm_drop: 0.3,
+            },
             button: ButtonTokens {
                 radius: PILL,
                 accent_radius: None,
@@ -2061,7 +2094,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 23] = [
+    pub const SECTIONS: [&'static str; 24] = [
         "glass",
         "focus",
         "card",
@@ -2080,6 +2113,7 @@ impl Theme {
         "tab",
         "chip",
         "key_hints",
+        "back_pill",
         "text",
         "radii",
         "type_scale",
@@ -2107,6 +2141,7 @@ impl Theme {
             "tab" => &self.tab,
             "chip" => &self.chip,
             "key_hints" => &self.key_hints,
+            "back_pill" => &self.back_pill,
             "text" => &self.text,
             "radii" => &self.radii,
             "type_scale" => &self.type_scale,
@@ -2137,6 +2172,7 @@ impl Theme {
             "tab" => &mut self.tab,
             "chip" => &mut self.chip,
             "key_hints" => &mut self.key_hints,
+            "back_pill" => &mut self.back_pill,
             "text" => &mut self.text,
             "radii" => &mut self.radii,
             "type_scale" => &mut self.type_scale,
