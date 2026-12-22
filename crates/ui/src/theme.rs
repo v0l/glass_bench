@@ -1318,6 +1318,9 @@ pub struct ChartTokens {
     pub min_bar_h: f32,
     pub bar_radius: f32,
     pub bar_alpha: f32,
+    pub char_w: f32,
+    pub readout_alpha: f32,
+    pub focus_epsilon: f32,
 }
 }
 
@@ -1932,6 +1935,9 @@ impl Theme {
                 min_bar_h: 2.0,
                 bar_radius: 8.0,
                 bar_alpha: 0.7,
+                char_w: 0.68,
+                readout_alpha: 0.95,
+                focus_epsilon: 0.02,
             },
             image_card: ImageCardTokens {
                 radius: None,

@@ -6,8 +6,6 @@ use glass_bench_paint::{Painter, TextAlign, TextStyle};
 
 use crate::theme::{ChartTokens, Skin, Theme};
 
-const CHAR_W: f32 = 0.68;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChartKind {
     Line,
@@ -181,8 +179,8 @@ fn point_inset(t: &ChartTokens) -> f32 {
     t.point_d * t.focus_point_gain * 0.5 + t.ring_grow
 }
 
-fn text_w(s: &str, size: f32) -> f32 {
-    s.chars().count() as f32 * size * CHAR_W
+fn text_w(s: &str, size: f32, char_w: f32) -> f32 {
+    s.chars().count() as f32 * size * char_w
 }
 
 pub fn chart_layout(theme: &Theme, kind: ChartKind, data: &ChartData, area: Rect) -> ChartLayout {
@@ -201,7 +199,7 @@ pub fn chart_layout(theme: &Theme, kind: ChartKind, data: &ChartData, area: Rect
     let ticks_v = axis.ticks();
     let y_w = ticks_v
         .iter()
-        .map(|v| text_w(&format_value(*v), axis_size))
+        .map(|v| text_w(&format_value(*v), axis_size, t.char_w))
         .fold(0.0f32, f32::max);
     let gutter = y_w + t.gap;
     let plot = Rect::new(
@@ -260,7 +258,7 @@ pub fn chart_layout(theme: &Theme, kind: ChartKind, data: &ChartData, area: Rect
         ChartKind::Line => Vec::new(),
     };
     let widest = (0..n)
-        .map(|i| text_w(data.label(i), axis_size))
+        .map(|i| text_w(data.label(i), axis_size, t.char_w))
         .fold(0.0f32, f32::max);
     let pitch = match kind {
         ChartKind::Line if n > 1 => (plot.w - inset * 2.0) / (n - 1) as f32,
@@ -422,7 +420,7 @@ fn readout(
         layout.readout.x,
         layout.readout.y,
         &text,
-        TextStyle::new(size, th.type_scale.bold, s.txt(0.95))
+        TextStyle::new(size, th.type_scale.bold, s.txt(t.readout_alpha))
             .width(layout.readout.w)
             .lines(1)
             .align(TextAlign::Right),
@@ -462,7 +460,7 @@ pub fn line_chart(
         } else {
             t.point_d
         };
-        if on && f > 0.02 {
+        if on && f > t.focus_epsilon {
             p.fill(
                 Rect::new(
                     *x - t.guide_w * 0.5,
@@ -524,7 +522,7 @@ pub fn bar_chart(
         } else {
             base.alpha(t.bar_alpha)
         };
-        if on && f > 0.02 {
+        if on && f > t.focus_epsilon {
             if !s.pointer {
                 p.glow(*b, r, t.glow_blur, th.accent.alpha(t.glow_alpha * f));
             }

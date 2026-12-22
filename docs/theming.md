@@ -112,6 +112,8 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 | settings row | radius, padding | 8, 14 | same | list_row |
 | chart | bar radius | 8 | 4 | chart_bar radius, `theme.chart.bar_radius` |
 | chart | gap | 10 | 10 | `theme.chart.gap` |
+| chart | axis char width, readout alpha | 0.68, 0.95 | same | `theme.chart.char_w`, `readout_alpha` |
+| chart | focus epsilon | 0.02 | same | `theme.chart.focus_epsilon` |
 | transport | knob radius, focus knob radius | 12, 18 | same | `theme.transport.knob_r`, `knob_r_focus` |
 | transport | track alpha, played alpha, mark alpha | 0.2, 0.95, 0.9 | same | `theme.transport.track_alpha`, `played_alpha`, `mark_alpha` |
 | transport | bubble radius, shadow blur, fill alpha | 20, 30, 0.96 | same | `theme.transport.bubble_radius`, `bubble_shadow_blur`, `bubble_fill_alpha` |

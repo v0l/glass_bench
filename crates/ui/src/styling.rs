@@ -171,6 +171,9 @@ pub const COMPONENTS: &[Component] = &[
             (Border, "chart.line_w"),
             (Text, "chart.axis_scale"),
             (Gap, "chart.gap"),
+            (Text, "chart.readout_alpha"),
+            (Text, "chart.char_w"),
+            (Focus, "chart.focus_epsilon"),
         ],
     ),
     c(
@@ -180,6 +183,8 @@ pub const COMPONENTS: &[Component] = &[
             (Border, "chart.line_w"),
             (Text, "chart.axis_scale"),
             (Gap, "chart.gap"),
+            (Text, "chart.readout_alpha"),
+            (Text, "chart.char_w"),
         ],
     ),
     c(
@@ -190,6 +195,9 @@ pub const COMPONENTS: &[Component] = &[
             (Gap, "chart.bar_gap_ratio"),
             (Rest, "chart.bar_alpha"),
             (Text, "chart.value_scale"),
+            (Text, "chart.readout_alpha"),
+            (Text, "chart.char_w"),
+            (Focus, "chart.focus_epsilon"),
             (Radius, "frame.chart_bar.radius"),
         ],
     ),
