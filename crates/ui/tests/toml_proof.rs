@@ -87,3 +87,22 @@ fn a_toml_only_theme_restyles_card_input_panel_and_type_scale() {
         }
     }
 }
+
+#[test]
+fn a_toml_panel_pad_moves_the_panel_inner_rect_at_two_sizes() {
+    for base in [Theme::cinema(), Theme::daylight()] {
+        let t = Theme::from_toml(base, PROOF).unwrap();
+        for (w, h) in [(390.0, 844.0), (1280.0, 800.0)] {
+            let area = Rect::new(0.0, 0.0, w, h);
+            let width = (w * 0.7).max(300.0);
+            let styled = panel_frame_with(&t.panel, area, width, 300.0, 0.0);
+            let plain = panel_frame_with(&base.panel, area, width, 300.0, 0.0);
+            let want = (styled.outer.w * t.panel.pad_share).clamp(33.0, 53.0);
+            assert_eq!(styled.pad, want);
+            assert!(styled.pad > plain.pad);
+            assert_eq!(styled.inner.x, styled.outer.x + styled.pad);
+            assert!(styled.inner.x > plain.inner.x);
+            assert!(styled.inner.w < plain.inner.w);
+        }
+    }
+}
