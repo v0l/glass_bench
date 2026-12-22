@@ -15,6 +15,7 @@ workspace = true
 
 [features]
 bundled-fonts = ["dep:glass_bench_fonts"]
+color-emoji = []
 hdr = []
 dolby_vision = ["hdr", "dep:dolby_vision"]
 kit = ["dep:png"]
@@ -26,6 +27,8 @@ glass_bench_paint = { version = "0.1.0", path = "../paint" }
 glass_bench_fonts = { version = "0.1.0", path = "../fonts", optional = true }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
 glyphon = "0.12"
+unicode-segmentation = { version = "1.13.3", default-features = false }
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 bytemuck = { version = "1", features = ["derive"] }
 png = { version = "0.18", optional = true }
 pollster = "0.4"

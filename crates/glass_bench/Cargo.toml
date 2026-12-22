@@ -15,6 +15,7 @@ workspace = true
 
 [features]
 bundled-fonts = ["glass_bench_render/bundled-fonts"]
+color-emoji = ["glass_bench_render/color-emoji"]
 check = ["dep:glass_bench_check"]
 hdr = ["glass_bench_render/hdr"]
 dolby_vision = ["glass_bench_render/dolby_vision"]
