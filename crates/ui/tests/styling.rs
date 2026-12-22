@@ -43,9 +43,15 @@ fn every_painting_function_is_in_the_registry() {
     let registered: BTreeSet<String> = COMPONENTS.iter().map(|c| c.key()).collect();
     let painters = painter_fns();
     let missing: Vec<_> = painters.difference(&registered).cloned().collect();
-    assert!(missing.is_empty(), "not in styling::COMPONENTS: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "not in styling::COMPONENTS: {missing:?}"
+    );
     let stale: Vec<_> = registered.difference(&painters).cloned().collect();
-    assert!(stale.is_empty(), "registered but not a painter fn: {stale:?}");
+    assert!(
+        stale.is_empty(),
+        "registered but not a painter fn: {stale:?}"
+    );
 }
 
 #[test]

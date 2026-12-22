@@ -88,7 +88,11 @@ fn offenders() -> BTreeMap<String, Vec<usize>> {
         let lines: Vec<usize> = body
             .lines()
             .enumerate()
-            .filter(|(_, l)| float_literals(l).iter().any(|v| !MATHS.iter().any(|(m, _)| m == v)))
+            .filter(|(_, l)| {
+                float_literals(l)
+                    .iter()
+                    .any(|v| !MATHS.iter().any(|(m, _)| m == v))
+            })
             .map(|(n, _)| n + 1)
             .collect();
         if !lines.is_empty() {
@@ -113,7 +117,11 @@ fn painter_files_hold_no_new_float_literals() {
             ));
         }
     }
-    assert!(report.is_empty(), "new float literals:\n{}", report.join("\n"));
+    assert!(
+        report.is_empty(),
+        "new float literals:\n{}",
+        report.join("\n")
+    );
 }
 
 #[test]
@@ -126,5 +134,9 @@ fn the_literal_baseline_only_shrinks() {
             stale.push(format!("{file}: baseline {allowed}, now {now}"));
         }
     }
-    assert!(stale.is_empty(), "lower the baseline:\n{}", stale.join("\n"));
+    assert!(
+        stale.is_empty(),
+        "lower the baseline:\n{}",
+        stale.join("\n")
+    );
 }

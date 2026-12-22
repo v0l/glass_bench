@@ -132,12 +132,20 @@ pub const COMPONENTS: &[Component] = &[
     c(
         "chart",
         "line_chart",
-        &[(Border, "chart.line_w"), (Text, "chart.axis_scale"), (Gap, "chart.gap")],
+        &[
+            (Border, "chart.line_w"),
+            (Text, "chart.axis_scale"),
+            (Gap, "chart.gap"),
+        ],
     ),
     c(
         "chart",
         "trend_chart",
-        &[(Border, "chart.line_w"), (Text, "chart.axis_scale"), (Gap, "chart.gap")],
+        &[
+            (Border, "chart.line_w"),
+            (Text, "chart.axis_scale"),
+            (Gap, "chart.gap"),
+        ],
     ),
     c(
         "chart",
@@ -159,7 +167,14 @@ pub const COMPONENTS: &[Component] = &[
             (Radius, "frame.panel.radius"),
         ],
     ),
-    c("components", "pill_focus", &[(Focus, "focus.glow_alpha"), (Shadow, "focus.button_glow_blur")]),
+    c(
+        "components",
+        "pill_focus",
+        &[
+            (Focus, "focus.glow_alpha"),
+            (Shadow, "focus.button_glow_blur"),
+        ],
+    ),
     c("components", "blur_ramp", &[]),
     c("components", "backdrop_gradient", &[]),
     c(
@@ -197,12 +212,42 @@ pub const COMPONENTS: &[Component] = &[
             (Shadow, "focus.button_glow_blur"),
         ],
     ),
-    c("components", "pill", &[(Gap, "spacing.pill_gap"), (Text, "type_scale.hint")]),
-    c("components", "message_fit", &[(Text, "type_scale.title"), (Gap, "spacing.message_gap")]),
-    c("components", "message_in", &[(Text, "type_scale.title"), (Gap, "spacing.message_gap")]),
-    c("components", "message", &[(Text, "type_scale.title"), (Gap, "spacing.message_gap")]),
-    c("components", "skeleton_column", &[(Radius, "radii.skeleton"), (Radius, "frame.skeleton.radius")]),
-    c("components", "skeleton_row", &[(Radius, "radii.skeleton"), (Radius, "frame.skeleton.radius")]),
+    c(
+        "components",
+        "pill",
+        &[(Gap, "spacing.pill_gap"), (Text, "type_scale.hint")],
+    ),
+    c(
+        "components",
+        "message_fit",
+        &[(Text, "type_scale.title"), (Gap, "spacing.message_gap")],
+    ),
+    c(
+        "components",
+        "message_in",
+        &[(Text, "type_scale.title"), (Gap, "spacing.message_gap")],
+    ),
+    c(
+        "components",
+        "message",
+        &[(Text, "type_scale.title"), (Gap, "spacing.message_gap")],
+    ),
+    c(
+        "components",
+        "skeleton_column",
+        &[
+            (Radius, "radii.skeleton"),
+            (Radius, "frame.skeleton.radius"),
+        ],
+    ),
+    c(
+        "components",
+        "skeleton_row",
+        &[
+            (Radius, "radii.skeleton"),
+            (Radius, "frame.skeleton.radius"),
+        ],
+    ),
     c(
         "components",
         "toast",
@@ -214,17 +259,46 @@ pub const COMPONENTS: &[Component] = &[
         ],
     ),
     c("dialog", "scrim", &[]),
-    c("dialog", "panel", &[(Pad, "panel.pad_min"), (Gap, "panel.gap"), (Radius, "radii.panel"), (Radius, "frame.panel.radius")]),
-    c("dialog", "dialog", &[(Gap, "panel.gap"), (Radius, "radii.panel")]),
+    c(
+        "dialog",
+        "panel",
+        &[
+            (Pad, "panel.pad_min"),
+            (Gap, "panel.gap"),
+            (Radius, "radii.panel"),
+            (Radius, "frame.panel.radius"),
+        ],
+    ),
+    c(
+        "dialog",
+        "dialog",
+        &[(Gap, "panel.gap"), (Radius, "radii.panel")],
+    ),
     c("effects", "paint_stack", &[]),
     c("effects", "replay", &[]),
-    c("epg", "epg_block", &[(Text, "type_scale.caption"), (Pad, "spacing.control_inset")]),
+    c(
+        "epg",
+        "epg_block",
+        &[(Text, "type_scale.caption"), (Pad, "spacing.control_inset")],
+    ),
     c("epg", "epg_time_tick", &[(Text, "type_scale.caption")]),
-    c("epg", "epg_time_tick_within", &[(Text, "type_scale.caption")]),
+    c(
+        "epg",
+        "epg_time_tick_within",
+        &[(Text, "type_scale.caption")],
+    ),
     c("epg", "channel_logo", &[]),
     c("epg", "text_underline", &[]),
     c("epg", "epg_now_line", &[]),
-    c("feed_stack", "feed_stack", &[(Radius, "toast.radius"), (Pad, "toast.pad"), (Gap, "spacing.message_gap")]),
+    c(
+        "feed_stack",
+        "feed_stack",
+        &[
+            (Radius, "toast.radius"),
+            (Pad, "toast.pad"),
+            (Gap, "spacing.message_gap"),
+        ],
+    ),
     c("fps_overlay", "fps_overlay", &[]),
     c("glyphs", "glyph", &[]),
     c("glyphs", "glyph_badge", &[]),
@@ -269,17 +343,37 @@ pub const COMPONENTS: &[Component] = &[
             (Focus, "text_input.glow_blur"),
         ],
     ),
-    c("keyboard", "key", &[(Text, "type_scale.medium"), (Pad, "spacing.control_inset")]),
-    c("keyboard", "key_fitted", &[(Text, "type_scale.medium"), (Pad, "spacing.control_inset")]),
-    c("keyboard", "keyboard", &[(Text, "type_scale.medium"), (Pad, "spacing.control_inset")]),
-    c("keyboard", "keyboard_fitted", &[(Text, "type_scale.medium"), (Pad, "spacing.control_inset")]),
+    c(
+        "keyboard",
+        "key",
+        &[(Text, "type_scale.medium"), (Pad, "spacing.control_inset")],
+    ),
+    c(
+        "keyboard",
+        "key_fitted",
+        &[(Text, "type_scale.medium"), (Pad, "spacing.control_inset")],
+    ),
+    c(
+        "keyboard",
+        "keyboard",
+        &[(Text, "type_scale.medium"), (Pad, "spacing.control_inset")],
+    ),
+    c(
+        "keyboard",
+        "keyboard_fitted",
+        &[(Text, "type_scale.medium"), (Pad, "spacing.control_inset")],
+    ),
     c("key_hints", "hint_bar", &[(Text, "type_scale.hint")]),
     c("levels", "signal_bars", &[]),
     c("levels", "bar_columns", &[]),
     c(
         "list",
         "paint_list_scroll_bar",
-        &[(Pad, "list.bar_inset"), (Rest, "list.bar_alpha"), (MinHit, "list.bar_touch_width")],
+        &[
+            (Pad, "list.bar_inset"),
+            (Rest, "list.bar_alpha"),
+            (MinHit, "list.bar_touch_width"),
+        ],
     ),
     c(
         "list",
@@ -306,15 +400,31 @@ pub const COMPONENTS: &[Component] = &[
             (Focus, "list.focus_glow"),
         ],
     ),
-    c("list", "tile_cell", &[(Radius, "radii.card"), (Text, "type_scale.caption")]),
-    c("lit_glow", "lit_glow", &[(Paint, "plan.lit_color"), (Rest, "plan.lit_alpha"), (Shadow, "plan.breath_depth")]),
+    c(
+        "list",
+        "tile_cell",
+        &[(Radius, "radii.card"), (Text, "type_scale.caption")],
+    ),
+    c(
+        "lit_glow",
+        "lit_glow",
+        &[
+            (Paint, "plan.lit_color"),
+            (Rest, "plan.lit_alpha"),
+            (Shadow, "plan.breath_depth"),
+        ],
+    ),
     c("look", "paint_fx", &[]),
     c("look", "glow", &[(Shadow, "focus.glow_alpha")]),
     c("look", "wash", &[(Paint, "glass.tint")]),
     c("look", "drop_shadow", &[(Shadow, "card.rest_shadow_blur")]),
     c("look", "ring", &[(Border, "glass.ring_width")]),
     c("look", "fill", &[(Paint, "glass.tint")]),
-    c("meter", "spectrum_bars", &[(Gap, "chart.bar_gap_ratio"), (MinHit, "chart.min_bar_h")]),
+    c(
+        "meter",
+        "spectrum_bars",
+        &[(Gap, "chart.bar_gap_ratio"), (MinHit, "chart.min_bar_h")],
+    ),
     c("qr", "paint_qr", &[]),
     c(
         "room_tile",
@@ -339,7 +449,15 @@ pub const COMPONENTS: &[Component] = &[
     c("scene_parts", "bubble_thumb", &[]),
     c("scroll_view", "scroll_view", &[(Rest, "list.bar_alpha")]),
     c("scroll_view", "edge_fades", &[]),
-    c("scroll_view", "scroll_bar", &[(Pad, "list.bar_inset"), (Rest, "list.bar_alpha"), (MinHit, "list.bar_touch_width")]),
+    c(
+        "scroll_view",
+        "scroll_bar",
+        &[
+            (Pad, "list.bar_inset"),
+            (Rest, "list.bar_alpha"),
+            (MinHit, "list.bar_touch_width"),
+        ],
+    ),
     c(
         "segmented",
         "segmented_control",
@@ -432,7 +550,11 @@ pub fn render_text() -> String {
 }
 
 fn controls_of(comp: &Component, a: Aspect) -> String {
-    let mut found = comp.controls.iter().filter(|(x, _)| *x == a).map(|(_, v)| *v);
+    let mut found = comp
+        .controls
+        .iter()
+        .filter(|(x, _)| *x == a)
+        .map(|(_, v)| *v);
     match found.next() {
         None => String::from(LITERAL),
         Some(first) => found.fold(String::from(first), |mut s, v| {
