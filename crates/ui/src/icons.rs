@@ -1,3 +1,4 @@
+use alloc::string::String;
 use alloc::vec::Vec;
 use glass_bench_core::prelude::F32Math;
 use glass_bench_core::{Color, Rect};
@@ -31,6 +32,82 @@ pub enum Icon {
     Grid,
     Zap,
     Logo,
+    Custom(CustomIcon),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CustomIcon(u32);
+
+struct CustomEntry {
+    name: String,
+    path: Path,
+    grid_w: f32,
+    grid_h: f32,
+}
+
+static CUSTOM_ICONS: spin::RwLock<Vec<CustomEntry>> = spin::RwLock::new(Vec::new());
+
+const CUSTOM_SIZE_OF_BOX: f32 = 0.6;
+
+impl Icon {
+    pub fn custom(
+        name: &str,
+        path: &str,
+        grid_w: f32,
+        grid_h: f32,
+    ) -> Result<Icon, glass_bench_paint::PathError> {
+        let parsed = Path::parse(path)?;
+        let mut all = CUSTOM_ICONS.write();
+        let index = match all.iter().position(|e| e.name == name) {
+            Some(i) => {
+                all[i] = CustomEntry {
+                    name: name.into(),
+                    path: parsed,
+                    grid_w,
+                    grid_h,
+                };
+                i
+            }
+            None => {
+                all.push(CustomEntry {
+                    name: name.into(),
+                    path: parsed,
+                    grid_w,
+                    grid_h,
+                });
+                all.len() - 1
+            }
+        };
+        Ok(Icon::Custom(CustomIcon(index as u32)))
+    }
+
+    pub fn named(name: &str) -> Option<Icon> {
+        CUSTOM_ICONS
+            .read()
+            .iter()
+            .position(|e| e.name == name)
+            .map(|i| Icon::Custom(CustomIcon(i as u32)))
+    }
+}
+
+fn custom(p: &mut Painter, rect: Rect, which: CustomIcon, color: Color) {
+    let all = CUSTOM_ICONS.read();
+    let Some(entry) = all.get(which.0 as usize) else {
+        return;
+    };
+    let scale = (rect.w / entry.grid_w).min(rect.h / entry.grid_h) * CUSTOM_SIZE_OF_BOX;
+    let (cx, cy) = rect.center();
+    let origin = (
+        cx - entry.grid_w * scale * 0.5,
+        cy - entry.grid_h * scale * 0.5,
+    );
+    let lines: Vec<Polyline> = entry
+        .path
+        .flatten(p.flatten_tolerance() / scale)
+        .iter()
+        .map(|l| l.placed(scale, origin.0, origin.1))
+        .collect();
+    p.fill_path(&lines, color);
 }
 
 pub const ICON_EXTENT_W: f32 = 56.0;
@@ -299,6 +376,7 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
             }
         }
         Icon::Logo => logo(p, rect, color),
+        Icon::Custom(which) => custom(p, rect, which, color),
         Icon::Check => {
             let s = rect.w.min(rect.h) / 220.0;
             let at = |dx: f32, dy: f32| (rect.x + dx * s, rect.y + dy * s);
