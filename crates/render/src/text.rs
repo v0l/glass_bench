@@ -7,11 +7,13 @@ use glyphon::{
 };
 
 use glass_bench_paint::{TextAlign, TextItem, TextMetrics, TextStyle};
+use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Clone, Debug, Default)]
 pub struct FontSet {
     pub family: String,
     pub faces: Vec<std::borrow::Cow<'static, [u8]>>,
+    pub emoji_candidates: Option<std::sync::Arc<fontdb::Database>>,
 }
 
 impl FontSet {
@@ -19,7 +21,13 @@ impl FontSet {
         FontSet {
             family: family.to_string(),
             faces: Vec::new(),
+            emoji_candidates: None,
         }
+    }
+
+    pub fn with_emoji_candidates(mut self, db: fontdb::Database) -> FontSet {
+        self.emoji_candidates = Some(std::sync::Arc::new(db));
+        self
     }
 
     pub fn with_face(mut self, bytes: impl Into<std::borrow::Cow<'static, [u8]>>) -> FontSet {
@@ -34,6 +42,41 @@ impl FontSet {
             set = set.with_face(f);
         }
         set
+    }
+}
+
+fn wants_colour_glyphs(cluster: &str) -> bool {
+    cluster
+        .chars()
+        .any(|c| matches!(c, '\u{FE0F}' | '\u{20E3}') || c as u32 >= 0x1F000)
+}
+
+fn emoji_spans<'a>(
+    text: &'a str,
+    base: &Attrs<'a>,
+    family: Option<&'a str>,
+) -> Vec<(&'a str, Attrs<'a>)> {
+    let mut spans: Vec<(&str, Attrs)> = Vec::new();
+    let mut start = 0;
+    let mut current: Option<bool> = None;
+    for (i, cluster) in text.grapheme_indices(true) {
+        let emoji = family.is_some() && wants_colour_glyphs(cluster);
+        if let Some(c) = current.filter(|c| *c != emoji) {
+            spans.push((&text[start..i], span_attrs(base, c, family)));
+            start = i;
+        }
+        current = Some(emoji);
+    }
+    if let Some(c) = current {
+        spans.push((&text[start..], span_attrs(base, c, family)));
+    }
+    spans
+}
+
+fn span_attrs<'a>(base: &Attrs<'a>, emoji: bool, family: Option<&'a str>) -> Attrs<'a> {
+    match family {
+        Some(name) if emoji => base.clone().family(Family::Name(name)),
+        _ => base.clone(),
     }
 }
 
@@ -72,6 +115,7 @@ struct Entry {
 
 pub struct TextEngine {
     pub(crate) font_system: FontSystem,
+    emoji_family: Option<String>,
     cache: HashMap<Key, HashMap<String, Entry>>,
     generation: u64,
 }
@@ -95,9 +139,11 @@ impl TextEngine {
             db.set_serif_family(fonts.family.as_str());
             db.set_monospace_family(fonts.family.as_str());
         }
+        let emoji_family = crate::emoji::install_colour_emoji(&mut db, fonts);
         let font_system = FontSystem::new_with_locale_and_db("en-US".to_string(), db);
         Self {
             font_system,
+            emoji_family,
             cache: HashMap::new(),
             generation: 0,
         }
@@ -140,7 +186,12 @@ impl TextEngine {
             vec![text.to_string()]
         };
         let shown = lines_vec.join("\n");
-        buffer.set_text(&shown, &attrs, Shaping::Advanced, align);
+        buffer.set_rich_text(
+            emoji_spans(&shown, &attrs, self.emoji_family.as_deref()),
+            &attrs,
+            Shaping::Advanced,
+            align,
+        );
         buffer.shape_until_scroll(&mut self.font_system, false);
         let mut width: f32 = 0.0;
         let mut lines = 0usize;
@@ -380,6 +431,33 @@ mod tests {
                 }
             }
             assert!(glyphs > 0, "{name}");
+        }
+    }
+
+    #[cfg(feature = "color-emoji")]
+    #[test]
+    fn every_emoji_sequence_is_one_glyph_in_a_system_style_font() {
+        let Ok(data) = std::fs::read("/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf") else {
+            return;
+        };
+        let mut db = fontdb::Database::new();
+        db.load_font_data(data);
+        let mut t = TextEngine::with_fonts(false, &FontSet::bundled().with_emoji_candidates(db));
+        let s = TextStyle::new(40.0, 400, Color::WHITE);
+        let sequences = [
+            "\u{1F389}",
+            "\u{2764}\u{FE0F}",
+            "\u{1F1EE}\u{1F1EA}",
+            "\u{1F44D}\u{1F3FD}",
+            "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
+            "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}",
+            "\u{1F3F3}\u{FE0F}\u{200D}\u{1F308}",
+        ];
+        for text in sequences {
+            let key = t.ensure(text, &s);
+            let buffer = &t.cache[&key][text].buffer;
+            let n = buffer.layout_runs().flat_map(|r| r.glyphs.iter()).count();
+            assert_eq!(n, 1, "{text:?}");
         }
     }
 

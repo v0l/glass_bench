@@ -1,3 +1,4 @@
+mod emoji;
 pub mod governor;
 pub mod gpu_timer;
 mod hole;
@@ -19,6 +20,7 @@ pub mod dovi;
 #[cfg(feature = "hdr")]
 pub mod tonemap;
 
+pub use emoji::{ColourFormat, EmojiPlan, Facts, Rejection, judge};
 pub use glass_bench_core::geom::{Color, Rect};
 pub use glass_bench_paint::{
     Painter, Quality, QualityProfile, TextAlign, TextMeasurer, TextMetrics, TextStyle, TextureId,
