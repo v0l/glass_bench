@@ -8,7 +8,48 @@ use glass_bench_ui::*;
 
 const SIZES: [(f32, f32); 2] = [(390.0, 844.0), (1280.0, 800.0)];
 
-const STYLED: &str = "[tokens.badge]\ninset = 10.0\npad_x = 8.0\npad_y = 2.0\ntext = 13.0\nmark = 12.0\ndot = 7.0\ngap = 6.0\nradius = 6.0\nfill_alpha = 0.8\nhalo = 4.0\nhalo_alpha = 0.22\n";
+const LENGTH_FACTOR: f32 = 1.5;
+const TEXT_FACTOR: f32 = 0.5;
+const ALPHA_FACTOR: f32 = 0.5;
+
+fn scaled(base: &Theme) -> BadgeMetrics {
+    let m = base.badge_metrics();
+    BadgeMetrics {
+        inset: m.inset * LENGTH_FACTOR,
+        pad_x: m.pad_x * LENGTH_FACTOR,
+        pad_y: m.pad_y * LENGTH_FACTOR,
+        text: m.text * TEXT_FACTOR,
+        mark: m.mark * TEXT_FACTOR,
+        dot: m.dot * TEXT_FACTOR,
+        gap: m.gap * LENGTH_FACTOR,
+        radius: m.radius * LENGTH_FACTOR,
+        fill_alpha: m.fill_alpha * ALPHA_FACTOR,
+        halo: m.halo * LENGTH_FACTOR,
+        halo_alpha: m.halo_alpha * ALPHA_FACTOR,
+    }
+}
+
+fn styled_toml(base: &Theme) -> String {
+    let s = scaled(base);
+    format!(
+        "[tokens.badge]\ninset = {}\npad_x = {}\npad_y = {}\ntext = {}\nmark = {}\ndot = {}\ngap = {}\nradius = {}\nfill_alpha = {}\nhalo = {}\nhalo_alpha = {}\n",
+        s.inset,
+        s.pad_x,
+        s.pad_y,
+        s.text,
+        s.mark,
+        s.dot,
+        s.gap,
+        s.radius,
+        s.fill_alpha,
+        s.halo,
+        s.halo_alpha
+    )
+}
+
+fn styled(base: Theme) -> Theme {
+    Theme::from_toml(base, &styled_toml(&base)).unwrap()
+}
 
 fn renderer() -> Renderer {
     Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap()
@@ -53,7 +94,7 @@ fn label(theme: &Theme) -> Badge<'static> {
 fn every_corner_badge_sits_at_its_inset_with_a_rounded_corner_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let theme = Theme::from_toml(base, STYLED).unwrap();
+        let theme = styled(base);
         let skin = Skin::new(theme);
         let m = theme.badge_metrics();
         for (w, h) in SIZES {
@@ -92,7 +133,7 @@ fn every_corner_badge_sits_at_its_inset_with_a_rounded_corner_at_two_sizes() {
 fn the_dot_and_its_halo_paint_the_accent_at_the_mark_centre() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let theme = Theme::from_toml(base, STYLED).unwrap();
+        let theme = styled(base);
         let skin = Skin::new(theme);
         let m = theme.badge_metrics().bare();
         for (w, h) in SIZES {
@@ -119,7 +160,7 @@ fn the_dot_and_its_halo_paint_the_accent_at_the_mark_centre() {
 #[test]
 fn a_pair_never_overlaps_and_the_start_badge_gives_way() {
     let mut r = renderer();
-    let theme = Theme::from_toml(Theme::cinema(), STYLED).unwrap();
+    let theme = styled(Theme::cinema());
     let skin = Skin::new(theme);
     let m = theme.badge_metrics();
     for w in [160.0, 228.0, 366.0, 640.0] {
@@ -153,19 +194,40 @@ fn defaults_follow_the_theme_scale_and_toml_overrides_each_key() {
     assert_eq!(m.radius, t.spacing.small_radius);
     assert_eq!(m.fill_alpha, t.card.chip_fill_alpha);
     assert!(m.halo <= m.pad_x, "the default halo stays inside the fill");
-    let styled = Theme::from_toml(Theme::cinema(), STYLED)
-        .unwrap()
-        .badge_metrics();
-    assert_eq!(styled.inset, 10.0);
-    assert_eq!(styled.text, 13.0);
-    assert_eq!(styled.dot, 7.0);
-    assert_eq!(styled.halo_alpha, 0.22);
+    for base in [Theme::cinema(), Theme::daylight()] {
+        assert_eq!(styled(base).badge_metrics(), scaled(&base));
+        let back = Theme::from_toml(base, &styled(base).to_toml()).unwrap();
+        assert_eq!(back.badge_metrics(), scaled(&base));
+        assert_eq!(base.badge.inset, None);
+    }
     assert!(Theme::from_toml(Theme::cinema(), "[tokens.badge]\nnope = 1.0\n").is_err());
-    let back = Theme::from_toml(
-        Theme::cinema(),
-        &Theme::from_toml(Theme::cinema(), STYLED).unwrap().to_toml(),
-    )
-    .unwrap();
-    assert_eq!(back.badge.inset, Some(10.0));
-    assert_eq!(Theme::cinema().badge.inset, None);
+}
+
+const CLIENT_SET: [f32; 11] = [10.0, 8.0, 2.0, 13.0, 12.0, 7.0, 6.0, 6.0, 0.8, 4.0, 0.22];
+
+#[test]
+fn no_built_in_theme_defaults_to_one_client_s_badge_numbers() {
+    for t in [Theme::cinema(), Theme::daylight()] {
+        let m = t.badge_metrics();
+        let got = [
+            m.inset,
+            m.pad_x,
+            m.pad_y,
+            m.text,
+            m.mark,
+            m.dot,
+            m.gap,
+            m.radius,
+            m.fill_alpha,
+            m.halo,
+            m.halo_alpha,
+        ];
+        assert_ne!(got, CLIENT_SET, "{}", t.name);
+        let shared = got
+            .iter()
+            .zip(CLIENT_SET)
+            .filter(|(a, b)| **a == *b)
+            .count();
+        assert!(shared < CLIENT_SET.len() / 2, "{}: {shared} shared", t.name);
+    }
 }
