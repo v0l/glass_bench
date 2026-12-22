@@ -7,7 +7,7 @@ use glass_bench_core::scroll::{
 };
 use glass_bench_paint::Painter;
 
-use crate::theme::{ListTokens, Skin, Theme};
+use crate::theme::{ListTokens, Skin, Theme, read_default_theme};
 
 pub trait ScrollOffset {
     fn offset(&self) -> f32;
@@ -176,12 +176,18 @@ pub struct ScrollViewStyle {
     pub bar: bool,
 }
 
-impl Default for ScrollViewStyle {
-    fn default() -> Self {
+impl ScrollViewStyle {
+    pub fn themed(theme: &Theme) -> Self {
         Self {
-            fade: 28.0,
+            fade: theme.scroll_view.fade,
             bar: true,
         }
+    }
+}
+
+impl Default for ScrollViewStyle {
+    fn default() -> Self {
+        read_default_theme(Self::themed)
     }
 }
 
@@ -227,7 +233,7 @@ pub fn edge_fades(
     fade: f32,
 ) {
     let solid = s.theme.ink.alpha(0.0);
-    let edge = s.theme.ink.alpha(0.55);
+    let edge = s.theme.ink.alpha(s.theme.scroll_view.edge_alpha);
     let k_start = (off / fade).clamp(0.0, 1.0);
     let k_end = ((max - off) / fade).clamp(0.0, 1.0);
     match axis {

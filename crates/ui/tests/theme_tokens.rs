@@ -35,7 +35,7 @@ target_ticks = 7
 pad = [10.0]
 "##;
 
-const STRUCTS: [(&str, &str); 24] = [
+const STRUCTS: [(&str, &str); 25] = [
     ("glass", "GlassTokens"),
     ("focus", "FocusTokens"),
     ("card", "CardTokens"),
@@ -55,6 +55,7 @@ const STRUCTS: [(&str, &str); 24] = [
     ("chip", "ChipTokens"),
     ("key_hints", "KeyHintTokens"),
     ("back_pill", "BackPillTokens"),
+    ("scroll_view", "ScrollViewTokens"),
     ("text", "TextTokens"),
     ("radii", "Radii"),
     ("type_scale", "TypeScale"),

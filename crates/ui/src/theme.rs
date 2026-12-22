@@ -1340,6 +1340,14 @@ pub struct TabTokens {
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollViewTokens {
+    pub fade: f32,
+    pub edge_alpha: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BackPillTokens {
     pub pad_ratio: f32,
     pub fill_alpha: f32,
@@ -1495,6 +1503,7 @@ pub struct Theme {
     pub chip: ChipTokens,
     pub key_hints: KeyHintTokens,
     pub back_pill: BackPillTokens,
+    pub scroll_view: ScrollViewTokens,
     pub text: TextTokens,
     pub palette: Palette,
     pub frame: FrameStyle,
@@ -1900,6 +1909,10 @@ impl Theme {
                 label_alpha: 0.9,
                 bar_dark: 0.5,
             },
+            scroll_view: ScrollViewTokens {
+                fade: 28.0,
+                edge_alpha: 0.55,
+            },
             back_pill: BackPillTokens {
                 pad_ratio: 0.6,
                 fill_alpha: 0.55,
@@ -2102,7 +2115,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 24] = [
+    pub const SECTIONS: [&'static str; 25] = [
         "glass",
         "focus",
         "card",
@@ -2122,6 +2135,7 @@ impl Theme {
         "chip",
         "key_hints",
         "back_pill",
+        "scroll_view",
         "text",
         "radii",
         "type_scale",
@@ -2150,6 +2164,7 @@ impl Theme {
             "chip" => &self.chip,
             "key_hints" => &self.key_hints,
             "back_pill" => &self.back_pill,
+            "scroll_view" => &self.scroll_view,
             "text" => &self.text,
             "radii" => &self.radii,
             "type_scale" => &self.type_scale,
@@ -2181,6 +2196,7 @@ impl Theme {
             "chip" => &mut self.chip,
             "key_hints" => &mut self.key_hints,
             "back_pill" => &mut self.back_pill,
+            "scroll_view" => &mut self.scroll_view,
             "text" => &mut self.text,
             "radii" => &mut self.radii,
             "type_scale" => &mut self.type_scale,
