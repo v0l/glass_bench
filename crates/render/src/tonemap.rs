@@ -340,6 +340,7 @@ pub struct ToneMapper {
 }
 
 const COMMON_WGSL: &str = include_str!("shaders/tonemap_common.wgsl");
+const CHROMA_WGSL: &str = include_str!("shaders/chroma.wgsl");
 
 pub struct HdrVideoMapper(ToneMapper);
 
@@ -493,7 +494,7 @@ impl ToneMapper {
         body: &str,
         extra: bool,
     ) -> ToneMapper {
-        let source = format!("{COMMON_WGSL}\n{body}");
+        let source = format!("{COMMON_WGSL}\n{CHROMA_WGSL}\n{body}");
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("tonemap"),
             source: wgpu::ShaderSource::Wgsl(source.into()),
