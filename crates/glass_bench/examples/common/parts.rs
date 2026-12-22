@@ -698,6 +698,36 @@ pub fn badge_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+pub fn avatar_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    use glass_bench::ui::{AvatarSpec, avatar, avatar_layout};
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    let th = skin.theme;
+    let m = th.avatar_metrics();
+    let margin = th.spacing.tab_pad;
+    let side = ((w - margin * 4.0) / 3.0).min(h * 0.25).max(m.ring_width * 8.0);
+    let ringed = [true, false, true];
+    let items = vec![Item::auto(side, side).shrink(0.0); ringed.len()];
+    let cells = flex(
+        Rect::new(margin, margin, w - margin * 2.0, side),
+        &FlexStyle::row().gap(margin),
+        &items,
+    );
+    for (cell, ringed) in cells.into_iter().zip(ringed) {
+        let layout = avatar_layout(&m, cell, ringed);
+        avatar(
+            &mut p,
+            skin,
+            &layout,
+            &AvatarSpec {
+                image: None,
+                ringed,
+            },
+        );
+    }
+    p
+}
+
 pub fn image_card_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     let mut p = Painter::new(w, h);
     backdrop(&mut p, skin, w, h);

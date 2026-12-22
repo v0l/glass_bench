@@ -4,6 +4,7 @@ extern crate alloc;
 extern crate std;
 
 pub mod back_pill;
+pub mod avatar;
 pub mod badge;
 pub mod card;
 pub mod chart;
@@ -40,6 +41,7 @@ pub mod toast;
 pub mod transport;
 
 pub use back_pill::*;
+pub use avatar::*;
 pub use badge::*;
 pub use card::*;
 pub use chart::*;
@@ -70,7 +72,7 @@ pub use settings_list::*;
 pub use slider::*;
 pub use texture_cache::*;
 pub use theme::{
-    BackPillTokens, BadgeMetrics, BadgeTokens, ButtonTokens, CaretColour, ChartTokens, ChipShape,
+    AvatarMetrics, AvatarTokens, BackPillTokens, BadgeMetrics, BadgeTokens, ButtonTokens, CaretColour, ChartTokens, ChipShape,
     ChipTokens, EpgTokens, FLAT_FRAME, FeedStackTokens, FrameOverrides, FrameStyle,
     FrameStyleOverride, Framed, IconTokens, ImageCardTokens, Insets, KeyHintTokens, KeyboardTokens,
     ListTokens, Paint, Palette, PanelTokens, PlanTokens, RoomTileTokens, ScrollViewTokens,

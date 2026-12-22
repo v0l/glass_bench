@@ -1538,6 +1538,22 @@ pub struct ChipTokens {
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct AvatarTokens {
+    pub ring_width: Option<f32>,
+    pub ring_color: Option<Color>,
+    pub gap: Option<f32>,
+}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AvatarMetrics {
+    pub ring_width: f32,
+    pub ring_color: Color,
+    pub gap: f32,
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct BadgeTokens {
     pub inset: Option<f32>,
     pub pad_x: Option<f32>,
@@ -1665,6 +1681,7 @@ pub struct Theme {
     pub feed_stack: FeedStackTokens,
     pub room_tile: RoomTileTokens,
     pub badge: BadgeTokens,
+    pub avatar: AvatarTokens,
     pub icons: IconTokens,
     pub text: TextTokens,
     pub palette: Palette,
@@ -1679,6 +1696,15 @@ pub struct Theme {
 }
 
 impl Theme {
+    pub fn avatar_metrics(&self) -> AvatarMetrics {
+        let a = &self.avatar;
+        AvatarMetrics {
+            ring_width: a.ring_width.unwrap_or(self.card.edge_ring_width),
+            ring_color: a.ring_color.unwrap_or(self.accent),
+            gap: a.gap.unwrap_or(self.spacing.pill_gap * 0.5),
+        }
+    }
+
     pub fn image_card_radius(&self) -> f32 {
         self.image_card.radius.unwrap_or(self.radii.card)
     }
@@ -2115,6 +2141,11 @@ impl Theme {
                 halo: None,
                 halo_alpha: None,
             },
+            avatar: AvatarTokens {
+                ring_width: None,
+                ring_color: None,
+                gap: None,
+            },
             chip: ChipTokens {
                 shape: ChipShape::Pill,
                 radius: 12.0,
@@ -2448,7 +2479,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 32] = [
+    pub const SECTIONS: [&'static str; 33] = [
         "glass",
         "focus",
         "card",
@@ -2475,6 +2506,7 @@ impl Theme {
         "feed_stack",
         "room_tile",
         "badge",
+        "avatar",
         "icons",
         "text",
         "radii",
@@ -2511,6 +2543,7 @@ impl Theme {
             "feed_stack" => &self.feed_stack,
             "room_tile" => &self.room_tile,
             "badge" => &self.badge,
+            "avatar" => &self.avatar,
             "icons" => &self.icons,
             "text" => &self.text,
             "radii" => &self.radii,
@@ -2550,6 +2583,7 @@ impl Theme {
             "feed_stack" => &mut self.feed_stack,
             "room_tile" => &mut self.room_tile,
             "badge" => &mut self.badge,
+            "avatar" => &mut self.avatar,
             "icons" => &mut self.icons,
             "text" => &mut self.text,
             "radii" => &mut self.radii,

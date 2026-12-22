@@ -110,6 +110,15 @@ pub const COMPONENTS: &[Component] = &[
         ],
     ),
     c(
+        "avatar",
+        "avatar",
+        &[
+            (Border, "avatar.ring_width"),
+            (Paint, "avatar.ring_color"),
+            (Gap, "avatar.gap"),
+        ],
+    ),
+    c(
         "badge",
         "badge",
         &[

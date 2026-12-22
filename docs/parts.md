@@ -41,6 +41,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `text_focus` | core | one keyboard owner, keyboard requests | gallery.rs keyboard_scene | self |
 | `text_touch` | core | touch caret placement and long press selection | gallery.rs input_scene | self |
 | `transfer` | core | transfer function ids | gallery.rs gallery | self |
+| `avatar` | ui | round image with an optional ring: `avatar_layout` insets the square image by ring width plus gap through `core::flow`, ring width, colour and gap from `theme.avatar` tokens with defaults from the card edge ring and accent | gallery.rs avatar_scene | tests/avatar.rs |
 | `back_pill` | ui | labelled Back pill, 44 dp target | gallery.rs scroll_scene | tests/scroll_nav.rs |
 | `badge` | ui | small label with an optional dot (with halo) or icon mark at any `Corner` of any rect (`corner_badge`), or a start and end pair on one edge that never overlap (`badge_pair`, `badge_pair_layout`); size from measured text, dimensions from `theme.badge` tokens with defaults from the theme scale | gallery.rs badge_scene | tests/badge.rs |
 | `card` | ui | card | hello.rs main | tests/components.rs |

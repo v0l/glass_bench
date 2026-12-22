@@ -59,6 +59,7 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 |---|---|---|---|---|
 | glass panel (dialog, bench panels) | radius | 44 | 24 | panel radius, `theme.radii.panel` |
 | glass panel | ring width | 1.5 | 1.5 | panel border, `theme.glass.ring_width` |
+| avatar | ring width, ring colour, gap | card edge ring width, accent, half pill gap | same | `theme.avatar.ring_width`, `ring_color`, `gap` |
 | glass panel | gradient wash, stops, angle, alpha | none, white to black, 160, 0 | same | `theme.panel.wash_from`, `wash_to`, `wash_angle`, `wash_alpha` |
 | card | gradient wash, stops, angle, alpha | none, white to black, 160, 0 | same | `theme.card.wash_from`, `wash_to`, `wash_angle`, `wash_alpha` |
 | panel frame | padding | 5 percent of width, from 16 to 36 | same | panel pad, `theme.panel.pad_share`, `pad_min`, `pad_grow` |

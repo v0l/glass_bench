@@ -38,7 +38,8 @@ stroke = 4.0
 pad = [10.0]
 "##;
 
-const STRUCTS: [(&str, &str); 32] = [
+const STRUCTS: [(&str, &str); 33] = [
+    ("avatar", "AvatarTokens"),
     ("glass", "GlassTokens"),
     ("focus", "FocusTokens"),
     ("card", "CardTokens"),
