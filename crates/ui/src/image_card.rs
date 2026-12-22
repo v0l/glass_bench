@@ -24,7 +24,8 @@ pub struct ImageCardLayout {
 
 pub fn image_card_title_size(s: &Skin, width: f32) -> f32 {
     let t = &s.theme.image_card;
-    (width * t.title_width_ratio).clamp(t.title_min, t.title_max)
+    let (lo, hi) = s.theme.image_card_title_range();
+    (width * t.title_width_ratio).clamp(lo, hi)
 }
 
 pub fn image_card_layout(
@@ -44,7 +45,7 @@ pub fn image_card_layout(
     let meta_h = if spec.meta.is_empty() {
         0.0
     } else {
-        t.meta_size * th.type_scale.line_height
+        th.image_card_meta_size() * th.type_scale.line_height
     };
     let row = |h: f32| Item::auto(0.0, h).height(Dim::Px(h)).shrink(0.0);
     let gap = if meta_h > 0.0 { t.gap } else { 0.0 };
@@ -60,7 +61,7 @@ pub fn image_card_layout(
         title: placed[0],
         meta: placed[1],
         title_size,
-        radius: t.radius.min(card.w.min(card.h) * 0.5),
+        radius: th.image_card_radius().min(card.w.min(card.h) * 0.5),
     }
 }
 
@@ -104,7 +105,7 @@ pub fn image_card(p: &mut Painter, s: &Skin, layout: &ImageCardLayout, spec: &Im
             layout.meta.x,
             layout.meta.y,
             spec.meta,
-            TextStyle::new(t.meta_size, ts.medium, s.txt(t.meta_alpha))
+            TextStyle::new(th.image_card_meta_size(), ts.medium, s.txt(t.meta_alpha))
                 .width(layout.meta.w)
                 .lines(1),
         );

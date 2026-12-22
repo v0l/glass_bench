@@ -907,14 +907,14 @@ pub struct SliderTokens {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ImageCardTokens {
-    pub radius: f32,
+    pub radius: Option<f32>,
     pub inset: f32,
     pub gap: f32,
-    pub title_min: f32,
-    pub title_max: f32,
+    pub title_min: Option<f32>,
+    pub title_max: Option<f32>,
     pub title_width_ratio: f32,
     pub title_lines: usize,
-    pub meta_size: f32,
+    pub meta_size: Option<f32>,
     pub meta_alpha: f32,
     pub scrim_alpha: f32,
     pub scrim_extra: f32,
@@ -1081,6 +1081,23 @@ pub struct Theme {
     pub motion: MotionPreset,
     pub high_contrast: bool,
     pub reduced_motion: bool,
+}
+
+impl Theme {
+    pub fn image_card_radius(&self) -> f32 {
+        self.image_card.radius.unwrap_or(self.radii.card)
+    }
+
+    pub fn image_card_title_range(&self) -> (f32, f32) {
+        let t = &self.image_card;
+        let lo = t.title_min.unwrap_or(self.type_scale.title);
+        let hi = t.title_max.unwrap_or(self.type_scale.display).max(lo);
+        (lo, hi)
+    }
+
+    pub fn image_card_meta_size(&self) -> f32 {
+        self.image_card.meta_size.unwrap_or(self.type_scale.caption)
+    }
 }
 
 impl Theme {
@@ -1315,14 +1332,14 @@ impl Theme {
                 bar_alpha: 0.7,
             },
             image_card: ImageCardTokens {
-                radius: 20.0,
-                inset: 20.0,
-                gap: 6.0,
-                title_min: 26.0,
-                title_max: 52.0,
-                title_width_ratio: 0.056,
+                radius: None,
+                inset: 14.0,
+                gap: 10.0,
+                title_min: None,
+                title_max: None,
+                title_width_ratio: 0.07,
                 title_lines: 2,
-                meta_size: 20.0,
+                meta_size: None,
                 meta_alpha: 0.8,
                 scrim_alpha: 0.85,
                 scrim_extra: 40.0,
@@ -1440,12 +1457,7 @@ impl Theme {
                     radius: Some(20.0),
                     ..FrameStyleOverride::NONE
                 },
-                image_card: FrameStyleOverride {
-                    radius: Some(20.0),
-                    pad: Some(Insets::all(20.0)),
-                    gap: Some(6.0),
-                    ..FrameStyleOverride::NONE
-                },
+                image_card: FrameStyleOverride::NONE,
             },
             radii: Radii {
                 panel: 44.0,
@@ -1656,7 +1668,7 @@ impl Theme {
         self.plan.radius = tile.radius;
         self.plan.pad = tile.pad.left;
         self.plan.gap = tile.gap;
-        self.image_card.radius = image.radius;
+        self.image_card.radius = self.frames.image_card.radius;
         self.image_card.inset = image.pad.left;
         self.image_card.gap = image.gap;
         self

@@ -62,11 +62,11 @@ fn the_title_stays_inside_the_inset_at_phone_and_desktop_width() {
 #[test]
 fn the_title_size_follows_the_width_between_the_theme_bounds() {
     let skin = Skin::new(Theme::cinema());
-    let t = skin.theme.image_card;
-    assert_eq!(image_card_title_size(&skin, 100.0), t.title_min);
-    assert_eq!(image_card_title_size(&skin, 5000.0), t.title_max);
+    let (lo, hi) = skin.theme.image_card_title_range();
+    assert_eq!(image_card_title_size(&skin, 100.0), lo);
+    assert_eq!(image_card_title_size(&skin, 5000.0), hi);
     let mid = image_card_title_size(&skin, 648.0);
-    assert!(mid > t.title_min && mid < t.title_max);
+    assert!(mid > lo && mid < hi);
 }
 
 #[test]
@@ -134,7 +134,8 @@ fn an_app_restyles_the_accent_button_and_the_card_through_theme_fields() {
     theme.spacing.button_height = 44.0;
     theme.radii.card = 12.0;
     theme.image_card.inset = 12.0;
-    theme.image_card.title_max = 30.0;
+    theme.image_card.title_min = Some(20.0);
+    theme.image_card.title_max = Some(30.0);
     let skin = Skin::new(theme);
     let mut p = Painter::new(300.0, 100.0);
     let rect = accent_button(&mut r, &mut p, &skin, "Go", 10.0, 10.0, 0.0);
@@ -149,6 +150,53 @@ fn an_app_restyles_the_accent_button_and_the_card_through_theme_fields() {
     };
     let l = image_card_layout(&mut r, &skin, card, &spec);
     assert!((l.meta.bottom() - (card.bottom() - 12.0)).abs() < 0.01);
+}
+
+#[test]
+fn the_card_follows_the_theme_type_scale_and_radii() {
+    let mut r = renderer();
+    let spec = ImageCardSpec {
+        title: "T",
+        meta: "m",
+        image: None,
+    };
+    let card = Rect::new(0.0, 0.0, 4000.0, 300.0);
+    let base = Skin::new(Theme::cinema());
+    let mut theme = Theme::cinema();
+    theme.type_scale.display = 90.0;
+    theme.type_scale.title = 40.0;
+    theme.type_scale.caption = 31.0;
+    theme.radii.card = 7.0;
+    let changed = Skin::new(theme);
+    assert_eq!(image_card_title_size(&changed, 4000.0), 90.0);
+    assert_eq!(image_card_title_size(&changed, 10.0), 40.0);
+    assert_ne!(
+        image_card_title_size(&base, 4000.0),
+        image_card_title_size(&changed, 4000.0)
+    );
+    let a = image_card_layout(&mut r, &base, card, &spec);
+    let b = image_card_layout(&mut r, &changed, card, &spec);
+    assert_eq!(b.radius, 7.0);
+    assert_ne!(a.radius, b.radius);
+    assert!(b.meta.h > a.meta.h);
+    assert!(b.title.h > a.title.h);
+}
+
+#[test]
+fn the_inset_and_gap_follow_the_frame_table() {
+    let base = Theme::cinema();
+    assert_eq!(base.image_card.inset, base.frame.pad.left);
+    assert_eq!(base.image_card.gap, base.frame.gap);
+    let wide = base.with_frame_override(
+        Framed::ImageCard,
+        FrameStyleOverride {
+            pad: Some(Insets::all(33.0)),
+            gap: Some(5.0),
+            ..FrameStyleOverride::NONE
+        },
+    );
+    assert_eq!(wide.image_card.inset, 33.0);
+    assert_eq!(wide.image_card.gap, 5.0);
 }
 
 #[test]
