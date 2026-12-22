@@ -1125,6 +1125,20 @@ pub struct SegmentedTokens {
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct KeyboardTokens {
+    pub width_epsilon: f32,
+    pub unit_ratio: f32,
+    pub label_ratio: f32,
+    pub rest_alpha: f32,
+    pub tone_alpha: f32,
+    pub radius_ratio: f32,
+    pub glow_ratio: f32,
+    pub ink_alpha: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EpgTokens {
     pub block_radius: f32,
     pub block_pad: f32,
@@ -1610,6 +1624,7 @@ pub struct Theme {
     pub scroll_view: ScrollViewTokens,
     pub transport: TransportTokens,
     pub epg: EpgTokens,
+    pub keyboard: KeyboardTokens,
     pub badge: BadgeTokens,
     pub text: TextTokens,
     pub palette: Palette,
@@ -2158,6 +2173,16 @@ impl Theme {
                 now_head_h: 8.0,
                 now_head_radius: 4.0,
             },
+            keyboard: KeyboardTokens {
+                width_epsilon: 0.001,
+                unit_ratio: 1.25,
+                label_ratio: 0.42,
+                rest_alpha: 0.09,
+                tone_alpha: 0.24,
+                radius_ratio: 0.28,
+                glow_ratio: 0.3,
+                ink_alpha: 0.95,
+            },
             back_pill: BackPillTokens {
                 pad_ratio: 0.6,
                 fill_alpha: 0.55,
@@ -2360,7 +2385,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 28] = [
+    pub const SECTIONS: [&'static str; 29] = [
         "glass",
         "focus",
         "card",
@@ -2383,6 +2408,7 @@ impl Theme {
         "scroll_view",
         "transport",
         "epg",
+        "keyboard",
         "badge",
         "text",
         "radii",
@@ -2415,6 +2441,7 @@ impl Theme {
             "scroll_view" => &self.scroll_view,
             "transport" => &self.transport,
             "epg" => &self.epg,
+            "keyboard" => &self.keyboard,
             "badge" => &self.badge,
             "text" => &self.text,
             "radii" => &self.radii,
@@ -2450,6 +2477,7 @@ impl Theme {
             "scroll_view" => &mut self.scroll_view,
             "transport" => &mut self.transport,
             "epg" => &mut self.epg,
+            "keyboard" => &mut self.keyboard,
             "badge" => &mut self.badge,
             "text" => &mut self.text,
             "radii" => &mut self.radii,

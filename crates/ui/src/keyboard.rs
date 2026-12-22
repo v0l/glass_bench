@@ -6,7 +6,7 @@ use glass_bench_paint::{Painter, TextAlign, TextStyle};
 
 use crate::components::pill_focus;
 use crate::input::TextMeasure;
-use crate::theme::Skin;
+use crate::theme::{KeyboardTokens, Skin, read_default_theme};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyRect {
@@ -29,14 +29,24 @@ pub fn keyboard_layout(
     max_key_h: f32,
     min_key_h: f32,
 ) -> KeyboardLayout {
+    read_default_theme(|th| keyboard_layout_themed(kb, &th.keyboard, area, max_key_h, min_key_h))
+}
+
+pub fn keyboard_layout_themed(
+    kb: &Keyboard,
+    t: &KeyboardTokens,
+    area: Rect,
+    max_key_h: f32,
+    min_key_h: f32,
+) -> KeyboardLayout {
     let l = kb.layout();
     let rows = l.row_count() + 1;
     let gap = l.key_gap;
-    let unit_w = area.w / l.width().max(0.001);
+    let unit_w = area.w / l.width().max(t.width_epsilon);
     let gap_px = gap * unit_w;
     let fit_h = (area.h - gap_px * (rows as f32 - 1.0)) / rows as f32;
     let key_h = fit_h.clamp(min_key_h.min(fit_h.max(1.0)), max_key_h);
-    let unit = unit_w.min((key_h * 1.25) / l.key_w).max(1.0);
+    let unit = unit_w.min((key_h * t.unit_ratio) / l.key_w).max(1.0);
     let width = l.width() * unit;
     let x0 = area.x + (area.w - width) * 0.5;
     let pitch = key_h + gap * unit;
@@ -114,7 +124,7 @@ pub fn key(
 }
 
 pub fn key_label_size(m: &mut dyn TextMeasure, s: &Skin, rect: Rect, label: &str) -> f32 {
-    let base = (rect.h * 0.42).round();
+    let base = (rect.h * s.theme.keyboard.label_ratio).round();
     let inner = rect.w - s.theme.spacing.control_inset * 2.0;
     let natural = m.width(label, base, s.theme.type_scale.medium);
     if natural <= inner || natural <= 0.0 {
@@ -147,18 +157,23 @@ fn paint_key(
     size: f32,
 ) {
     let th = &s.theme;
-    let rest = if tone == KeyTone::Plain { 0.09 } else { 0.24 };
+    let k = &th.keyboard;
+    let rest = if tone == KeyTone::Plain {
+        k.rest_alpha
+    } else {
+        k.tone_alpha
+    };
     pill_focus(
         p,
         s,
         rect,
-        rect.h * 0.28,
+        rect.h * k.radius_ratio,
         focus,
         rest,
-        th.focus.button_glow_blur * 0.3,
+        th.focus.button_glow_blur * k.glow_ratio,
     );
     let ink = s
-        .paper(0.95)
+        .paper(k.ink_alpha)
         .mix(th.ink, if s.pointer { 0.0 } else { focus });
     p.text(
         rect.x,
