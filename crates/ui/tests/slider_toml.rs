@@ -62,6 +62,9 @@ fn the_default_slider_keeps_todays_numbers() {
     for t in [Theme::cinema(), Theme::daylight()] {
         let s = t.slider;
         assert_eq!(s.focus_epsilon, 0.02);
-        assert_eq!((s.label_alpha, s.ink_alpha, s.thumb_shadow_dy), (0.9, 0.95, 2.0));
+        assert_eq!(
+            (s.label_alpha, s.ink_alpha, s.thumb_shadow_dy),
+            (0.9, 0.95, 2.0)
+        );
     }
 }

@@ -64,7 +64,9 @@ pub fn back_pill(p: &mut Painter, s: &Skin, l: &BackPillLayout, focus: f32) {
         th.glass.ring_width,
         s.paper(th.glass.ring_alpha),
     );
-    let ink = s.paper(b.ink_alpha).mix(th.ink, if s.pointer { 0.0 } else { f });
+    let ink = s
+        .paper(b.ink_alpha)
+        .mix(th.ink, if s.pointer { 0.0 } else { f });
     let mid = l.visual.y + l.visual.h * 0.5;
     let c = l.size * b.chevron_arm;
     let x0 = l.visual.x + (l.text_x - l.visual.x) * b.chevron_x;

@@ -576,7 +576,9 @@ pub fn stepper(
     let f = focus.clamp(0.0, 1.0);
     let b = layout.bounds;
     pill_ring(p, s, b, f);
-    let ink = s.paper(t.ink_alpha).mix(th.ink, if s.pointer { 0.0 } else { f });
+    let ink = s
+        .paper(t.ink_alpha)
+        .mix(th.ink, if s.pointer { 0.0 } else { f });
     for (rect, dir) in [(layout.minus, -1), (layout.plus, 1)] {
         let pressed = state.held_direction() == Some(dir);
         let at_end = if dir < 0 {

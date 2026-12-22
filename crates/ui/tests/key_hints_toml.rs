@@ -98,6 +98,9 @@ fn the_default_key_hint_bar_keeps_todays_numbers() {
         assert_eq!((k.cap_size, k.label_size, k.cap_pad), (24.0, 26.0, 28.0));
         assert_eq!((k.cap_gap, k.cell_gap, k.cap_h), (12.0, 36.0, 42.0));
         assert_eq!((k.bar_h, k.bar_pad, k.room_margin), (68.0, 24.0, 80.0));
-        assert_eq!((k.cap_radius, k.cap_alpha, k.label_alpha), (12.0, 0.92, 0.9));
+        assert_eq!(
+            (k.cap_radius, k.cap_alpha, k.label_alpha),
+            (12.0, 0.92, 0.9)
+        );
     }
 }

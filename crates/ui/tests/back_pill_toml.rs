@@ -51,7 +51,10 @@ fn a_toml_back_pill_sets_padding_and_fill_at_two_sizes() {
             let (l, sw, spx) = draw(&mut r, styled, w, h);
             let grow = base.spacing.button_pad * 0.6 * 2.0;
             assert!((l.visual.w - plain.visual.w - grow).abs() < 0.01);
-            let (x, y) = (l.visual.right() - l.visual.h * 0.5, l.visual.y + l.visual.h * 0.5);
+            let (x, y) = (
+                l.visual.right() - l.visual.h * 0.5,
+                l.visual.y + l.visual.h * 0.5,
+            );
             let bg = {
                 let blank = Painter::new(w, h);
                 r.render(&blank).unwrap();
@@ -72,7 +75,13 @@ fn the_default_back_pill_keeps_todays_numbers() {
         let b = t.back_pill;
         assert_eq!((b.pad_ratio, b.fill_alpha, b.focus_fill), (0.6, 0.55, 0.12));
         assert_eq!((b.glow_ratio, b.ink_alpha), (0.5, 0.95));
-        assert_eq!((b.chevron_arm, b.chevron_x, b.chevron_stroke), (0.28, 0.55, 0.12));
-        assert_eq!((b.chevron_len, b.arm_rise, b.arm_h, b.arm_drop), (1.6, 0.9, 1.2, 0.3));
+        assert_eq!(
+            (b.chevron_arm, b.chevron_x, b.chevron_stroke),
+            (0.28, 0.55, 0.12)
+        );
+        assert_eq!(
+            (b.chevron_len, b.arm_rise, b.arm_h, b.arm_drop),
+            (1.6, 0.9, 1.2, 0.3)
+        );
     }
 }
