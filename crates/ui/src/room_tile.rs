@@ -155,11 +155,12 @@ pub fn room_tile(
     lit_glow(p, s, q, r, radius, look.lit, look.clock);
     p.ring(r, radius, th.glass.ring_width, s.paper(th.glass.ring_alpha));
     let ts = &th.type_scale;
+    let rt = &th.room_tile;
     p.text(
         layout.name.x,
         layout.name.y,
         spec.name,
-        TextStyle::new(ts.hint * t.name_scale, ts.medium, s.txt(0.8))
+        TextStyle::new(ts.hint * t.name_scale, ts.medium, s.txt(rt.name_alpha))
             .width(layout.name.w)
             .lines(1),
     );
@@ -178,7 +179,7 @@ pub fn room_tile(
             rect.x,
             rect.y,
             line,
-            TextStyle::new(ts.hint * t.line_scale, ts.regular, s.txt(0.65))
+            TextStyle::new(ts.hint * t.line_scale, ts.regular, s.txt(rt.line_alpha))
                 .width(rect.w)
                 .lines(1),
         );
@@ -193,7 +194,7 @@ pub fn room_tile(
         );
     }
     let focus = look.focus.clamp(0.0, 1.0);
-    if focus > 0.02 {
+    if focus > rt.focus_epsilon {
         p.ring(
             layout.focus_ring,
             radius + t.focus_ring_grow,

@@ -1125,6 +1125,15 @@ pub struct SegmentedTokens {
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RoomTileTokens {
+    pub name_alpha: f32,
+    pub line_alpha: f32,
+    pub focus_epsilon: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FeedStackTokens {
     pub retain_epsilon: f32,
     pub alpha_epsilon: f32,
@@ -1639,6 +1648,7 @@ pub struct Theme {
     pub epg: EpgTokens,
     pub keyboard: KeyboardTokens,
     pub feed_stack: FeedStackTokens,
+    pub room_tile: RoomTileTokens,
     pub badge: BadgeTokens,
     pub text: TextTokens,
     pub palette: Palette,
@@ -2206,6 +2216,11 @@ impl Theme {
                 text_alpha: 0.95,
                 title_slack: 4.0,
             },
+            room_tile: RoomTileTokens {
+                name_alpha: 0.8,
+                line_alpha: 0.65,
+                focus_epsilon: 0.02,
+            },
             back_pill: BackPillTokens {
                 pad_ratio: 0.6,
                 fill_alpha: 0.55,
@@ -2408,7 +2423,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 30] = [
+    pub const SECTIONS: [&'static str; 31] = [
         "glass",
         "focus",
         "card",
@@ -2433,6 +2448,7 @@ impl Theme {
         "epg",
         "keyboard",
         "feed_stack",
+        "room_tile",
         "badge",
         "text",
         "radii",
@@ -2467,6 +2483,7 @@ impl Theme {
             "epg" => &self.epg,
             "keyboard" => &self.keyboard,
             "feed_stack" => &self.feed_stack,
+            "room_tile" => &self.room_tile,
             "badge" => &self.badge,
             "text" => &self.text,
             "radii" => &self.radii,
@@ -2504,6 +2521,7 @@ impl Theme {
             "epg" => &mut self.epg,
             "keyboard" => &mut self.keyboard,
             "feed_stack" => &mut self.feed_stack,
+            "room_tile" => &mut self.room_tile,
             "badge" => &mut self.badge,
             "text" => &mut self.text,
             "radii" => &mut self.radii,

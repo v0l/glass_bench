@@ -23,7 +23,6 @@ const BASELINE: &[(&str, usize)] = &[
     ("list.rs", 4),
     ("lit_glow.rs", 1),
     ("look.rs", 17),
-    ("room_tile.rs", 3),
     ("scene_parts.rs", 2),
     ("scroll_view.rs", 4),
     ("segmented.rs", 4),

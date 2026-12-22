@@ -125,6 +125,8 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 | epg block | title size, time size | 24, 19 | same | `theme.epg.title_size`, `time_size` |
 | epg tick | label size, tick width | 22, 1.5 | same | `theme.epg.tick_label_size`, `tick_w` |
 | epg now line | width, radius, head | 3, 1.5, 14x8 | same | `theme.epg.now_w`, `now_radius`, `now_head_w` |
+| room tile | name alpha, line alpha | 0.8, 0.65 | same | `theme.room_tile.name_alpha`, `line_alpha` |
+| room tile | focus epsilon | 0.02 | same | `theme.room_tile.focus_epsilon` |
 | tab bar | padding, gap | 32, 12 | 28, 12 | `theme.spacing.tab_pad`, `tab_gap` |
 | tab pill | radius | pill | pill | code, crates/ui/src/components.rs |
 | button | padding | 48 | 48 | `theme.spacing.button_pad` |
