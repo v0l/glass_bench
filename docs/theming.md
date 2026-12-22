@@ -133,6 +133,7 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 | back pill | radius | pill | pill | code, crates/ui/src/back_pill.rs |
 | back pill | padding ratio, fill alpha | 0.6, 0.55 | same | `theme.back_pill.pad_ratio`, `fill_alpha` |
 | back pill | chevron arm, stroke, ink alpha | 0.28, 0.12, 0.95 | same | `theme.back_pill.chevron_arm`, `chevron_stroke`, `ink_alpha` |
+| icon | stroke width | 2.5 | 2.5 | `theme.icons.stroke` |
 | key hint bar | radius | pill | pill | code, crates/ui/src/key_hints.rs |
 | key hint bar | cap padding, cap gap, cell gap, bar padding | 28, 12, 36, 24 | same | `theme.key_hints.cap_pad`, `cap_gap`, `cell_gap`, `bar_pad` |
 | key cap | radius | 12 | 12 | `theme.key_hints.cap_radius` |

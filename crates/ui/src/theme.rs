@@ -1418,6 +1418,13 @@ pub struct SettingsTokens {
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IconTokens {
+    pub stroke: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextTokens {
     pub secondary: f32,
     pub dim: f32,
@@ -1650,6 +1657,7 @@ pub struct Theme {
     pub feed_stack: FeedStackTokens,
     pub room_tile: RoomTileTokens,
     pub badge: BadgeTokens,
+    pub icons: IconTokens,
     pub text: TextTokens,
     pub palette: Palette,
     pub frame: FrameStyle,
@@ -2098,6 +2106,7 @@ impl Theme {
                 pad_ratio: 1.1,
                 inset_ratio: 0.55,
             },
+            icons: IconTokens { stroke: 2.5 },
             key_hints: KeyHintTokens {
                 cap_size: 24.0,
                 label_size: 26.0,
@@ -2423,7 +2432,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 31] = [
+    pub const SECTIONS: [&'static str; 32] = [
         "glass",
         "focus",
         "card",
@@ -2450,6 +2459,7 @@ impl Theme {
         "feed_stack",
         "room_tile",
         "badge",
+        "icons",
         "text",
         "radii",
         "type_scale",
@@ -2485,6 +2495,7 @@ impl Theme {
             "feed_stack" => &self.feed_stack,
             "room_tile" => &self.room_tile,
             "badge" => &self.badge,
+            "icons" => &self.icons,
             "text" => &self.text,
             "radii" => &self.radii,
             "type_scale" => &self.type_scale,
@@ -2523,6 +2534,7 @@ impl Theme {
             "feed_stack" => &mut self.feed_stack,
             "room_tile" => &mut self.room_tile,
             "badge" => &mut self.badge,
+            "icons" => &mut self.icons,
             "text" => &mut self.text,
             "radii" => &mut self.radii,
             "type_scale" => &mut self.type_scale,
