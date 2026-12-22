@@ -82,6 +82,7 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 | list row | cell gap | 10 | 10 | list_row gap, `theme.list.cell_gap` |
 | list tile cell | radius | 22 percent of the height | same | code, crates/ui/src/list.rs |
 | list scroll bar | inset | 4 | 4 | `theme.list.bar_inset` |
+| scroll view | edge fade length, edge alpha | 28, 0.55 | same | `theme.scroll_view.fade`, `edge_alpha` |
 | text input | radius | 24 | 12 | text_input radius, `theme.text_input.radius` |
 | text input | padding | 16 | 16 | text_input pad, `theme.text_input.pad` |
 | text input | minimum height | 48 | 48 | text_input min height |
@@ -97,6 +98,8 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 | slider | track radius | pill | pill | slider_track radius, `theme.slider.track_radius` |
 | slider | label gap | 12 | 12 | slider_track gap, `theme.slider.gap` |
 | slider | minimum height | 44 | 44 | slider_track min height |
+| slider | label alpha, ink alpha | 0.9, 0.95 | same | `theme.slider.label_alpha`, `ink_alpha` |
+| slider | focus epsilon, thumb shadow dy | 0.02, 2 | same | `theme.slider.focus_epsilon`, `thumb_shadow_dy` |
 | stepper | gap, button inset | 8, 4 | same | `theme.slider.stepper_gap`, `button_inset` |
 | toast | radius | pill | pill | toast radius, `theme.toast.radius` |
 | toast | padding | 32 | 28 | toast pad, `theme.toast.pad` |
@@ -113,6 +116,8 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 | tab pill | radius | pill | pill | code, crates/ui/src/components.rs |
 | button | padding | 48 | 48 | `theme.spacing.button_pad` |
 | back pill | radius | pill | pill | code, crates/ui/src/back_pill.rs |
+| back pill | padding ratio, fill alpha | 0.6, 0.55 | same | `theme.back_pill.pad_ratio`, `fill_alpha` |
+| back pill | chevron arm, stroke, ink alpha | 0.28, 0.12, 0.95 | same | `theme.back_pill.chevron_arm`, `chevron_stroke`, `ink_alpha` |
 | key hint bar | radius | pill | pill | code, crates/ui/src/key_hints.rs |
 | key hint bar | cap padding, cap gap, cell gap, bar padding | 28, 12, 36, 24 | same | `theme.key_hints.cap_pad`, `cap_gap`, `cell_gap`, `bar_pad` |
 | key cap | radius | 12 | 12 | `theme.key_hints.cap_radius` |

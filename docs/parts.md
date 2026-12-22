@@ -42,6 +42,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `text_touch` | core | touch caret placement and long press selection | gallery.rs input_scene | self |
 | `transfer` | core | transfer function ids | gallery.rs gallery | self |
 | `back_pill` | ui | labelled Back pill, 44 dp target | gallery.rs scroll_scene | tests/scroll_nav.rs |
+| `badge` | ui | small label with an optional dot (with halo) or icon mark at any `Corner` of any rect (`corner_badge`), or a start and end pair on one edge that never overlap (`badge_pair`, `badge_pair_layout`); size from measured text, dimensions from `theme.badge` tokens with defaults from the theme scale | gallery.rs badge_scene | tests/badge.rs |
 | `card` | ui | card | hello.rs main | tests/components.rs |
 | `texture_cache` | ui | byte budgeted LRU of uploaded textures over `TextureUpload`, refuses what the device side limit or the budget cannot hold | gallery.rs gallery | self |
 | `chart` | ui | line and bar charts | gallery.rs chart_scene | tests/chart.rs |
