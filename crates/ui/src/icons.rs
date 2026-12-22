@@ -228,6 +228,9 @@ pub fn icon_with(
     tokens: &IconTokens,
 ) {
     let stroke = tokens.stroke;
+    let ring = |p: &mut Painter, x: f32, y: f32, w: f32, h: f32, r: f32, color: Color| {
+        p.ring(Rect::new(x, y, w, h), r, stroke, color);
+    };
     let (cx, cy) = rect.center();
     match which {
         Icon::Play => wedge(p, cx - 8.0, cy, 22.0, 26.0, Dir::Right, color),
@@ -271,13 +274,8 @@ pub fn icon_with(
             if which == Icon::Muted {
                 p.fill(Rect::new(cx + 10.0, cy - 1.5, 14.0, 3.0), 1.5, color);
             } else {
-                p.ring(
-                    Rect::new(cx + 4.0, cy - 8.0, 16.0, 16.0),
-                    8.0,
-                    stroke,
-                    color,
-                );
-                p.ring(Rect::new(cx, cy - 13.0, 26.0, 26.0), 13.0, stroke, color);
+                ring(p, cx + 4.0, cy - 8.0, 16.0, 16.0, 8.0, color);
+                ring(p, cx, cy - 13.0, 26.0, 26.0, 13.0, color);
             }
         }
         Icon::Waveform => {
@@ -286,12 +284,7 @@ pub fn icon_with(
             }
         }
         Icon::Captions => {
-            p.ring(
-                Rect::new(cx - 20.0, cy - 14.0, 40.0, 28.0),
-                6.0,
-                stroke,
-                color,
-            );
+            ring(p, cx - 20.0, cy - 14.0, 40.0, 28.0, 6.0, color);
             bar(p, cx - 13.0, cy - 2.0, 12.0, 4.0, color);
             bar(p, cx + 3.0, cy - 2.0, 10.0, 4.0, color);
             bar(p, cx - 13.0, cy + 6.0, 8.0, 4.0, color);
@@ -300,12 +293,7 @@ pub fn icon_with(
         Icon::Quality => glyph(p, rect, text, 26.0, weight, color),
         Icon::Speed => glyph(p, rect, text, 24.0, weight, color),
         Icon::Fit | Icon::Fill => {
-            p.ring(
-                Rect::new(cx - 20.0, cy - 13.0, 40.0, 26.0),
-                4.0,
-                stroke,
-                color,
-            );
+            ring(p, cx - 20.0, cy - 13.0, 40.0, 26.0, 4.0, color);
             let inner = if which == Icon::Fit {
                 Rect::new(cx - 11.0, cy - 7.0, 22.0, 14.0)
             } else {
@@ -344,35 +332,15 @@ pub fn icon_with(
         }
         Icon::Signal => {
             p.fill(Rect::new(cx - 3.5, cy - 3.5, 7.0, 7.0), 3.5, color);
-            p.ring(
-                Rect::new(cx - 11.0, cy - 11.0, 22.0, 22.0),
-                11.0,
-                stroke,
-                color,
-            );
-            p.ring(
-                Rect::new(cx - 18.0, cy - 18.0, 36.0, 36.0),
-                18.0,
-                stroke,
-                color,
-            );
+            ring(p, cx - 11.0, cy - 11.0, 22.0, 22.0, 11.0, color);
+            ring(p, cx - 18.0, cy - 18.0, 36.0, 36.0, 18.0, color);
         }
         Icon::PlayCircle => {
-            p.ring(
-                Rect::new(cx - 20.0, cy - 20.0, 40.0, 40.0),
-                20.0,
-                stroke,
-                color,
-            );
+            ring(p, cx - 20.0, cy - 20.0, 40.0, 40.0, 20.0, color);
             wedge(p, cx - 6.0, cy, 14.0, 18.0, Dir::Right, color);
         }
         Icon::Film => {
-            p.ring(
-                Rect::new(cx - 15.0, cy - 20.0, 30.0, 40.0),
-                5.0,
-                stroke,
-                color,
-            );
+            ring(p, cx - 15.0, cy - 20.0, 30.0, 40.0, 5.0, color);
             for dy in [-12.0, 0.0, 12.0] {
                 p.fill(Rect::new(cx - 11.0, cy + dy - 2.0, 4.0, 4.0), 1.0, color);
                 p.fill(Rect::new(cx + 7.0, cy + dy - 2.0, 4.0, 4.0), 1.0, color);
@@ -381,7 +349,7 @@ pub fn icon_with(
         Icon::Grid => {
             for dx in [-17.0, 3.0] {
                 for dy in [-17.0, 3.0] {
-                    p.ring(Rect::new(cx + dx, cy + dy, 14.0, 14.0), 3.0, stroke, color);
+                    ring(p, cx + dx, cy + dy, 14.0, 14.0, 3.0, color);
                 }
             }
         }

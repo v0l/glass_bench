@@ -653,6 +653,51 @@ pub fn frames_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+pub fn badge_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
+    use glass_bench::ui::{Badge, BadgeMark, Corner, Icon, badge_pair, corner_badge};
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    let th = skin.theme;
+    let margin = th.spacing.tab_pad;
+    let stacked = w < h;
+    let tile_w = if stacked {
+        w - margin * 2.0
+    } else {
+        (w - margin * 3.0) * 0.5
+    };
+    let tile_h = tile_w * 9.0 / 16.0;
+    let second = if stacked {
+        Rect::new(margin, margin * 2.0 + tile_h, tile_w, tile_h)
+    } else {
+        Rect::new(margin * 2.0 + tile_w, margin, tile_w, tile_h)
+    };
+    let tiles = [Rect::new(margin, margin, tile_w, tile_h), second];
+    for t in tiles {
+        p.fill(t, th.radii.card, th.paper.alpha(0.12));
+    }
+    let live = Badge {
+        text: "31 watching",
+        mark: BadgeMark::Dot,
+        ink: th.paper,
+    };
+    let total = Badge {
+        text: "4K",
+        mark: BadgeMark::Icon(Icon::Signal),
+        ink: th.accent,
+    };
+    badge_pair(r, &mut p, skin, tiles[0], true, Some(&live), Some(&total));
+    let names = ["Top left", "Top right", "Bottom left", "Bottom right"];
+    for (corner, text) in Corner::ALL.into_iter().zip(names) {
+        let b = Badge {
+            text,
+            mark: BadgeMark::None,
+            ink: th.paper,
+        };
+        corner_badge(r, &mut p, skin, tiles[1], corner, &b);
+    }
+    p
+}
+
 pub fn image_card_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     let mut p = Painter::new(w, h);
     backdrop(&mut p, skin, w, h);

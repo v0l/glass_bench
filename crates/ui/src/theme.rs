@@ -1353,6 +1353,23 @@ pub struct ChipTokens {
 }
 
 token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct BadgeTokens {
+    pub inset: Option<f32>,
+    pub pad_x: Option<f32>,
+    pub pad_y: Option<f32>,
+    pub text: Option<f32>,
+    pub mark: Option<f32>,
+    pub dot: Option<f32>,
+    pub gap: Option<f32>,
+    pub radius: Option<f32>,
+    pub fill_alpha: Option<f32>,
+    pub halo: Option<f32>,
+    pub halo_alpha: Option<f32>,
+}
+}
+
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ButtonTokens {
     pub radius: f32,
@@ -1455,6 +1472,7 @@ pub struct Theme {
     pub button: ButtonTokens,
     pub tab: TabTokens,
     pub chip: ChipTokens,
+    pub badge: BadgeTokens,
     pub icons: IconTokens,
     pub text: TextTokens,
     pub palette: Palette,
@@ -1482,6 +1500,52 @@ impl Theme {
 
     pub fn image_card_meta_size(&self) -> f32 {
         self.image_card.meta_size.unwrap_or(self.type_scale.caption)
+    }
+
+    pub fn badge_metrics(&self) -> BadgeMetrics {
+        let b = &self.badge;
+        let text = b.text.unwrap_or(self.type_scale.caption);
+        let step = self.spacing.pill_gap;
+        let dot = b.dot.unwrap_or(text * 0.5);
+        let pad_x = b.pad_x.unwrap_or(step);
+        BadgeMetrics {
+            inset: b.inset.unwrap_or(step),
+            pad_x,
+            pad_y: b.pad_y.unwrap_or(step * 0.5),
+            text,
+            mark: b.mark.unwrap_or(text),
+            dot,
+            gap: b.gap.unwrap_or(step * 0.5),
+            radius: b.radius.unwrap_or(self.spacing.small_radius),
+            fill_alpha: b.fill_alpha.unwrap_or(self.card.chip_fill_alpha),
+            halo: b.halo.unwrap_or((dot * 0.5).min(pad_x * 0.5)),
+            halo_alpha: b.halo_alpha.unwrap_or(self.card.accent_ring_alpha),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BadgeMetrics {
+    pub inset: f32,
+    pub pad_x: f32,
+    pub pad_y: f32,
+    pub text: f32,
+    pub mark: f32,
+    pub dot: f32,
+    pub gap: f32,
+    pub radius: f32,
+    pub fill_alpha: f32,
+    pub halo: f32,
+    pub halo_alpha: f32,
+}
+
+impl BadgeMetrics {
+    pub fn bare(mut self) -> BadgeMetrics {
+        self.inset = 0.0;
+        self.pad_x = 0.0;
+        self.pad_y = 0.0;
+        self.fill_alpha = 0.0;
+        self
     }
 }
 
@@ -1831,6 +1895,19 @@ impl Theme {
                 measure_ink: 0.86,
                 text_gap: 4.0,
             },
+            badge: BadgeTokens {
+                inset: None,
+                pad_x: None,
+                pad_y: None,
+                text: None,
+                mark: None,
+                dot: None,
+                gap: None,
+                radius: None,
+                fill_alpha: None,
+                halo: None,
+                halo_alpha: None,
+            },
             chip: ChipTokens {
                 shape: ChipShape::Pill,
                 radius: 12.0,
@@ -2027,7 +2104,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 23] = [
+    pub const SECTIONS: [&'static str; 24] = [
         "glass",
         "focus",
         "card",
@@ -2045,6 +2122,7 @@ impl Theme {
         "button",
         "tab",
         "chip",
+        "badge",
         "icons",
         "text",
         "radii",
@@ -2072,6 +2150,7 @@ impl Theme {
             "button" => &self.button,
             "tab" => &self.tab,
             "chip" => &self.chip,
+            "badge" => &self.badge,
             "icons" => &self.icons,
             "text" => &self.text,
             "radii" => &self.radii,
@@ -2102,6 +2181,7 @@ impl Theme {
             "button" => &mut self.button,
             "tab" => &mut self.tab,
             "chip" => &mut self.chip,
+            "badge" => &mut self.badge,
             "icons" => &mut self.icons,
             "text" => &mut self.text,
             "radii" => &mut self.radii,

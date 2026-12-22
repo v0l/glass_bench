@@ -57,6 +57,7 @@ Every public module of core, ui and widgets has a row. The scene is where the ga
 | `core::text_touch` | touch caret placement, long press selection | `gallery.rs input_scene` | tap handling inside a field |
 | `core::transfer` | transfer function ids | `gallery.rs gallery` | gamma constants in an app |
 | `ui::back_pill` | labelled Back pill, 44 dp target | `gallery.rs scroll_scene` | a bare arrow glyph as Back |
+| `ui::badge` | label with dot or icon mark at any corner of a rect, or a start and end pair | `gallery.rs badge_scene` | hand placed overlay pills on thumbnails |
 | `ui::card` | card | `hello.rs main` | a rounded rect plus text per card |
 | `ui::chart` | line and bar charts | `gallery.rs chart_scene` | polylines drawn by hand |
 | `ui::components` | glass panel, pill focus, tabs, button, message, skeleton, toast, backdrop gradient | `gallery.rs gallery` | a private button or panel painter |

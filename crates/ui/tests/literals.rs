@@ -19,7 +19,7 @@ const BASELINE: &[(&str, usize)] = &[
     ("feed_stack.rs", 8),
     ("fps_overlay.rs", 8),
     ("glyphs.rs", 69),
-    ("icons.rs", 77),
+    ("icons.rs", 70),
     ("image_card.rs", 1),
     ("input.rs", 4),
     ("key_hints.rs", 15),
