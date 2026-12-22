@@ -8,6 +8,130 @@ use glass_bench_core::Color;
 use crate::effects::{Colors, Tone};
 use crate::look::Look;
 
+pub trait TokenSection {
+    fn keys(&self) -> &'static [&'static str];
+    #[cfg(feature = "toml")]
+    fn set_toml(&mut self, key: &str, v: &toml::Value, at: &str) -> Result<(), String>;
+    #[cfg(feature = "toml")]
+    fn to_toml(&self) -> toml::Table;
+}
+
+#[cfg(feature = "toml")]
+trait TomlToken: Sized {
+    fn from_toml(v: &toml::Value, at: &str) -> Result<Self, String>;
+    fn to_toml(&self) -> toml::Value;
+}
+
+#[cfg(feature = "toml")]
+impl TomlToken for f32 {
+    fn from_toml(v: &toml::Value, at: &str) -> Result<f32, String> {
+        toml_num(v, at)
+    }
+    fn to_toml(&self) -> toml::Value {
+        toml::Value::Float(f64::from(*self))
+    }
+}
+
+#[cfg(feature = "toml")]
+impl TomlToken for u16 {
+    fn from_toml(v: &toml::Value, at: &str) -> Result<u16, String> {
+        v.as_integer()
+            .and_then(|i| u16::try_from(i).ok())
+            .ok_or_else(|| format!("{at} must be a whole number from 0 to 65535"))
+    }
+    fn to_toml(&self) -> toml::Value {
+        toml::Value::Integer(i64::from(*self))
+    }
+}
+
+#[cfg(feature = "toml")]
+impl TomlToken for usize {
+    fn from_toml(v: &toml::Value, at: &str) -> Result<usize, String> {
+        v.as_integer()
+            .and_then(|i| usize::try_from(i).ok())
+            .ok_or_else(|| format!("{at} must be a whole number"))
+    }
+    fn to_toml(&self) -> toml::Value {
+        toml::Value::Integer(*self as i64)
+    }
+}
+
+#[cfg(feature = "toml")]
+fn color_to_toml(c: &Color) -> toml::Value {
+    toml::Value::Array(
+        [c.r, c.g, c.b, c.a]
+            .iter()
+            .map(|x| toml::Value::Float(f64::from(*x)))
+            .collect(),
+    )
+}
+
+#[cfg(feature = "toml")]
+impl TomlToken for Color {
+    fn from_toml(v: &toml::Value, at: &str) -> Result<Color, String> {
+        let c = toml_swatch(v, at)?;
+        Ok(c.resolve(&Colors {
+            paper: Color::WHITE,
+            ink: Color::BLACK,
+            accent: Color::WHITE,
+        }))
+    }
+    fn to_toml(&self) -> toml::Value {
+        color_to_toml(self)
+    }
+}
+
+#[cfg(feature = "toml")]
+impl TomlToken for CaretColour {
+    fn from_toml(v: &toml::Value, at: &str) -> Result<CaretColour, String> {
+        match v.as_str() {
+            Some("auto") => Ok(CaretColour::Auto),
+            Some("ink") => Ok(CaretColour::Ink),
+            Some("paper") => Ok(CaretColour::Paper),
+            _ => Color::from_toml(v, at).map(CaretColour::Explicit),
+        }
+    }
+    fn to_toml(&self) -> toml::Value {
+        match self {
+            CaretColour::Auto => toml::Value::String("auto".into()),
+            CaretColour::Ink => toml::Value::String("ink".into()),
+            CaretColour::Paper => toml::Value::String("paper".into()),
+            CaretColour::Explicit(c) => color_to_toml(c),
+        }
+    }
+}
+
+macro_rules! token_struct {
+    ($(#[$m:meta])* pub struct $name:ident { $(pub $f:ident: $t:ty,)* }) => {
+        $(#[$m])*
+        pub struct $name {
+            $(pub $f: $t,)*
+        }
+
+        impl TokenSection for $name {
+            fn keys(&self) -> &'static [&'static str] {
+                &[$(stringify!($f)),*]
+            }
+
+            #[cfg(feature = "toml")]
+            fn set_toml(&mut self, key: &str, v: &toml::Value, at: &str) -> Result<(), String> {
+                match key {
+                    $(stringify!($f) => self.$f = <$t as TomlToken>::from_toml(v, at)?,)*
+                    _ => return Err(format!("{at}: unknown key {key}")),
+                }
+                Ok(())
+            }
+
+            #[cfg(feature = "toml")]
+            fn to_toml(&self) -> toml::Table {
+                let mut t = toml::Table::new();
+                $(t.insert(stringify!($f).to_string(), <$t as TomlToken>::to_toml(&self.$f));)*
+                t
+            }
+        }
+    };
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Paint {
     Color(Color),
@@ -315,6 +439,16 @@ impl FrameOverrides {
 pub const PILL: f32 = f32::INFINITY;
 
 impl FrameStyleOverride {
+    pub fn from_style(s: FrameStyle) -> FrameStyleOverride {
+        FrameStyleOverride {
+            radius: Some(s.radius),
+            pad: Some(s.pad),
+            gap: Some(s.gap),
+            border: Some(s.border),
+            min_height: Some(s.min_height),
+        }
+    }
+
     pub fn clear_where_set(self, by: FrameStyleOverride) -> FrameStyleOverride {
         FrameStyleOverride {
             radius: self.radius.filter(|_| by.radius.is_none()),
@@ -324,6 +458,65 @@ impl FrameStyleOverride {
             min_height: self.min_height.filter(|_| by.min_height.is_none()),
         }
     }
+}
+
+#[cfg(feature = "toml")]
+fn frame_to_toml(o: &FrameStyleOverride) -> toml::Table {
+    let mut t = toml::Table::new();
+    if let Some(r) = o.radius {
+        let v: toml::Value = if r == PILL {
+            "pill".into()
+        } else {
+            f64::from(r).into()
+        };
+        t.insert("radius".into(), v);
+    }
+    if let Some(p) = o.pad {
+        let a = [p.top, p.right, p.bottom, p.left];
+        t.insert(
+            "pad".into(),
+            toml::Value::Array(a.iter().map(|x| f64::from(*x).into()).collect()),
+        );
+    }
+    if let Some(g) = o.gap {
+        t.insert("gap".into(), f64::from(g).into());
+    }
+    if let Some(b) = o.border {
+        t.insert("border".into(), f64::from(b).into());
+    }
+    if let Some(m) = o.min_height {
+        t.insert("min_height".into(), f64::from(m).into());
+    }
+    t
+}
+
+#[cfg(feature = "toml")]
+fn paint_to_string(p: &Paint) -> String {
+    match p {
+        Paint::Tone(t) => t.name().to_string(),
+        Paint::Color(c) => {
+            let b = |x: f32| (x * 255.0).round() as u32;
+            format!("#{:02x}{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b), b(c.a))
+        }
+    }
+}
+
+#[cfg(feature = "toml")]
+fn swatch_to_string(s: &Swatch) -> String {
+    let mut out = if s.t == 0.0 {
+        paint_to_string(&s.from)
+    } else {
+        format!(
+            "mix {} {} {}",
+            paint_to_string(&s.from),
+            paint_to_string(&s.to),
+            s.t
+        )
+    };
+    if let Some(a) = s.alpha {
+        out.push_str(&format!(" {a}"));
+    }
+    out
 }
 
 #[cfg(feature = "toml")]
@@ -508,7 +701,7 @@ impl Theme {
         for (name, body) in doc {
             if matches!(
                 name.as_str(),
-                "frame" | "colors" | "palette" | "look" | "style"
+                "frame" | "colors" | "palette" | "look" | "style" | "tokens"
             ) {
                 continue;
             }
@@ -528,7 +721,11 @@ impl Theme {
                 *slot = slot.then(o);
             }
         }
-        Ok(theme.resolve())
+        theme = theme.resolve();
+        if let Some(body) = doc.get("tokens") {
+            theme.set_tokens(toml_table(body, "tokens")?)?;
+        }
+        Ok(theme)
     }
 }
 
@@ -666,6 +863,7 @@ impl Default for Skin {
     }
 }
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GlassTokens {
     pub tint: f32,
@@ -676,7 +874,9 @@ pub struct GlassTokens {
     pub high_contrast_ring_alpha: f32,
     pub high_contrast_ring_width: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FocusTokens {
     pub fill: f32,
@@ -693,14 +893,18 @@ pub struct FocusTokens {
     pub high_contrast_ring_grow: f32,
     pub text_flip: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Radii {
     pub panel: f32,
     pub card: f32,
     pub skeleton: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TypeScale {
     pub tab: f32,
@@ -714,7 +918,9 @@ pub struct TypeScale {
     pub regular: u16,
     pub line_height: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spacing {
     pub tab_height: f32,
@@ -731,7 +937,9 @@ pub struct Spacing {
     pub small_radius: f32,
     pub scroll_anchor: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MotionPreset {
     pub focus_stiffness: f32,
@@ -739,7 +947,9 @@ pub struct MotionPreset {
     pub shine_seconds: f32,
     pub focus_move_seconds: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CardTokens {
     pub focus_scale_gain: f32,
@@ -806,7 +1016,9 @@ pub struct CardTokens {
     pub high_contrast_ring_color: Color,
     pub accent_ring_tint: Color,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HeroTokens {
     pub title_leading: f32,
@@ -822,7 +1034,9 @@ pub struct HeroTokens {
     pub note_size: f32,
     pub note_alpha: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ListTokens {
     pub row_radius: f32,
@@ -845,7 +1059,9 @@ pub struct ListTokens {
     pub glide_stiffness: f32,
     pub glide_damping: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SegmentedTokens {
     pub height: f32,
@@ -871,7 +1087,9 @@ pub struct SegmentedTokens {
     pub radius: f32,
     pub border: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SliderTokens {
     pub min_height: f32,
@@ -904,7 +1122,9 @@ pub struct SliderTokens {
     pub glyph_len: f32,
     pub glyph_w: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ImageCardTokens {
     pub radius: Option<f32>,
@@ -942,7 +1162,9 @@ pub struct PlanTokens {
     pub breath_depth: f32,
     pub breath_period: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChartTokens {
     pub axis_scale: f32,
@@ -973,7 +1195,9 @@ pub struct ChartTokens {
     pub bar_radius: f32,
     pub bar_alpha: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PanelTokens {
     pub pad_share: f32,
@@ -988,7 +1212,9 @@ pub struct PanelTokens {
     pub drawer_max_w: f32,
     pub drawer_glide: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SettingsTokens {
     pub row_h: f32,
@@ -999,18 +1225,23 @@ pub struct SettingsTokens {
     pub column_gap: f32,
     pub search_gap: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextTokens {
     pub secondary: f32,
     pub dim: f32,
     pub accent_lift: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ToastTokens {
     pub radius: f32,
     pub pad: f32,
+}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -1033,6 +1264,7 @@ impl CaretColour {
     }
 }
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextInputTokens {
     pub caret: CaretColour,
@@ -1048,6 +1280,7 @@ pub struct TextInputTokens {
     pub underline_height: f32,
     pub rest_alpha: f32,
     pub glow_blur: f32,
+}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1545,66 +1778,6 @@ impl Theme {
         t
     }
 
-    pub fn zap_stream() -> Theme {
-        let mut t = Theme::cinema();
-        t.name = "zap_stream";
-        t.paper = Color::new(0.949, 0.933, 0.910, 1.0);
-        t.ink = Color::new(0.051, 0.047, 0.059, 1.0);
-        t.accent = Color::new(1.0, 0.690, 0.0, 1.0);
-        t.glass.tint = 0.04;
-        t.glass.ring_alpha = 0.12;
-        t.radii.panel = 16.0;
-        t.radii.card = 12.0;
-        t.radii.skeleton = 12.0;
-        t.type_scale.bold = 600;
-        t.type_scale.tab = 14.0;
-        t.type_scale.button = 14.0;
-        t.type_scale.title = 18.0;
-        t.type_scale.hint = 14.0;
-        t.type_scale.caption = 12.0;
-        t.type_scale.display = 34.0;
-        t.spacing.tab_height = 44.0;
-        t.spacing.tab_pad = 24.0;
-        t.spacing.tab_gap = 8.0;
-        t.spacing.button_height = 44.0;
-        t.spacing.button_pad = 16.0;
-        t.spacing.pill_gap = 8.0;
-        t.spacing.message_gap = 8.0;
-        t.spacing.toast_max_w = 360.0;
-        t.card.rest_shadow_alpha = 0.0;
-        t.card.focus_shadow_alpha = 0.0;
-        t.text_input.radius = 12.0;
-        t.text_input.min_height = 44.0;
-        t.text_input.pad = 12.0;
-        t.segmented.height = 44.0;
-        t.segmented.pad = 12.0;
-        t.segmented.gap = 4.0;
-        t.frames.panel.radius = Some(16.0);
-        t.frames.panel.pad = Some(Insets::all(12.0));
-        t.frames.panel.gap = Some(12.0);
-        t.frames.panel.min_height = Some(44.0);
-        t.frames.card.radius = Some(12.0);
-        t.frames.card.pad = Some(Insets::all(8.0));
-        t.frames.card.gap = Some(6.0);
-        t.frames.card.border = Some(1.0);
-        t.frames.skeleton.radius = Some(12.0);
-        t.frames.text_input.radius = Some(12.0);
-        t.frames.text_input.pad = Some(Insets::symmetric(12.0, 10.0));
-        t.frames.text_input.min_height = Some(44.0);
-        t.frames.segmented.pad = Some(Insets::all(12.0));
-        t.frames.segmented.min_height = Some(44.0);
-        t.frames.toast.pad = Some(Insets::all(16.0));
-        t.card.edge_ring_width = 1.0;
-        t.card.chip_inset = 8.0;
-        t.card.pill_inset = 8.0;
-        t.card.pill_gap = 6.0;
-        t.panel.pad_min = 12.0;
-        t.panel.min_h = 44.0;
-        t.panel.gap = 12.0;
-        t.toast.pad = 16.0;
-        t
-    }
-
     pub fn with_frame(mut self, frame: FrameStyle) -> Theme {
         self.frame = frame;
         self.frames = FrameOverrides::NONE;
@@ -1619,6 +1792,153 @@ impl Theme {
 
     pub fn frame_for(&self, part: Framed) -> FrameStyle {
         self.frame.override_with(*self.frames.get(part))
+    }
+
+    pub const SECTIONS: [&'static str; 18] = [
+        "glass",
+        "focus",
+        "card",
+        "hero",
+        "list",
+        "segmented",
+        "slider",
+        "text_input",
+        "chart",
+        "plan",
+        "panel",
+        "settings",
+        "toast",
+        "text",
+        "radii",
+        "type_scale",
+        "spacing",
+        "motion",
+    ];
+
+    pub fn section(&self, name: &str) -> Option<&dyn TokenSection> {
+        Some(match name {
+            "glass" => &self.glass,
+            "focus" => &self.focus,
+            "card" => &self.card,
+            "hero" => &self.hero,
+            "list" => &self.list,
+            "segmented" => &self.segmented,
+            "slider" => &self.slider,
+            "text_input" => &self.text_input,
+            "chart" => &self.chart,
+            "plan" => &self.plan,
+            "panel" => &self.panel,
+            "settings" => &self.settings,
+            "toast" => &self.toast,
+            "text" => &self.text,
+            "radii" => &self.radii,
+            "type_scale" => &self.type_scale,
+            "spacing" => &self.spacing,
+            "motion" => &self.motion,
+            _ => return None,
+        })
+    }
+
+    #[cfg(feature = "toml")]
+    fn section_mut(&mut self, name: &str) -> Option<&mut dyn TokenSection> {
+        Some(match name {
+            "glass" => &mut self.glass,
+            "focus" => &mut self.focus,
+            "card" => &mut self.card,
+            "hero" => &mut self.hero,
+            "list" => &mut self.list,
+            "segmented" => &mut self.segmented,
+            "slider" => &mut self.slider,
+            "text_input" => &mut self.text_input,
+            "chart" => &mut self.chart,
+            "plan" => &mut self.plan,
+            "panel" => &mut self.panel,
+            "settings" => &mut self.settings,
+            "toast" => &mut self.toast,
+            "text" => &mut self.text,
+            "radii" => &mut self.radii,
+            "type_scale" => &mut self.type_scale,
+            "spacing" => &mut self.spacing,
+            "motion" => &mut self.motion,
+            _ => return None,
+        })
+    }
+
+    #[cfg(feature = "toml")]
+    fn set_tokens(&mut self, table: &toml::Table) -> Result<(), String> {
+        for (k, v) in table {
+            let at = format!("tokens.{k}");
+            match k.as_str() {
+                "name" => {
+                    let s = v.as_str().ok_or_else(|| format!("{at} must be a string"))?;
+                    self.name = Box::leak(s.to_string().into_boxed_str());
+                }
+                "high_contrast" => {
+                    self.high_contrast = v
+                        .as_bool()
+                        .ok_or_else(|| format!("{at} must be true or false"))?
+                }
+                "reduced_motion" => {
+                    self.reduced_motion = v
+                        .as_bool()
+                        .ok_or_else(|| format!("{at} must be true or false"))?
+                }
+                section => {
+                    let body = v
+                        .as_table()
+                        .ok_or_else(|| format!("{at}: unknown key {section}"))?;
+                    let target = self
+                        .section_mut(section)
+                        .ok_or_else(|| format!("{at}: unknown section {section}"))?;
+                    for (key, value) in body {
+                        target.set_toml(key, value, &format!("{at}.{key}"))?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "toml")]
+    pub fn to_toml(&self) -> String {
+        let mut doc = toml::Table::new();
+        let mut colors = toml::Table::new();
+        colors.insert("paper".into(), color_to_toml(&self.paper));
+        colors.insert("ink".into(), color_to_toml(&self.ink));
+        colors.insert("accent".into(), color_to_toml(&self.accent));
+        doc.insert("colors".into(), colors.into());
+        let mut palette = toml::Table::new();
+        for name in self.palette.names() {
+            if let Some(s) = self.palette.swatch(name) {
+                palette.insert(name.into(), swatch_to_string(&s).into());
+            }
+        }
+        if !palette.is_empty() {
+            doc.insert("palette".into(), palette.into());
+        }
+        doc.insert(
+            "frame".into(),
+            frame_to_toml(&FrameStyleOverride::from_style(self.frame)).into(),
+        );
+        let mut tokens = toml::Table::new();
+        tokens.insert("name".into(), self.name.into());
+        tokens.insert("high_contrast".into(), self.high_contrast.into());
+        tokens.insert("reduced_motion".into(), self.reduced_motion.into());
+        for name in Theme::SECTIONS {
+            if let Some(s) = self.section(name) {
+                tokens.insert(name.into(), s.to_toml().into());
+            }
+        }
+        doc.insert("tokens".into(), tokens.into());
+        for part in Framed::ALL {
+            let o = *self.frames.get(part);
+            if o != FrameStyleOverride::NONE {
+                let mut t = toml::Table::new();
+                t.insert("frame".into(), frame_to_toml(&o).into());
+                doc.insert(part.name().into(), t.into());
+            }
+        }
+        toml::to_string(&doc).unwrap_or_default()
     }
 
     pub fn resolve(mut self) -> Theme {

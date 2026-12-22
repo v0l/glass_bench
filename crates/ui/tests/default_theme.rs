@@ -16,10 +16,41 @@ fn flat() -> FrameStyle {
 }
 
 #[test]
+#[cfg(feature = "toml")]
 fn shipped_themes_already_match_their_resolved_frames() {
-    for t in [Theme::cinema(), Theme::daylight(), Theme::zap_stream()] {
+    let scaled = Theme::from_toml(Theme::cinema(), include_str!("themes/scaled.toml")).unwrap();
+    for t in [Theme::cinema(), Theme::daylight(), scaled] {
         assert_eq!(t.resolve(), t, "{}", t.name);
     }
+}
+
+#[test]
+#[cfg(feature = "toml")]
+fn the_scaled_fixture_is_cinema_with_sizes_times_1_25_and_radii_doubled() {
+    let base = Theme::cinema();
+    let t = Theme::from_toml(base, include_str!("themes/scaled.toml")).unwrap();
+    let sizes = |t: &Theme| {
+        [
+            t.type_scale.tab,
+            t.type_scale.button,
+            t.type_scale.title,
+            t.type_scale.hint,
+            t.type_scale.caption,
+            t.type_scale.display,
+            t.spacing.tab_height,
+            t.spacing.tab_pad,
+            t.spacing.tab_gap,
+            t.spacing.button_height,
+            t.spacing.button_pad,
+            t.spacing.pill_gap,
+        ]
+    };
+    for (a, b) in sizes(&base).iter().zip(sizes(&t)) {
+        assert_eq!(a * 1.25, b);
+    }
+    assert_eq!(t.radii.panel, base.radii.panel * 2.0);
+    assert_eq!(t.radii.card, base.radii.card * 2.0);
+    assert_eq!(t.radii.skeleton, base.radii.skeleton * 2.0);
 }
 
 #[test]

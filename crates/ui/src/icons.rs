@@ -1,3 +1,4 @@
+use alloc::string::String;
 use alloc::vec::Vec;
 use glass_bench_core::prelude::F32Math;
 use glass_bench_core::{Color, Rect};
@@ -30,12 +31,87 @@ pub enum Icon {
     Film,
     Grid,
     Zap,
-    Logo,
+    Custom(CustomIcon),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CustomIcon(u32);
+
+struct CustomEntry {
+    name: String,
+    path: Path,
+    grid_w: f32,
+    grid_h: f32,
+}
+
+static CUSTOM_ICONS: spin::RwLock<Vec<CustomEntry>> = spin::RwLock::new(Vec::new());
+
+const CUSTOM_SIZE_OF_BOX: f32 = 0.6;
+
+impl Icon {
+    pub fn custom(
+        name: &str,
+        path: &str,
+        grid_w: f32,
+        grid_h: f32,
+    ) -> Result<Icon, glass_bench_paint::PathError> {
+        let parsed = Path::parse(path)?;
+        let mut all = CUSTOM_ICONS.write();
+        let index = match all.iter().position(|e| e.name == name) {
+            Some(i) => {
+                all[i] = CustomEntry {
+                    name: name.into(),
+                    path: parsed,
+                    grid_w,
+                    grid_h,
+                };
+                i
+            }
+            None => {
+                all.push(CustomEntry {
+                    name: name.into(),
+                    path: parsed,
+                    grid_w,
+                    grid_h,
+                });
+                all.len() - 1
+            }
+        };
+        Ok(Icon::Custom(CustomIcon(index as u32)))
+    }
+
+    pub fn named(name: &str) -> Option<Icon> {
+        CUSTOM_ICONS
+            .read()
+            .iter()
+            .position(|e| e.name == name)
+            .map(|i| Icon::Custom(CustomIcon(i as u32)))
+    }
+}
+
+fn custom(p: &mut Painter, rect: Rect, which: CustomIcon, color: Color) {
+    let all = CUSTOM_ICONS.read();
+    let Some(entry) = all.get(which.0 as usize) else {
+        return;
+    };
+    let scale = (rect.w / entry.grid_w).min(rect.h / entry.grid_h) * CUSTOM_SIZE_OF_BOX;
+    let (cx, cy) = rect.center();
+    let origin = (
+        cx - entry.grid_w * scale * 0.5,
+        cy - entry.grid_h * scale * 0.5,
+    );
+    let lines: Vec<Polyline> = entry
+        .path
+        .flatten(p.flatten_tolerance() / scale)
+        .iter()
+        .map(|l| l.placed(scale, origin.0, origin.1))
+        .collect();
+    p.fill_path(&lines, color);
 }
 
 pub const ICON_EXTENT_W: f32 = 56.0;
 
-pub const ICONS: [Icon; 26] = [
+pub const ICONS: [Icon; 25] = [
     Icon::Play,
     Icon::Pause,
     Icon::Previous,
@@ -61,7 +137,6 @@ pub const ICONS: [Icon; 26] = [
     Icon::Film,
     Icon::Grid,
     Icon::Zap,
-    Icon::Logo,
 ];
 
 #[derive(Clone, Copy)]
@@ -114,28 +189,6 @@ fn heart(p: &mut Painter, rect: Rect, filled: bool, color: Color) {
         p.fill_path(&lines, color);
     }
     p.stroke_path(&lines, width, color);
-}
-
-pub const LOGO_PATH: &str = "M32.7877 1.72093C32.3558 0.67677 31.3439 0 30.216 0H10.6802C10.6738 0 10.6673 0 10.6609 0C10.6545 0 10.648 0 10.6416 0C6.54235 0 3.21012 3.33229 3.21012 7.42513C3.21012 9.5779 4.13825 11.5824 5.70446 12.9746L0.812466 17.8667C0.0132476 18.666 -0.225229 19.8584 0.206607 20.8961C0.638443 21.9402 1.65036 22.617 2.77829 22.617H22.314C22.3205 22.617 22.3269 22.617 22.3398 22.617C22.3463 22.617 22.3527 22.617 22.3656 22.617C26.4584 22.617 29.7906 19.2847 29.7906 15.1919C29.7906 13.0391 28.8625 11.0346 27.2963 9.64236L32.1882 4.75028C32.981 3.95105 33.2195 2.75864 32.7877 1.72093Z";
-pub const LOGO_GRID_W: f32 = 33.0;
-pub const LOGO_GRID_H: f32 = 23.0;
-const LOGO_WIDTH_OF_BOX: f32 = 0.6;
-
-static LOGO: spin::Lazy<Path> = spin::Lazy::new(|| Path::parse(LOGO_PATH).unwrap());
-
-fn logo(p: &mut Painter, rect: Rect, color: Color) {
-    let scale = rect.w * LOGO_WIDTH_OF_BOX / LOGO_GRID_W;
-    let (cx, cy) = rect.center();
-    let origin = (
-        cx - LOGO_GRID_W * scale * 0.5,
-        cy - LOGO_GRID_H * scale * 0.5,
-    );
-    let lines: Vec<Polyline> = LOGO
-        .flatten(p.flatten_tolerance() / scale)
-        .iter()
-        .map(|l| l.placed(scale, origin.0, origin.1))
-        .collect();
-    p.fill_path(&lines, color);
 }
 
 fn glyph(p: &mut Painter, rect: Rect, text: &str, size: f32, weight: u16, color: Color) {
@@ -298,7 +351,7 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
                 p.fill(Rect::new(x0, y, w, 40.0 / slices as f32 + 0.6), 0.0, color);
             }
         }
-        Icon::Logo => logo(p, rect, color),
+        Icon::Custom(which) => custom(p, rect, which, color),
         Icon::Check => {
             let s = rect.w.min(rect.h) / 220.0;
             let at = |dx: f32, dy: f32| (rect.x + dx * s, rect.y + dy * s);
@@ -437,7 +490,6 @@ mod tests {
             Icon::Film,
             Icon::Grid,
             Icon::Zap,
-            Icon::Logo,
         ];
         for which in browse {
             let pixels = lit(which);

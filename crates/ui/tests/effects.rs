@@ -225,7 +225,7 @@ fn theme_text_loads_two_looks_that_differ() {
     assert_eq!(Cost::of(&ca).blur, 0);
     assert_eq!(Cost::of(&cb).blur, 1);
     assert!(Look::from_text(Look::cinema(), "[nope.rest]\n").is_err());
-    assert!(Look::from_text(Look::cinema(), "[panel.rest]\nfx = \"zap 1\"\n").is_err());
+    assert!(Look::from_text(Look::cinema(), "[panel.rest]\nfx = \"bogus 1\"\n").is_err());
 }
 
 #[test]

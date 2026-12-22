@@ -18,7 +18,7 @@ glass_bench_core = { version = "0.1.0", path = "../core", default-features = fal
 glass_bench_paint = { version = "0.1.0", path = "../paint", default-features = false }
 qrcode = { version = "0.14", optional = true, default-features = false }
 spin = { version = "0.10", default-features = false, features = ["rwlock", "lazy", "once"] }
-toml = { version = "0.9", optional = true, default-features = false, features = ["std", "serde", "parse"] }
+toml = { version = "0.9", optional = true, default-features = false, features = ["std", "serde", "parse", "display"] }
 
 [features]
 default = ["std", "qr"]
