@@ -1261,6 +1261,30 @@ pub struct TextTokens {
 }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ChipShape {
+    #[default]
+    Pill,
+    Rounded,
+}
+
+#[cfg(feature = "toml")]
+impl TomlToken for ChipShape {
+    fn from_toml(v: &toml::Value, at: &str) -> Result<ChipShape, String> {
+        match v.as_str() {
+            Some("pill") => Ok(ChipShape::Pill),
+            Some("rounded") => Ok(ChipShape::Rounded),
+            _ => Err(format!("{at} must be \"pill\" or \"rounded\"")),
+        }
+    }
+    fn to_toml(&self) -> toml::Value {
+        toml::Value::String(match self {
+            ChipShape::Pill => "pill".into(),
+            ChipShape::Rounded => "rounded".into(),
+        })
+    }
+}
+
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TabTokens {
@@ -1270,6 +1294,17 @@ pub struct TabTokens {
     pub rest_ink: f32,
     pub measure_ink: f32,
     pub text_gap: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChipTokens {
+    pub shape: ChipShape,
+    pub radius: f32,
+    pub text_ratio: f32,
+    pub pad_ratio: f32,
+    pub inset_ratio: f32,
 }
 }
 
@@ -1365,6 +1400,7 @@ pub struct Theme {
     pub toast: ToastTokens,
     pub button: ButtonTokens,
     pub tab: TabTokens,
+    pub chip: ChipTokens,
     pub text: TextTokens,
     pub palette: Palette,
     pub frame: FrameStyle,
@@ -1693,6 +1729,13 @@ impl Theme {
                 measure_ink: 0.86,
                 text_gap: 4.0,
             },
+            chip: ChipTokens {
+                shape: ChipShape::Pill,
+                radius: 12.0,
+                text_ratio: 0.55,
+                pad_ratio: 1.1,
+                inset_ratio: 0.55,
+            },
             button: ButtonTokens {
                 radius: PILL,
                 accent_radius: None,
@@ -1881,7 +1924,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 21] = [
+    pub const SECTIONS: [&'static str; 22] = [
         "glass",
         "focus",
         "card",
@@ -1898,6 +1941,7 @@ impl Theme {
         "toast",
         "button",
         "tab",
+        "chip",
         "text",
         "radii",
         "type_scale",
@@ -1923,6 +1967,7 @@ impl Theme {
             "toast" => &self.toast,
             "button" => &self.button,
             "tab" => &self.tab,
+            "chip" => &self.chip,
             "text" => &self.text,
             "radii" => &self.radii,
             "type_scale" => &self.type_scale,
@@ -1951,6 +1996,7 @@ impl Theme {
             "toast" => &mut self.toast,
             "button" => &mut self.button,
             "tab" => &mut self.tab,
+            "chip" => &mut self.chip,
             "text" => &mut self.text,
             "radii" => &mut self.radii,
             "type_scale" => &mut self.type_scale,

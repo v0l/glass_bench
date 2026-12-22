@@ -7,7 +7,7 @@ use glass_bench_core::focus::{Focus, FocusGrid};
 use glass_bench_core::motion::{Spring, SpringConfig, curve, spring_cfg, time};
 use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
 
-use crate::theme::{Skin, Theme, corner};
+use crate::theme::{ChipShape, Skin, Theme, corner};
 
 pub fn glass(p: &mut Painter, s: &Skin, rect: Rect, radius: f32, dark: f32) {
     let g = &s.theme.glass;
@@ -397,11 +397,18 @@ pub fn accent_button(
     rect
 }
 
+pub fn chip_radius(th: &Theme, h: f32) -> f32 {
+    match th.chip.shape {
+        ChipShape::Pill => h * 0.5,
+        ChipShape::Rounded => th.chip.radius.min(h * 0.5),
+    }
+}
+
 pub fn pill_width(r: &mut dyn TextMeasurer, s: &Skin, text: &str, size: f32) -> f32 {
     let style = TextStyle::new(size, s.theme.type_scale.bold, s.theme.paper)
         .width(2000.0)
         .lines(1);
-    r.measure_text(text, &style).width.ceil() + size * 1.1
+    r.measure_text(text, &style).width.ceil() + size * s.theme.chip.pad_ratio
 }
 
 pub fn pill_colors(s: &Skin, solid: bool) -> (Color, Color, Color) {
@@ -429,20 +436,21 @@ pub fn pill(
     text: &str,
     solid: bool,
 ) -> f32 {
-    let size = (h * 0.55).round();
+    let size = (h * s.theme.chip.text_ratio).round();
     let w = pill_width(r, s, text, size);
     let rect = Rect::new(x, y, w, h);
+    let radius = chip_radius(&s.theme, h);
     let (fill, ring, ink) = pill_colors(s, solid);
-    p.fill(rect, h * 0.5, fill);
+    p.fill(rect, radius, fill);
     if ring.a > 0.0 {
         let rw = if s.theme.high_contrast {
             s.theme.glass.high_contrast_ring_width
         } else {
             s.theme.glass.ring_width
         };
-        p.ring(rect, h * 0.5, rw, ring);
+        p.ring(rect, radius, rw, ring);
     }
-    let inset = size * 0.55;
+    let inset = size * s.theme.chip.inset_ratio;
     let style = TextStyle::new(size, s.theme.type_scale.bold, ink).width(w);
     p.text(
         x + inset,

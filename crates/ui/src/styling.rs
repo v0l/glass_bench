@@ -226,7 +226,14 @@ pub const COMPONENTS: &[Component] = &[
     c(
         "components",
         "pill",
-        &[(Gap, "spacing.pill_gap"), (Text, "type_scale.hint")],
+        &[
+            (Radius, "chip.radius"),
+            (Paint, "chip.shape"),
+            (Pad, "chip.pad_ratio"),
+            (Text, "chip.text_ratio"),
+            (Gap, "spacing.pill_gap"),
+            (Text, "type_scale.hint"),
+        ],
     ),
     c(
         "components",
