@@ -293,11 +293,27 @@ pub fn transport_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let pad = (w * 0.04).min(48.0);
     let time_size = if w < 500.0 { 20.0 } else { 26.0 };
     let side = (w * 0.1).clamp(72.0, 104.0);
+    let labels = ["Pause", "Subs", "Audio"];
+    let icons = glass_bench::ui::ICONS;
+    let gap = skin.theme.spacing.pill_gap;
+    let avail = w - pad * 2.0;
+    let chip_h = glass_bench::core::scale::MIN_TOUCH_DP;
+    let chip_min_w = glass_bench::ui::ICON_EXTENT_W.max(chip_h);
+    let cols = (((avail + gap) / (chip_min_w + gap)).floor() as usize).clamp(1, icons.len());
+    let chip_w = ((avail + gap) / cols as f32 - gap).min(chip_min_w * 1.6);
+    let rows = icons.len().div_ceil(cols);
+    let pitch = chip_h + gap;
+    let top = h - pad - rows as f32 * pitch + gap;
+    let state_y = top - pitch - gap;
+    let state_w = chip_min_w * 1.6;
+    let track_height = 10.0;
+    let times_clearance = time_size * skin.theme.type_scale.line_height + gap;
+    let track_y = (h * 0.6).min(state_y - track_height - times_clearance);
     let track = Rect::new(
         pad + side + 12.0,
-        h * 0.6,
+        track_y,
         (w - (pad + side + 12.0) * 2.0).max(40.0),
-        10.0,
+        track_height,
     );
     let spec = SeekSpec {
         shown: 0.4,
@@ -312,19 +328,6 @@ pub fn transport_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let rect = bubble_rect(track, track.y, knob.x + knob.w * 0.5, 120.0, 56.0, 40.0);
     bubble(&mut p, skin, rect, "12:04", 56.0, 30.0);
     let states = [ChipState::Rest, ChipState::Focus, ChipState::Open];
-    let labels = ["Pause", "Subs", "Audio"];
-    let icons = glass_bench::ui::ICONS;
-    let gap = skin.theme.spacing.pill_gap;
-    let avail = w - pad * 2.0;
-    let chip_h = glass_bench::core::scale::MIN_TOUCH_DP;
-    let chip_min_w = glass_bench::ui::ICON_EXTENT_W.max(chip_h);
-    let cols = (((avail + gap) / (chip_min_w + gap)).floor() as usize).clamp(1, icons.len());
-    let chip_w = ((avail + gap) / cols as f32 - gap).min(chip_min_w * 1.6);
-    let rows = icons.len().div_ceil(cols);
-    let pitch = chip_h + gap;
-    let top = h - pad - rows as f32 * pitch + gap;
-    let state_y = top - pitch - gap;
-    let state_w = chip_min_w * 1.6;
     let state_rects = flex(
         Rect::new(pad, state_y, avail, chip_h),
         &FlexStyle::row().gap(gap).align_items(Align::Start),
