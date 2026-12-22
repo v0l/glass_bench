@@ -31,6 +31,7 @@ pub mod scroll_view;
 pub mod segmented;
 pub mod settings_list;
 pub mod slider;
+pub mod styling;
 mod sync;
 pub mod texture_cache;
 pub mod theme;
