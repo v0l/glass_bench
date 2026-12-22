@@ -14,6 +14,7 @@ pub mod feed_stack;
 pub mod fps_overlay;
 pub mod glyphs;
 pub mod icons;
+pub mod image_card;
 pub mod input;
 pub mod key_hints;
 pub mod keyboard;
@@ -47,6 +48,7 @@ pub use feed_stack::*;
 pub use fps_overlay::*;
 pub use glyphs::*;
 pub use icons::*;
+pub use image_card::*;
 pub use input::*;
 pub use key_hints::*;
 pub use keyboard::*;
@@ -66,10 +68,10 @@ pub use slider::*;
 pub use texture_cache::*;
 pub use theme::{
     CaretColour, ChartTokens, FLAT_FRAME, FrameOverrides, FrameStyle, FrameStyleOverride, Framed,
-    Insets, ListTokens, Paint, Palette, PanelTokens, PlanTokens, SegmentedTokens, SettingsTokens,
-    Skin, SliderTokens, Swatch, TextInputTokens, TextTokens, Theme, ToastTokens, default_look,
-    default_theme, palette_color, parse_swatch, read_default_theme, set_default_frame,
-    set_default_look, set_default_theme, with_default_look, with_default_theme,
+    ImageCardTokens, Insets, ListTokens, Paint, Palette, PanelTokens, PlanTokens, SegmentedTokens,
+    SettingsTokens, Skin, SliderTokens, Swatch, TextInputTokens, TextTokens, Theme, ToastTokens,
+    default_look, default_theme, palette_color, parse_swatch, read_default_theme,
+    set_default_frame, set_default_look, set_default_theme, with_default_look, with_default_theme,
 };
 pub use toast::*;
 pub use transport::*;

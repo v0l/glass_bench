@@ -66,6 +66,7 @@ Every public module of core, ui and widgets has a row. The scene is where the ga
 | `ui::list` | virtualised list, columns, scroll state, row hook, tile cell | `gallery.rs list_scene` | a loop over every item behind a clip |
 | `ui::lit_glow` | lit card fill from intensity 0 to 1 | `gallery.rs plan_scene` | an alpha fill that ignores quality |
 | `ui::room_tile` | floor plan tile placed from plan units | `gallery.rs plan_scene` | private plan to pixel maths |
+| `ui::image_card` | title and meta over an image on a scrim, plus `accent_button` | `gallery.rs image_card_scene` | hand drawn overlay text and accent buttons |
 | `ui::glyphs` | outline glyphs for source and settings kinds | `common/parts.rs levels_scene` | an icon font or per screen icon drawing |
 | `ui::levels` | signal bars and bar columns | `common/parts.rs levels_scene` | stacked rects for a level meter |
 | `ui::scene_parts` | radial glow backdrop, dimmed blurred backdrop, ink fade, cover layers | `common/parts.rs levels_scene` | a full screen image under a black overlay |

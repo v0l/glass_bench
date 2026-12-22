@@ -644,6 +644,33 @@ pub fn frames_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+pub fn image_card_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    let margin = 16.0;
+    let card_w = (w - margin * 2.0).min(648.0);
+    let card = Rect::new(margin, margin, card_w, card_w * 0.56);
+    let spec = glass_bench::ui::ImageCardSpec {
+        title: "Featured stream with a long title that wraps",
+        meta: "1.2k watching",
+        image: None,
+    };
+    let layout = glass_bench::ui::image_card_layout(r, skin, card, &spec);
+    glass_bench::ui::image_card(&mut p, skin, &layout, &spec);
+    let y = card.bottom() + margin;
+    let first = glass_bench::ui::accent_button(r, &mut p, skin, "Watch stream", margin, y, 0.0);
+    glass_bench::ui::accent_button(
+        r,
+        &mut p,
+        skin,
+        "Watch stream",
+        margin,
+        first.bottom() + margin,
+        1.0,
+    );
+    p
+}
+
 pub fn dialog_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     let mut p = Painter::new(w, h);
     backdrop(&mut p, skin, w, h);

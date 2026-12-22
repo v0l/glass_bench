@@ -204,10 +204,11 @@ pub enum Framed {
     Settings,
     ChartBar,
     PlanTile,
+    ImageCard,
 }
 
 impl Framed {
-    pub const ALL: [Framed; 11] = [
+    pub const ALL: [Framed; 12] = [
         Framed::Panel,
         Framed::Card,
         Framed::Skeleton,
@@ -219,6 +220,7 @@ impl Framed {
         Framed::Settings,
         Framed::ChartBar,
         Framed::PlanTile,
+        Framed::ImageCard,
     ];
 
     pub fn name(self) -> &'static str {
@@ -234,6 +236,7 @@ impl Framed {
             Framed::Settings => "settings",
             Framed::ChartBar => "chart_bar",
             Framed::PlanTile => "plan_tile",
+            Framed::ImageCard => "image_card",
         }
     }
 
@@ -255,6 +258,7 @@ pub struct FrameOverrides {
     pub settings: FrameStyleOverride,
     pub chart_bar: FrameStyleOverride,
     pub plan_tile: FrameStyleOverride,
+    pub image_card: FrameStyleOverride,
 }
 
 impl FrameOverrides {
@@ -270,6 +274,7 @@ impl FrameOverrides {
         settings: FrameStyleOverride::NONE,
         chart_bar: FrameStyleOverride::NONE,
         plan_tile: FrameStyleOverride::NONE,
+        image_card: FrameStyleOverride::NONE,
     };
 
     pub fn get(&self, part: Framed) -> &FrameStyleOverride {
@@ -285,6 +290,7 @@ impl FrameOverrides {
             Framed::Settings => &self.settings,
             Framed::ChartBar => &self.chart_bar,
             Framed::PlanTile => &self.plan_tile,
+            Framed::ImageCard => &self.image_card,
         }
     }
 
@@ -301,6 +307,7 @@ impl FrameOverrides {
             Framed::Settings => &mut self.settings,
             Framed::ChartBar => &mut self.chart_bar,
             Framed::PlanTile => &mut self.plan_tile,
+            Framed::ImageCard => &mut self.image_card,
         }
     }
 }
@@ -471,7 +478,12 @@ impl Theme {
                     "paper" => theme.paper = c,
                     "ink" => theme.ink = c,
                     "accent" => theme.accent = c,
-                    _ => return Err(format!("{at}: unknown colour, use paper, ink or accent")),
+                    "on_accent" => theme.on_accent = c,
+                    _ => {
+                        return Err(format!(
+                            "{at}: unknown colour, use paper, ink, accent or on_accent"
+                        ));
+                    }
                 }
             }
         }
@@ -894,6 +906,22 @@ pub struct SliderTokens {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ImageCardTokens {
+    pub radius: f32,
+    pub inset: f32,
+    pub gap: f32,
+    pub title_min: f32,
+    pub title_max: f32,
+    pub title_width_ratio: f32,
+    pub title_lines: usize,
+    pub meta_size: f32,
+    pub meta_alpha: f32,
+    pub scrim_alpha: f32,
+    pub scrim_extra: f32,
+    pub placeholder_mix: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlanTokens {
     pub radius: f32,
     pub pad: f32,
@@ -1028,6 +1056,7 @@ pub struct Theme {
     pub paper: Color,
     pub ink: Color,
     pub accent: Color,
+    pub on_accent: Color,
     pub glass: GlassTokens,
     pub focus: FocusTokens,
     pub card: CardTokens,
@@ -1038,6 +1067,7 @@ pub struct Theme {
     pub text_input: TextInputTokens,
     pub chart: ChartTokens,
     pub plan: PlanTokens,
+    pub image_card: ImageCardTokens,
     pub panel: PanelTokens,
     pub settings: SettingsTokens,
     pub toast: ToastTokens,
@@ -1060,6 +1090,7 @@ impl Theme {
             paper: Color::new(0.953, 0.933, 0.902, 1.0),
             ink: Color::new(0.043, 0.063, 0.086, 1.0),
             accent: Color::new(0.5, 0.6, 0.9, 1.0),
+            on_accent: Color::new(0.043, 0.063, 0.086, 1.0),
             glass: GlassTokens {
                 tint: 0.055,
                 ring_alpha: 0.16,
@@ -1283,6 +1314,20 @@ impl Theme {
                 bar_radius: 8.0,
                 bar_alpha: 0.7,
             },
+            image_card: ImageCardTokens {
+                radius: 20.0,
+                inset: 20.0,
+                gap: 6.0,
+                title_min: 26.0,
+                title_max: 52.0,
+                title_width_ratio: 0.056,
+                title_lines: 2,
+                meta_size: 20.0,
+                meta_alpha: 0.8,
+                scrim_alpha: 0.85,
+                scrim_extra: 40.0,
+                placeholder_mix: 0.6,
+            },
             plan: PlanTokens {
                 radius: 20.0,
                 pad: 14.0,
@@ -1395,6 +1440,12 @@ impl Theme {
                     radius: Some(20.0),
                     ..FrameStyleOverride::NONE
                 },
+                image_card: FrameStyleOverride {
+                    radius: Some(20.0),
+                    pad: Some(Insets::all(20.0)),
+                    gap: Some(6.0),
+                    ..FrameStyleOverride::NONE
+                },
             },
             radii: Radii {
                 panel: 44.0,
@@ -1446,6 +1497,7 @@ impl Theme {
         t.paper = Color::new(0.07, 0.09, 0.13, 1.0);
         t.ink = Color::new(0.96, 0.95, 0.92, 1.0);
         t.accent = Color::new(0.118, 0.275, 0.686, 1.0);
+        t.on_accent = Color::new(0.96, 0.95, 0.92, 1.0);
         t.glass.tint = 0.09;
         t.glass.ring_alpha = 0.22;
         t.radii.panel = 24.0;
@@ -1570,6 +1622,7 @@ impl Theme {
         let settings = f(Framed::Settings);
         let bar = f(Framed::ChartBar);
         let tile = f(Framed::PlanTile);
+        let image = f(Framed::ImageCard);
         self.radii.panel = panel.radius;
         self.panel.pad_min = panel.pad.left;
         self.panel.gap = panel.gap;
@@ -1603,6 +1656,9 @@ impl Theme {
         self.plan.radius = tile.radius;
         self.plan.pad = tile.pad.left;
         self.plan.gap = tile.gap;
+        self.image_card.radius = image.radius;
+        self.image_card.inset = image.pad.left;
+        self.image_card.gap = image.gap;
         self
     }
 

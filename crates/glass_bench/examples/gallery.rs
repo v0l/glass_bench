@@ -769,6 +769,7 @@ fn main() {
                 ("hearts", parts::heart_scene(&skin, w, h)),
                 ("epg", parts::epg_scene(&mut r, &skin, w, h)),
                 ("dialog", parts::dialog_scene(&mut r, &skin, w, h)),
+                ("image-card", parts::image_card_scene(&mut r, &skin, w, h)),
             ];
             for (name, p) in scenes {
                 r.render(&p).unwrap();

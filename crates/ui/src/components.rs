@@ -324,6 +324,55 @@ pub fn button(
     w
 }
 
+pub fn accent_button_width(r: &mut dyn TextMeasurer, s: &Skin, label: &str) -> f32 {
+    let th = &s.theme;
+    let style = TextStyle::new(th.type_scale.button, th.type_scale.bold, th.on_accent);
+    r.measure_text(label, &style).width + th.spacing.button_pad * 2.0
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn accent_button(
+    r: &mut dyn TextMeasurer,
+    p: &mut Painter,
+    s: &Skin,
+    label: &str,
+    x: f32,
+    y: f32,
+    focus: f32,
+) -> Rect {
+    let th = &s.theme;
+    let w = accent_button_width(r, s, label);
+    let rect = Rect::new(x, y, w, th.spacing.button_height);
+    let f = focus.clamp(0.0, 1.0);
+    let radius = th.radii.card.min(rect.h * 0.5);
+    if f > 0.02 {
+        p.glow(
+            rect,
+            radius,
+            th.focus.button_glow_blur,
+            th.accent.alpha(th.focus.button_glow_alpha * f),
+        );
+    }
+    p.fill(rect, radius, th.accent);
+    if f > 0.02 {
+        p.ring(
+            rect.inflate(th.focus.high_contrast_ring_grow),
+            radius + th.focus.high_contrast_ring_grow,
+            th.focus.high_contrast_ring_width,
+            th.on_accent.alpha(f),
+        );
+    }
+    let size = th.type_scale.button;
+    p.text(
+        x + th.spacing.button_pad,
+        y + (rect.h - size * th.type_scale.line_height) * 0.5,
+        label,
+        TextStyle::new(size, th.type_scale.bold, th.on_accent)
+            .width(w - th.spacing.button_pad * 2.0 + 4.0),
+    );
+    rect
+}
+
 pub fn pill_width(r: &mut dyn TextMeasurer, s: &Skin, text: &str, size: f32) -> f32 {
     let style = TextStyle::new(size, s.theme.type_scale.bold, s.theme.paper)
         .width(2000.0)

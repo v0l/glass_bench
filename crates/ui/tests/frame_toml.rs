@@ -41,6 +41,7 @@ fn tokens(t: &Theme, part: Framed) -> Vec<f32> {
         Framed::Settings => vec![t.settings.gap, t.settings.row_h],
         Framed::ChartBar => vec![t.chart.bar_radius],
         Framed::PlanTile => vec![t.plan.radius, t.plan.pad, t.plan.gap],
+        Framed::ImageCard => vec![t.image_card.radius, t.image_card.inset, t.image_card.gap],
     }
 }
 
