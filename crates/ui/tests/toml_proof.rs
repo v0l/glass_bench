@@ -1,0 +1,89 @@
+#![cfg(feature = "toml")]
+
+use std::sync::Arc;
+
+use glass_bench_core::{Color, Rect};
+use glass_bench_render::{Gpu, Painter, Renderer};
+use glass_bench_ui::*;
+
+const PROOF: &str = r##"
+[colors]
+paper = "#f4efe6"
+ink = "#22303c"
+accent = "#c2410c"
+
+[tokens.type_scale]
+display = 91.0
+title = 47.0
+hint = 21.0
+caption = 15.0
+
+[card.frame]
+radius = 0
+border = 5
+
+[text_input.frame]
+radius = 4
+min_height = 90
+pad = 30
+
+[panel.frame]
+pad = 33
+"##;
+
+fn renderer() -> Renderer {
+    Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap()
+}
+
+fn corner_pixel(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> [u8; 3] {
+    let skin = Skin::new(theme);
+    let mut p = Painter::new(w, h);
+    p.fill(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        Color::new(0.0, 1.0, 0.0, 1.0),
+    );
+    let rect = Rect::new(10.0, 10.0, w - 20.0, h - 20.0);
+    let art = CardArt {
+        title: "",
+        from: Color::new(1.0, 0.0, 0.0, 1.0),
+        to: Color::new(1.0, 0.0, 0.0, 1.0),
+        image: None,
+        progress: None,
+        tag: None,
+        tag_fill: None,
+        note: None,
+    };
+    let look = CardLook::new(&skin, 0.0);
+    card(r, &mut p, &skin, rect, &art, &look, 0.0, &mut |_, _| {});
+    r.render(&p).unwrap();
+    let (rw, _, px) = r.read_rgba().unwrap();
+    let i = ((11 * rw + 11) * 4) as usize;
+    [px[i], px[i + 1], px[i + 2]]
+}
+
+#[test]
+fn a_toml_only_theme_restyles_card_input_panel_and_type_scale() {
+    let mut r = renderer();
+    for base in [Theme::cinema(), Theme::daylight()] {
+        let t = Theme::from_toml(base, PROOF).unwrap();
+        assert_eq!(t.radii.card, 0.0);
+        assert_eq!(t.frames.card.border, Some(5.0));
+        assert_eq!(t.text_input.radius, 4.0);
+        assert_eq!(t.text_input.min_height, 90.0);
+        assert_eq!(t.text_input.pad, 30.0);
+        assert_eq!(t.type_scale.display, 91.0);
+        assert_eq!(t.type_scale.title, 47.0);
+        assert_eq!(t.type_scale.hint, 21.0);
+        assert_eq!(t.type_scale.caption, 15.0);
+        for (w, h) in [(390.0, 844.0), (1280.0, 800.0)] {
+            let square = corner_pixel(&mut r, t, w, h);
+            let round = corner_pixel(&mut r, base, w, h);
+            assert!(square[0] > 150 && square[1] < 60, "{square:?}");
+            assert!(round[1] > square[1], "{round:?} vs {square:?}");
+            let area = Rect::new(0.0, 0.0, w - 20.0, 48.0);
+            assert_eq!(text_input_layout(&t, area).bounds.h, 90.0);
+            assert_eq!(text_input_layout(&t, area).text.x, 30.0);
+        }
+    }
+}

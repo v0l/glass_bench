@@ -294,10 +294,10 @@ pub fn text_input_with(
     let clip = Rect::new(layout.text.x, b.y, layout.text.w, b.h);
     p.push_clip(clip);
     if let Some(sel) = g.selection.and_then(|r| r.intersect(&clip)) {
-        p.fill(sel, 3.0, th.accent.alpha(t.selection_alpha));
+        p.fill(sel, t.selection_radius, th.accent.alpha(t.selection_alpha));
     }
     let lift = if s.pointer || !options.fill { 0.0 } else { f };
-    let ink = s.txt(0.95).mix(th.ink, lift);
+    let ink = s.txt(t.text_alpha).mix(th.ink, lift);
     let style = TextStyle::new(layout.size, th.type_scale.medium, ink);
     if display.text.is_empty() {
         p.text(
@@ -324,7 +324,7 @@ pub fn text_input_with(
         let x = layout.text.x - state.scroll()
             + m.width(&display.text[..a], layout.size, th.type_scale.medium);
         let slice = &display.text[a..z];
-        let w = m.width(slice, layout.size, th.type_scale.medium) + 4.0;
+        let w = m.width(slice, layout.size, th.type_scale.medium) + t.slice_slack;
         p.text(
             x,
             layout.text.y,
@@ -339,7 +339,7 @@ pub fn text_input_with(
         p.fill(
             g.caret,
             t.caret_width * 0.5,
-            text_input_caret_color(th).fade(f.max(0.6)),
+            text_input_caret_color(th).fade(f.max(t.caret_min_fade)),
         );
     }
     p.pop_clip();

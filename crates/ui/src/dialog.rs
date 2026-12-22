@@ -50,19 +50,23 @@ pub fn panel_frame_with(
 }
 
 pub fn scrim(p: &mut Painter, s: &Skin, area: Rect, amount: f32) {
-    p.fill(area, 0.0, s.ink(0.55 * amount.clamp(0.0, 1.0)));
+    p.fill(
+        area,
+        0.0,
+        s.ink(s.theme.panel.scrim_alpha * amount.clamp(0.0, 1.0)),
+    );
 }
 
 pub fn panel(p: &mut Painter, s: &Skin, f: &PanelFrame, title: Option<&str>) {
     let th = &s.theme;
-    glass(p, s, f.outer, th.radii.panel, 0.3);
+    glass(p, s, f.outer, th.radii.panel, th.panel.glass_alpha);
     if let Some(t) = title {
-        let size = th.type_scale.title * 0.7;
+        let size = th.type_scale.title * th.panel.dialog_title_scale;
         p.text(
             f.title.x,
             f.title.y + (f.title.h - size * th.type_scale.line_height) * 0.5,
             t,
-            TextStyle::new(size, th.type_scale.bold, s.paper(0.96))
+            TextStyle::new(size, th.type_scale.bold, s.paper(th.panel.title_alpha))
                 .width(f.title.w)
                 .lines(1),
         );
@@ -91,21 +95,26 @@ pub fn dialog_layout(m: &mut dyn TextMeasure, s: &Skin, d: &Dialog, area: Rect) 
         .map(|b| m.width(b, size, th.type_scale.bold) + th.spacing.button_pad * 2.0)
         .collect();
     let row_w: f32 = widths.iter().sum::<f32>() + gap * (widths.len().saturating_sub(1)) as f32;
-    let width = 640.0_f32.min(area.w - th.panel.margin);
-    let stacked = row_w > width * 0.9 - 72.0;
-    let body_h = th.type_scale.hint * th.type_scale.line_height * 3.0;
+    let width = th.panel.dialog_max_w.min(area.w - th.panel.margin);
+    let stacked = row_w > width * th.panel.dialog_stack_share - th.panel.dialog_stack_slack;
+    let body_h = th.type_scale.hint * th.type_scale.line_height * th.panel.dialog_body_lines;
     let btn_block = if stacked {
         (btn_h + gap) * d.buttons.len() as f32
     } else {
         btn_h
     };
-    let title_h = th.type_scale.title * 0.7 * th.type_scale.line_height;
-    let height = title_h + body_h + btn_block + 120.0;
+    let title_h = th.type_scale.title * th.panel.dialog_title_scale * th.type_scale.line_height;
+    let height = title_h + body_h + btn_block + th.panel.dialog_chrome;
     let frame = panel_frame_with(&th.panel, area, width, height, title_h);
-    let body = Rect::new(frame.inner.x, frame.inner.y + 8.0, frame.inner.w, body_h);
+    let body = Rect::new(
+        frame.inner.x,
+        frame.inner.y + th.panel.dialog_body_dy,
+        frame.inner.w,
+        body_h,
+    );
     let mut buttons = Vec::new();
     if stacked {
-        let mut y = body.bottom() + 20.0;
+        let mut y = body.bottom() + th.panel.dialog_stack_gap;
         for _ in &d.buttons {
             buttons.push(Rect::new(frame.inner.x, y, frame.inner.w, btn_h));
             y += btn_h + gap;
@@ -140,7 +149,12 @@ pub fn dialog(p: &mut Painter, s: &Skin, d: &Dialog, l: &DialogLayout, focus: f3
         l.body.x,
         l.body.y,
         &d.body,
-        TextStyle::new(th.type_scale.hint, th.type_scale.regular, s.paper(0.8)).width(l.body.w),
+        TextStyle::new(
+            th.type_scale.hint,
+            th.type_scale.regular,
+            s.paper(th.panel.body_alpha),
+        )
+        .width(l.body.w),
     );
     for (i, r) in l.buttons.iter().enumerate() {
         let f = if i == d.focus() { focus } else { 0.0 };
@@ -150,10 +164,12 @@ pub fn dialog(p: &mut Painter, s: &Skin, d: &Dialog, l: &DialogLayout, focus: f3
             *r,
             r.h * 0.5,
             f,
-            0.12,
-            th.focus.button_glow_blur * 0.4,
+            th.panel.button_fill,
+            th.focus.button_glow_blur * th.panel.button_glow_share,
         );
-        let ink = s.paper(0.95).mix(th.ink, if s.pointer { 0.0 } else { f });
+        let ink = s
+            .paper(th.panel.button_label_alpha)
+            .mix(th.ink, if s.pointer { 0.0 } else { f });
         let size = th.type_scale.button;
         p.text(
             r.x,

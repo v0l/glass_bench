@@ -73,7 +73,7 @@ pub fn card(
     let accent = art
         .image
         .map(|i| i.accent)
-        .unwrap_or(art.to.mix(c.accent_ring_tint, 0.35));
+        .unwrap_or(art.to.mix(c.accent_ring_tint, c.art_tint_mix));
     if fc > 0.02 {
         p.shadow(
             rect,
@@ -108,7 +108,7 @@ pub fn card(
             c.rest_shadow_dy,
         );
     }
-    p.gradient(rect, radius, art.from, art.to, 160.0);
+    p.gradient(rect, radius, art.from, art.to, c.art_angle);
     let initial: String = art
         .title
         .chars()
@@ -173,7 +173,7 @@ pub fn card(
             radius,
             s.ink(0.0),
             s.ink(c.progress_fade_alpha),
-            180.0,
+            c.fade_angle,
         );
         p.fill(
             bar,
@@ -210,7 +210,7 @@ pub fn card(
             chip.x + c.chip_pad,
             chip.y + c.chip_text_dy,
             tag,
-            style.width(tw + 4.0),
+            style.width(tw + c.chip_text_slack),
         );
     }
     if look.badges {
@@ -254,15 +254,15 @@ pub fn card(
             radius,
             s.ink(0.0),
             s.ink(c.progress_fade_alpha),
-            180.0,
+            c.fade_angle,
         );
-        let size = c.title_size + 6.0;
+        let size = c.title_size + c.hero_title_grow;
         p.text(
-            rect.x + c.chip_inset + 6.0,
+            rect.x + c.chip_inset + c.hero_inset_extra,
             rect.bottom() - c.chip_inset - size * ts.line_height,
             art.title,
             TextStyle::new(size, ts.bold, s.txt(0.98))
-                .width(rect.w - (c.chip_inset + 6.0) * 2.0)
+                .width(rect.w - (c.chip_inset + c.hero_inset_extra) * 2.0)
                 .lines(1),
         );
     }

@@ -375,7 +375,7 @@ impl SettingsView {
                 area.h - frame.row_h - s.theme.settings.search_gap,
             ),
         };
-        let size = (frame.row_h * 0.38).round();
+        let size = (frame.row_h * th.settings.text_share).round();
         let wide = frame.layout == Layout::Columns;
         if wide {
             let cats = self.model.categories();
@@ -395,9 +395,13 @@ impl SettingsView {
                 area.x,
                 area.y + (frame.row_h - size * th.type_scale.line_height) * 0.5,
                 &self.title(),
-                TextStyle::new(size * 1.2, th.type_scale.bold, s.paper(0.95))
-                    .width(area.w)
-                    .lines(1),
+                TextStyle::new(
+                    size * th.settings.title_grow,
+                    th.type_scale.bold,
+                    s.paper(th.settings.title_alpha),
+                )
+                .width(area.w)
+                .lines(1),
             );
         }
         let content = entries.len() as f32 * pitch;
@@ -453,7 +457,11 @@ fn paint_category(p: &mut Painter, s: &Skin, r: Rect, c: &Category, size: f32, s
         TextStyle::new(
             size,
             th.type_scale.medium,
-            s.paper(if selected { 0.98 } else { 0.7 }),
+            s.paper(if selected {
+                th.settings.label_selected_alpha
+            } else {
+                th.settings.label_alpha
+            }),
         )
         .width(r.w - th.list.cell_pad * 2.0)
         .lines(1),
@@ -499,29 +507,37 @@ fn paint_entry(
         r.y + (r.h - size * th.type_scale.line_height) * 0.5,
         &label,
         TextStyle::new(size, th.type_scale.medium, ink)
-            .width(r.w * 0.55)
+            .width(r.w * th.settings.label_width_share)
             .lines(1),
     );
     let right = r.right() - pad;
     if let Some(on) = toggle {
-        let w = r.h * 1.1;
+        let w = r.h * th.settings.toggle_w_ratio;
         let h = r.h * 0.5;
         let track = Rect::new(right - w, r.y + (r.h - h) * 0.5, w, h);
         p.fill(
             track,
             h * 0.5,
-            if on { s.paper(0.85) } else { s.paper(0.2) },
+            if on {
+                s.paper(th.settings.toggle_on_alpha)
+            } else {
+                s.paper(th.settings.toggle_off_alpha)
+            },
         );
-        let d = h - 6.0;
+        let d = h - th.settings.knob_inset * 2.0;
         let kx = if on {
-            track.right() - d - 3.0
+            track.right() - d - th.settings.knob_inset
         } else {
-            track.x + 3.0
+            track.x + th.settings.knob_inset
         };
         p.fill(
-            Rect::new(kx, track.y + 3.0, d, d),
+            Rect::new(kx, track.y + th.settings.knob_inset, d, d),
             d * 0.5,
-            if on { th.ink } else { s.paper(0.8) },
+            if on {
+                th.ink
+            } else {
+                s.paper(th.settings.knob_off_alpha)
+            },
         );
     } else if chevron {
         p.text(

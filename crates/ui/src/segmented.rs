@@ -485,7 +485,7 @@ pub fn segmented_control(
     if layout.has_track() {
         let radius = corner(t.radius, t.height * 0.5) + t.track_pad;
         p.fill(layout.track, radius, s.ink(t.track_dark));
-        p.ring(layout.track, radius, t.border, s.paper(0.12));
+        p.ring(layout.track, radius, t.border, s.paper(t.track_ring_alpha));
     }
     let scrolling = layout.is_scrollable();
     let offset = state.offset();
@@ -503,10 +503,10 @@ pub fn segmented_control(
         let sel = state.select_amount(i).clamp(0.0, 1.0);
         let mut f = state.focus_amount(i).clamp(0.0, 1.0);
         if state.pressed() == Some(i) {
-            p.fill(*rect, cell_radius, s.paper(0.12));
+            p.fill(*rect, cell_radius, s.paper(t.press_alpha));
             f = f.max(0.5);
         }
-        if sel > 0.01 {
+        if sel > t.select_min {
             p.fill(*rect, cell_radius, s.paper(t.selected_alpha * sel));
             p.ring(
                 *rect,
@@ -520,7 +520,9 @@ pub fn segmented_control(
         let lit = if s.pointer { 0.0 } else { fx };
         let rest = t.label_alpha + (t.selected_label_alpha - t.label_alpha) * sel;
         let label_c = s.paper(rest).mix(th.ink, lit);
-        let count_c = s.paper(t.count_alpha).mix(th.ink.alpha(0.7), lit);
+        let count_c = s
+            .paper(t.count_alpha)
+            .mix(th.ink.alpha(t.count_lit_alpha), lit);
         let weight = if sel > 0.5 {
             th.type_scale.bold
         } else {
@@ -535,7 +537,7 @@ pub fn segmented_control(
                 ty(text_size),
                 icon,
                 TextStyle::new(text_size, weight, label_c)
-                    .width(m.icon + 4.0)
+                    .width(m.icon + t.text_slack)
                     .lines(1),
             );
             x += m.icon + t.icon_gap;
@@ -545,7 +547,7 @@ pub fn segmented_control(
             ty(text_size),
             seg.label,
             TextStyle::new(text_size, weight, label_c)
-                .width(m.label + 4.0)
+                .width(m.label + t.text_slack)
                 .lines(1),
         );
         if let Some(c) = seg.count {
@@ -555,7 +557,7 @@ pub fn segmented_control(
                 ty(count_size),
                 &c.to_string(),
                 TextStyle::new(count_size, th.type_scale.medium, count_c)
-                    .width(m.count + 4.0)
+                    .width(m.count + t.text_slack)
                     .lines(1),
             );
         }
