@@ -23,11 +23,17 @@ pub enum Icon {
     Like,
     Liked,
     External,
+    Hamburger,
+    Signal,
+    PlayCircle,
+    Film,
+    Grid,
+    Zap,
 }
 
 pub const ICON_EXTENT_W: f32 = 56.0;
 
-pub const ICONS: [Icon; 19] = [
+pub const ICONS: [Icon; 25] = [
     Icon::Play,
     Icon::Pause,
     Icon::Previous,
@@ -47,6 +53,12 @@ pub const ICONS: [Icon; 19] = [
     Icon::Like,
     Icon::Liked,
     Icon::External,
+    Icon::Hamburger,
+    Icon::Signal,
+    Icon::PlayCircle,
+    Icon::Film,
+    Icon::Grid,
+    Icon::Zap,
 ];
 
 #[derive(Clone, Copy)]
@@ -208,6 +220,44 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
                 p.fill(Rect::new(x - d * 0.5, y - d * 0.5, d, d), d * 0.5, color);
             }
         }
+        Icon::Hamburger => {
+            for dy in [-12.0, 0.0, 12.0] {
+                bar(p, cx - 15.0, cy + dy, 30.0, 4.0, color);
+            }
+        }
+        Icon::Signal => {
+            p.fill(Rect::new(cx - 3.5, cy - 3.5, 7.0, 7.0), 3.5, color);
+            p.ring(Rect::new(cx - 11.0, cy - 11.0, 22.0, 22.0), 11.0, 2.5, color);
+            p.ring(Rect::new(cx - 18.0, cy - 18.0, 36.0, 36.0), 18.0, 2.5, color);
+        }
+        Icon::PlayCircle => {
+            p.ring(Rect::new(cx - 20.0, cy - 20.0, 40.0, 40.0), 20.0, 2.5, color);
+            wedge(p, cx - 6.0, cy, 14.0, 18.0, Dir::Right, color);
+        }
+        Icon::Film => {
+            p.ring(Rect::new(cx - 15.0, cy - 20.0, 30.0, 40.0), 5.0, 2.5, color);
+            for dy in [-12.0, 0.0, 12.0] {
+                p.fill(Rect::new(cx - 11.0, cy + dy - 2.0, 4.0, 4.0), 1.0, color);
+                p.fill(Rect::new(cx + 7.0, cy + dy - 2.0, 4.0, 4.0), 1.0, color);
+            }
+        }
+        Icon::Grid => {
+            for dx in [-17.0, 3.0] {
+                for dy in [-17.0, 3.0] {
+                    p.ring(Rect::new(cx + dx, cy + dy, 14.0, 14.0), 3.0, 2.5, color);
+                }
+            }
+        }
+        Icon::Zap => {
+            let slices = 12usize;
+            for i in 0..slices {
+                let t = (i as f32 + 0.5) / slices as f32;
+                let half = (t * 2.0).fract();
+                let (x0, w) = (cx + 2.0 - 12.0 * half, 10.0);
+                let y = cy - 20.0 + t * 40.0;
+                p.fill(Rect::new(x0, y, w, 40.0 / slices as f32 + 0.6), 0.0, color);
+            }
+        }
         Icon::Check => {
             let s = rect.w.min(rect.h) / 220.0;
             let at = |dx: f32, dy: f32| (rect.x + dx * s, rect.y + dy * s);
@@ -318,6 +368,47 @@ mod tests {
         }
         for other in ICONS.iter().filter(|i| **i != Icon::External) {
             assert!(lit(*other) != ext, "{other:?} looks the same");
+        }
+    }
+
+    #[test]
+    fn every_browse_icon_stays_in_its_box_and_differs_from_every_other() {
+        let box_ = Rect::new(50.0, 20.0, 88.0, 56.0);
+        let mut r = renderer();
+        let mut lit = |which: Icon| {
+            let mut p = Painter::new(200.0, 100.0);
+            icon(&mut p, box_, which, "", 700, Color::WHITE);
+            r.render(&p).unwrap();
+            let (w, _, px) = r.read_rgba().unwrap();
+            let w = w as usize;
+            px.as_chunks::<4>()
+                .0
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c[0] > 128)
+                .map(|(i, _)| ((i % w) as f32, (i / w) as f32))
+                .collect::<Vec<_>>()
+        };
+        let browse = [
+            Icon::Hamburger,
+            Icon::Signal,
+            Icon::PlayCircle,
+            Icon::Film,
+            Icon::Grid,
+            Icon::Zap,
+        ];
+        for which in browse {
+            let pixels = lit(which);
+            assert!(pixels.len() > 100, "{which:?} {}", pixels.len());
+            for (x, y) in &pixels {
+                assert!(
+                    *x >= box_.x && *x <= box_.right() && *y >= box_.y && *y <= box_.bottom(),
+                    "{which:?} ({x}, {y}) is outside the icon box"
+                );
+            }
+            for other in ICONS.iter().filter(|i| **i != which) {
+                assert!(lit(*other) != pixels, "{which:?} looks like {other:?}");
+            }
         }
     }
 
