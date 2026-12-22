@@ -1,7 +1,7 @@
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let y = textureSample(y_texture, tex_sampler, in.tex_coord).r;
-    let uv = chroma_bilinear(uv_texture, in.tex_coord);
+    let uv = chroma_bilinear(in.tex_coord);
     let sdr = dv_tone(dv_light_nits(y, uv)) / params.a.w;
     let r = 1.6605 * sdr.r - 0.5876 * sdr.g - 0.0728 * sdr.b;
     let g = -0.1246 * sdr.r + 1.1329 * sdr.g - 0.0083 * sdr.b;
