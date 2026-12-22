@@ -1271,6 +1271,12 @@ token_struct! {
 pub struct ToastTokens {
     pub radius: f32,
     pub pad: f32,
+    pub height_pad_factor: f32,
+    pub action_pad_factor: f32,
+    pub wrap_slack: f32,
+    pub glass_alpha: f32,
+    pub text_alpha: f32,
+    pub text_slack: f32,
 }
 }
 
@@ -1672,6 +1678,12 @@ impl Theme {
             toast: ToastTokens {
                 radius: PILL,
                 pad: 32.0,
+                height_pad_factor: 1.6,
+                action_pad_factor: 1.5,
+                wrap_slack: 1.1,
+                glass_alpha: 0.35,
+                text_alpha: 0.95,
+                text_slack: 4.0,
             },
             text: TextTokens {
                 secondary: 0.8,

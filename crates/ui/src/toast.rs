@@ -283,7 +283,7 @@ pub struct ToastLayout {
 
 pub fn toast_height(theme: &Theme) -> f32 {
     let t = &theme.type_scale;
-    t.hint * t.line_height + theme.toast.pad * 1.6
+    t.hint * t.line_height + theme.toast.pad * theme.toast.height_pad_factor
 }
 
 pub fn measure_toasts_with(
@@ -308,7 +308,7 @@ pub fn measure_toasts_with(
 
 pub fn measure_toasts(r: &mut dyn TextMeasurer, s: &Skin, views: &[ToastView]) -> Vec<(f32, f32)> {
     let t = &s.theme.type_scale;
-    let style = TextStyle::new(t.hint, t.medium, s.txt(0.95)).lines(1);
+    let style = TextStyle::new(t.hint, t.medium, s.txt(s.theme.toast.text_alpha)).lines(1);
     let bold = TextStyle::new(t.hint, t.bold, s.accent_text()).lines(1);
     views
         .iter()
@@ -411,7 +411,7 @@ fn layout_inner(
     let mut sized = Vec::with_capacity(views.len());
     for (v, (tw, aw)) in views.iter().zip(measures) {
         let action_w = if v.action.is_some() {
-            aw + pad * 1.5
+            aw + pad * theme.toast.action_pad_factor
         } else {
             0.0
         };
@@ -426,7 +426,7 @@ fn layout_inner(
             }
             Some(_) => (1, Vec::new()),
             None if *tw > avail => (
-                ((tw * 1.1 / avail).ceil() as usize).clamp(1, max_lines),
+                ((tw * theme.toast.wrap_slack / avail).ceil() as usize).clamp(1, max_lines),
                 Vec::new(),
             ),
             None => (1, Vec::new()),
@@ -458,7 +458,7 @@ fn layout_inner(
         let action = v
             .action
             .as_ref()
-            .map(|_| Rect::new(rect.right() - aw - pad * 1.5, y, aw + pad * 1.5, item_h));
+            .map(|_| Rect::new(rect.right() - aw - pad * theme.toast.action_pad_factor, y, aw + pad * theme.toast.action_pad_factor, item_h));
         items.push(ToastItem {
             id: v.id,
             rect,
@@ -481,7 +481,7 @@ pub fn toast_stack(p: &mut Painter, s: &Skin, views: &[ToastView], layout: &Toas
         p.push_alpha(item.alpha);
         let pill = (layout.height * 0.5).min(rect.h * 0.5);
         let radius = corner(s.theme.toast.radius, pill).min(rect.h * 0.5);
-        glass(p, s, rect, radius, 0.35);
+        glass(p, s, rect, radius, s.theme.toast.glass_alpha);
         let ty = rect.y + (rect.h - line_h * lines as f32) * 0.5;
         let text_w = rect.w - pad * 2.0 - item.action.map(|a| a.w).unwrap_or(0.0);
         if item.broken.is_empty() {
@@ -489,7 +489,7 @@ pub fn toast_stack(p: &mut Painter, s: &Skin, views: &[ToastView], layout: &Toas
                 rect.x + pad,
                 ty,
                 &v.text,
-                TextStyle::new(t.hint, t.medium, s.txt(0.95))
+                TextStyle::new(t.hint, t.medium, s.txt(s.theme.toast.text_alpha))
                     .width(text_w.max(0.0) + if lines == 1 { 4.0 } else { 0.0 })
                     .lines(lines)
                     .align(TextAlign::Left),
@@ -501,8 +501,8 @@ pub fn toast_stack(p: &mut Painter, s: &Skin, views: &[ToastView], layout: &Toas
                     rect.x + pad,
                     ty + k as f32 * line_h,
                     line,
-                    TextStyle::new(t.hint, t.medium, s.txt(0.95))
-                        .width(text_w.max(0.0) + 4.0)
+                    TextStyle::new(t.hint, t.medium, s.txt(s.theme.toast.text_alpha))
+                        .width(text_w.max(0.0) + s.theme.toast.text_slack)
                         .lines(1)
                         .align(TextAlign::Left),
                 );
