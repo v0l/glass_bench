@@ -705,7 +705,9 @@ pub fn avatar_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let th = skin.theme;
     let m = th.avatar_metrics();
     let margin = th.spacing.tab_pad;
-    let side = ((w - margin * 4.0) / 3.0).min(h * 0.25).max(m.ring_width * 8.0);
+    let side = ((w - margin * 4.0) / 3.0)
+        .min(h * 0.25)
+        .max(m.ring_width * 8.0);
     let ringed = [true, false, true];
     let items = vec![Item::auto(side, side).shrink(0.0); ringed.len()];
     let cells = flex(
@@ -725,6 +727,63 @@ pub fn avatar_scene(skin: &Skin, w: f32, h: f32) -> Painter {
             },
         );
     }
+    p
+}
+
+pub fn icon_tabs_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
+    use glass_bench::ui::{Icon, floating_bar};
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    let th = skin.theme;
+    let tabs = [
+        Segment::new("Home").mark(Icon::Grid),
+        Segment::new("Live").mark(Icon::Signal),
+        Segment::new("Saved").mark(Icon::Like),
+    ];
+    let cfg = SegmentedConfig {
+        stacked: true,
+        floating: true,
+        overflow: glass_bench::ui::Overflow::Scroll,
+        width: glass_bench::ui::SegmentWidth::Equal,
+        ..Default::default()
+    };
+    let m = measure_segments(r, skin, &tabs, &cfg);
+    let margin = th.segmented.float_inset;
+    let l = layout_segments(
+        &th.segmented,
+        &m,
+        Rect::new(0.0, 0.0, (w - margin * 2.0).min(480.0), 0.0),
+        &cfg,
+    );
+    let at = floating_bar(
+        &th.segmented,
+        Rect::new(0.0, 0.0, w, h),
+        Rect::new(0.0, 0.0, l.track.w, l.track.h),
+    );
+    p.push_translate(at.x, at.y);
+    let st = SegmentedState::new(&th, tabs.len(), 0);
+    segmented_control(&mut p, skin, &tabs, &l, &st);
+    p.pop_transform();
+    p
+}
+
+pub fn header_bar_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
+    use glass_bench::ui::{HeaderBarSlots, header_bar, header_bar_layout};
+    let mut p = Painter::new(w, h);
+    backdrop(&mut p, skin, w, h);
+    let th = skin.theme;
+    let slots = HeaderBarSlots {
+        leading_w: th.spacing.button_height,
+        trailing_w: th.spacing.button_height,
+    };
+    let l = header_bar_layout(
+        &th.header_bar_metrics(),
+        Rect::new(0.0, th.spacing.tab_pad, w, h),
+        slots,
+    );
+    header_bar(r, &mut p, skin, &l, "Header");
+    p.fill(l.leading, th.radii.card, th.paper.alpha(0.2));
+    p.fill(l.trailing, th.radii.card, th.accent.alpha(0.5));
     p
 }
 

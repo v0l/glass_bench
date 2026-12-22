@@ -3,8 +3,8 @@ extern crate alloc;
 #[cfg(feature = "std")]
 extern crate std;
 
-pub mod back_pill;
 pub mod avatar;
+pub mod back_pill;
 pub mod badge;
 pub mod card;
 pub mod chart;
@@ -15,6 +15,7 @@ pub mod epg;
 pub mod feed_stack;
 pub mod fps_overlay;
 pub mod glyphs;
+pub mod header_bar;
 pub mod icons;
 pub mod image_card;
 pub mod input;
@@ -40,8 +41,8 @@ pub mod theme;
 pub mod toast;
 pub mod transport;
 
-pub use back_pill::*;
 pub use avatar::*;
+pub use back_pill::*;
 pub use badge::*;
 pub use card::*;
 pub use chart::*;
@@ -52,6 +53,7 @@ pub use epg::*;
 pub use feed_stack::*;
 pub use fps_overlay::*;
 pub use glyphs::*;
+pub use header_bar::*;
 pub use icons::*;
 pub use image_card::*;
 pub use input::*;
@@ -72,14 +74,14 @@ pub use settings_list::*;
 pub use slider::*;
 pub use texture_cache::*;
 pub use theme::{
-    AvatarMetrics, AvatarTokens, BackPillTokens, BadgeMetrics, BadgeTokens, ButtonTokens, CaretColour, ChartTokens, ChipShape,
-    ChipTokens, EpgTokens, FLAT_FRAME, FeedStackTokens, FrameOverrides, FrameStyle,
-    FrameStyleOverride, Framed, IconTokens, ImageCardTokens, Insets, KeyHintTokens, KeyboardTokens,
-    ListTokens, Paint, Palette, PanelTokens, PlanTokens, RoomTileTokens, ScrollViewTokens,
-    SegmentedTokens, SettingsTokens, Skin, SliderTokens, Swatch, TabTokens, TextInputTokens,
-    TextTokens, Theme, ToastTokens, TransportTokens, default_look, default_theme, palette_color,
-    parse_swatch, read_default_theme, set_default_frame, set_default_look, set_default_theme,
-    with_default_look, with_default_theme,
+    AvatarMetrics, AvatarTokens, BackPillTokens, BadgeMetrics, BadgeTokens, ButtonTokens,
+    CaretColour, ChartTokens, ChipShape, ChipTokens, EpgTokens, FLAT_FRAME, FeedStackTokens,
+    FrameOverrides, FrameStyle, FrameStyleOverride, Framed, HeaderBarMetrics, HeaderBarTokens,
+    IconTokens, ImageCardTokens, Insets, KeyHintTokens, KeyboardTokens, ListTokens, Paint, Palette,
+    PanelTokens, PlanTokens, RoomTileTokens, ScrollViewTokens, SegmentedTokens, SettingsTokens,
+    Skin, SliderTokens, Swatch, TabTokens, TextInputTokens, TextTokens, Theme, ToastTokens,
+    TransportTokens, default_look, default_theme, palette_color, parse_swatch, read_default_theme,
+    set_default_frame, set_default_look, set_default_theme, with_default_look, with_default_theme,
 };
 pub use toast::*;
 pub use transport::*;

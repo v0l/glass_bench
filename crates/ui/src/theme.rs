@@ -1124,6 +1124,12 @@ pub struct SegmentedTokens {
     pub select_min: f32,
     pub count_lit_alpha: f32,
     pub text_slack: f32,
+    pub mark_size: f32,
+    pub mark_gap: f32,
+    pub float_inset: f32,
+    pub float_shadow_blur: f32,
+    pub float_shadow_alpha: f32,
+    pub float_shadow_dy: f32,
 }
 }
 
@@ -1538,6 +1544,28 @@ pub struct ChipTokens {
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct HeaderBarTokens {
+    pub height: Option<f32>,
+    pub pad: Option<f32>,
+    pub gap: Option<f32>,
+    pub title_size: Option<f32>,
+    pub title_alpha: Option<f32>,
+    pub fill_alpha: Option<f32>,
+}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HeaderBarMetrics {
+    pub height: f32,
+    pub pad: f32,
+    pub gap: f32,
+    pub title_size: f32,
+    pub title_alpha: f32,
+    pub fill_alpha: f32,
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct AvatarTokens {
     pub ring_width: Option<f32>,
     pub ring_color: Option<Color>,
@@ -1682,6 +1710,7 @@ pub struct Theme {
     pub room_tile: RoomTileTokens,
     pub badge: BadgeTokens,
     pub avatar: AvatarTokens,
+    pub header_bar: HeaderBarTokens,
     pub icons: IconTokens,
     pub text: TextTokens,
     pub palette: Palette,
@@ -1696,6 +1725,18 @@ pub struct Theme {
 }
 
 impl Theme {
+    pub fn header_bar_metrics(&self) -> HeaderBarMetrics {
+        let h = &self.header_bar;
+        HeaderBarMetrics {
+            height: h.height.unwrap_or(self.spacing.tab_height),
+            pad: h.pad.unwrap_or(self.spacing.tab_pad),
+            gap: h.gap.unwrap_or(self.spacing.tab_gap),
+            title_size: h.title_size.unwrap_or(self.type_scale.title),
+            title_alpha: h.title_alpha.unwrap_or(self.panel.title_alpha),
+            fill_alpha: h.fill_alpha.unwrap_or(0.0),
+        }
+    }
+
     pub fn avatar_metrics(&self) -> AvatarMetrics {
         let a = &self.avatar;
         AvatarMetrics {
@@ -1937,6 +1978,12 @@ impl Theme {
                 select_min: 0.01,
                 count_lit_alpha: 0.7,
                 text_slack: 4.0,
+                mark_size: 28.0,
+                mark_gap: 6.0,
+                float_inset: 16.0,
+                float_shadow_blur: 24.0,
+                float_shadow_alpha: 0.35,
+                float_shadow_dy: 8.0,
             },
             slider: SliderTokens {
                 min_height: 44.0,
@@ -2145,6 +2192,14 @@ impl Theme {
                 ring_width: None,
                 ring_color: None,
                 gap: None,
+            },
+            header_bar: HeaderBarTokens {
+                height: None,
+                pad: None,
+                gap: None,
+                title_size: None,
+                title_alpha: None,
+                fill_alpha: None,
             },
             chip: ChipTokens {
                 shape: ChipShape::Pill,
@@ -2479,7 +2534,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 33] = [
+    pub const SECTIONS: [&'static str; 34] = [
         "glass",
         "focus",
         "card",
@@ -2507,6 +2562,7 @@ impl Theme {
         "room_tile",
         "badge",
         "avatar",
+        "header_bar",
         "icons",
         "text",
         "radii",
@@ -2544,6 +2600,7 @@ impl Theme {
             "room_tile" => &self.room_tile,
             "badge" => &self.badge,
             "avatar" => &self.avatar,
+            "header_bar" => &self.header_bar,
             "icons" => &self.icons,
             "text" => &self.text,
             "radii" => &self.radii,
@@ -2584,6 +2641,7 @@ impl Theme {
             "room_tile" => &mut self.room_tile,
             "badge" => &mut self.badge,
             "avatar" => &mut self.avatar,
+            "header_bar" => &mut self.header_bar,
             "icons" => &mut self.icons,
             "text" => &mut self.text,
             "radii" => &mut self.radii,

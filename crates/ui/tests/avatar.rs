@@ -54,9 +54,8 @@ fn a_toml_avatar_sets_ring_colour_width_and_gap_at_two_sizes() {
             let (sl, sw, spx) = draw(&mut r, styled, w, h);
             let cy = bl.outer.y + bl.outer.h * 0.5;
             let ring_x = bl.outer.x + bm.ring_width * 0.5;
-            let want = |c: glass_bench_core::Color| {
-                [c.r, c.g, c.b].map(|v| (v * 255.0).round() as i32)
-            };
+            let want =
+                |c: glass_bench_core::Color| [c.r, c.g, c.b].map(|v| (v * 255.0).round() as i32);
             let got = |px: &[u8], pw: u32, x: f32| pixel(px, pw, x, cy).map(|v| v as i32);
             for (g, c) in got(&bpx, bw, ring_x).iter().zip(want(bm.ring_color)) {
                 assert!((g - c).abs() <= 3);

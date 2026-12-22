@@ -1,4 +1,5 @@
 use glass_bench_core::Rect;
+use glass_bench_core::flow::{Align, Edges, FlexStyle, Item, Justify, flex};
 use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
 use glass_bench_core::input::Command;
 use glass_bench_core::motion::{Spring, SpringConfig};
@@ -6,6 +7,7 @@ use glass_bench_core::prelude::*;
 use glass_bench_paint::{Painter, TextMeasurer, TextStyle};
 
 use crate::components::pill_focus;
+use crate::icons::{Icon, icon};
 use crate::theme::{SegmentedTokens, Skin, Theme, corner};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,6 +30,8 @@ pub struct SegmentedConfig {
     pub track: bool,
     pub gap: Option<f32>,
     pub row_gap: Option<f32>,
+    pub stacked: bool,
+    pub floating: bool,
 }
 
 impl Default for SegmentedConfig {
@@ -39,6 +43,8 @@ impl Default for SegmentedConfig {
             track: true,
             gap: None,
             row_gap: None,
+            stacked: false,
+            floating: false,
         }
     }
 }
@@ -48,6 +54,7 @@ pub struct Segment<'a> {
     pub label: &'a str,
     pub count: Option<u32>,
     pub icon: Option<&'a str>,
+    pub mark: Option<Icon>,
 }
 
 impl<'a> Segment<'a> {
@@ -56,7 +63,13 @@ impl<'a> Segment<'a> {
             label,
             count: None,
             icon: None,
+            mark: None,
         }
+    }
+
+    pub fn mark(mut self, mark: Icon) -> Self {
+        self.mark = Some(mark);
+        self
     }
 
     pub fn count(mut self, count: u32) -> Self {
@@ -73,13 +86,14 @@ impl<'a> Segment<'a> {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SegmentMeasure {
     pub icon: f32,
+    pub mark: f32,
     pub label: f32,
     pub count: f32,
 }
 
 impl SegmentMeasure {
     pub fn inner(&self, t: &SegmentedTokens) -> f32 {
-        let mut w = self.label;
+        let mut w = self.label.max(self.mark);
         if self.icon > 0.0 {
             w += self.icon + t.icon_gap;
         }
@@ -127,6 +141,11 @@ pub fn measure_segments(
                 .map(|i| measure_text(r, s, i, t.text_size))
                 .unwrap_or(0.0),
             label: measure_text(r, s, g.label, t.text_size),
+            mark: if cfg.stacked && g.mark.is_some() {
+                t.mark_size
+            } else {
+                0.0
+            },
             count: if g.count.is_some() {
                 reserve.unwrap_or(0.0)
             } else {
@@ -139,6 +158,7 @@ pub fn measure_segments(
 #[derive(Clone, Debug, PartialEq)]
 pub struct SegmentedLayout {
     pub rects: Vec<Rect>,
+    pub cell_h: f32,
     pub measures: Vec<SegmentMeasure>,
     pub track: Rect,
     pub viewport: Rect,
@@ -147,9 +167,14 @@ pub struct SegmentedLayout {
     gap: f32,
     row_gap: f32,
     track_visible: bool,
+    floating: bool,
 }
 
 impl SegmentedLayout {
+    pub fn is_floating(&self) -> bool {
+        self.floating
+    }
+
     pub fn has_track(&self) -> bool {
         self.track_visible
     }
@@ -170,6 +195,19 @@ impl SegmentedLayout {
     }
 }
 
+pub fn floating_bar(t: &SegmentedTokens, container: Rect, bar: Rect) -> Rect {
+    let placed = flex(
+        container,
+        &FlexStyle::column()
+            .justify(Justify::End)
+            .align_items(Align::Center),
+        &[Item::auto(bar.w, bar.h)
+            .shrink(0.0)
+            .margin(Edges::all(t.float_inset))],
+    );
+    placed[0]
+}
+
 fn balanced_per_row(n: usize, per_row: usize) -> usize {
     let rows = n.div_ceil(per_row.max(1));
     n.div_ceil(rows.max(1))
@@ -182,6 +220,11 @@ pub fn layout_segments(
     cfg: &SegmentedConfig,
 ) -> SegmentedLayout {
     let n = measures.len();
+    let cell_h = if cfg.stacked {
+        t.height + t.mark_size + t.mark_gap
+    } else {
+        t.height
+    };
     let track_pad = if cfg.track { t.track_pad } else { 0.0 };
     let gap = cfg.gap.unwrap_or(t.gap).max(0.0);
     let row_gap = cfg.row_gap.unwrap_or(t.row_gap).max(0.0);
@@ -242,8 +285,8 @@ pub fn layout_segments(
     for i in 0..n {
         let row = row_of[i];
         let x = area.x + track_pad + cursor[row];
-        let y = area.y + track_pad + row as f32 * (t.height + row_gap);
-        rects.push(Rect::new(x, y, widths[i], t.height));
+        let y = area.y + track_pad + row as f32 * (cell_h + row_gap);
+        rects.push(Rect::new(x, y, widths[i], cell_h));
         cursor[row] += widths[i] + gap;
         used = used.max(cursor[row] - gap);
     }
@@ -252,7 +295,7 @@ pub fn layout_segments(
     } else {
         (used + track_pad * 2.0).min(area.w.max(0.0))
     };
-    let track_h = rows as f32 * t.height + (rows - 1) as f32 * row_gap + track_pad * 2.0;
+    let track_h = rows as f32 * cell_h + (rows - 1) as f32 * row_gap + track_pad * 2.0;
     let track = Rect::new(area.x, area.y, track_w, track_h);
     let viewport = Rect::new(
         track.x + track_pad,
@@ -262,6 +305,7 @@ pub fn layout_segments(
     );
     SegmentedLayout {
         rects,
+        cell_h,
         measures: measures.to_vec(),
         track,
         viewport,
@@ -270,6 +314,7 @@ pub fn layout_segments(
         gap,
         row_gap,
         track_visible: cfg.track,
+        floating: cfg.floating,
     }
 }
 
@@ -483,7 +528,17 @@ pub fn segmented_control(
     let th = &s.theme;
     let t = &th.segmented;
     if layout.has_track() {
-        let radius = corner(t.radius, t.height * 0.5) + t.track_pad;
+        let radius = corner(t.radius, layout.cell_h * 0.5) + t.track_pad;
+        if layout.is_floating() {
+            p.shadow(
+                layout.track,
+                radius,
+                t.float_shadow_blur,
+                th.card.shadow_color.alpha(t.float_shadow_alpha),
+                0.0,
+                t.float_shadow_dy,
+            );
+        }
         p.fill(layout.track, radius, s.ink(t.track_dark));
         p.ring(layout.track, radius, t.border, s.paper(t.track_ring_alpha));
     }
@@ -493,7 +548,7 @@ pub fn segmented_control(
         p.push_clip(layout.viewport);
         p.push_translate(-offset, 0.0);
     }
-    let cell_radius = corner(t.radius, t.height * 0.5);
+    let cell_radius = corner(t.radius, layout.cell_h * 0.5);
     let text_size = t.text_size;
     let count_size = text_size * t.count_scale;
     for (i, seg) in segments.iter().enumerate() {
@@ -530,7 +585,27 @@ pub fn segmented_control(
         };
         let inner = m.inner(t);
         let mut x = rect.x + ((rect.w - inner) * 0.5).max(0.0);
-        let ty = |size: f32| rect.y + (rect.h - size * th.type_scale.line_height) * 0.5;
+        let mut label_y = rect.y + (rect.h - text_size * th.type_scale.line_height) * 0.5;
+        if let (Some(mark), true) = (seg.mark, m.mark > 0.0) {
+            let stack_h = t.mark_size + t.mark_gap + text_size * th.type_scale.line_height;
+            let top = rect.y + (rect.h - stack_h) * 0.5;
+            let box_ = Rect::new(
+                rect.center().0 - t.mark_size * 0.5,
+                top,
+                t.mark_size,
+                t.mark_size,
+            );
+            icon(p, box_, mark, "", weight, label_c);
+            label_y = top + t.mark_size + t.mark_gap;
+            x = rect.center().0 - m.label * 0.5;
+        }
+        let ty = |size: f32| {
+            if size == text_size {
+                label_y
+            } else {
+                rect.y + (rect.h - size * th.type_scale.line_height) * 0.5
+            }
+        };
         if let Some(icon) = seg.icon {
             p.text(
                 x,

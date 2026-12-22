@@ -110,6 +110,18 @@ pub const COMPONENTS: &[Component] = &[
         ],
     ),
     c(
+        "header_bar",
+        "header_bar",
+        &[
+            (MinHit, "header_bar.height"),
+            (Pad, "header_bar.pad"),
+            (Gap, "header_bar.gap"),
+            (Text, "header_bar.title_size"),
+            (Text, "header_bar.title_alpha"),
+            (Paint, "header_bar.fill_alpha"),
+        ],
+    ),
+    c(
         "avatar",
         "avatar",
         &[
@@ -629,6 +641,11 @@ pub const COMPONENTS: &[Component] = &[
             (Focus, "segmented.focus_glow"),
             (Pressed, "segmented.selected_alpha"),
             (MinHit, "segmented.height"),
+            (Icon, "segmented.mark_size"),
+            (Gap, "segmented.mark_gap"),
+            (Pad, "segmented.float_inset"),
+            (Shadow, "segmented.float_shadow_blur"),
+            (Rest, "segmented.float_shadow_alpha"),
             (Radius, "frame.segmented.radius"),
         ],
     ),
