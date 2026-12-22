@@ -181,6 +181,9 @@ pub const COMPONENTS: &[Component] = &[
         "components",
         "tab_bar",
         &[
+            (Radius, "tab.radius"),
+            (Rest, "tab.selected_fill"),
+            (Gap, "tab.text_gap"),
             (Pad, "spacing.tab_pad"),
             (Gap, "spacing.tab_gap"),
             (MinHit, "spacing.tab_height"),

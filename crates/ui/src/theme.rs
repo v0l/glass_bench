@@ -1263,6 +1263,18 @@ pub struct TextTokens {
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TabTokens {
+    pub radius: f32,
+    pub selected_fill: f32,
+    pub selected_ink: f32,
+    pub rest_ink: f32,
+    pub measure_ink: f32,
+    pub text_gap: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ButtonTokens {
     pub radius: f32,
     pub accent_radius: Option<f32>,
@@ -1352,6 +1364,7 @@ pub struct Theme {
     pub settings: SettingsTokens,
     pub toast: ToastTokens,
     pub button: ButtonTokens,
+    pub tab: TabTokens,
     pub text: TextTokens,
     pub palette: Palette,
     pub frame: FrameStyle,
@@ -1672,6 +1685,14 @@ impl Theme {
                 radius: PILL,
                 pad: 32.0,
             },
+            tab: TabTokens {
+                radius: PILL,
+                selected_fill: 0.14,
+                selected_ink: 0.98,
+                rest_ink: 0.7,
+                measure_ink: 0.86,
+                text_gap: 4.0,
+            },
             button: ButtonTokens {
                 radius: PILL,
                 accent_radius: None,
@@ -1860,7 +1881,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 20] = [
+    pub const SECTIONS: [&'static str; 21] = [
         "glass",
         "focus",
         "card",
@@ -1876,6 +1897,7 @@ impl Theme {
         "settings",
         "toast",
         "button",
+        "tab",
         "text",
         "radii",
         "type_scale",
@@ -1900,6 +1922,7 @@ impl Theme {
             "settings" => &self.settings,
             "toast" => &self.toast,
             "button" => &self.button,
+            "tab" => &self.tab,
             "text" => &self.text,
             "radii" => &self.radii,
             "type_scale" => &self.type_scale,
@@ -1927,6 +1950,7 @@ impl Theme {
             "settings" => &mut self.settings,
             "toast" => &mut self.toast,
             "button" => &mut self.button,
+            "tab" => &mut self.tab,
             "text" => &mut self.text,
             "radii" => &mut self.radii,
             "type_scale" => &mut self.type_scale,

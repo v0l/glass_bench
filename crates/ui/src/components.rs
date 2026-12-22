@@ -139,10 +139,12 @@ pub fn tab_bar(
     let size = th.type_scale.tab;
     let pill_h = th.spacing.tab_height;
     let pad = th.spacing.tab_pad;
+    let radius = th.tab.radius.min(pill_h * 0.5);
+    let gap = th.tab.text_gap;
     let mut cx = x;
     let mut rects = Vec::new();
     for (i, name) in tabs.iter().enumerate() {
-        let style = TextStyle::new(size, th.type_scale.bold, s.txt(0.86));
+        let style = TextStyle::new(size, th.type_scale.bold, s.txt(th.tab.measure_ink));
         let tw = r.measure_text(name, &style).width;
         let w = tw + pad * 2.0;
         let rect = Rect::new(cx, y, w, pill_h);
@@ -155,12 +157,15 @@ pub fn tab_bar(
         if f > 0.02 && s.pointer {
             p.fill(
                 rect,
-                pill_h * 0.5,
-                s.paper(th.focus.pointer_rest_cap * f + 0.14 * (i == selected) as u8 as f32),
+                radius,
+                s.paper(
+                    th.focus.pointer_rest_cap * f
+                        + th.tab.selected_fill * (i == selected) as u8 as f32,
+                ),
             );
             p.ring(
                 rect,
-                pill_h * 0.5,
+                radius,
                 th.focus.pointer_ring_width,
                 s.paper(th.focus.pointer_ring_alpha * f),
             );
@@ -168,7 +173,7 @@ pub fn tab_bar(
                 rect.x + pad,
                 ty,
                 name,
-                TextStyle::new(size, th.type_scale.bold, s.txt(1.0)).width(tw + 4.0),
+                TextStyle::new(size, th.type_scale.bold, s.txt(1.0)).width(tw + gap),
             );
             cx += w + th.spacing.tab_gap;
             continue;
@@ -181,16 +186,16 @@ pub fn tab_bar(
             );
             p.glow(
                 rect,
-                pill_h * 0.5,
+                radius,
                 th.focus.tab_glow_blur,
                 s.paper(th.focus.glow_alpha * f),
             );
-            p.fill(rect, pill_h * 0.5, s.paper(th.focus.fill * f));
+            p.fill(rect, radius, s.paper(th.focus.fill * f));
             p.text(
                 rect.x + pad,
                 ty,
                 name,
-                TextStyle::new(size, th.type_scale.bold, s.ink(f)).width(tw + 4.0),
+                TextStyle::new(size, th.type_scale.bold, s.ink(f)).width(tw + gap),
             );
             p.pop_transform();
         }
@@ -198,9 +203,15 @@ pub fn tab_bar(
         if a > 0.02 {
             let sel = i == selected;
             if sel {
-                p.fill(rect, pill_h * 0.5, s.paper(0.14 * a));
+                p.fill(rect, radius, s.paper(th.tab.selected_fill * a));
             }
-            let c = s.paper((if sel { 0.98_f32 } else { 0.7 }) * a);
+            let c = s.paper(
+                (if sel {
+                    th.tab.selected_ink
+                } else {
+                    th.tab.rest_ink
+                }) * a,
+            );
             p.text(
                 rect.x + pad,
                 ty,
@@ -214,7 +225,7 @@ pub fn tab_bar(
                     },
                     c,
                 )
-                .width(tw + 4.0),
+                .width(tw + gap),
             );
         }
         cx += w + th.spacing.tab_gap;
@@ -431,12 +442,13 @@ pub fn pill(
         };
         p.ring(rect, h * 0.5, rw, ring);
     }
+    let inset = size * 0.55;
     let style = TextStyle::new(size, s.theme.type_scale.bold, ink).width(w);
     p.text(
-        x + size * 0.55,
+        x + inset,
         y + (h - size * s.theme.type_scale.line_height) * 0.5,
         text,
-        style.width(w - size * 0.55),
+        style.width(w - inset),
     );
     w
 }
