@@ -32,7 +32,7 @@ const BASELINE: &[(&str, usize)] = &[
     ("scene_parts.rs", 2),
     ("scroll_view.rs", 6),
     ("segmented.rs", 4),
-    ("settings_list.rs", 12),
+    ("settings_list.rs", 1),
     ("slider.rs", 3),
     ("toast.rs", 9),
     ("transport.rs", 21),
