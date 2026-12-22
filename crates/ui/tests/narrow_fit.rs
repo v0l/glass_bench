@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use glass_bench_core::Rect;
 use glass_bench_core::flow::{FlexStyle, Item as FlexItem, flex};
+use glass_bench_core::scale::MIN_TOUCH_DP;
 use glass_bench_render::{Gpu, Painter, Renderer};
 use glass_bench_ui::*;
 
@@ -82,8 +83,7 @@ fn every_floating_tab_lies_inside_the_bar_and_the_bar_inside_a_phone() {
         for (w, h) in WIDTHS {
             let container = Rect::new(0.0, 0.0, w, h);
             let area_w = w - t.float_inset * 2.0;
-            let most = ((area_w - t.track_pad * 2.0 + t.gap)
-                / (t.mark_size + t.track_pad * 2.0 + t.gap)) as usize;
+            let most = ((area_w - t.track_pad * 2.0 + t.gap) / (MIN_TOUCH_DP + t.gap)) as usize;
             for n in 1..=most {
                 for names in label_sets(n) {
                     for (overflow, count) in [
@@ -102,7 +102,7 @@ fn every_floating_tab_lies_inside_the_bar_and_the_bar_inside_a_phone() {
                         let m = measure_segments(&mut r, &s, &segs, &cfg);
                         let extra = m[0].inner(&t) - m[0].label.max(m[0].mark);
                         let share = (area_w - t.track_pad * 2.0 + t.gap) / n as f32 - t.gap;
-                        if count.is_some() && share < extra + t.mark_size + t.track_pad * 2.0 {
+                        if share < (extra + t.mark_size + t.track_pad * 2.0).max(MIN_TOUCH_DP) {
                             continue;
                         }
                         let area = Rect::new(0.0, 0.0, area_w, 0.0);
@@ -115,6 +115,7 @@ fn every_floating_tab_lies_inside_the_bar_and_the_bar_inside_a_phone() {
                         });
                         let ok = inside(at, container)
                             && !l.is_scrollable()
+                            && l.rects.iter().all(|c| c.w >= MIN_TOUCH_DP)
                             && labels.len() == n * (1 + usize::from(count.is_some()))
                             && labels
                                 .chunks(1 + usize::from(count.is_some()))
