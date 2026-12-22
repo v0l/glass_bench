@@ -455,10 +455,14 @@ fn layout_inner(
         let x = bounds.x + (bounds.w - w) * 0.5;
         let y = bounds.bottom() - pad * 2.0 - item_h - offset;
         let rect = Rect::new(x, y, w, item_h);
-        let action = v
-            .action
-            .as_ref()
-            .map(|_| Rect::new(rect.right() - aw - pad * theme.toast.action_pad_factor, y, aw + pad * theme.toast.action_pad_factor, item_h));
+        let action = v.action.as_ref().map(|_| {
+            Rect::new(
+                rect.right() - aw - pad * theme.toast.action_pad_factor,
+                y,
+                aw + pad * theme.toast.action_pad_factor,
+                item_h,
+            )
+        });
         items.push(ToastItem {
             id: v.id,
             rect,

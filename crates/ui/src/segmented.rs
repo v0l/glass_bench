@@ -520,7 +520,9 @@ pub fn segmented_control(
         let lit = if s.pointer { 0.0 } else { fx };
         let rest = t.label_alpha + (t.selected_label_alpha - t.label_alpha) * sel;
         let label_c = s.paper(rest).mix(th.ink, lit);
-        let count_c = s.paper(t.count_alpha).mix(th.ink.alpha(t.count_lit_alpha), lit);
+        let count_c = s
+            .paper(t.count_alpha)
+            .mix(th.ink.alpha(t.count_lit_alpha), lit);
         let weight = if sel > 0.5 {
             th.type_scale.bold
         } else {

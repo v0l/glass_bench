@@ -50,7 +50,11 @@ pub fn panel_frame_with(
 }
 
 pub fn scrim(p: &mut Painter, s: &Skin, area: Rect, amount: f32) {
-    p.fill(area, 0.0, s.ink(s.theme.panel.scrim_alpha * amount.clamp(0.0, 1.0)));
+    p.fill(
+        area,
+        0.0,
+        s.ink(s.theme.panel.scrim_alpha * amount.clamp(0.0, 1.0)),
+    );
 }
 
 pub fn panel(p: &mut Painter, s: &Skin, f: &PanelFrame, title: Option<&str>) {
@@ -102,7 +106,12 @@ pub fn dialog_layout(m: &mut dyn TextMeasure, s: &Skin, d: &Dialog, area: Rect) 
     let title_h = th.type_scale.title * th.panel.dialog_title_scale * th.type_scale.line_height;
     let height = title_h + body_h + btn_block + th.panel.dialog_chrome;
     let frame = panel_frame_with(&th.panel, area, width, height, title_h);
-    let body = Rect::new(frame.inner.x, frame.inner.y + th.panel.dialog_body_dy, frame.inner.w, body_h);
+    let body = Rect::new(
+        frame.inner.x,
+        frame.inner.y + th.panel.dialog_body_dy,
+        frame.inner.w,
+        body_h,
+    );
     let mut buttons = Vec::new();
     if stacked {
         let mut y = body.bottom() + th.panel.dialog_stack_gap;
@@ -140,7 +149,12 @@ pub fn dialog(p: &mut Painter, s: &Skin, d: &Dialog, l: &DialogLayout, focus: f3
         l.body.x,
         l.body.y,
         &d.body,
-        TextStyle::new(th.type_scale.hint, th.type_scale.regular, s.paper(th.panel.body_alpha)).width(l.body.w),
+        TextStyle::new(
+            th.type_scale.hint,
+            th.type_scale.regular,
+            s.paper(th.panel.body_alpha),
+        )
+        .width(l.body.w),
     );
     for (i, r) in l.buttons.iter().enumerate() {
         let f = if i == d.focus() { focus } else { 0.0 };
@@ -153,7 +167,9 @@ pub fn dialog(p: &mut Painter, s: &Skin, d: &Dialog, l: &DialogLayout, focus: f3
             th.panel.button_fill,
             th.focus.button_glow_blur * th.panel.button_glow_share,
         );
-        let ink = s.paper(th.panel.button_label_alpha).mix(th.ink, if s.pointer { 0.0 } else { f });
+        let ink = s
+            .paper(th.panel.button_label_alpha)
+            .mix(th.ink, if s.pointer { 0.0 } else { f });
         let size = th.type_scale.button;
         p.text(
             r.x,

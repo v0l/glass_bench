@@ -395,9 +395,13 @@ impl SettingsView {
                 area.x,
                 area.y + (frame.row_h - size * th.type_scale.line_height) * 0.5,
                 &self.title(),
-                TextStyle::new(size * th.settings.title_grow, th.type_scale.bold, s.paper(th.settings.title_alpha))
-                    .width(area.w)
-                    .lines(1),
+                TextStyle::new(
+                    size * th.settings.title_grow,
+                    th.type_scale.bold,
+                    s.paper(th.settings.title_alpha),
+                )
+                .width(area.w)
+                .lines(1),
             );
         }
         let content = entries.len() as f32 * pitch;
