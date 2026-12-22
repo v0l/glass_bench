@@ -223,6 +223,11 @@ pub const COMPONENTS: &[Component] = &[
     c("components", "backdrop_gradient", &[]),
     c(
         "components",
+        "wash",
+        &[(Paint, "panel.wash_alpha"), (Paint, "card.wash_alpha")],
+    ),
+    c(
+        "components",
         "tab_bar",
         &[
             (Radius, "tab.radius"),
