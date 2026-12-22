@@ -9,7 +9,6 @@ const MATHS: [(&str, &str); 4] = [
 ];
 
 const BASELINE: &[(&str, usize)] = &[
-    ("back_pill.rs", 10),
     ("card.rs", 10),
     ("chart.rs", 11),
     ("components.rs", 46),
@@ -22,7 +21,6 @@ const BASELINE: &[(&str, usize)] = &[
     ("icons.rs", 70),
     ("image_card.rs", 1),
     ("input.rs", 4),
-    ("key_hints.rs", 15),
     ("keyboard.rs", 7),
     ("levels.rs", 3),
     ("list.rs", 4),
@@ -30,10 +28,9 @@ const BASELINE: &[(&str, usize)] = &[
     ("look.rs", 17),
     ("room_tile.rs", 3),
     ("scene_parts.rs", 2),
-    ("scroll_view.rs", 6),
+    ("scroll_view.rs", 4),
     ("segmented.rs", 4),
     ("settings_list.rs", 1),
-    ("slider.rs", 3),
     ("toast.rs", 9),
     ("transport.rs", 21),
 ];

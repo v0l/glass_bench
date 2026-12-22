@@ -31,7 +31,7 @@ pub fn back_pill_layout(
     let h = min.max(size * th.type_scale.line_height + th.spacing.button_pad * 0.5);
     let tw = m.width(BACK_LABEL, size, th.type_scale.bold);
     let chevron = size;
-    let pad = th.spacing.button_pad * 0.6;
+    let pad = th.spacing.button_pad * th.back_pill.pad_ratio;
     let w = (pad * 2.0 + chevron + tw).max(min);
     let rect = Rect::new(x, y, w, h);
     BackPillLayout {
@@ -45,25 +45,44 @@ pub fn back_pill_layout(
 
 pub fn back_pill(p: &mut Painter, s: &Skin, l: &BackPillLayout, focus: f32) {
     let th = &s.theme;
+    let b = &th.back_pill;
     let f = focus.clamp(0.0, 1.0);
     let r = l.visual.h * 0.5;
-    p.fill(l.visual, r, s.ink(0.55));
-    pill_focus(p, s, l.visual, r, f, 0.12, th.focus.tab_glow_blur * 0.5);
+    p.fill(l.visual, r, s.ink(b.fill_alpha));
+    pill_focus(
+        p,
+        s,
+        l.visual,
+        r,
+        f,
+        b.focus_fill,
+        th.focus.tab_glow_blur * b.glow_ratio,
+    );
     p.ring(
         l.visual,
         r,
         th.glass.ring_width,
         s.paper(th.glass.ring_alpha),
     );
-    let ink = s.paper(0.95).mix(th.ink, if s.pointer { 0.0 } else { f });
+    let ink = s
+        .paper(b.ink_alpha)
+        .mix(th.ink, if s.pointer { 0.0 } else { f });
     let mid = l.visual.y + l.visual.h * 0.5;
-    let c = l.size * 0.28;
-    let x0 = l.visual.x + (l.text_x - l.visual.x) * 0.55;
-    let t = l.size * 0.12;
-    p.fill(Rect::new(x0 - c, mid - t * 0.5, c * 1.6, t), t * 0.5, ink);
-    p.fill(Rect::new(x0 - c, mid - c * 0.9, t, c * 1.2), t * 0.5, ink);
+    let c = l.size * b.chevron_arm;
+    let x0 = l.visual.x + (l.text_x - l.visual.x) * b.chevron_x;
+    let t = l.size * b.chevron_stroke;
     p.fill(
-        Rect::new(x0 - c, mid - c * 0.3 + c * 0.5, t, c * 1.2),
+        Rect::new(x0 - c, mid - t * 0.5, c * b.chevron_len, t),
+        t * 0.5,
+        ink,
+    );
+    p.fill(
+        Rect::new(x0 - c, mid - c * b.arm_rise, t, c * b.arm_h),
+        t * 0.5,
+        ink,
+    );
+    p.fill(
+        Rect::new(x0 - c, mid - c * b.arm_drop + c * 0.5, t, c * b.arm_h),
         t * 0.5,
         ink,
     );

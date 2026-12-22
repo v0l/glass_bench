@@ -1155,6 +1155,10 @@ pub struct SliderTokens {
     pub disabled_alpha: f32,
     pub glyph_len: f32,
     pub glyph_w: f32,
+    pub focus_epsilon: f32,
+    pub label_alpha: f32,
+    pub ink_alpha: f32,
+    pub thumb_shadow_dy: f32,
 }
 }
 
@@ -1343,6 +1347,55 @@ pub struct TabTokens {
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollViewTokens {
+    pub fade: f32,
+    pub edge_alpha: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BackPillTokens {
+    pub pad_ratio: f32,
+    pub fill_alpha: f32,
+    pub focus_fill: f32,
+    pub glow_ratio: f32,
+    pub ink_alpha: f32,
+    pub chevron_arm: f32,
+    pub chevron_x: f32,
+    pub chevron_stroke: f32,
+    pub chevron_len: f32,
+    pub arm_rise: f32,
+    pub arm_h: f32,
+    pub arm_drop: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct KeyHintTokens {
+    pub cap_size: f32,
+    pub label_size: f32,
+    pub cap_pad: f32,
+    pub cap_gap: f32,
+    pub cell_gap: f32,
+    pub cap_h: f32,
+    pub bar_h: f32,
+    pub bar_pad: f32,
+    pub room_margin: f32,
+    pub cap_radius: f32,
+    pub cap_alpha: f32,
+    pub cap_dy: f32,
+    pub cap_text_dy: f32,
+    pub label_dy: f32,
+    pub label_slack: f32,
+    pub label_alpha: f32,
+    pub bar_dark: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChipTokens {
     pub shape: ChipShape,
     pub radius: f32,
@@ -1472,6 +1525,9 @@ pub struct Theme {
     pub button: ButtonTokens,
     pub tab: TabTokens,
     pub chip: ChipTokens,
+    pub key_hints: KeyHintTokens,
+    pub back_pill: BackPillTokens,
+    pub scroll_view: ScrollViewTokens,
     pub badge: BadgeTokens,
     pub icons: IconTokens,
     pub text: TextTokens,
@@ -1746,6 +1802,10 @@ impl Theme {
                 disabled_alpha: 0.35,
                 glyph_len: 18.0,
                 glyph_w: 3.0,
+                focus_epsilon: 0.02,
+                label_alpha: 0.9,
+                ink_alpha: 0.95,
+                thumb_shadow_dy: 2.0,
             },
             text_input: TextInputTokens {
                 min_height: 48.0,
@@ -1916,6 +1976,43 @@ impl Theme {
                 inset_ratio: 0.55,
             },
             icons: IconTokens { stroke: 2.5 },
+            key_hints: KeyHintTokens {
+                cap_size: 24.0,
+                label_size: 26.0,
+                cap_pad: 28.0,
+                cap_gap: 12.0,
+                cell_gap: 36.0,
+                cap_h: 42.0,
+                bar_h: 68.0,
+                bar_pad: 24.0,
+                room_margin: 80.0,
+                cap_radius: 12.0,
+                cap_alpha: 0.92,
+                cap_dy: 13.0,
+                cap_text_dy: 6.0,
+                label_dy: 18.0,
+                label_slack: 4.0,
+                label_alpha: 0.9,
+                bar_dark: 0.5,
+            },
+            scroll_view: ScrollViewTokens {
+                fade: 28.0,
+                edge_alpha: 0.55,
+            },
+            back_pill: BackPillTokens {
+                pad_ratio: 0.6,
+                fill_alpha: 0.55,
+                focus_fill: 0.12,
+                glow_ratio: 0.5,
+                ink_alpha: 0.95,
+                chevron_arm: 0.28,
+                chevron_x: 0.55,
+                chevron_stroke: 0.12,
+                chevron_len: 1.6,
+                arm_rise: 0.9,
+                arm_h: 1.2,
+                arm_drop: 0.3,
+            },
             button: ButtonTokens {
                 radius: PILL,
                 accent_radius: None,
@@ -2104,7 +2201,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 24] = [
+    pub const SECTIONS: [&'static str; 27] = [
         "glass",
         "focus",
         "card",
@@ -2122,6 +2219,9 @@ impl Theme {
         "button",
         "tab",
         "chip",
+        "key_hints",
+        "back_pill",
+        "scroll_view",
         "badge",
         "icons",
         "text",
@@ -2150,6 +2250,9 @@ impl Theme {
             "button" => &self.button,
             "tab" => &self.tab,
             "chip" => &self.chip,
+            "key_hints" => &self.key_hints,
+            "back_pill" => &self.back_pill,
+            "scroll_view" => &self.scroll_view,
             "badge" => &self.badge,
             "icons" => &self.icons,
             "text" => &self.text,
@@ -2181,6 +2284,9 @@ impl Theme {
             "button" => &mut self.button,
             "tab" => &mut self.tab,
             "chip" => &mut self.chip,
+            "key_hints" => &mut self.key_hints,
+            "back_pill" => &mut self.back_pill,
+            "scroll_view" => &mut self.scroll_view,
             "badge" => &mut self.badge,
             "icons" => &mut self.icons,
             "text" => &mut self.text,

@@ -38,7 +38,7 @@ stroke = 4.0
 pad = [10.0]
 "##;
 
-const STRUCTS: [(&str, &str); 24] = [
+const STRUCTS: [(&str, &str); 27] = [
     ("glass", "GlassTokens"),
     ("focus", "FocusTokens"),
     ("card", "CardTokens"),
@@ -56,6 +56,9 @@ const STRUCTS: [(&str, &str); 24] = [
     ("button", "ButtonTokens"),
     ("tab", "TabTokens"),
     ("chip", "ChipTokens"),
+    ("key_hints", "KeyHintTokens"),
+    ("back_pill", "BackPillTokens"),
+    ("scroll_view", "ScrollViewTokens"),
     ("badge", "BadgeTokens"),
     ("icons", "IconTokens"),
     ("text", "TextTokens"),

@@ -531,7 +531,7 @@ pub fn slider(
         p.fill(filled, track_r, s.paper(t.fill_alpha));
     }
     let thumb = layout.thumb_rect(frac);
-    if f > 0.02 {
+    if f > t.focus_epsilon {
         if !s.pointer {
             p.glow(thumb, thumb.w * 0.5, t.glow_blur, s.paper(t.glow_alpha * f));
         }
@@ -548,7 +548,7 @@ pub fn slider(
         t.thumb_shadow_blur,
         s.theme.ink.alpha(t.thumb_shadow_alpha),
         0.0,
-        2.0,
+        t.thumb_shadow_dy,
     );
     p.fill(thumb, thumb.w * 0.5, s.paper(t.thumb_alpha));
     let size = t.label_size;
@@ -556,7 +556,7 @@ pub fn slider(
         layout.label.x,
         layout.label.y + (layout.label.h - size * s.theme.type_scale.line_height) * 0.5,
         label,
-        TextStyle::new(size, s.theme.type_scale.medium, s.txt(0.9))
+        TextStyle::new(size, s.theme.type_scale.medium, s.txt(t.label_alpha))
             .width(layout.label.w)
             .lines(1)
             .align(TextAlign::Right),
@@ -576,7 +576,9 @@ pub fn stepper(
     let f = focus.clamp(0.0, 1.0);
     let b = layout.bounds;
     pill_ring(p, s, b, f);
-    let ink = s.paper(0.95).mix(th.ink, if s.pointer { 0.0 } else { f });
+    let ink = s
+        .paper(t.ink_alpha)
+        .mix(th.ink, if s.pointer { 0.0 } else { f });
     for (rect, dir) in [(layout.minus, -1), (layout.plus, 1)] {
         let pressed = state.held_direction() == Some(dir);
         let at_end = if dir < 0 {

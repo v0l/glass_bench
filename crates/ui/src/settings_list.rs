@@ -414,7 +414,7 @@ impl SettingsView {
             s,
             rows_area,
             &off_scroll,
-            ScrollViewStyle::default(),
+            ScrollViewStyle::themed(&s.theme),
             |p, content_rect| {
                 for (i, e) in entries.iter().enumerate() {
                     let r = Rect::new(

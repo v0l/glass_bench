@@ -99,7 +99,16 @@ const fn c(
 }
 
 pub const COMPONENTS: &[Component] = &[
-    c("back_pill", "back_pill", &[(Focus, "focus.fill")]),
+    c(
+        "back_pill",
+        "back_pill",
+        &[
+            (Focus, "focus.fill"),
+            (Pad, "back_pill.pad_ratio"),
+            (Rest, "back_pill.fill_alpha"),
+            (Paint, "back_pill.ink_alpha"),
+        ],
+    ),
     c(
         "badge",
         "badge",
@@ -408,7 +417,18 @@ pub const COMPONENTS: &[Component] = &[
         "keyboard_fitted",
         &[(Text, "type_scale.medium"), (Pad, "spacing.control_inset")],
     ),
-    c("key_hints", "hint_bar", &[(Text, "type_scale.hint")]),
+    c(
+        "key_hints",
+        "hint_bar",
+        &[
+            (Text, "key_hints.label_size"),
+            (Pad, "key_hints.bar_pad"),
+            (Gap, "key_hints.cap_gap"),
+            (Radius, "key_hints.cap_radius"),
+            (Rest, "key_hints.cap_alpha"),
+            (Text, "type_scale.hint"),
+        ],
+    ),
     c("levels", "signal_bars", &[]),
     c("levels", "bar_columns", &[]),
     c(
@@ -539,6 +559,8 @@ pub const COMPONENTS: &[Component] = &[
             (Paint, "slider.fill_alpha"),
             (Shadow, "slider.thumb_shadow_blur"),
             (Rest, "slider.track_alpha"),
+            (Paint, "slider.ink_alpha"),
+            (Text, "slider.label_alpha"),
             (Focus, "slider.glow_alpha"),
             (Pressed, "slider.pressed_alpha"),
             (Disabled, "slider.disabled_alpha"),
