@@ -1305,6 +1305,10 @@ pub struct TextInputTokens {
     pub underline_height: f32,
     pub rest_alpha: f32,
     pub glow_blur: f32,
+    pub selection_radius: f32,
+    pub text_alpha: f32,
+    pub slice_slack: f32,
+    pub caret_min_fade: f32,
 }
 }
 
@@ -1565,6 +1569,10 @@ impl Theme {
                 underline_height: 2.0,
                 rest_alpha: 0.1,
                 glow_blur: 24.0,
+                selection_radius: 3.0,
+                text_alpha: 0.95,
+                slice_slack: 4.0,
+                caret_min_fade: 0.6,
             },
             chart: ChartTokens {
                 axis_scale: 0.8,
