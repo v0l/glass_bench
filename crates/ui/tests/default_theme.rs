@@ -16,8 +16,10 @@ fn flat() -> FrameStyle {
 }
 
 #[test]
+#[cfg(feature = "toml")]
 fn shipped_themes_already_match_their_resolved_frames() {
-    for t in [Theme::cinema(), Theme::daylight(), Theme::zap_stream()] {
+    let warm = Theme::from_toml(Theme::cinema(), include_str!("themes/warm.toml")).unwrap();
+    for t in [Theme::cinema(), Theme::daylight(), warm] {
         assert_eq!(t.resolve(), t, "{}", t.name);
     }
 }

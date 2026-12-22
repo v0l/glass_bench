@@ -73,7 +73,7 @@ fn toml_and_the_line_format_describe_the_same_stack() {
 fn bad_toml_names_the_surface_and_state() {
     let err = Look::from_toml(Look::cinema(), "[nope.rest]\nfx = []\n").unwrap_err();
     assert!(err.contains("nope"), "{err}");
-    let err = Look::from_toml(Look::cinema(), "[panel.rest]\nfx = [\"zap 1\"]\n").unwrap_err();
+    let err = Look::from_toml(Look::cinema(), "[panel.rest]\nfx = [\"bogus 1\"]\n").unwrap_err();
     assert!(err.contains("panel.rest"), "{err}");
     let err = Look::from_toml(Look::cinema(), "[panel.sleeping]\nfx = []\n").unwrap_err();
     assert!(err.contains("sleeping"), "{err}");

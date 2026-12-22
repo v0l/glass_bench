@@ -1714,66 +1714,6 @@ impl Theme {
         t
     }
 
-    pub fn zap_stream() -> Theme {
-        let mut t = Theme::cinema();
-        t.name = "zap_stream";
-        t.paper = Color::new(0.949, 0.933, 0.910, 1.0);
-        t.ink = Color::new(0.051, 0.047, 0.059, 1.0);
-        t.accent = Color::new(1.0, 0.690, 0.0, 1.0);
-        t.glass.tint = 0.04;
-        t.glass.ring_alpha = 0.12;
-        t.radii.panel = 16.0;
-        t.radii.card = 12.0;
-        t.radii.skeleton = 12.0;
-        t.type_scale.bold = 600;
-        t.type_scale.tab = 14.0;
-        t.type_scale.button = 14.0;
-        t.type_scale.title = 18.0;
-        t.type_scale.hint = 14.0;
-        t.type_scale.caption = 12.0;
-        t.type_scale.display = 34.0;
-        t.spacing.tab_height = 44.0;
-        t.spacing.tab_pad = 24.0;
-        t.spacing.tab_gap = 8.0;
-        t.spacing.button_height = 44.0;
-        t.spacing.button_pad = 16.0;
-        t.spacing.pill_gap = 8.0;
-        t.spacing.message_gap = 8.0;
-        t.spacing.toast_max_w = 360.0;
-        t.card.rest_shadow_alpha = 0.0;
-        t.card.focus_shadow_alpha = 0.0;
-        t.text_input.radius = 12.0;
-        t.text_input.min_height = 44.0;
-        t.text_input.pad = 12.0;
-        t.segmented.height = 44.0;
-        t.segmented.pad = 12.0;
-        t.segmented.gap = 4.0;
-        t.frames.panel.radius = Some(16.0);
-        t.frames.panel.pad = Some(Insets::all(12.0));
-        t.frames.panel.gap = Some(12.0);
-        t.frames.panel.min_height = Some(44.0);
-        t.frames.card.radius = Some(12.0);
-        t.frames.card.pad = Some(Insets::all(8.0));
-        t.frames.card.gap = Some(6.0);
-        t.frames.card.border = Some(1.0);
-        t.frames.skeleton.radius = Some(12.0);
-        t.frames.text_input.radius = Some(12.0);
-        t.frames.text_input.pad = Some(Insets::symmetric(12.0, 10.0));
-        t.frames.text_input.min_height = Some(44.0);
-        t.frames.segmented.pad = Some(Insets::all(12.0));
-        t.frames.segmented.min_height = Some(44.0);
-        t.frames.toast.pad = Some(Insets::all(16.0));
-        t.card.edge_ring_width = 1.0;
-        t.card.chip_inset = 8.0;
-        t.card.pill_inset = 8.0;
-        t.card.pill_gap = 6.0;
-        t.panel.pad_min = 12.0;
-        t.panel.min_h = 44.0;
-        t.panel.gap = 12.0;
-        t.toast.pad = 16.0;
-        t
-    }
-
     pub fn with_frame(mut self, frame: FrameStyle) -> Theme {
         self.frame = frame;
         self.frames = FrameOverrides::NONE;
