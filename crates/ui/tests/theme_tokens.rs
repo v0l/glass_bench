@@ -35,7 +35,7 @@ target_ticks = 7
 pad = [10.0]
 "##;
 
-const STRUCTS: [(&str, &str); 18] = [
+const STRUCTS: [(&str, &str); 19] = [
     ("glass", "GlassTokens"),
     ("focus", "FocusTokens"),
     ("card", "CardTokens"),
@@ -46,6 +46,7 @@ const STRUCTS: [(&str, &str); 18] = [
     ("text_input", "TextInputTokens"),
     ("chart", "ChartTokens"),
     ("plan", "PlanTokens"),
+    ("image_card", "ImageCardTokens"),
     ("panel", "PanelTokens"),
     ("settings", "SettingsTokens"),
     ("toast", "ToastTokens"),
@@ -56,11 +57,12 @@ const STRUCTS: [(&str, &str); 18] = [
     ("motion", "MotionPreset"),
 ];
 
-const OTHER_FIELDS: [&str; 9] = [
+const OTHER_FIELDS: [&str; 10] = [
     "name",
     "paper",
     "ink",
     "accent",
+    "on_accent",
     "palette",
     "frame",
     "frames",

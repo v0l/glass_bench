@@ -20,6 +20,23 @@ pub trait TokenSection {
 trait TomlToken: Sized {
     fn from_toml(v: &toml::Value, at: &str) -> Result<Self, String>;
     fn to_toml(&self) -> toml::Value;
+    fn to_toml_entry(&self) -> Option<toml::Value> {
+        Some(self.to_toml())
+    }
+}
+
+#[cfg(feature = "toml")]
+impl<T: TomlToken> TomlToken for Option<T> {
+    fn from_toml(v: &toml::Value, at: &str) -> Result<Option<T>, String> {
+        T::from_toml(v, at).map(Some)
+    }
+    fn to_toml(&self) -> toml::Value {
+        self.as_ref()
+            .map_or_else(|| toml::Value::Table(toml::Table::new()), T::to_toml)
+    }
+    fn to_toml_entry(&self) -> Option<toml::Value> {
+        self.as_ref().map(T::to_toml)
+    }
 }
 
 #[cfg(feature = "toml")]
@@ -125,7 +142,7 @@ macro_rules! token_struct {
             #[cfg(feature = "toml")]
             fn to_toml(&self) -> toml::Table {
                 let mut t = toml::Table::new();
-                $(t.insert(stringify!($f).to_string(), <$t as TomlToken>::to_toml(&self.$f));)*
+                $(if let Some(v) = <$t as TomlToken>::to_toml_entry(&self.$f) { t.insert(stringify!($f).to_string(), v); })*
                 t
             }
         }
@@ -1140,7 +1157,9 @@ pub struct ImageCardTokens {
     pub scrim_extra: f32,
     pub placeholder_mix: f32,
 }
+}
 
+token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlanTokens {
     pub radius: f32,
@@ -1794,7 +1813,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 18] = [
+    pub const SECTIONS: [&'static str; 19] = [
         "glass",
         "focus",
         "card",
@@ -1805,6 +1824,7 @@ impl Theme {
         "text_input",
         "chart",
         "plan",
+        "image_card",
         "panel",
         "settings",
         "toast",
@@ -1827,6 +1847,7 @@ impl Theme {
             "text_input" => &self.text_input,
             "chart" => &self.chart,
             "plan" => &self.plan,
+            "image_card" => &self.image_card,
             "panel" => &self.panel,
             "settings" => &self.settings,
             "toast" => &self.toast,
@@ -1852,6 +1873,7 @@ impl Theme {
             "text_input" => &mut self.text_input,
             "chart" => &mut self.chart,
             "plan" => &mut self.plan,
+            "image_card" => &mut self.image_card,
             "panel" => &mut self.panel,
             "settings" => &mut self.settings,
             "toast" => &mut self.toast,
@@ -1906,6 +1928,7 @@ impl Theme {
         colors.insert("paper".into(), color_to_toml(&self.paper));
         colors.insert("ink".into(), color_to_toml(&self.ink));
         colors.insert("accent".into(), color_to_toml(&self.accent));
+        colors.insert("on_accent".into(), color_to_toml(&self.on_accent));
         doc.insert("colors".into(), colors.into());
         let mut palette = toml::Table::new();
         for name in self.palette.names() {
