@@ -1155,6 +1155,10 @@ pub struct SliderTokens {
     pub disabled_alpha: f32,
     pub glyph_len: f32,
     pub glyph_w: f32,
+    pub focus_epsilon: f32,
+    pub label_alpha: f32,
+    pub ink_alpha: f32,
+    pub thumb_shadow_dy: f32,
 }
 }
 
@@ -1717,6 +1721,10 @@ impl Theme {
                 disabled_alpha: 0.35,
                 glyph_len: 18.0,
                 glyph_w: 3.0,
+                focus_epsilon: 0.02,
+                label_alpha: 0.9,
+                ink_alpha: 0.95,
+                thumb_shadow_dy: 2.0,
             },
             text_input: TextInputTokens {
                 min_height: 48.0,

@@ -532,6 +532,8 @@ pub const COMPONENTS: &[Component] = &[
             (Paint, "slider.fill_alpha"),
             (Shadow, "slider.thumb_shadow_blur"),
             (Rest, "slider.track_alpha"),
+            (Paint, "slider.ink_alpha"),
+            (Text, "slider.label_alpha"),
             (Focus, "slider.glow_alpha"),
             (Pressed, "slider.pressed_alpha"),
             (Disabled, "slider.disabled_alpha"),
