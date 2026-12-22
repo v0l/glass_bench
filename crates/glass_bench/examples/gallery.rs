@@ -592,12 +592,12 @@ fn main() {
     }
     let out = PathBuf::from(args.first().cloned().unwrap_or("out/gallery".into()));
     let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
-    let warm = Theme::from_toml(
+    let scaled = Theme::from_toml(
         Theme::cinema(),
-        include_str!("../../ui/tests/themes/warm.toml"),
+        include_str!("../../ui/tests/themes/scaled.toml"),
     )
     .unwrap();
-    for theme in [Theme::cinema(), Theme::daylight(), warm] {
+    for theme in [Theme::cinema(), Theme::daylight(), scaled] {
         let p = gallery(&mut r, &Skin::new(theme), 960.0, 540.0);
         r.render(&p).unwrap();
         let (w, h, rgba) = r.read_rgba().unwrap();

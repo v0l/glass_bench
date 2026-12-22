@@ -29,22 +29,22 @@ The app owns its theme and its marks. A theme is a TOML text loaded over a base:
 
 ```toml
 [colors]
-paper = "#f2eee8"
-ink = "#0d0c0f"
-accent = "#3366cc"
+paper = "#dcebf5"
+ink = "#1b1230"
+accent = "#2bb673"
 
 [tokens]
-name = "warm"
-
-[tokens.radii]
-panel = 16.0
+name = "scaled"
 
 [tokens.type_scale]
-bold = 600
+title = 42.5
+
+[panel.frame]
+radius = 88.0
 
 [card.frame]
-radius = 12.0
-pad = 8.0
+radius = 40.0
+pad = 10.0
 ```
 
 ```rust

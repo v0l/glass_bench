@@ -4,9 +4,9 @@ use glass_bench_ui::theme::Theme;
 
 const GENERIC: &str = r##"
 [colors]
-paper = "#f2eee8"
+paper = "#dcebf5"
 ink = [0.05, 0.05, 0.06]
-accent = "#3366cc"
+accent = "#2bb673"
 
 [tokens]
 name = "fixture"
@@ -88,7 +88,7 @@ fn a_toml_theme_sets_tokens_in_every_section() {
     assert_eq!(t.type_scale.bold, 700);
     assert_eq!(t.spacing.button_height, 48.0);
     assert_eq!(t.chart.target_ticks, 7);
-    assert!((t.accent.b - 0.8).abs() < 0.01);
+    assert!((t.accent.b - 0.451).abs() < 0.01);
     assert_eq!(t.segmented.pad, 10.0);
 }
 

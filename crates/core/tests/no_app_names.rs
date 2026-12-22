@@ -147,6 +147,35 @@ fn every_allowance_has_a_reason() {
     }
 }
 
+const REMOVED_APP_THEME_HEX: [&str; 3] = ["f2eee8", "0d0c0f", "ffb000"];
+
+const REMOVED_APP_THEME_NUMBERS: [&str; 10] = [
+    "0.949", "0.933", "0.910", "0.051", "0.047", "0.059", "0.690", "= 16.0", "= 600", "= 18.0",
+];
+
+#[test]
+fn no_theme_fixture_copies_the_removed_app_theme_values() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/tests/themes");
+    let mut hits = Vec::new();
+    for e in std::fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        let text = std::fs::read_to_string(&p).unwrap().to_lowercase();
+        for n in REMOVED_APP_THEME_HEX
+            .iter()
+            .chain(&REMOVED_APP_THEME_NUMBERS)
+        {
+            if text.contains(n) {
+                hits.push(format!("{}: {n}", p.display()));
+            }
+        }
+    }
+    assert!(
+        hits.is_empty(),
+        "removed app theme values: {}",
+        hits.join(", ")
+    );
+}
+
 #[test]
 fn the_scan_finds_a_planted_name() {
     let mut out = Vec::new();

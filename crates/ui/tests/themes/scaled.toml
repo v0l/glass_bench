@@ -1,0 +1,32 @@
+[colors]
+paper = "#dcebf5"
+ink = "#1b1230"
+accent = "#2bb673"
+
+[tokens]
+name = "scaled"
+
+[tokens.type_scale]
+tab = 37.5
+button = 40.0
+title = 42.5
+hint = 35.0
+caption = 25.0
+display = 65.0
+
+[tokens.spacing]
+tab_height = 100.0
+tab_pad = 40.0
+tab_gap = 15.0
+button_height = 110.0
+button_pad = 60.0
+pill_gap = 15.0
+
+[panel.frame]
+radius = 88.0
+
+[card.frame]
+radius = 40.0
+
+[skeleton.frame]
+radius = 40.0
