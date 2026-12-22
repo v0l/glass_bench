@@ -1,4 +1,5 @@
 use alloc::vec::Vec;
+use glass_bench_core::prelude::F32Math;
 use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{Painter, Path, Polyline, TextAlign, TextStyle};
 
@@ -291,7 +292,7 @@ pub fn icon(p: &mut Painter, rect: Rect, which: Icon, text: &str, weight: u16, c
             let slices = 12usize;
             for i in 0..slices {
                 let t = (i as f32 + 0.5) / slices as f32;
-                let half = (t * 2.0).fract();
+                let half = F32Math::fract(t * 2.0);
                 let (x0, w) = (cx + 2.0 - 12.0 * half, 10.0);
                 let y = cy - 20.0 + t * 40.0;
                 p.fill(Rect::new(x0, y, w, 40.0 / slices as f32 + 0.6), 0.0, color);
