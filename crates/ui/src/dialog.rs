@@ -60,6 +60,15 @@ pub fn scrim(p: &mut Painter, s: &Skin, area: Rect, amount: f32) {
 pub fn panel(p: &mut Painter, s: &Skin, f: &PanelFrame, title: Option<&str>) {
     let th = &s.theme;
     glass(p, s, f.outer, th.radii.panel, th.panel.glass_alpha);
+    crate::components::wash(
+        p,
+        f.outer,
+        th.radii.panel,
+        th.panel.wash_from,
+        th.panel.wash_to,
+        th.panel.wash_angle,
+        th.panel.wash_alpha,
+    );
     if let Some(t) = title {
         let size = th.type_scale.title * th.panel.dialog_title_scale;
         p.text(

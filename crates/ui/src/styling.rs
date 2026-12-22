@@ -148,6 +148,7 @@ pub const COMPONENTS: &[Component] = &[
             (Rest, "card.rest_shadow_alpha"),
             (Focus, "card.focus_shadow_alpha"),
             (Hover, "card.pointer_ring_alpha"),
+            (Paint, "card.wash_alpha"),
         ],
     ),
     c(
@@ -328,6 +329,7 @@ pub const COMPONENTS: &[Component] = &[
             (Gap, "panel.gap"),
             (Radius, "radii.panel"),
             (Radius, "frame.panel.radius"),
+            (Paint, "panel.wash_alpha"),
         ],
     ),
     c(

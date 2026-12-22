@@ -109,6 +109,15 @@ pub fn card(
         );
     }
     p.gradient(rect, radius, art.from, art.to, c.art_angle);
+    crate::components::wash(
+        p,
+        rect,
+        radius,
+        c.wash_from,
+        c.wash_to,
+        c.wash_angle,
+        c.wash_alpha,
+    );
     let initial: String = art
         .title
         .chars()

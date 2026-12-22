@@ -36,6 +36,27 @@ pub fn glass(p: &mut Painter, s: &Skin, rect: Rect, radius: f32, dark: f32) {
     );
 }
 
+pub fn wash(
+    p: &mut Painter,
+    rect: Rect,
+    radius: f32,
+    from: Color,
+    to: Color,
+    angle_deg: f32,
+    alpha: f32,
+) {
+    if alpha <= 0.0 {
+        return;
+    }
+    p.gradient(
+        rect,
+        radius,
+        from.alpha(from.a * alpha),
+        to.alpha(to.a * alpha),
+        angle_deg,
+    );
+}
+
 pub fn panel_colors(s: &Skin) -> (Color, Color) {
     if s.theme.high_contrast {
         (s.ink(0.96), s.paper(0.95))

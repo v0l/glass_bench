@@ -1018,6 +1018,10 @@ pub struct CardTokens {
     pub chip_height: f32,
     pub chip_pad: f32,
     pub art_tint_mix: f32,
+    pub wash_from: Color,
+    pub wash_to: Color,
+    pub wash_angle: f32,
+    pub wash_alpha: f32,
     pub art_angle: f32,
     pub fade_angle: f32,
     pub chip_text_slack: f32,
@@ -1389,6 +1393,10 @@ pub struct PanelTokens {
     pub button_label_alpha: f32,
     pub button_fill: f32,
     pub button_glow_share: f32,
+    pub wash_from: Color,
+    pub wash_to: Color,
+    pub wash_angle: f32,
+    pub wash_alpha: f32,
 }
 }
 
@@ -1809,6 +1817,10 @@ impl Theme {
                 chip_height: 40.0,
                 chip_pad: 14.0,
                 art_tint_mix: 0.35,
+                wash_from: Color::WHITE,
+                wash_to: Color::BLACK,
+                wash_angle: 160.0,
+                wash_alpha: 0.0,
                 art_angle: 160.0,
                 fade_angle: 180.0,
                 chip_text_slack: 4.0,
@@ -2047,6 +2059,10 @@ impl Theme {
                 button_label_alpha: 0.95,
                 button_fill: 0.12,
                 button_glow_share: 0.4,
+                wash_from: Color::WHITE,
+                wash_to: Color::BLACK,
+                wash_angle: 160.0,
+                wash_alpha: 0.0,
             },
             settings: SettingsTokens {
                 row_h: 56.0,
