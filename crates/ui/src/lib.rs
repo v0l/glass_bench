@@ -69,7 +69,7 @@ pub use slider::*;
 pub use texture_cache::*;
 pub use theme::{
     ButtonTokens, CaretColour, ChartTokens, ChipShape, ChipTokens, FLAT_FRAME, FrameOverrides,
-    FrameStyle, FrameStyleOverride, Framed, ImageCardTokens, Insets, ListTokens, Paint, Palette,
+    FrameStyle, FrameStyleOverride, Framed, ImageCardTokens, Insets, KeyHintTokens, ListTokens, Paint, Palette,
     PanelTokens, PlanTokens, SegmentedTokens, SettingsTokens, Skin, SliderTokens, Swatch,
     TabTokens, TextInputTokens, TextTokens, Theme, ToastTokens, default_look, default_theme,
     palette_color, parse_swatch, read_default_theme, set_default_frame, set_default_look,

@@ -381,7 +381,18 @@ pub const COMPONENTS: &[Component] = &[
         "keyboard_fitted",
         &[(Text, "type_scale.medium"), (Pad, "spacing.control_inset")],
     ),
-    c("key_hints", "hint_bar", &[(Text, "type_scale.hint")]),
+    c(
+        "key_hints",
+        "hint_bar",
+        &[
+            (Text, "key_hints.label_size"),
+            (Pad, "key_hints.bar_pad"),
+            (Gap, "key_hints.cap_gap"),
+            (Radius, "key_hints.cap_radius"),
+            (Rest, "key_hints.cap_alpha"),
+            (Text, "type_scale.hint"),
+        ],
+    ),
     c("levels", "signal_bars", &[]),
     c("levels", "bar_columns", &[]),
     c(

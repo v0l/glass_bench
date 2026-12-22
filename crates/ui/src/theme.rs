@@ -1336,6 +1336,29 @@ pub struct TabTokens {
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct KeyHintTokens {
+    pub cap_size: f32,
+    pub label_size: f32,
+    pub cap_pad: f32,
+    pub cap_gap: f32,
+    pub cell_gap: f32,
+    pub cap_h: f32,
+    pub bar_h: f32,
+    pub bar_pad: f32,
+    pub room_margin: f32,
+    pub cap_radius: f32,
+    pub cap_alpha: f32,
+    pub cap_dy: f32,
+    pub cap_text_dy: f32,
+    pub label_dy: f32,
+    pub label_slack: f32,
+    pub label_alpha: f32,
+    pub bar_dark: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChipTokens {
     pub shape: ChipShape,
     pub radius: f32,
@@ -1448,6 +1471,7 @@ pub struct Theme {
     pub button: ButtonTokens,
     pub tab: TabTokens,
     pub chip: ChipTokens,
+    pub key_hints: KeyHintTokens,
     pub text: TextTokens,
     pub palette: Palette,
     pub frame: FrameStyle,
@@ -1830,6 +1854,25 @@ impl Theme {
                 pad_ratio: 1.1,
                 inset_ratio: 0.55,
             },
+            key_hints: KeyHintTokens {
+                cap_size: 24.0,
+                label_size: 26.0,
+                cap_pad: 28.0,
+                cap_gap: 12.0,
+                cell_gap: 36.0,
+                cap_h: 42.0,
+                bar_h: 68.0,
+                bar_pad: 24.0,
+                room_margin: 80.0,
+                cap_radius: 12.0,
+                cap_alpha: 0.92,
+                cap_dy: 13.0,
+                cap_text_dy: 6.0,
+                label_dy: 18.0,
+                label_slack: 4.0,
+                label_alpha: 0.9,
+                bar_dark: 0.5,
+            },
             button: ButtonTokens {
                 radius: PILL,
                 accent_radius: None,
@@ -2018,7 +2061,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 22] = [
+    pub const SECTIONS: [&'static str; 23] = [
         "glass",
         "focus",
         "card",
@@ -2036,6 +2079,7 @@ impl Theme {
         "button",
         "tab",
         "chip",
+        "key_hints",
         "text",
         "radii",
         "type_scale",
@@ -2062,6 +2106,7 @@ impl Theme {
             "button" => &self.button,
             "tab" => &self.tab,
             "chip" => &self.chip,
+            "key_hints" => &self.key_hints,
             "text" => &self.text,
             "radii" => &self.radii,
             "type_scale" => &self.type_scale,
@@ -2091,6 +2136,7 @@ impl Theme {
             "button" => &mut self.button,
             "tab" => &mut self.tab,
             "chip" => &mut self.chip,
+            "key_hints" => &mut self.key_hints,
             "text" => &mut self.text,
             "radii" => &mut self.radii,
             "type_scale" => &mut self.type_scale,

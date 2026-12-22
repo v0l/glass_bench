@@ -114,7 +114,7 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 | button | padding | 48 | 48 | `theme.spacing.button_pad` |
 | back pill | radius | pill | pill | code, crates/ui/src/back_pill.rs |
 | key hint bar | radius | pill | pill | code, crates/ui/src/key_hints.rs |
-| key hint bar | cap padding, cap gap, cell gap, bar padding | 28, 12, 36, 24 | same | code, crates/ui/src/key_hints.rs |
-| key cap | radius | 12 | 12 | code, crates/ui/src/key_hints.rs |
+| key hint bar | cap padding, cap gap, cell gap, bar padding | 28, 12, 36, 24 | same | `theme.key_hints.cap_pad`, `cap_gap`, `cell_gap`, `bar_pad` |
+| key cap | radius | 12 | 12 | `theme.key_hints.cap_radius` |
 | on screen keyboard key | radius | 28 percent of the key height | same | code, crates/ui/src/keyboard.rs |
 | widgets layout | small radius | 3 | 3 | `theme.spacing.small_radius` |
