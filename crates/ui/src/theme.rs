@@ -1109,6 +1109,11 @@ pub struct SegmentedTokens {
     pub scroll_damping: f32,
     pub radius: f32,
     pub border: f32,
+    pub track_ring_alpha: f32,
+    pub press_alpha: f32,
+    pub select_min: f32,
+    pub count_lit_alpha: f32,
+    pub text_slack: f32,
 }
 }
 
@@ -1523,6 +1528,11 @@ impl Theme {
                 scroll_damping: 36.0,
                 radius: PILL,
                 border: 1.5,
+                track_ring_alpha: 0.12,
+                press_alpha: 0.12,
+                select_min: 0.01,
+                count_lit_alpha: 0.7,
+                text_slack: 4.0,
             },
             slider: SliderTokens {
                 min_height: 44.0,
