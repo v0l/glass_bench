@@ -19,6 +19,7 @@ use crate::response::{Response, Responses};
 use crate::tree::{Kind, NIL, Node, Tree};
 use glass_bench_ui::effects::{Cmd, Cost, Weights, expand_stack};
 use glass_bench_ui::look::{Look, Surface};
+use glass_bench_ui::{Icon, Skin, header_bar_fills};
 
 #[derive(Clone, Copy, Debug)]
 struct Anim {
@@ -156,6 +157,11 @@ pub enum DrawOp {
     Rect {
         rect: Rect,
         radius: f32,
+        color: Color,
+    },
+    Icon {
+        rect: Rect,
+        icon: Icon,
         color: Color,
     },
     PushClip(Rect),
@@ -2048,6 +2054,18 @@ impl Ui {
                         }
                         self.surface(&n, r, &w);
                     }
+                    if n.flags & crate::tree::HEADER != 0 {
+                        let skin = Skin::new(self.look.theme);
+                        for (rect, color) in
+                            header_bar_fills(&m.header, &skin, r).into_iter().flatten()
+                        {
+                            self.ops.push(DrawOp::Rect {
+                                rect,
+                                radius: 0.0,
+                                color,
+                            });
+                        }
+                    }
                 }
                 Kind::Label => {
                     let (role_size, weight) = m.text(n.role);
@@ -2187,7 +2205,24 @@ impl Ui {
                         let st = TextStyle::new(size, weight, ink.alpha(a))
                             .width(cw)
                             .align(TextAlign::Center);
-                        let y = r.y + (r.h - size * m.line) * 0.5;
+                        let mark = (n.flags & crate::tree::MARKS != 0 && k < n.aux.1 as u32)
+                            .then(|| self.tree.marks[n.aux.0 as usize + k as usize]);
+                        let mut y = r.y + (r.h - size * m.line) * 0.5;
+                        if let Some(icon) = mark {
+                            let side = self.look.theme.segmented.mark_size;
+                            let top = r.y + (r.h - m.mark_stack - size * m.line) * 0.5;
+                            self.ops.push(DrawOp::Icon {
+                                rect: Rect::new(
+                                    r.x + cw * (k as f32 + 0.5) - side * 0.5,
+                                    top,
+                                    side,
+                                    side,
+                                ),
+                                icon,
+                                color: ink.alpha(a),
+                            });
+                            y = top + m.mark_stack;
+                        }
                         if stepper && done && !current {
                             let start = self.ops_text.len() as u32;
                             self.ops_text.push_str(part);
@@ -2621,6 +2656,9 @@ pub fn replay_ops(ops: &[DrawOp], text: &str, p: &mut Painter, factor: f32) {
                 radius,
                 color,
             } => p.fill(rect, radius, color),
+            DrawOp::Icon { rect, icon, color } => {
+                glass_bench_ui::icon_fit(p, rect, icon, color);
+            }
             DrawOp::PushClip(r) => p.push_clip(r),
             DrawOp::PopClip => p.pop_clip(),
             DrawOp::PushScale { cx, cy, s } => p.push_scale_about(cx, cy, s),

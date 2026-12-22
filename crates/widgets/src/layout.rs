@@ -2,7 +2,7 @@ use glass_bench_core::Rect;
 use glass_bench_core::flow;
 use glass_bench_core::prelude::*;
 use glass_bench_paint::TextMeasurer;
-use glass_bench_ui::Theme;
+use glass_bench_ui::{HeaderBarMetrics, Theme};
 
 use crate::id::Id;
 use crate::tree::{Align, Kind, NIL, Node, Role, Space, Tree, UNSET};
@@ -103,6 +103,9 @@ pub struct Metrics {
     pub bold: u16,
     pub medium: u16,
     pub regular: u16,
+    pub header: HeaderBarMetrics,
+    pub mark_stack: f32,
+    pub float_inset: f32,
 }
 
 impl Metrics {
@@ -138,6 +141,9 @@ impl Metrics {
             bold: t.type_scale.bold,
             medium: t.type_scale.medium,
             regular: t.type_scale.regular,
+            header: t.header_bar_metrics(),
+            mark_stack: t.segmented.mark_size + t.segmented.mark_gap,
+            float_inset: t.segmented.float_inset,
         }
     }
 
@@ -394,6 +400,12 @@ impl<'a> Layout<'a> {
     }
 
     fn pads(&self, n: &Node) -> (f32, f32) {
+        if n.flags & crate::tree::HEADER != 0 {
+            return (self.m.header.pad, 0.0);
+        }
+        if n.flags & crate::tree::FLOATING != 0 {
+            return (self.m.float_inset, self.m.float_inset);
+        }
         (self.m.space(n.pad_x), self.m.space(n.pad_y))
     }
 
@@ -411,14 +423,19 @@ impl<'a> Layout<'a> {
         let n = self.tree.nodes[i as usize];
         let (px, py) = self.pads(&n);
         let cap_w = if set(n.w) { n.w } else { aw };
-        let cap_h = if set(n.h) { n.h } else { ah };
+        let fixed_h = if n.flags & crate::tree::HEADER != 0 {
+            self.m.header.height
+        } else {
+            n.h
+        };
+        let cap_h = if set(fixed_h) { fixed_h } else { ah };
         let cap_w = clamp_axis(cap_w, UNSET, n.max_w);
         let cap_h = clamp_axis(cap_h, UNSET, n.max_h);
         let iw = (cap_w - px * 2.0).max(0.0);
         let ih = (cap_h - py * 2.0).max(0.0);
         let (cw, ch) = self.content(i, &n, iw, ih);
         let mut w = if set(n.w) { n.w } else { cw + px * 2.0 };
-        let mut h = if set(n.h) { n.h } else { ch + py * 2.0 };
+        let mut h = if set(fixed_h) { fixed_h } else { ch + py * 2.0 };
         w = clamp_axis(w, n.min_w, n.max_w);
         h = clamp_axis(h, n.min_h, n.max_h);
         let node = &mut self.tree.nodes[i as usize];
@@ -480,7 +497,12 @@ impl<'a> Layout<'a> {
                 }
                 let w =
                     w * n.count.max(1) as f32 + self.m.seg_gap * n.count.saturating_sub(1) as f32;
-                (w, self.m.seg_h)
+                let marks = if n.flags & crate::tree::MARKS != 0 {
+                    self.m.mark_stack
+                } else {
+                    0.0
+                };
+                (w, self.m.seg_h + marks)
             }
             Kind::Field => (
                 if iw.is_finite() {
@@ -616,8 +638,11 @@ impl<'a> Layout<'a> {
         } else {
             (cross, main_dim)
         };
-        flow::Item::auto(cw, ch)
-            .width(width)
+        let mut item = flow::Item::auto(cw, ch);
+        if parent.flags & crate::tree::HEADER != 0 && set(cn.max_w) {
+            item.max.0 = cn.max_w;
+        }
+        item.width(width)
             .height(height)
             .grow(grow)
             .shrink(shrink)
@@ -636,7 +661,11 @@ impl<'a> Layout<'a> {
         let horizontal = n.kind == Kind::Row;
         let (amain, across) = Self::main_cross(horizontal, iw, ih);
         let bounded = amain.is_finite();
-        let gap = self.m.space(n.gap);
+        let gap = if n.flags & crate::tree::HEADER != 0 {
+            self.m.header.gap
+        } else {
+            self.m.space(n.gap)
+        };
         let style = flow::FlexStyle::row()
             .direction(if horizontal {
                 flow::Direction::Row
@@ -662,8 +691,13 @@ impl<'a> Layout<'a> {
                 && bounded
                 && cn.kind == Kind::Label
                 && cn.flags & crate::tree::WRAP != 0;
+            let share = if n.flags & crate::tree::HEADER != 0 {
+                cn.flex
+            } else {
+                cn.flex / flex_total
+            };
             let (mode, size) = if cn.flex > 0.0 && bounded {
-                (Main::Grows(cn.flex / flex_total), (0.0, 0.0))
+                (Main::Grows(share), (0.0, 0.0))
             } else {
                 let size = self.measure_axis(c, horizontal, amain, across);
                 (if shrinks { Main::Shrinks } else { Main::Fixed }, size)

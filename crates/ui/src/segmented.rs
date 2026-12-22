@@ -7,7 +7,7 @@ use glass_bench_core::prelude::*;
 use glass_bench_paint::{Painter, TextMeasurer, TextStyle};
 
 use crate::components::pill_focus;
-use crate::icons::{Icon, icon};
+use crate::icons::{Icon, icon_fit};
 use crate::theme::{SegmentedTokens, Skin, Theme, corner};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -595,7 +595,7 @@ pub fn segmented_control(
                 t.mark_size,
                 t.mark_size,
             );
-            icon(p, box_, mark, "", weight, label_c);
+            icon_fit(p, box_, mark, label_c);
             label_y = top + t.mark_size + t.mark_gap;
             x = rect.center().0 - m.label * 0.5;
         }

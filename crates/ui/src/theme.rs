@@ -1434,6 +1434,7 @@ token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct IconTokens {
     pub stroke: f32,
+    pub glyph: f32,
 }
 }
 
@@ -1551,6 +1552,9 @@ pub struct HeaderBarTokens {
     pub title_size: Option<f32>,
     pub title_alpha: Option<f32>,
     pub fill_alpha: Option<f32>,
+    pub rule_width: Option<f32>,
+    pub rule_alpha: Option<f32>,
+    pub centre_max_w: Option<f32>,
 }
 }
 
@@ -1562,6 +1566,9 @@ pub struct HeaderBarMetrics {
     pub title_size: f32,
     pub title_alpha: f32,
     pub fill_alpha: f32,
+    pub rule_width: f32,
+    pub rule_alpha: f32,
+    pub centre_max_w: f32,
 }
 
 token_struct! {
@@ -1570,6 +1577,9 @@ pub struct AvatarTokens {
     pub ring_width: Option<f32>,
     pub ring_color: Option<Color>,
     pub gap: Option<f32>,
+    pub size: Option<f32>,
+    pub small_size: Option<f32>,
+    pub large_size: Option<f32>,
 }
 }
 
@@ -1578,6 +1588,9 @@ pub struct AvatarMetrics {
     pub ring_width: f32,
     pub ring_color: Color,
     pub gap: f32,
+    pub size: f32,
+    pub small_size: f32,
+    pub large_size: f32,
 }
 
 token_struct! {
@@ -1734,6 +1747,9 @@ impl Theme {
             title_size: h.title_size.unwrap_or(self.type_scale.title),
             title_alpha: h.title_alpha.unwrap_or(self.panel.title_alpha),
             fill_alpha: h.fill_alpha.unwrap_or(0.0),
+            rule_width: h.rule_width.unwrap_or(self.card.edge_ring_width),
+            rule_alpha: h.rule_alpha.unwrap_or(0.0),
+            centre_max_w: h.centre_max_w.unwrap_or(f32::INFINITY),
         }
     }
 
@@ -1743,6 +1759,9 @@ impl Theme {
             ring_width: a.ring_width.unwrap_or(self.card.edge_ring_width),
             ring_color: a.ring_color.unwrap_or(self.accent),
             gap: a.gap.unwrap_or(self.spacing.pill_gap * 0.5),
+            size: a.size.unwrap_or(self.spacing.tab_height),
+            small_size: a.small_size.unwrap_or(self.spacing.tab_height * 0.75),
+            large_size: a.large_size.unwrap_or(self.spacing.tab_height * 2.0),
         }
     }
 
@@ -2192,6 +2211,9 @@ impl Theme {
                 ring_width: None,
                 ring_color: None,
                 gap: None,
+                size: None,
+                small_size: None,
+                large_size: None,
             },
             header_bar: HeaderBarTokens {
                 height: None,
@@ -2200,6 +2222,9 @@ impl Theme {
                 title_size: None,
                 title_alpha: None,
                 fill_alpha: None,
+                rule_width: None,
+                rule_alpha: None,
+                centre_max_w: None,
             },
             chip: ChipTokens {
                 shape: ChipShape::Pill,
@@ -2208,7 +2233,10 @@ impl Theme {
                 pad_ratio: 1.1,
                 inset_ratio: 0.55,
             },
-            icons: IconTokens { stroke: 2.5 },
+            icons: IconTokens {
+                stroke: 2.5,
+                glyph: 44.0,
+            },
             key_hints: KeyHintTokens {
                 cap_size: 24.0,
                 label_size: 26.0,

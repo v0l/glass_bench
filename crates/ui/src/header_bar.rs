@@ -1,5 +1,5 @@
-use glass_bench_core::Rect;
 use glass_bench_core::flow::{Align, Dim, Edges, FlexStyle, Item, flex};
+use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
 
 use crate::theme::{HeaderBarMetrics, Skin};
@@ -35,12 +35,22 @@ pub fn header_bar_layout(
             side(slots.trailing_w),
         ],
     );
+    let c = cells[1];
+    let w = c.w.min(m.centre_max_w);
     HeaderBarLayout {
         bar,
         leading: cells[0],
-        centre: cells[1],
+        centre: Rect::new(c.x + (c.w - w) * 0.5, c.y, w, c.h),
         trailing: cells[2],
     }
+}
+
+pub fn header_bar_fills(m: &HeaderBarMetrics, s: &Skin, bar: Rect) -> [Option<(Rect, Color)>; 2] {
+    let rule = Rect::new(bar.x, bar.bottom() - m.rule_width, bar.w, m.rule_width);
+    [
+        (m.fill_alpha > 0.0).then(|| (bar, s.ink(m.fill_alpha))),
+        (m.rule_alpha > 0.0).then(|| (rule, s.paper(m.rule_alpha))),
+    ]
 }
 
 pub fn header_bar(
@@ -52,8 +62,8 @@ pub fn header_bar(
 ) {
     let th = &s.theme;
     let m = th.header_bar_metrics();
-    if m.fill_alpha > 0.0 {
-        p.fill(layout.bar, 0.0, s.ink(m.fill_alpha));
+    for (rect, color) in header_bar_fills(&m, s, layout.bar).into_iter().flatten() {
+        p.fill(rect, 0.0, color);
     }
     let style = TextStyle::new(m.title_size, th.type_scale.bold, s.txt(m.title_alpha))
         .width(layout.centre.w)

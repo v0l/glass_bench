@@ -119,6 +119,9 @@ pub const COMPONENTS: &[Component] = &[
             (Text, "header_bar.title_size"),
             (Text, "header_bar.title_alpha"),
             (Paint, "header_bar.fill_alpha"),
+            (Border, "header_bar.rule_width"),
+            (Paint, "header_bar.rule_alpha"),
+            (MinHit, "header_bar.centre_max_w"),
         ],
     ),
     c(
@@ -128,6 +131,9 @@ pub const COMPONENTS: &[Component] = &[
             (Border, "avatar.ring_width"),
             (Paint, "avatar.ring_color"),
             (Gap, "avatar.gap"),
+            (MinHit, "avatar.size"),
+            (MinHit, "avatar.small_size"),
+            (MinHit, "avatar.large_size"),
         ],
     ),
     c(
@@ -431,6 +437,7 @@ pub const COMPONENTS: &[Component] = &[
     c("glyphs", "glyph_badge", &[]),
     c("glyphs", "skip_badge", &[]),
     c("icons", "icon", &[(Border, "icons.stroke")]),
+    c("icons", "icon_fit", &[(Icon, "icons.glyph")]),
     c("icons", "icon_with", &[(Border, "icons.stroke")]),
     c(
         "image_card",

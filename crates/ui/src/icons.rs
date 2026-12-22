@@ -113,6 +113,20 @@ fn custom(p: &mut Painter, rect: Rect, which: CustomIcon, color: Color) {
 
 pub const ICON_EXTENT_W: f32 = 56.0;
 
+pub fn icon_fit(p: &mut Painter, area: Rect, which: Icon, color: Color) {
+    let (glyph, weight) = read_default_theme(|t| (t.icons.glyph, t.type_scale.bold));
+    let (cx, cy) = area.center();
+    let design = Rect::new(
+        cx - ICON_EXTENT_W * 0.5,
+        cy - ICON_EXTENT_W * 0.5,
+        ICON_EXTENT_W,
+        ICON_EXTENT_W,
+    );
+    p.push_scale_about(cx, cy, area.w.min(area.h) / glyph);
+    icon(p, design, which, "", weight, color);
+    p.pop_transform();
+}
+
 pub const ICONS: [Icon; 25] = [
     Icon::Play,
     Icon::Pause,

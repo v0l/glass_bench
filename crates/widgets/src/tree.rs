@@ -2,6 +2,7 @@ use glass_bench_core::Rect;
 use glass_bench_core::prelude::*;
 
 use crate::id::Id;
+use glass_bench_ui::Icon;
 use glass_bench_ui::SurfaceStyle;
 use glass_bench_ui::look::Surface;
 
@@ -109,6 +110,9 @@ pub const OFFSET: u16 = 512;
 pub const BADGE: u16 = 1024;
 pub const SCALED: u16 = 2048;
 pub const GROUP: u16 = 4096;
+pub const HEADER: u16 = 8192;
+pub const MARKS: u16 = 16384;
+pub const FLOATING: u16 = 32768;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
@@ -240,6 +244,7 @@ pub struct Collision {
 pub struct Tree {
     pub nodes: Vec<Node>,
     pub text: String,
+    pub marks: Vec<Icon>,
     pub overrides: Vec<Override>,
     pub collisions: Vec<Collision>,
     pub strict: bool,
@@ -271,6 +276,7 @@ impl Tree {
         Tree {
             nodes: Vec::new(),
             text: String::new(),
+            marks: Vec::new(),
             overrides: Vec::new(),
             collisions: Vec::new(),
             strict: cfg!(debug_assertions),
@@ -290,6 +296,7 @@ impl Tree {
     pub fn begin(&mut self, width: f32, height: f32, inset: [f32; 4]) {
         self.nodes.clear();
         self.text.clear();
+        self.marks.clear();
         self.overrides.clear();
         self.collisions.clear();
         self.open.clear();
@@ -429,6 +436,18 @@ impl Tree {
 
     pub fn row(&mut self) -> B<'_> {
         self.open_node(Kind::Row)
+    }
+
+    pub fn header_bar(&mut self, id: Id) -> B<'_> {
+        let mut b = self.open_node(Kind::Row).id(id);
+        b.node().flags |= HEADER;
+        b.align(Align::Center)
+    }
+
+    pub fn floating_bar(&mut self) -> B<'_> {
+        let mut b = self.open_node(Kind::Row);
+        b.node().flags |= FLOATING;
+        b.align(Align::Center)
     }
 
     pub fn stack(&mut self) -> B<'_> {
@@ -800,6 +819,15 @@ impl<'t> B<'t> {
         let n = self.node();
         n.pad_x = x;
         n.pad_y = y;
+        self
+    }
+
+    pub fn marks(mut self, marks: &[Icon]) -> Self {
+        let start = self.t.marks.len();
+        self.t.marks.extend_from_slice(marks);
+        let n = self.node();
+        n.flags |= MARKS;
+        n.aux = (start as f32, marks.len() as f32);
         self
     }
 
