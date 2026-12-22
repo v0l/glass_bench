@@ -2088,6 +2088,8 @@ impl Ui {
                         let y = r.y + (r.h - size * m.line) * 0.5;
                         self.tree_text_op(r.x, y, n.text, None, st);
                     } else {
+                        let pad = Metrics::of(&self.look.theme);
+                        let (px, py) = (pad.space(n.pad_x), pad.space(n.pad_y));
                         let a = if n.flags & crate::tree::DIM != 0 {
                             0.6
                         } else {
@@ -2098,12 +2100,12 @@ impl Ui {
                         } else {
                             paper
                         };
-                        let mut st =
-                            TextStyle::new(size, weight, ink.alpha(a * n.alpha)).width(r.w);
+                        let mut st = TextStyle::new(size, weight, ink.alpha(a * n.alpha))
+                            .width((r.w - px * 2.0).max(0.0));
                         if n.flags & crate::tree::WRAP != 0 {
                             st = st.lines(n.count.max(1) as usize);
                         }
-                        self.tree_text_op(r.x, r.y, n.text, None, st);
+                        self.tree_text_op(r.x + px, r.y + py, n.text, None, st);
                     }
                 }
                 Kind::Button => {
