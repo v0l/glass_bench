@@ -204,6 +204,34 @@ pub fn cover_uv(tex_size: (u32, u32), dest_aspect: f32, focus: (f32, f32)) -> Re
     }
 }
 
+pub fn contain_rect(tex_size: (u32, u32), area: Rect) -> Rect {
+    let tw = tex_size.0.max(1) as f32;
+    let th = tex_size.1.max(1) as f32;
+    let tex_aspect = tw / th;
+    let area_w = area.w.max(0.0);
+    let area_h = area.h.max(0.0);
+    let enough_w = area_h * tex_aspect <= area_w;
+    let (w, h) = if enough_w {
+        (area_h * tex_aspect, area_h)
+    } else {
+        (area_w, area_w / tex_aspect)
+    };
+    Rect::new(
+        area.x + (area_w - w) * 0.5,
+        area.y + (area_h - h) * 0.5,
+        w,
+        h,
+    )
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ImageDraw {
+    pub tex: TextureId,
+    pub rect: Rect,
+    pub uv: Rect,
+    pub radius: f32,
+}
+
 pub struct Painter {
     pub items: Vec<Item>,
     pub width: f32,
@@ -471,17 +499,37 @@ impl Painter {
         self.image(tex, rect, radius, uv, tint);
     }
 
-    pub fn image_draws(&self) -> Vec<(TextureId, Rect, Rect)> {
+    pub fn image_contain(
+        &mut self,
+        tex: TextureId,
+        tex_size: (u32, u32),
+        rect: Rect,
+        radius: f32,
+        tint: Color,
+    ) {
+        let placed = contain_rect(tex_size, rect);
+        self.image(tex, placed, radius, Rect::new(0.0, 0.0, 1.0, 1.0), tint);
+    }
+
+    pub fn image_ops(&self) -> Vec<ImageDraw> {
         self.items
             .iter()
             .filter_map(|i| match i {
-                Item::Quad(q, tex) if q.misc[2] == KIND_IMAGE => Some((
-                    *tex,
-                    Rect::new(q.rect[0], q.rect[1], q.rect[2], q.rect[3]),
-                    Rect::new(q.uv[0], q.uv[1], q.uv[2] - q.uv[0], q.uv[3] - q.uv[1]),
-                )),
+                Item::Quad(q, tex) if q.misc[2] == KIND_IMAGE => Some(ImageDraw {
+                    tex: *tex,
+                    rect: Rect::new(q.rect[0], q.rect[1], q.rect[2], q.rect[3]),
+                    uv: Rect::new(q.uv[0], q.uv[1], q.uv[2] - q.uv[0], q.uv[3] - q.uv[1]),
+                    radius: q.misc[0],
+                }),
                 _ => None,
             })
+            .collect()
+    }
+
+    pub fn image_draws(&self) -> Vec<(TextureId, Rect, Rect)> {
+        self.image_ops()
+            .into_iter()
+            .map(|d| (d.tex, d.rect, d.uv))
             .collect()
     }
 
