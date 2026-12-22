@@ -5,7 +5,7 @@ use glass_bench_paint::{Painter, TextAlign, TextStyle, TextureId, cover_uv};
 
 use crate::components::pill_focus;
 use crate::input::TextMeasure;
-use crate::theme::Skin;
+use crate::theme::{EpgTokens, Skin, read_default_theme};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EpgBlockSpec<'a> {
@@ -18,82 +18,103 @@ pub struct EpgBlockSpec<'a> {
     pub clip: Rect,
 }
 
-const BLOCK_RADIUS: f32 = 14.0;
-const BLOCK_PAD: f32 = 14.0;
-const MIN_TEXT_W: f32 = 70.0;
-const MIN_TIME_W: f32 = 150.0;
-
 pub fn epg_block(p: &mut Painter, s: &Skin, rect: Rect, spec: &EpgBlockSpec) {
-    let rest = if spec.empty { 0.05 } else { 0.13 };
-    let lit = pill_focus(p, s, rect, BLOCK_RADIUS, spec.focus, rest, 0.0) > 0.5;
+    let t = &s.theme.epg;
+    let radius = t.block_radius;
+    let pad = t.block_pad;
+    let rest = if spec.empty { t.rest_empty } else { t.rest };
+    let lit = pill_focus(p, s, rect, radius, spec.focus, rest, 0.0) > 0.5;
     if spec.focus < 0.5 {
-        let ring = if spec.focused { 0.55 } else { 0.1 };
-        p.ring(rect, BLOCK_RADIUS, 1.0, s.paper(ring));
+        let ring = if spec.focused {
+            t.ring_focus
+        } else {
+            t.ring_rest
+        };
+        p.ring(rect, radius, t.ring_width, s.paper(ring));
     }
     let (ink, sub) = if lit {
-        (s.theme.ink, s.theme.ink.alpha(0.65))
+        (s.theme.ink, s.theme.ink.alpha(t.sub_alpha))
     } else if spec.empty {
         (s.dim(), s.secondary())
     } else {
-        (s.txt(0.95), s.secondary())
+        (s.txt(t.title_alpha), s.secondary())
     };
     if let Some(f) = spec.progress {
         let bar = Rect::new(
-            rect.x + BLOCK_PAD,
-            rect.bottom() - 9.0,
-            (rect.w - BLOCK_PAD * 2.0).max(0.0),
-            4.0,
+            rect.x + pad,
+            rect.bottom() - t.bar_bottom,
+            (rect.w - pad * 2.0).max(0.0),
+            t.bar_h,
         );
-        if bar.w > 6.0 {
+        if bar.w > t.bar_min_w {
             let (fg, bg) = if lit {
-                (s.theme.ink.alpha(0.6), s.theme.ink.alpha(0.15))
+                (
+                    s.theme.ink.alpha(t.bar_lit_alpha),
+                    s.theme.ink.alpha(t.bar_lit_bg_alpha),
+                )
             } else {
-                (s.paper(0.6), s.paper(0.15))
+                (s.paper(t.bar_idle_alpha), s.paper(t.bar_idle_bg_alpha))
             };
-            p.fill(bar, 2.0, bg);
+            p.fill(bar, t.bar_radius, bg);
             let w = (bar.w * f.clamp(0.0, 1.0)).max(if f > 0.0 { bar.h } else { 0.0 });
             if w > 0.0 {
-                p.fill(Rect::new(bar.x, bar.y, w.min(bar.w), bar.h), 2.0, fg);
+                p.fill(
+                    Rect::new(bar.x, bar.y, w.min(bar.w), bar.h),
+                    t.bar_radius,
+                    fg,
+                );
             }
         }
     }
-    if rect.w < MIN_TEXT_W || rect.bottom() <= spec.clip.y || rect.y >= spec.clip.bottom() {
+    if rect.w < t.min_text_w || rect.bottom() <= spec.clip.y || rect.y >= spec.clip.bottom() {
         return;
     }
-    let tw = rect.w - BLOCK_PAD * 2.0;
+    let tw = rect.w - pad * 2.0;
     let ty = &s.theme.type_scale;
     p.text(
-        rect.x + BLOCK_PAD,
-        rect.y + 8.0,
+        rect.x + pad,
+        rect.y + t.title_dy,
         spec.title,
-        TextStyle::new(24.0, ty.bold, ink).width(tw).lines(1),
+        TextStyle::new(t.title_size, ty.bold, ink)
+            .width(tw)
+            .lines(1),
     );
-    if !spec.time.is_empty() && rect.w >= MIN_TIME_W {
+    if !spec.time.is_empty() && rect.w >= t.min_time_w {
         p.text(
-            rect.x + BLOCK_PAD,
-            rect.y + 40.0,
+            rect.x + pad,
+            rect.y + t.time_dy,
             spec.time,
-            TextStyle::new(19.0, ty.regular, sub).width(tw).lines(1),
+            TextStyle::new(t.time_size, ty.regular, sub)
+                .width(tw)
+                .lines(1),
         );
     }
 }
-
-const TICK_LABEL_SIZE: f32 = 22.0;
 
 fn tick_inset(s: &Skin) -> f32 {
     s.theme.spacing.control_inset * 2.0
 }
 
 pub fn epg_time_tick(p: &mut Painter, s: &Skin, x: f32, y: f32, label: &str, label_fits: bool) {
+    let t = &s.theme.epg;
     if label_fits {
         p.text(
             x + tick_inset(s),
-            y + 6.0,
+            y + t.tick_label_dy,
             label,
-            TextStyle::new(TICK_LABEL_SIZE, s.theme.type_scale.medium, s.txt(0.7)).lines(1),
+            TextStyle::new(
+                t.tick_label_size,
+                s.theme.type_scale.medium,
+                s.txt(t.tick_label_alpha),
+            )
+            .lines(1),
         );
     }
-    p.fill(Rect::new(x, y + 4.0, 1.5, 30.0), 0.0, s.paper(0.18));
+    p.fill(
+        Rect::new(x, y + t.tick_top, t.tick_w, t.tick_h),
+        0.0,
+        s.paper(t.tick_paper_alpha),
+    );
 }
 
 pub fn epg_time_tick_within(
@@ -105,9 +126,10 @@ pub fn epg_time_tick_within(
     label: &str,
     right_limit: f32,
 ) {
+    let t = &s.theme.epg;
     let inset = tick_inset(s);
     let w = m
-        .width(label, TICK_LABEL_SIZE, s.theme.type_scale.medium)
+        .width(label, t.tick_label_size, s.theme.type_scale.medium)
         .ceil()
         + inset;
     let (lx, align) = if x + inset + w <= right_limit {
@@ -117,14 +139,22 @@ pub fn epg_time_tick_within(
     };
     p.text(
         lx,
-        y + 6.0,
+        y + t.tick_label_dy,
         label,
-        TextStyle::new(TICK_LABEL_SIZE, s.theme.type_scale.medium, s.txt(0.7))
-            .width(w)
-            .lines(1)
-            .align(align),
+        TextStyle::new(
+            t.tick_label_size,
+            s.theme.type_scale.medium,
+            s.txt(t.tick_label_alpha),
+        )
+        .width(w)
+        .lines(1)
+        .align(align),
     );
-    p.fill(Rect::new(x, y + 4.0, 1.5, 30.0), 0.0, s.paper(0.18));
+    p.fill(
+        Rect::new(x, y + t.tick_top, t.tick_w, t.tick_h),
+        0.0,
+        s.paper(t.tick_paper_alpha),
+    );
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -136,26 +166,71 @@ pub struct ChannelLogo {
 }
 
 pub fn logo_inner(rect: Rect) -> Rect {
-    Rect::new(rect.x + 4.0, rect.y + 4.0, rect.w - 8.0, rect.h - 8.0)
+    read_default_theme(|th| logo_inner_themed(rect, &th.epg))
+}
+
+pub fn logo_inner_themed(rect: Rect, t: &EpgTokens) -> Rect {
+    Rect::new(
+        rect.x + t.logo_inset,
+        rect.y + t.logo_inset,
+        rect.w - t.logo_inset * 2.0,
+        rect.h - t.logo_inset * 2.0,
+    )
 }
 
 pub fn channel_logo(p: &mut Painter, rect: Rect, logo: &ChannelLogo, tint: Color) {
-    p.fill(rect, 14.0, logo.plate.alpha(logo.fade));
+    read_default_theme(|th| channel_logo_themed(p, rect, logo, tint, &th.epg))
+}
+
+fn channel_logo_themed(
+    p: &mut Painter,
+    rect: Rect,
+    logo: &ChannelLogo,
+    tint: Color,
+    t: &EpgTokens,
+) {
+    p.fill(rect, t.logo_radius, logo.plate.alpha(logo.fade));
     let uv = cover_uv(logo.size, 1.0, (0.5, 0.5));
-    p.image(logo.tex, logo_inner(rect), 8.0, uv, tint.alpha(logo.fade));
+    p.image(
+        logo.tex,
+        logo_inner_themed(rect, t),
+        t.logo_image_radius,
+        uv,
+        tint.alpha(logo.fade),
+    );
 }
 
 pub fn text_underline(p: &mut Painter, s: &Skin, rect: Rect) {
-    p.fill(rect, rect.h * 0.5, s.txt(0.95));
+    p.fill(rect, rect.h * 0.5, s.txt(s.theme.epg.underline_alpha));
 }
 
 pub fn epg_now_line(p: &mut Painter, x: f32, top: f32, bottom: f32, color: Color) {
+    read_default_theme(|th| epg_now_line_themed(p, x, top, bottom, color, &th.epg))
+}
+
+fn epg_now_line_themed(
+    p: &mut Painter,
+    x: f32,
+    top: f32,
+    bottom: f32,
+    color: Color,
+    t: &EpgTokens,
+) {
     p.fill(
-        Rect::new(x - 1.5, top + 2.0, 3.0, (bottom - top - 2.0).max(8.0)),
-        1.5,
-        color.alpha(0.9),
+        Rect::new(
+            x - t.now_w * 0.5,
+            top + t.now_top,
+            t.now_w,
+            (bottom - top - t.now_top).max(t.now_min_h),
+        ),
+        t.now_radius,
+        color.alpha(t.now_alpha),
     );
-    p.fill(Rect::new(x - 7.0, top, 14.0, 8.0), 4.0, color);
+    p.fill(
+        Rect::new(x - t.now_head_w * 0.5, top, t.now_head_w, t.now_head_h),
+        t.now_head_radius,
+        color,
+    );
 }
 
 #[cfg(test)]

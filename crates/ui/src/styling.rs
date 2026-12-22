@@ -332,17 +332,51 @@ pub const COMPONENTS: &[Component] = &[
     c(
         "epg",
         "epg_block",
-        &[(Text, "type_scale.caption"), (Pad, "spacing.control_inset")],
+        &[
+            (Text, "type_scale.caption"),
+            (Pad, "spacing.control_inset"),
+            (Pad, "epg.block_pad"),
+            (Radius, "epg.block_radius"),
+            (Rest, "epg.rest"),
+            (Focus, "epg.ring_focus"),
+        ],
     ),
-    c("epg", "epg_time_tick", &[(Text, "type_scale.caption")]),
+    c(
+        "epg",
+        "epg_time_tick",
+        &[
+            (Text, "type_scale.caption"),
+            (Text, "epg.tick_label_size"),
+            (Gap, "epg.tick_top"),
+            (Border, "epg.tick_w"),
+        ],
+    ),
     c(
         "epg",
         "epg_time_tick_within",
-        &[(Text, "type_scale.caption")],
+        &[
+            (Text, "type_scale.caption"),
+            (Text, "epg.tick_label_size"),
+            (Gap, "epg.tick_top"),
+            (Border, "epg.tick_w"),
+        ],
     ),
-    c("epg", "channel_logo", &[]),
-    c("epg", "text_underline", &[]),
-    c("epg", "epg_now_line", &[]),
+    c(
+        "epg",
+        "channel_logo",
+        &[(Radius, "epg.logo_radius"), (Pad, "epg.logo_inset")],
+    ),
+    c("epg", "text_underline", &[(Text, "epg.underline_alpha")]),
+    c(
+        "epg",
+        "epg_now_line",
+        &[
+            (Border, "epg.now_w"),
+            (Gap, "epg.now_top"),
+            (Radius, "epg.now_radius"),
+            (Radius, "epg.now_head_radius"),
+        ],
+    ),
     c(
         "feed_stack",
         "feed_stack",

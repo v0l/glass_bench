@@ -116,6 +116,11 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 | transport | track alpha, played alpha, mark alpha | 0.2, 0.95, 0.9 | same | `theme.transport.track_alpha`, `played_alpha`, `mark_alpha` |
 | transport | bubble radius, shadow blur, fill alpha | 20, 30, 0.96 | same | `theme.transport.bubble_radius`, `bubble_shadow_blur`, `bubble_fill_alpha` |
 | transport | caption plate padding, radius | 18, 16 | same | `theme.transport.plate_pad`, `plate_radius` |
+| epg block | radius, padding | 14, 14 | same | `theme.epg.block_radius`, `block_pad` |
+| epg block | rest alpha, focused ring alpha | 0.13, 0.55 | same | `theme.epg.rest`, `ring_focus` |
+| epg block | title size, time size | 24, 19 | same | `theme.epg.title_size`, `time_size` |
+| epg tick | label size, tick width | 22, 1.5 | same | `theme.epg.tick_label_size`, `tick_w` |
+| epg now line | width, radius, head | 3, 1.5, 14x8 | same | `theme.epg.now_w`, `now_radius`, `now_head_w` |
 | tab bar | padding, gap | 32, 12 | 28, 12 | `theme.spacing.tab_pad`, `tab_gap` |
 | tab pill | radius | pill | pill | code, crates/ui/src/components.rs |
 | button | padding | 48 | 48 | `theme.spacing.button_pad` |

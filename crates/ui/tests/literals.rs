@@ -14,7 +14,6 @@ const BASELINE: &[(&str, usize)] = &[
     ("components.rs", 46),
     ("dialog.rs", 1),
     ("effects.rs", 1),
-    ("epg.rs", 32),
     ("feed_stack.rs", 8),
     ("fps_overlay.rs", 8),
     ("glyphs.rs", 69),
