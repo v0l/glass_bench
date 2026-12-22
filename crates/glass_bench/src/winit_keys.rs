@@ -11,6 +11,7 @@ pub fn key_name(k: &WKey) -> KeyName {
             NamedKey::Enter => KeyName::Enter,
             NamedKey::Space => KeyName::Space,
             NamedKey::Escape => KeyName::Escape,
+            NamedKey::BrowserBack | NamedKey::GoBack => KeyName::Escape,
             NamedKey::Backspace => KeyName::Backspace,
             NamedKey::Delete => KeyName::Delete,
             NamedKey::Tab => KeyName::Tab,
@@ -114,6 +115,13 @@ mod tests {
             KeyName::FastForward
         );
         assert_eq!(key_name(&WKey::Named(NamedKey::F1)), KeyName::Other);
+    }
+
+    #[test]
+    fn the_back_button_of_a_remote_or_phone_is_the_back_key() {
+        for back in [NamedKey::BrowserBack, NamedKey::GoBack, NamedKey::Escape] {
+            assert_eq!(key_name(&WKey::Named(back)), KeyName::Escape, "{back:?}");
+        }
     }
 
     #[test]
