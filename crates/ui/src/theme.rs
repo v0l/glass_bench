@@ -1125,6 +1125,19 @@ pub struct SegmentedTokens {
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FeedStackTokens {
+    pub retain_epsilon: f32,
+    pub alpha_epsilon: f32,
+    pub glass_dark: f32,
+    pub ring_ratio: f32,
+    pub initial_fade: f32,
+    pub text_alpha: f32,
+    pub title_slack: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct KeyboardTokens {
     pub width_epsilon: f32,
     pub unit_ratio: f32,
@@ -1625,6 +1638,7 @@ pub struct Theme {
     pub transport: TransportTokens,
     pub epg: EpgTokens,
     pub keyboard: KeyboardTokens,
+    pub feed_stack: FeedStackTokens,
     pub badge: BadgeTokens,
     pub text: TextTokens,
     pub palette: Palette,
@@ -2183,6 +2197,15 @@ impl Theme {
                 glow_ratio: 0.3,
                 ink_alpha: 0.95,
             },
+            feed_stack: FeedStackTokens {
+                retain_epsilon: 0.002,
+                alpha_epsilon: 0.001,
+                glass_dark: 0.35,
+                ring_ratio: 0.2,
+                initial_fade: 0.6,
+                text_alpha: 0.95,
+                title_slack: 4.0,
+            },
             back_pill: BackPillTokens {
                 pad_ratio: 0.6,
                 fill_alpha: 0.55,
@@ -2385,7 +2408,7 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 29] = [
+    pub const SECTIONS: [&'static str; 30] = [
         "glass",
         "focus",
         "card",
@@ -2409,6 +2432,7 @@ impl Theme {
         "transport",
         "epg",
         "keyboard",
+        "feed_stack",
         "badge",
         "text",
         "radii",
@@ -2442,6 +2466,7 @@ impl Theme {
             "transport" => &self.transport,
             "epg" => &self.epg,
             "keyboard" => &self.keyboard,
+            "feed_stack" => &self.feed_stack,
             "badge" => &self.badge,
             "text" => &self.text,
             "radii" => &self.radii,
@@ -2478,6 +2503,7 @@ impl Theme {
             "transport" => &mut self.transport,
             "epg" => &mut self.epg,
             "keyboard" => &mut self.keyboard,
+            "feed_stack" => &mut self.feed_stack,
             "badge" => &mut self.badge,
             "text" => &mut self.text,
             "radii" => &mut self.radii,

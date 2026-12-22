@@ -118,6 +118,8 @@ Values are dp in `Theme::cinema()`. A "pill" radius is half the height of the sh
 | transport | track alpha, played alpha, mark alpha | 0.2, 0.95, 0.9 | same | `theme.transport.track_alpha`, `played_alpha`, `mark_alpha` |
 | transport | bubble radius, shadow blur, fill alpha | 20, 30, 0.96 | same | `theme.transport.bubble_radius`, `bubble_shadow_blur`, `bubble_fill_alpha` |
 | transport | caption plate padding, radius | 18, 16 | same | `theme.transport.plate_pad`, `plate_radius` |
+| feed stack row | glass dark, ring ratio | 0.35, 0.2 | same | `theme.feed_stack.glass_dark`, `ring_ratio` |
+| feed stack row | initial fade, text alpha, title slack | 0.6, 0.95, 4 | same | `theme.feed_stack.initial_fade`, `text_alpha`, `title_slack` |
 | epg block | radius, padding | 14, 14 | same | `theme.epg.block_radius`, `block_pad` |
 | epg block | rest alpha, focused ring alpha | 0.13, 0.55 | same | `theme.epg.rest`, `ring_focus` |
 | epg block | title size, time size | 24, 19 | same | `theme.epg.title_size`, `time_size` |

@@ -137,6 +137,7 @@ struct Entry {
 pub struct FeedStack {
     layout: FeedLayout,
     reduced: bool,
+    retain_epsilon: f32,
     next_id: u64,
     rows: Vec<Entry>,
 }
@@ -146,6 +147,7 @@ impl FeedStack {
         Self {
             layout,
             reduced: theme.reduced_motion,
+            retain_epsilon: theme.feed_stack.retain_epsilon,
             next_id: 1,
             rows: Vec::new(),
         }
@@ -238,8 +240,9 @@ impl FeedStack {
             }
         }
         let before = self.rows.len();
-        self.rows
-            .retain(|r| !(r.leaving && r.shown.target == 0.0 && r.shown.value <= 0.002));
+        self.rows.retain(|r| {
+            !(r.leaving && r.shown.target == 0.0 && r.shown.value <= self.retain_epsilon)
+        });
         self.reflow();
         if self.rows.len() != before && self.reduced {
             for r in &mut self.rows {
@@ -321,18 +324,19 @@ pub fn feed_stack(
     layout: &FeedLayout,
 ) {
     let t = &skin.theme.type_scale;
+    let f = &skin.theme.feed_stack;
     for v in views {
-        if v.alpha <= 0.001 {
+        if v.alpha <= f.alpha_epsilon {
             continue;
         }
         let rect = layout.row_rect(v.slot);
         p.push_alpha(v.alpha);
-        glass(p, skin, rect, layout.radius, 0.35);
+        glass(p, skin, rect, layout.radius, f.glass_dark);
         if v.spec.emphasis {
             p.ring(
                 rect,
                 layout.radius,
-                (layout.pad * 0.2).max(1.0),
+                (layout.pad * f.ring_ratio).max(1.0),
                 skin.theme.accent,
             );
         }
@@ -352,7 +356,7 @@ pub fn feed_stack(
                     );
                 }
                 FeedImage::Initial => {
-                    p.fill(r, side * 0.5, skin.theme.accent.fade(0.6));
+                    p.fill(r, side * 0.5, skin.theme.accent.fade(f.initial_fade));
                     let initial: String = v
                         .spec
                         .title
@@ -365,7 +369,7 @@ pub fn feed_stack(
                         r.x,
                         r.y + (r.h - layout.line_h) * 0.5,
                         &initial,
-                        TextStyle::new(layout.size, t.bold, skin.txt(0.95))
+                        TextStyle::new(layout.size, t.bold, skin.txt(f.text_alpha))
                             .width(r.w)
                             .lines(1)
                             .align(TextAlign::Center),
@@ -378,7 +382,7 @@ pub fn feed_stack(
         let title = ellipsize_to_width(m, &v.spec.title, layout.size, t.bold, tw);
         let style = |weight: u16, color| {
             let mut st = TextStyle::new(layout.size, weight, color)
-                .width(tw + 4.0)
+                .width(tw + f.title_slack)
                 .lines(1)
                 .align(TextAlign::Left);
             st.line_height = t.line_height;
@@ -403,7 +407,7 @@ pub fn feed_stack(
                 tx,
                 rect.y + layout.pad + layout.line_h * (1 + i) as f32,
                 line,
-                style(t.medium, skin.txt(0.95)),
+                style(t.medium, skin.txt(f.text_alpha)),
             );
         }
         p.pop_alpha();
