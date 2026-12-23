@@ -24,6 +24,7 @@ pub struct Screen {
     pub base: Color,
     pub targets: Vec<Labelled<Rect>>,
     pub controls: Vec<Control>,
+    pub glows: bool,
 }
 
 impl Screen {
@@ -38,6 +39,7 @@ impl Screen {
             base: Color::BLACK,
             targets: Vec::new(),
             controls: Vec::new(),
+            glows: true,
         }
     }
 
@@ -68,6 +70,11 @@ impl Screen {
 
     pub fn state_ratios(&self, p: &Painter) -> Vec<(Control, f32)> {
         crate::states::state_ratios(p, self)
+    }
+
+    pub fn glows(mut self, drawn: bool) -> Screen {
+        self.glows = drawn;
+        self
     }
 
     pub fn controls(mut self, list: impl IntoIterator<Item = Control>) -> Screen {
@@ -517,8 +524,8 @@ fn shape_findings(
     out
 }
 
-fn low_contrast(p: &Painter, screen: &Screen, (index, t, a, _): &Shown) -> Option<Finding> {
-    let on_screen = a.value.intersect(&screen.bounds())?;
+fn low_contrast(p: &Painter, screen: &Screen, (index, t, a, seen): &Shown) -> Option<Finding> {
+    let on_screen = seen.intersect(&screen.bounds())?;
     let under = fills_under(p, *index, on_screen.center());
     let bg = effective_background_over(screen.base, &under);
     let ratio = contrast(t.style.color, bg);

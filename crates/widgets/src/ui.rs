@@ -2612,7 +2612,12 @@ impl Ui {
                     let (size, weight) = m.text(Role::Body);
                     (size.min(r.h / m.line), weight)
                 };
-                let tile_ink = if n.value > 0.0 { Color::WHITE } else { paper };
+                let tile_ink = if n.value > 0.0 {
+                    let wanted = Color::WHITE.alpha(0.92);
+                    Skin::new(self.look.theme).ink_on(Color::hex(n.value as u32), wanted)
+                } else {
+                    paper
+                };
                 let drawn = (n.count as usize)
                     .checked_sub(1)
                     .and_then(|i| glass_bench_ui::GLYPHS.get(i));

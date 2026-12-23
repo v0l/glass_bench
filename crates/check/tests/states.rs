@@ -257,6 +257,50 @@ fn a_label_squeezed_to_one_letter_per_line_is_found() {
 }
 
 #[test]
+fn a_glow_counts_by_its_colour_just_outside_the_edge_and_only_where_it_is_drawn() {
+    let glowing = |alpha: f32, blur: f32, drawn: bool| {
+        let mut p = page();
+        p.glow(ROW.inflate(4.0), 28.0, blur, PAPER.alpha(alpha));
+        p.image(
+            glass_bench_paint::TextureId(9),
+            ROW,
+            12.0,
+            Rect::new(0.0, 0.0, 1.0, 1.0),
+            Color::WHITE,
+        );
+        let screen = Screen::new(&p, Scale::fit(1280.0, 720.0, 720.0, 1280.0))
+            .glows(drawn)
+            .controls(vec![Control::new("Poster", ROW).focused(true)]);
+        audit(&mut TextEngine::new(false), &p, &screen)
+    };
+    glowing(1.0, 18.0, true).assert_clean();
+    let faint = glowing(0.3, 100.0, true);
+    assert_eq!(
+        faint.count(FindingKind::HiddenState),
+        1,
+        "{}",
+        faint.message()
+    );
+    assert_eq!(glowing(1.0, 18.0, false).count(FindingKind::HiddenState), 1);
+}
+
+#[test]
+fn a_ring_inside_a_picture_does_not_count_because_the_picture_is_unknown() {
+    let mut p = page();
+    p.fill(ROW, 12.0, PAPER);
+    p.image(
+        glass_bench_paint::TextureId(9),
+        ROW,
+        12.0,
+        Rect::new(0.0, 0.0, 1.0, 1.0),
+        Color::WHITE,
+    );
+    p.ring(ROW.inflate(-2.0), 10.0, 3.0, PAPER);
+    let rep = judge(&p, vec![Control::new("Poster", ROW).focused(true)]);
+    assert_eq!(rep.count(FindingKind::HiddenState), 1, "{}", rep.message());
+}
+
+#[test]
 fn a_control_scrolled_out_of_its_clip_is_not_judged() {
     let mut p = page();
     p.push_clip(Rect::new(0.0, 0.0, 1280.0, 90.0));

@@ -1,7 +1,8 @@
 use glass_bench_core::control::{Control, ControlState};
 use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{
-    Item, KIND_FILL, KIND_IMAGE, KIND_RADIAL, KIND_RING, Painter, TextAlign, TextItem, TextureId,
+    GLOW_MARK, Item, KIND_FILL, KIND_IMAGE, KIND_RADIAL, KIND_RING, KIND_SHADOW, Painter,
+    TextAlign, TextItem, TextureId,
 };
 
 use crate::contrast::{ContrastKind, Fill, WCAG_NON_TEXT, contrast, effective_background_over};
@@ -11,12 +12,14 @@ use crate::scene::{Finding, Screen, color_of, instance_rect, quad_clip};
 pub const WCAG_FOCUS_RING_DP: f32 = 2.0;
 const SAME_SHAPE: f32 = 0.5;
 const UNDER_MOST: f32 = 0.5;
+const LOGISTIC_FALLOFF: f32 = 1.702;
 const NO_CONTRAST: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Ink {
     Fill(Fill),
     Ring(Color, f32),
+    Glow(Color, f32),
     Picture,
 }
 
@@ -69,7 +72,8 @@ fn own(controls: &[Control], rect: Rect, slack: f32) -> (Option<usize>, bool) {
     (inside, false)
 }
 
-fn parts(p: &Painter, controls: &[Control], slack: f32) -> Vec<Part> {
+fn parts(p: &Painter, screen: &Screen) -> Vec<Part> {
+    let (controls, slack, glows) = (&screen.controls, screen.tolerance, screen.glows);
     p.items
         .iter()
         .enumerate()
@@ -83,6 +87,8 @@ fn parts(p: &Painter, controls: &[Control], slack: f32) -> Vec<Part> {
                 Ink::Fill(Fill::gradient(a, b))
             } else if kind == KIND_RING {
                 Ink::Ring(a, q.misc[1])
+            } else if kind == KIND_SHADOW && q.misc[3] == GLOW_MARK && glows {
+                Ink::Glow(a, q.misc[1])
             } else if kind == KIND_IMAGE && *tex != TextureId::GLASS {
                 Ink::Picture
             } else {
@@ -90,10 +96,11 @@ fn parts(p: &Painter, controls: &[Control], slack: f32) -> Vec<Part> {
             };
             let rect = instance_rect(q);
             let clip = quad_clip(q);
-            if a.a.max(b.a) <= 0.0 || rect.intersect(&clip).is_none() {
+            let shown = rect.intersect(&clip)?;
+            if a.a.max(b.a) <= 0.0 {
                 return None;
             }
-            let (owner, shape) = own(controls, rect, slack);
+            let (owner, shape) = own(controls, shown, slack);
             Some(Part {
                 index,
                 rect,
@@ -118,6 +125,17 @@ fn color_at(base: Color, parts: &[Part], spot: (f32, f32), keep: impl Fn(&Part) 
     effective_background_over(base, &under)
 }
 
+fn glow_cover(glow: Rect, body: Rect, band: f32, sigma: f32) -> f32 {
+    let grown = [
+        body.x - glow.x,
+        body.y - glow.y,
+        glow.right() - body.right(),
+        glow.bottom() - body.bottom(),
+    ];
+    let least = grown.into_iter().fold(f32::INFINITY, f32::min);
+    1.0 / (1.0 + (LOGISTIC_FALLOFF * (band - least) / sigma).exp())
+}
+
 fn holds(outer: Rect, inner: Rect) -> bool {
     area(outer) > area(inner) && outer.contains(inner.center().0, inner.center().1)
 }
@@ -132,7 +150,7 @@ impl<'a> Judge<'a> {
     fn new(p: &'a Painter, screen: &'a Screen) -> Judge<'a> {
         Judge {
             screen,
-            parts: parts(p, &screen.controls, screen.tolerance),
+            parts: parts(p, screen),
             texts: p
                 .items
                 .iter()
@@ -185,7 +203,7 @@ impl<'a> Judge<'a> {
         let min_ring = if c.state.is_rest() { 0.0 } else { wide_enough };
         let body = mine
             .iter()
-            .filter(|q| q.shape && !matches!(q.ink, Ink::Ring(..)))
+            .filter(|q| q.shape && matches!(q.ink, Ink::Fill(_) | Ink::Picture))
             .map(|q| q.rect)
             .reduce(|a, b| if area(a) > area(b) { a } else { b })
             .unwrap_or(c.rect);
@@ -197,13 +215,25 @@ impl<'a> Judge<'a> {
                         let shown = q.rect.intersect(&q.clip)?;
                         let past = outside(shown, body, wide_enough - self.screen.tolerance);
                         let under = if around { ground } else { fill };
-                        (past.is_some() == around)
+                        (past.is_some() == around && (around || fill_known))
                             .then(|| effective_background_over(under, &[Fill::flat(color)]))
                     }
                     _ => None,
                 })
                 .max_by(|a, b| contrast(*a, ground).total_cmp(&contrast(*b, ground)))
         };
+        let lit_by = |bg: Color, q: &&Part| match q.ink {
+            Ink::Glow(color, sigma) if q.shape => {
+                let k = glow_cover(q.rect, body, wide_enough, sigma);
+                effective_background_over(bg, &[Fill::flat(color.fade(k))])
+            }
+            _ => bg,
+        };
+        let halo = mine.iter().fold(ground, lit_by);
+        let around = [ring(true), Some(halo).filter(|h| *h != ground)]
+            .into_iter()
+            .flatten()
+            .max_by(|a, b| contrast(*a, ground).total_cmp(&contrast(*b, ground)));
         let judged_inside = controls.iter().any(|o| {
             holds(c.rect, o.rect) && outside(o.rect, c.rect, self.screen.tolerance).is_none()
         });
@@ -225,7 +255,7 @@ impl<'a> Judge<'a> {
             fill_known,
             shaped,
             ring: ring(false),
-            ring_around: ring(true),
+            ring_around: around,
             mark,
             content,
         }
@@ -302,7 +332,7 @@ pub(crate) struct Label<'a> {
 
 pub(crate) fn ring_findings(p: &Painter, screen: &Screen, texts: &[Label]) -> Vec<Finding> {
     let mut out = Vec::new();
-    for q in &parts(p, &screen.controls, screen.tolerance) {
+    for q in &parts(p, screen) {
         let (Ink::Ring(..), true, Some(at)) = (q.ink, q.shape, q.owner) else {
             continue;
         };

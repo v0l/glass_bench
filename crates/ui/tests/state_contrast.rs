@@ -653,6 +653,37 @@ fn frame(draw: Draw, s: &Skin, r: &mut TextEngine, focus: Option<usize>) -> (Pai
 }
 
 #[test]
+fn a_keyboard_focused_card_is_lit_by_its_glow_and_a_hovered_one_by_a_ring() {
+    let mut r = TextEngine::new(false);
+    for theme in [Theme::cinema(), Theme::daylight()] {
+        for pointer in [false, true] {
+            let s = Skin::new(theme).with_pointer(pointer);
+            let (p, screen) = frame(draw_card, &s, &mut r, Some(1));
+            let bright = p
+                .items
+                .iter()
+                .filter(|i| match i {
+                    glass_bench_paint::Item::Quad(q, _) => {
+                        q.misc[2] == glass_bench_paint::KIND_RING && q.c0[3] > 0.5
+                    }
+                    _ => false,
+                })
+                .count();
+            assert_eq!(bright, pointer as usize, "{} {pointer}", theme.name);
+            let dark = screen.clone().glows(false).state_ratios(&p);
+            for ((c, ratio), (_, without)) in screen.state_ratios(&p).iter().zip(&dark) {
+                if c.state.focused {
+                    println!(
+                        "{} pointer={pointer}: {} {ratio:.2}:1, no glow {without:.2}:1",
+                        theme.name, c.label
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn every_part_stays_visible_in_every_state_and_theme() {
     let mut r = TextEngine::new(false);
     let mut dirty = Vec::new();

@@ -342,16 +342,16 @@ impl Stack {
         let src = self.as_slice();
         let dst = to.as_slice();
         let mut out = Stack::new();
-        for (j, d) in dst.iter().enumerate() {
-            let rank = rank_of(dst, j);
-            let from = nth_like(src, d, rank).unwrap_or_else(|| d.faded());
-            out.push(from.mix(*d, t));
-        }
         for (i, s) in src.iter().enumerate() {
             let rank = rank_of(src, i);
             if nth_like(dst, s, rank).is_none() {
                 out.push(s.mix(s.faded(), t));
             }
+        }
+        for (j, d) in dst.iter().enumerate() {
+            let rank = rank_of(dst, j);
+            let from = nth_like(src, d, rank).unwrap_or_else(|| d.faded());
+            out.push(from.mix(*d, t));
         }
         out
     }

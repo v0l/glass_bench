@@ -2,7 +2,7 @@ use glass_bench_core::Color;
 use glass_bench_ui::contrast_ratio;
 
 pub const WCAG_NORMAL_TEXT: f32 = 4.5;
-pub const WCAG_LARGE_TEXT: f32 = 3.0;
+pub const WCAG_LARGE_TEXT: f32 = glass_bench_ui::READABLE_LARGE;
 pub const WCAG_NON_TEXT: f32 = 3.0;
 
 pub const LARGE_TEXT_PX: f32 = 24.0;

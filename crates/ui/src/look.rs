@@ -95,7 +95,16 @@ pub fn selected_stack(theme: &Theme, look: SelectedLook) -> Stack {
     } else {
         (look.fill, t.selected_ring_width, look.ring)
     };
-    Stack::new().with(paper(fill)).with(Fx::Border {
+    let ground = Stack::new();
+    let ground = if theme.high_contrast {
+        ground.with(Fx::Fill {
+            tone: Tone::Ink,
+            a: g.high_contrast_fill,
+        })
+    } else {
+        ground
+    };
+    ground.with(paper(fill)).with(Fx::Border {
         tone: Tone::Paper,
         w,
         a,
@@ -214,11 +223,11 @@ impl Look {
                         blur: c.glow_blur + c.glow_blur_gain,
                         grow: c.glow_inflate,
                     })
-                    .with(Fx::Border {
+                    .with(Fx::Glow {
                         tone: Tone::Paper,
-                        w: c.edge_ring_width,
-                        a: c.edge_ring_alpha,
-                        grow: c.edge_ring_width,
+                        a: c.halo_alpha,
+                        blur: c.halo_blur,
+                        grow: c.halo_inflate,
                     }),
             );
         let field = pill_style(
@@ -283,6 +292,7 @@ impl Look {
         theme.ink = day.ink;
         theme.accent = day.accent;
         theme.on_accent = day.on_accent;
+        theme.card.halo_alpha = day.card.halo_alpha;
         theme.focus.hover_ring_alpha = day.focus.hover_ring_alpha;
         theme.focus.selected_ring_alpha = day.focus.selected_ring_alpha;
         let mut look = Look::from_theme(theme);

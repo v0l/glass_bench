@@ -113,6 +113,12 @@ pub fn card(
                 c.glow_blur + c.glow_blur_gain * fc,
                 accent.alpha(c.glow_alpha * fc),
             );
+            p.glow(
+                rect.inflate(c.halo_inflate * fc),
+                radius + c.halo_inflate,
+                c.halo_blur,
+                s.paper(c.halo_alpha * fc),
+            );
         }
     } else {
         p.shadow(
@@ -256,8 +262,8 @@ pub fn card(
     }
     if fc > 0.02 {
         p.ring(
-            rect.inflate(c.edge_ring_width),
-            radius + c.edge_ring_width,
+            rect.inflate(1.0),
+            radius,
             c.edge_ring_width,
             s.paper(c.edge_ring_alpha * fc),
         );

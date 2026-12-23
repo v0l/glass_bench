@@ -249,11 +249,11 @@ fn card_rest_and_focus_shadow_stacks_match_the_card_tokens() {
         c.glow_blur + c.glow_blur_gain,
         theme.accent.alpha(c.glow_alpha),
     );
-    b.ring(
-        rect.inflate(c.edge_ring_width),
-        radius + c.edge_ring_width,
-        c.edge_ring_width,
-        theme.paper.alpha(c.edge_ring_alpha),
+    b.glow(
+        rect.inflate(c.halo_inflate),
+        radius + c.halo_inflate,
+        c.halo_blur,
+        theme.paper.alpha(c.halo_alpha),
     );
     assert_eq!(a.dump(), b.dump());
 }
