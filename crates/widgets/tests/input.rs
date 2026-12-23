@@ -1,4 +1,5 @@
 use glass_bench_core::input::KeyName;
+use glass_bench_core::text_focus::{KeyboardHint, KeyboardRequest};
 use glass_bench_widgets::{Align, Harness, Id, Look, Responses, Space, Tree, tree::DISABLED};
 
 fn ids() -> (Id, Id, Id, Id) {
@@ -223,6 +224,86 @@ fn focused_text_field_owns_the_keys() {
     h.ime_commit("é");
     h.step(0.016, &mut build);
     assert_eq!(h.ui.field_text(f), "hiqé");
+}
+
+#[test]
+fn tapping_a_focused_field_asks_for_the_keyboard_again() {
+    let f = Id::new("f");
+    let mut h = harness();
+    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| {
+        t.col().align(Align::Start);
+        t.field(f, "Name");
+        t.end();
+    };
+    h.settle(&mut build);
+    let r = h.rect(f);
+    let show = KeyboardRequest::Show(KeyboardHint::Text);
+    for _ in 0..2 {
+        h.tap(r.x + r.w / 2.0, r.y + r.h / 2.0);
+        h.run_seconds(0.5, &mut build);
+        assert_eq!(h.ui.text.drain_requests(), vec![show]);
+    }
+}
+
+#[test]
+fn the_focused_field_stays_above_a_keyboard_that_shrinks_the_view() {
+    let ids: Vec<Id> = (0..20)
+        .map(|i| Id::new("s").child(&format!("f{i}")))
+        .collect();
+    let mut h = harness();
+    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| {
+        t.scroll(Id::new("s")).align(Align::Start);
+        t.col().gap(Space::Sm);
+        for id in &ids {
+            t.field(*id, "Name");
+        }
+        t.end();
+        t.end();
+    };
+    h.settle(&mut build);
+    let low = *ids
+        .iter()
+        .rev()
+        .find(|id| {
+            let r = h.rect(**id);
+            r.h > 0.0 && r.y + r.h <= 720.0
+        })
+        .unwrap();
+    let r = h.rect(low);
+    h.tap(r.x + r.w / 2.0, r.y + r.h / 2.0);
+    h.run_seconds(0.5, &mut build);
+    assert!(h.ui.text.is_focused(low.0 as u64));
+    h.ui.safe = [0.0, 0.0, 0.0, 320.0];
+    h.run_seconds(2.0, &mut build);
+    let r = h.rect(low);
+    assert!(
+        r.h > 0.0 && r.y >= 0.0 && r.y + r.h <= 400.0,
+        "field at {r:?}"
+    );
+}
+
+#[test]
+fn a_keyboard_the_system_closed_does_not_eat_the_next_back() {
+    let f = Id::new("f");
+    let mut h = harness();
+    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| {
+        t.col().align(Align::Start);
+        t.field(f, "Name");
+        t.end();
+    };
+    h.ui.safe = [0.0, 0.0, 0.0, 24.0];
+    h.settle(&mut build);
+    let r = h.rect(f);
+    h.tap(r.x + r.w / 2.0, r.y + r.h / 2.0);
+    h.run_seconds(0.2, &mut build);
+    assert!(h.ui.text.keyboard_visible());
+    h.ui.safe[3] = 320.0;
+    h.run_seconds(0.2, &mut build);
+    assert!(h.ui.text.keyboard_visible());
+    h.ui.safe[3] = 24.0;
+    h.run_seconds(0.2, &mut build);
+    assert!(!h.ui.text.keyboard_visible());
+    assert!(h.ui.text.is_focused(f.0 as u64));
 }
 
 #[test]

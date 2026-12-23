@@ -3,8 +3,8 @@ use dolby_vision::rpu::rpu_data_mapping::DoviMappingMethod;
 use glass_bench_core::Transfer;
 
 use crate::tonemap::{
-    HDR_VIDEO_FORMAT, PQ_PEAK_NITS, SDR_REFERENCE_WHITE_NITS, ToneMapper, ToneParams, bt2390_eetf,
-    pq_eotf,
+    FALLBACK_SOURCE_PEAK_NITS, HDR_VIDEO_FORMAT, PQ_PEAK_NITS, SDR_REFERENCE_WHITE_NITS,
+    ToneMapper, ToneParams, bt2390_eetf, pq_eotf, source_min_from, source_peak_from,
 };
 
 pub const MAX_PIECES: usize = 8;
@@ -214,8 +214,9 @@ impl DoviParams {
             nonlinear,
             offset,
             lms_to_rgb: mat_mul(DOVI_LMS_TO_RGB, linear),
-            source_min_nits: nits_from_pq_code(dm.source_min_pq),
-            source_max_nits: nits_from_pq_code(dm.source_max_pq).max(1.0),
+            source_min_nits: source_min_from(nits_from_pq_code(dm.source_min_pq)),
+            source_max_nits: source_peak_from(Some(nits_from_pq_code(dm.source_max_pq)))
+                .unwrap_or(FALLBACK_SOURCE_PEAK_NITS),
             bl_bit_depth,
         })
     }

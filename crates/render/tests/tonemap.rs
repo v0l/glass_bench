@@ -365,6 +365,88 @@ fn black_stays_black_and_peak_white_reaches_full_scale() {
     assert!(white.iter().all(|c| quantise(*c) == 255), "{white:?}");
 }
 
+fn declared_peaks() -> Vec<Option<f64>> {
+    vec![
+        None,
+        Some(0.0),
+        Some(-1.0),
+        Some(f64::NAN),
+        Some(f64::INFINITY),
+        Some(1.0),
+        Some(203.0),
+        Some(1000.0),
+        Some(PQ_PEAK_NITS),
+        Some(65535.0),
+    ]
+}
+
+fn declared_minimums() -> Vec<f64> {
+    vec![0.0, 0.005, -1.0, f64::NAN, 50.0, 1000.0, 65535.0]
+}
+
+fn declared_metadata() -> Vec<ToneParams> {
+    let mut out = Vec::new();
+    for transfer in [Transfer::Pq, Transfer::Hlg] {
+        for content in declared_peaks() {
+            for mastering in declared_peaks() {
+                for min in declared_minimums() {
+                    out.push(
+                        ToneParams::from_metadata(transfer, mastering.map(|m| (m, min)), content)
+                            .unwrap(),
+                    );
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn an_unset_content_peak_leaves_the_mastering_peak_in_charge() {
+    let peak = |mastering, content| {
+        ToneParams::from_metadata(Transfer::Pq, mastering, content)
+            .unwrap()
+            .source_peak_nits
+    };
+    assert_eq!(peak(Some((4000.0, 0.0)), Some(0.0)), 4000.0);
+    assert_eq!(peak(Some((4000.0, 0.0)), None), 4000.0);
+    assert_eq!(peak(Some((4000.0, 0.0)), Some(900.0)), 900.0);
+    assert_eq!(peak(Some((0.0, 0.0)), Some(0.0)), FALLBACK_SOURCE_PEAK_NITS);
+    assert_eq!(peak(None, Some(0.0)), FALLBACK_SOURCE_PEAK_NITS);
+    assert_eq!(peak(Some((65535.0, 0.0)), None), PQ_PEAK_NITS);
+}
+
+#[test]
+fn no_declared_metadata_turns_a_lit_picture_black() {
+    let mid_grey = 120.0;
+    for p in declared_metadata() {
+        let sdr = tone_map_pixel::<f64>(mid_grey, 128.0, 128.0, &p);
+        let hdr = hdr_linear_pixel::<f64>(mid_grey, 128.0, 128.0, &p, 400.0);
+        assert!(sdr.iter().all(|c| quantise(*c) > 25), "{p:?}: {sdr:?}");
+        assert!(
+            hdr.iter().all(|c| c * SDR_REFERENCE_WHITE_NITS > 5.0),
+            "{p:?}: {hdr:?}"
+        );
+    }
+}
+
+#[test]
+fn the_gpu_keeps_a_lit_picture_lit_for_every_distinct_declared_range() {
+    let g = gpu();
+    let f = clip("hdr10_320x180.nv12");
+    let mut seen: Vec<ToneParams> = Vec::new();
+    for p in declared_metadata() {
+        if seen.contains(&p) {
+            continue;
+        }
+        let mean = mean_luma(&render_gpu(&g, &f, &p));
+        let want = mean_luma(&to_rgba(&cpu_f64_bilinear(&f, &p)));
+        assert!(want > 25.0, "{p:?}: reference mean {want}");
+        assert!((mean - want).abs() < 1.0, "{p:?}: gpu {mean} cpu {want}");
+        seen.push(p);
+    }
+}
+
 #[test]
 fn rounding_in_f32_against_f64_is_the_measured_tolerance() {
     let (spread, _) = cpu_spread_code_units();
