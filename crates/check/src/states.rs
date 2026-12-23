@@ -10,6 +10,7 @@ use crate::scene::{Finding, Screen, color_of, instance_rect, quad_clip};
 
 pub const WCAG_FOCUS_RING_DP: f32 = 2.0;
 const SAME_SHAPE: f32 = 0.5;
+const UNDER_MOST: f32 = 0.5;
 const NO_CONTRAST: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -158,7 +159,8 @@ impl<'a> Judge<'a> {
             q.owner
                 .is_some_and(|o| o != at && !holds(controls[o].rect, c.rect))
         };
-        let below = |q: &Part| q.index < first && !nested(q);
+        let under_most = |q: &Part| overlap_area(q.rect, c.rect) >= area(c.rect) * UNDER_MOST;
+        let below = |q: &Part| q.index < first && !nested(q) && under_most(q);
         let shown = |q: &Part| q.index <= last && !nested(q);
         let shape = |q: &Part| shown(q) && (q.owner != Some(at) || q.shape);
         let base = self.screen.base;
@@ -291,6 +293,59 @@ fn same_look(c: &Control, a: &Seen, other: &Control, b: &Seen) -> Option<Finding
         fg,
         bg,
     })
+}
+
+pub(crate) struct Label<'a> {
+    pub text: &'a str,
+    pub rect: Rect,
+}
+
+pub(crate) fn ring_findings(p: &Painter, screen: &Screen, texts: &[Label]) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for q in &parts(p, &screen.controls, screen.tolerance) {
+        let (Ink::Ring(..), true, Some(at)) = (q.ink, q.shape, q.owner) else {
+            continue;
+        };
+        let c = &screen.controls[at];
+        let Some(room) = q.clip.intersect(&screen.bounds()) else {
+            continue;
+        };
+        if !c.state.has_cursor() || outside(c.rect, room, screen.tolerance).is_some() {
+            continue;
+        }
+        if let Some(by) = outside(q.rect, room, screen.tolerance) {
+            out.push(Finding::RingCut {
+                control: labelled(c),
+                state: c.state,
+                ring: q.rect,
+                by,
+            });
+        }
+        out.extend(
+            texts
+                .iter()
+                .filter(|t| q.rect.contains(t.rect.x, t.rect.y))
+                .filter(|t| outside(t.rect, q.rect, screen.tolerance).is_some())
+                .map(|t| Finding::RingCrossesText {
+                    control: labelled(c),
+                    state: c.state,
+                    ring: q.rect,
+                    text: Labelled::new(t.text, t.rect),
+                }),
+        );
+    }
+    out
+}
+
+pub(crate) fn state_ratios(p: &Painter, screen: &Screen) -> Vec<(Control, f32)> {
+    let judge = Judge::new(p, screen);
+    screen
+        .controls
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| judge.on_screen(c))
+        .map(|(i, c)| (c.clone(), judge.seen(i).best(c.state).0))
+        .collect()
 }
 
 pub(crate) fn state_findings(p: &Painter, screen: &Screen) -> Vec<Finding> {

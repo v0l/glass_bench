@@ -2,9 +2,11 @@ use glass_bench_core::Rect;
 use glass_bench_core::prelude::*;
 
 use crate::id::Id;
+use crate::layout::Metrics;
 use glass_bench_ui::Icon;
 use glass_bench_ui::SurfaceStyle;
 use glass_bench_ui::look::Surface;
+use glass_bench_ui::read_default_theme;
 
 pub const NIL: u32 = u32::MAX;
 pub const UNSET: f32 = -1.0;
@@ -252,6 +254,7 @@ pub struct Tree {
     pub height: f32,
     pub inset: [f32; 4],
     pub value_slider_w: [f32; 2],
+    pub metrics: Metrics,
     pub indicator_cross: f32,
     pub flow: crate::layout::FlowCache,
     open: Vec<u32>,
@@ -284,6 +287,7 @@ impl Tree {
             height: 0.0,
             inset: [0.0; 4],
             value_slider_w: [280.0, 140.0],
+            metrics: read_default_theme(Metrics::of),
             indicator_cross: 14.0,
             flow: crate::layout::FlowCache::default(),
             open: Vec::new(),
@@ -627,6 +631,17 @@ impl Tree {
         let mut b = self.open_node(Kind::Col).id(id).focusable();
         b.node().surface = Some(Surface::Raised);
         b.pad(Space::Md)
+    }
+
+    pub(crate) fn fill_slot(&mut self, slot: u32) {
+        let row = self.nodes[slot as usize];
+        if row.nchild != 1 {
+            return;
+        }
+        let only = &mut self.nodes[row.first as usize];
+        if only.w == UNSET && only.flex == 0.0 {
+            only.flex = 1.0;
+        }
     }
 
     pub fn list_row(&mut self, id: Id) -> B<'_> {

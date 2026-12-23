@@ -1,7 +1,6 @@
 use glass_bench::core::input::Event;
 use glass_bench::core::nav::NavStack;
 use glass_bench::core::settings::{Category, Row, SettingsModel};
-use glass_bench::widgets::settings::PITCH_DP;
 use glass_bench::widgets::{
     Align, FrameInfo, Id, Look, Measurer, Query, Responses, SettingsChange, SettingsScreen, Space,
     Tree, Ui,
@@ -78,7 +77,7 @@ impl Phone {
         t.col().gap(Space::Sm).pad(Space::Sm).align(Align::Stretch);
         t.field(name_id(), "Device name");
         let rows = self.settings.row_count();
-        let window = q.window(self.settings.list, rows, PITCH_DP);
+        let window = q.window(self.settings.list, rows, self.settings.pitch());
         self.settings.build(t, window);
         t.end();
     }

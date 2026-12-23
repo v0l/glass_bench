@@ -461,7 +461,7 @@ pub fn list_view_with(
 ) -> Range<usize> {
     let t = &s.theme.list;
     let range = view.metrics.visible(scroll.offset(), view.area.h);
-    p.push_clip(view.area);
+    p.push_clip(s.theme.ring_room(view.area));
     for index in range.clone() {
         let rect = view.metrics.row_rect(view.area, index, scroll.offset());
         let cells = column_rects(rect, view.columns, t.cell_pad, t.cell_gap);

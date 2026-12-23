@@ -1,12 +1,17 @@
 #[path = "../examples/common/parts.rs"]
 #[allow(dead_code)]
 mod parts;
+#[path = "../examples/common/rich_scene.rs"]
+mod rich_scene;
+#[path = "../examples/common/widgets_scene.rs"]
+#[allow(dead_code)]
+mod widgets_scene;
 
 use std::sync::Arc;
 
 use glass_bench::check::{FindingKind, Report, Screen};
 use glass_bench::core::Scale;
-use glass_bench::ui::Theme;
+use glass_bench::ui::{Look, Theme};
 use glass_bench::{Gpu, Painter, Renderer, Skin};
 
 const SIZES: [(f32, f32); 9] = [
@@ -32,6 +37,37 @@ fn audit(r: &mut Renderer, p: &Painter, w: f32, h: f32, scene: &str) -> Report {
         }
     }
     report
+}
+
+#[test]
+fn settings_gallery_audit() {
+    let mut r = Renderer::new(Arc::new(Gpu::noop().unwrap())).unwrap();
+    let mut dirty = Vec::new();
+    let mut looks = widgets_scene::looks().to_vec();
+    looks.push(("daylight", Look::from_theme(Theme::daylight())));
+    for (name, look) in looks {
+        for (size, w, h) in widgets_scene::WIDGET_SIZES {
+            for view in rich_scene::VIEWS {
+                let (p, controls) = rich_scene::scene(&mut r, look, w, h, view);
+                let screen = Screen::new(&p, rich_scene::scale(w, h))
+                    .base(look.theme.ink)
+                    .controls(controls);
+                let report = glass_bench::check::audit(&mut r, &p, &screen);
+                let at = view.name();
+                if at.starts_with("focus") {
+                    for (c, ratio) in screen.state_ratios(&p) {
+                        if !c.state.is_rest() {
+                            println!("{name} {at} {size}: {} {} {ratio:.2}:1", c.label, c.state);
+                        }
+                    }
+                }
+                if !report.is_clean() {
+                    dirty.push(format!("{name} {at} {size}: {}", report.message()));
+                }
+            }
+        }
+    }
+    assert!(dirty.is_empty(), "{}", dirty.join("\n"));
 }
 
 #[test]

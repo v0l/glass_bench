@@ -209,7 +209,7 @@ pub fn scroll_view(
     let sc = ctl.scroller();
     let axis = ctl.axis();
     let offset = ctl.offset();
-    p.push_clip(area);
+    p.push_clip(s.theme.ring_room(area));
     paint(p, content_rect(area, axis, sc.content(), offset));
     if style.fade > 0.0 && sc.max() > 0.0 {
         edge_fades(p, s, area, axis, sc.offset(), sc.max(), style.fade);

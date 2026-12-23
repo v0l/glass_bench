@@ -2,12 +2,15 @@ use std::collections::BTreeSet;
 
 use glass_bench_check::{Report, Screen, audit_change, audit_states};
 use glass_bench_core::input::{Button, Event};
+use glass_bench_core::scale::MIN_TOUCH_DP;
 use glass_bench_core::settings::{Category, Row, RowKind, SettingsModel};
 use glass_bench_paint::Painter;
 use glass_bench_render::TextEngine;
 use glass_bench_ui::{Icon, Theme};
 use glass_bench_widgets::settings::row_id;
-use glass_bench_widgets::{Harness, Id, Kind, Look, Query, Responses, SettingsScreen, Tree, Ui};
+use glass_bench_widgets::{
+    Harness, Id, Kind, Look, Query, Responses, SettingsScreen, Space, Tree, Ui,
+};
 
 const WIDE: (f32, f32) = (1280.0, 720.0);
 const PHONE: (f32, f32) = (390.0, 844.0);
@@ -46,7 +49,13 @@ fn shot(ui: &mut Ui, w: f32, h: f32) -> Shot {
 
 type Build<'a> = &'a mut dyn FnMut(&mut Tree, &Responses, &Query);
 
-fn walk(name: &str, h: &mut Harness, size: (f32, f32), build: Build, dirty: &mut Vec<String>) {
+fn walk(
+    name: &str,
+    h: &mut Harness<TextEngine>,
+    size: (f32, f32),
+    build: Build,
+    dirty: &mut Vec<String>,
+) {
     let nowhere = Id::new("nowhere");
     let mut text = TextEngine::new(false);
     for pointer in [false, true] {
@@ -109,7 +118,7 @@ fn walk(name: &str, h: &mut Harness, size: (f32, f32), build: Build, dirty: &mut
 }
 
 fn parts(t: &mut Tree) {
-    t.col().gap(glass_bench_widgets::Space::Sm);
+    t.col().gap(Space::Sm).pad(Space::Md);
     t.button(Id::new("one"), "One");
     t.button(Id::new("two"), "Two").selected(true);
     t.button(Id::new("three"), "Three");
@@ -121,15 +130,15 @@ fn parts(t: &mut Tree) {
         .w(420.0);
     t.field(Id::new("name"), "Name").w(240.0);
     t.list_row(Id::new("row on")).h(56.0).selected(true);
-    t.label("Current row");
+    t.label("Current row").flex(1.0);
     t.dot();
     t.end();
     t.list_row(Id::new("row off")).h(56.0);
-    t.label("Other row");
+    t.label("Other row").flex(1.0);
     t.toggle(Id::new("row toggle"), true).passive();
     t.end();
     t.card(Id::new("card")).size(200.0, 80.0);
-    t.label("Card");
+    t.label("Card").flex(1.0);
     t.end();
     t.end();
 }
@@ -151,8 +160,8 @@ fn every_control_stays_visible_in_every_state_and_look() {
     let mut dirty = Vec::new();
     let mut shown = BTreeSet::new();
     for (name, look) in looks() {
-        let size = (900.0, 900.0);
-        let mut h = Harness::new(look, size.0, size.1);
+        let size = (900.0, 1000.0);
+        let mut h = Harness::new(look, size.0, size.1).measured_by(TextEngine::new(false));
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| parts(t);
         walk(&name, &mut h, size, &mut build, &mut dirty);
         shown.extend(
@@ -175,7 +184,7 @@ fn an_icon_tab_bar_and_a_dialog_stay_visible_in_every_state() {
     let mut dirty = Vec::new();
     for (name, look) in looks() {
         let size = (700.0, 500.0);
-        let mut h = Harness::new(look, size.0, size.1);
+        let mut h = Harness::new(look, size.0, size.1).measured_by(TextEngine::new(false));
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.dialog(Id::new("ask"));
             t.panel();
@@ -254,17 +263,17 @@ fn every_settings_row_kind_shows_its_focus_and_its_value() {
                 (Some("sound"), None),
                 (Some("sound"), Some("sound/picker")),
             ] {
-                let tall = (w, h.max(1100.0));
-                let mut hs = Harness::new(look, tall.0, tall.1);
+                let tall = (w, h.max(2400.0));
+                let mut hs = Harness::new(look, tall.0, tall.1).measured_by(TextEngine::new(false));
                 let mut s = settings_page(page, picker);
                 s.set_columns(w == WIDE.0);
                 let mut build = |t: &mut Tree, _: &Responses, q: &Query| {
                     let rows = s.row_count();
                     let win = q.window(s.list_id(), rows, s.pitch());
                     s.build_with(t, win, &mut |t, _, id| {
-                        t.row().gap(glass_bench_widgets::Space::Sm);
-                        t.button(id.index(0), "Edit");
-                        t.button(id.index(1), "Test");
+                        t.row().gap(Space::Sm);
+                        t.button(id.index(0), "Edit").h(MIN_TOUCH_DP);
+                        t.button(id.index(1), "Test").h(MIN_TOUCH_DP);
                         t.end();
                     });
                 };
@@ -281,12 +290,44 @@ fn every_settings_row_kind_shows_its_focus_and_its_value() {
 }
 
 #[test]
+fn a_segmented_row_that_does_not_fit_puts_the_control_under_its_label() {
+    for (w, stacks) in [(PHONE.0, true), (700.0, false)] {
+        let mut h = Harness::new(Look::cinema(), w, PHONE.1).measured_by(TextEngine::new(false));
+        let rows = vec![
+            Row::choice("size", "Text size", &["S", "M", "L", "XL"], 1),
+            Row::toggle("night", "Night", true),
+        ];
+        let mut s = SettingsScreen::new(SettingsModel::new(vec![Category::new(
+            "look", "Look", rows,
+        )]));
+        s.open("look");
+        let mut build = |t: &mut Tree, _: &Responses, q: &Query| {
+            let win = q.window(s.list_id(), s.row_count(), s.pitch());
+            s.build(t, win);
+        };
+        h.settle(&mut build);
+        let row = h.rect(row_id("look/size"));
+        let control = h.rect(row_id("look/size").child("value"));
+        let next = h.rect(row_id("look/night"));
+        let label = h.ui.tree.nodes.iter().find(|n| {
+            let (at, len) = n.text;
+            &h.ui.tree.text[at as usize..(at + len) as usize] == "Text size"
+        });
+        let label = label.unwrap().rect;
+        assert_eq!(control.y >= label.bottom(), stacks, "{w}: {control:?}");
+        assert!(control.bottom() <= row.bottom() && control.right() <= row.right());
+        assert!(next.y >= row.bottom(), "{w}: {row:?} {next:?}");
+    }
+}
+
+#[test]
 fn a_segment_reads_on_a_highlighted_row() {
-    let mut h = Harness::new(Look::cinema().with_glass_rows(), 700.0, 300.0);
+    let mut h = Harness::new(Look::cinema().with_glass_rows(), 700.0, 300.0)
+        .measured_by(TextEngine::new(false));
     let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
         t.col();
         t.list_row(Id::new("row")).h(60.0);
-        t.label("Deinterlace");
+        t.label("Deinterlace").flex(1.0);
         t.segmented(Id::new("value"), "Off\nAuto", 1).passive();
         t.end();
         t.end();

@@ -4,16 +4,16 @@ use glass_bench_core::nav::NavStack;
 use glass_bench_core::prelude::*;
 
 use crate::id::Id;
-use crate::layout::FixedMeasure;
+use crate::layout::{FixedMeasure, Measurer};
 use crate::response::Response;
 use crate::tree::Tree;
 use crate::ui::{FrameInfo, Ui};
 use glass_bench_ui::look::Look;
 
-pub struct Harness {
+pub struct Harness<M: Measurer = FixedMeasure> {
     pub ui: Ui,
     pub nav: NavStack<u32>,
-    pub meas: FixedMeasure,
+    pub meas: M,
     pub queue: Vec<Event>,
     pub last: FrameInfo,
     pub frames: u32,
@@ -36,6 +36,19 @@ impl Harness {
         }
     }
 
+    pub fn measured_by<M: Measurer>(self, meas: M) -> Harness<M> {
+        Harness {
+            ui: self.ui,
+            nav: self.nav,
+            meas,
+            queue: self.queue,
+            last: self.last,
+            frames: self.frames,
+        }
+    }
+}
+
+impl<M: Measurer> Harness<M> {
     pub fn step(
         &mut self,
         dt: f32,

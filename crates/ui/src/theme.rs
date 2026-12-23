@@ -1439,6 +1439,7 @@ pub struct SettingsTokens {
     pub label_selected_alpha: f32,
     pub label_alpha: f32,
     pub label_width_share: f32,
+    pub char_w: f32,
     pub toggle_w_ratio: f32,
     pub toggle_on_alpha: f32,
     pub toggle_off_alpha: f32,
@@ -2192,6 +2193,7 @@ impl Theme {
                 label_selected_alpha: 0.98,
                 label_alpha: 0.7,
                 label_width_share: 0.55,
+                char_w: 0.6,
                 toggle_w_ratio: 1.1,
                 toggle_on_alpha: 0.85,
                 toggle_off_alpha: 0.2,
@@ -2416,7 +2418,7 @@ impl Theme {
             },
             text: TextTokens {
                 secondary: 0.8,
-                dim: 0.78,
+                dim: 0.8,
                 accent_lift: 0.1,
             },
             frame: FrameStyle {
@@ -2849,6 +2851,10 @@ impl Theme {
             fill,
             ring: self.focus.selected_ring_alpha,
         }
+    }
+
+    pub fn ring_room(&self, area: glass_bench_core::Rect) -> glass_bench_core::Rect {
+        area.inflate(self.pointer_ring().grow)
     }
 
     pub fn pointer_fill(&self, rest: f32) -> f32 {

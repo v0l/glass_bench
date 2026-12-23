@@ -203,6 +203,60 @@ fn a_picture_needs_a_ring_because_its_own_colour_is_unknown() {
 }
 
 #[test]
+fn a_focus_ring_cut_by_its_clip_is_found() {
+    let ringed = |clip: Rect| {
+        let mut p = page();
+        p.push_clip(clip);
+        p.fill(ROW, 24.0, NIGHT.mix(PAPER, 0.1));
+        p.ring(ROW.inflate(4.0), 28.0, 3.0, PAPER);
+        label(&mut p, ROW, "Update", PAPER);
+        p.pop_clip();
+        judge(&p, vec![Control::new("Update", ROW).focused(true)])
+    };
+    let rep = ringed(ROW);
+    assert_eq!(rep.count(FindingKind::RingCut), 1, "{}", rep.message());
+    assert!(rep.message().contains("\"Update\""));
+    ringed(ROW.inflate(4.0)).assert_clean();
+}
+
+#[test]
+fn a_focus_ring_that_crosses_its_own_label_is_found() {
+    let titled = |size: f32| {
+        let mut p = page();
+        p.ring(ROW.inflate(4.0), 28.0, 3.0, PAPER);
+        p.text(
+            ROW.x + 16.0,
+            ROW.y + 16.0,
+            "Update",
+            TextStyle::new(size, 600, PAPER),
+        );
+        judge(&p, vec![Control::new("Update", ROW).focused(true)])
+    };
+    let rep = titled(48.0);
+    assert_eq!(
+        rep.count(FindingKind::RingCrossesText),
+        1,
+        "{}",
+        rep.message()
+    );
+    titled(24.0).assert_clean();
+}
+
+#[test]
+fn a_label_squeezed_to_one_letter_per_line_is_found() {
+    let squeezed = |width: f32| {
+        let mut p = page();
+        let style = TextStyle::new(24.0, 600, PAPER).width(width).lines(20);
+        p.text(100.0, 100.0, "Text size", style);
+        judge(&p, Vec::new())
+    };
+    let rep = squeezed(12.0);
+    assert_eq!(rep.count(FindingKind::LetterColumn), 1, "{}", rep.message());
+    assert_eq!(squeezed(300.0).count(FindingKind::LetterColumn), 0);
+    assert_eq!(squeezed(60.0).count(FindingKind::LetterColumn), 0);
+}
+
+#[test]
 fn a_control_scrolled_out_of_its_clip_is_not_judged() {
     let mut p = page();
     p.push_clip(Rect::new(0.0, 0.0, 1280.0, 90.0));

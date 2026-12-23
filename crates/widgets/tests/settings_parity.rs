@@ -17,7 +17,7 @@ fn model() -> SettingsModel {
             vec![
                 Row::toggle("hdr", "HDR", true),
                 Row::choice("mode", "Mode", &["Auto", "4K", "1080p"], 0),
-                Row::number("bright", "Brightness", 50.0, 0.0, 100.0, 10.0),
+                Row::number("bright", "Light", 50.0, 0.0, 100.0, 10.0),
                 Row::text("name", "Device name", "Living room"),
                 Row::action("reset", "Reset"),
             ],

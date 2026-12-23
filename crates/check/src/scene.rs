@@ -9,7 +9,7 @@ use glass_bench_paint::{
 
 use crate::contrast::{ContrastKind, Fill, contrast, effective_background_over};
 use crate::geom::{Labelled, Overshoot, outside, overlap_area, overlaps, target_dp};
-use crate::states::{change_findings, state_findings};
+use crate::states::{Label, change_findings, ring_findings, state_findings};
 use crate::wrap::{split_line, wrap_report};
 
 pub const SUBPIXEL_TOLERANCE_PX: f32 = 0.5;
@@ -66,6 +66,10 @@ impl Screen {
         self
     }
 
+    pub fn state_ratios(&self, p: &Painter) -> Vec<(Control, f32)> {
+        crate::states::state_ratios(p, self)
+    }
+
     pub fn controls(mut self, list: impl IntoIterator<Item = Control>) -> Screen {
         self.controls.extend(list);
         self
@@ -86,6 +90,9 @@ pub enum FindingKind {
     TinyTarget,
     HiddenState,
     SameLook,
+    RingCut,
+    RingCrossesText,
+    LetterColumn,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -138,6 +145,22 @@ pub enum Finding {
         fg: Color,
         bg: Color,
     },
+    RingCut {
+        control: Labelled<Rect>,
+        state: ControlState,
+        ring: Rect,
+        by: Overshoot,
+    },
+    RingCrossesText {
+        control: Labelled<Rect>,
+        state: ControlState,
+        ring: Rect,
+        text: Labelled<Rect>,
+    },
+    LetterColumn {
+        text: Labelled<Rect>,
+        lines: usize,
+    },
 }
 
 fn at(r: &Rect) -> String {
@@ -155,6 +178,9 @@ impl Finding {
             Finding::TinyTarget { .. } => FindingKind::TinyTarget,
             Finding::HiddenState { .. } => FindingKind::HiddenState,
             Finding::SameLook { .. } => FindingKind::SameLook,
+            Finding::RingCut { .. } => FindingKind::RingCut,
+            Finding::RingCrossesText { .. } => FindingKind::RingCrossesText,
+            Finding::LetterColumn { .. } => FindingKind::LetterColumn,
         }
     }
 
@@ -166,7 +192,11 @@ impl Finding {
             | Finding::Truncated { text, .. }
             | Finding::MidWordWrap { text, .. } => vec![&text.label],
             Finding::TinyTarget { rect, .. } => vec![&rect.label],
-            Finding::HiddenState { control, .. } => vec![&control.label],
+            Finding::HiddenState { control, .. } | Finding::RingCut { control, .. } => {
+                vec![&control.label]
+            }
+            Finding::RingCrossesText { control, text, .. } => vec![&control.label, &text.label],
+            Finding::LetterColumn { text, .. } => vec![&text.label],
             Finding::SameLook { control, other, .. } => vec![&control.label, &other.label],
         }
     }
@@ -228,6 +258,39 @@ impl Finding {
                 at(&rect.value),
                 dp,
                 needed
+            ),
+            Finding::RingCut {
+                control,
+                state,
+                ring,
+                by,
+            } => format!(
+                "ring cut: the ring [{}] of {:?} [{}] {state} leaves its clip by left {:.0} top {:.0} right {:.0} bottom {:.0}. Fix: give the clip room for the ring or keep the control's growth inside it",
+                at(ring),
+                control.label,
+                at(&control.value),
+                by.left,
+                by.top,
+                by.right,
+                by.bottom
+            ),
+            Finding::RingCrossesText {
+                control,
+                state,
+                ring,
+                text,
+            } => format!(
+                "ring crosses text: the ring [{}] of {:?} [{}] {state} cuts {:?} [{}]. Fix: make the control as large as its content",
+                at(ring),
+                control.label,
+                at(&control.value),
+                text.label,
+                at(&text.value)
+            ),
+            Finding::LetterColumn { text, lines } => format!(
+                "letter column: {:?} [{}] is squeezed to one letter on each of {lines} lines. Fix: put the control beside it on its own line",
+                text.label,
+                at(&text.value)
             ),
             Finding::HiddenState {
                 control,
@@ -392,10 +455,12 @@ fn text_label(t: &TextItem) -> String {
 }
 
 pub fn audit_states(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
-    let mut findings: Vec<Finding> = visible_texts(m, p)
+    let texts = visible_texts(m, p);
+    let mut findings: Vec<Finding> = texts
         .iter()
         .filter_map(|t| low_contrast(p, screen, t))
         .collect();
+    findings.extend(shape_findings(m, p, screen, &texts));
     findings.extend(state_findings(p, screen));
     Report {
         findings,
@@ -422,6 +487,34 @@ fn visible_texts<'a>(m: &mut dyn TextMeasurer, p: &'a Painter) -> Vec<Shown<'a>>
         ));
     }
     texts
+}
+
+fn shape_findings(
+    m: &mut dyn TextMeasurer,
+    p: &Painter,
+    screen: &Screen,
+    texts: &[Shown],
+) -> Vec<Finding> {
+    let labels: Vec<Label> = texts
+        .iter()
+        .map(|(_, t, a, _)| Label {
+            text: &t.text,
+            rect: a.value,
+        })
+        .collect();
+    let mut out = ring_findings(p, screen, &labels);
+    for (_, t, a, _) in texts {
+        let Some(w) = t.style.max_width else { continue };
+        let lines = wrap_report(m, &t.text, &t.style, w).lines;
+        let letters = lines.iter().all(|l| l.trim().chars().count() <= 1);
+        if letters && lines.len() > 2 {
+            out.push(Finding::LetterColumn {
+                text: a.clone(),
+                lines: lines.len(),
+            });
+        }
+    }
+    out
 }
 
 fn low_contrast(p: &Painter, screen: &Screen, (index, t, a, _): &Shown) -> Option<Finding> {
@@ -481,8 +574,8 @@ pub fn audit(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
         }
     }
 
-    for (_, t, a, seen) in &texts {
-        let anchor = (t.x, t.y);
+    for (_, _, a, seen) in &texts {
+        let anchor = (a.value.x, a.value.y);
         let owner = panels
             .iter()
             .filter(|pn| pn.rect.contains(anchor.0, anchor.1))
@@ -554,6 +647,7 @@ pub fn audit(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
         }
     }
 
+    findings.extend(shape_findings(m, p, screen, &texts));
     findings.extend(state_findings(p, screen));
 
     Report {

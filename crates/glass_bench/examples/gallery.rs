@@ -868,6 +868,16 @@ fn main() {
             }
         }
     }
+    let day = glass_bench::ui::Look::from_theme(Theme::daylight());
+    for (size, w, h) in widgets_scene::WIDGET_SIZES {
+        for view in rich_scene::VIEWS {
+            let (p, _) = rich_scene::scene(&mut r, day, w, h, view);
+            r.render(&p).unwrap();
+            let (pw, ph, rgba) = r.read_rgba().unwrap();
+            let path = out.join(format!("settings-{}-daylight-{size}.png", view.name()));
+            write_png(&path, pw, ph, &rgba).unwrap();
+        }
+    }
     for (size, w, h) in widgets_scene::WIDGET_SIZES {
         for (name, look) in widgets_scene::looks() {
             for dialog in [false, true] {
@@ -895,7 +905,7 @@ fn main() {
                 continue;
             }
             for view in rich_scene::VIEWS {
-                let p = rich_scene::scene(&mut r, look, w, h, view);
+                let (p, _) = rich_scene::scene(&mut r, look, w, h, view);
                 r.render(&p).unwrap();
                 let (pw, ph, rgba) = r.read_rgba().unwrap();
                 let path = out.join(format!("settings-{}-{name}-{size}.png", view.name()));

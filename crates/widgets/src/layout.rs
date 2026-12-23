@@ -85,6 +85,7 @@ pub struct Metrics {
     pub track: f32,
     pub field_h: f32,
     pub seg_h: f32,
+    pub char_w: f32,
     pub seg_pad: f32,
     pub seg_gap: f32,
     pub inset: f32,
@@ -123,6 +124,7 @@ impl Metrics {
             track: t.slider.track_h,
             field_h: t.text_input.min_height.max(min_touch),
             seg_h: t.segmented.height.max(min_touch),
+            char_w: t.settings.char_w,
             seg_pad: t.segmented.pad,
             seg_gap: t.segmented.gap,
             inset: t.spacing.control_inset,
@@ -155,6 +157,10 @@ impl Metrics {
             Space::Md => self.md,
             Space::Lg => self.lg,
         }
+    }
+
+    pub fn text_width(&self, chars: usize, role: Role) -> f32 {
+        chars as f32 * self.text(role).0 * self.char_w
     }
 
     pub fn text(&self, role: Role) -> (f32, u16) {

@@ -1,3 +1,4 @@
+use core::cell::Cell;
 use glass_bench_core::prelude::*;
 use glass_bench_core::settings::{
     Layout, Outcome, Row, RowKind, SettingsModel, Value, layout_for_size,
@@ -40,6 +41,32 @@ pub struct SettingsScreen {
     pub columns: bool,
     pub peek: usize,
     glyphs: fn(&str) -> Option<glass_bench_ui::Glyph>,
+    stacked_pitch: Cell<Option<f32>>,
+}
+
+fn control_width(t: &Tree, row: &Row) -> Option<f32> {
+    let m = &t.metrics;
+    match &row.kind {
+        RowKind::Choice { options, .. } if fits_segmented(options) => {
+            let longest = options.iter().map(|o| o.chars().count()).max()?;
+            let cell = m.text_width(longest, Role::Button) + m.seg_pad * 2.0;
+            Some((cell + m.seg_gap) * options.len() as f32)
+        }
+        RowKind::Number { max, step, .. } => {
+            let digits = format!("{max}{}", if step.fract() == 0.0 { "" } else { ".0" });
+            let unit = row.unit.as_deref().map_or(0, |u| u.chars().count() + 1);
+            let value = m.text_width(digits.chars().count() + unit, Role::Hint);
+            Some(value + m.space(Space::Sm) + t.value_slider_w[1])
+        }
+        _ => None,
+    }
+}
+
+fn row_must_stack(t: &Tree, row: &Row) -> bool {
+    let m = &t.metrics;
+    let room = t.width - (m.space(Space::Md) * 2.0) * 2.0 - m.space(Space::Sm);
+    let label = m.text_width(row.label.chars().count(), Role::Body);
+    control_width(t, row).is_some_and(|w| label + w > room)
 }
 
 pub fn row_id(path: &str) -> Id {
@@ -93,6 +120,7 @@ impl SettingsScreen {
             columns: false,
             peek: 0,
             glyphs: |_| None,
+            stacked_pitch: Cell::new(None),
         }
     }
 
@@ -246,11 +274,25 @@ impl SettingsScreen {
     }
 
     pub fn pitch(&self) -> f32 {
-        if self.two_line() {
+        let lines = if self.two_line() {
             TWO_LINE_PITCH_DP
         } else {
             PITCH_DP
-        }
+        };
+        lines.max(self.stacked_pitch.get().unwrap_or(0.0))
+    }
+
+    fn fit_rows(&self, t: &Tree, narrow: bool) {
+        let m = &t.metrics;
+        let label = m.text(Role::Body).0 * m.line;
+        let around = m.seg_h + m.space(Space::Sm) * 2.0 + m.space(Space::Xs) + ROW_GAP_DP;
+        let tallest = self
+            .page_rows()
+            .iter()
+            .filter(|r| narrow && row_must_stack(t, r))
+            .map(|r| label + around + if r.detail.is_some() { DETAIL_DP } else { 0.0 })
+            .reduce(f32::max);
+        self.stacked_pitch.set(tallest);
     }
 
     fn row_h(&self) -> f32 {
@@ -378,6 +420,7 @@ impl SettingsScreen {
         custom: &mut dyn FnMut(&mut Tree, &Row, Id),
     ) {
         let narrow = layout_for_size(t.width, t.height) == Layout::Stack;
+        self.fit_rows(t, narrow);
         let side = self.columns;
         if side {
             let rows_min = t.value_slider_w[0];
@@ -538,8 +581,9 @@ impl SettingsScreen {
                 return;
             }
             RowKind::Custom => {
-                t.row().h(rh).align(Align::Center);
+                let slot = t.row().h(rh).align(Align::Center).index();
                 custom(t, row, id);
+                t.fill_slot(slot);
                 t.end();
                 return;
             }
@@ -562,16 +606,23 @@ impl SettingsScreen {
                 }
             }
         }
+        let stack = narrow && row_must_stack(t, row);
+        if stack {
+            t.col().flex(1.0).gap(Space::Xs).align(Align::Stretch);
+        }
         match &row.detail {
             Some(d) => {
-                t.col().flex(1.0);
+                t.col().flex(if stack { 0.0 } else { 1.0 });
                 t.label(&row.label);
                 t.label(d).role(Role::Hint).dim().wrap_lines(1);
                 t.end();
             }
             None => {
-                t.label(&row.label).flex(1.0);
+                t.label(&row.label).flex(if stack { 0.0 } else { 1.0 });
             }
+        }
+        if stack {
+            t.row().gap(Space::Sm).align(Align::Center);
         }
         match &row.kind {
             RowKind::Toggle(on) => {
@@ -579,6 +630,7 @@ impl SettingsScreen {
             }
             RowKind::Choice { options, selected } if !narrow || fits_segmented(options) => {
                 t.segmented_options(id.child("value"), options, *selected)
+                    .flex(if stack { 1.0 } else { 0.0 })
                     .passive();
             }
             RowKind::Choice { options, selected } => {
@@ -598,6 +650,7 @@ impl SettingsScreen {
                 let slider_w = t.value_slider_w[usize::from(narrow)];
                 t.slider(id.child("value"), *value, *min, *max, *step)
                     .w(slider_w)
+                    .flex(if stack { 1.0 } else { 0.0 })
                     .passive();
             }
             RowKind::Text(text) => {
@@ -623,6 +676,10 @@ impl SettingsScreen {
                 t.chevron();
             }
             RowKind::Heading | RowKind::Custom => {}
+        }
+        if stack {
+            t.end();
+            t.end();
         }
         t.end();
     }

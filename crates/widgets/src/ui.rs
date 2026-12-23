@@ -741,6 +741,7 @@ impl Ui {
         tree.begin(w, h, self.safe);
         let sp = &self.look.theme.spacing;
         tree.value_slider_w = [sp.value_slider_w, sp.value_slider_narrow_w];
+        tree.metrics = Metrics::of(&self.look.theme);
         tree.indicator_cross = self.indicator_cross();
         {
             let q = Query { ui: self };
@@ -1958,12 +1959,23 @@ impl Ui {
         )
     }
 
-    fn clip_room(&self, r: Rect) -> Rect {
-        if self.pointer {
-            r.inflate(self.look.theme.pointer_ring().grow)
-        } else {
-            r
+    fn growth_within_clip(&self, parent: u32, r: Rect, wanted: f32) -> f32 {
+        let mut room = Rect::new(0.0, 0.0, self.scale.width_dp, self.scale.height_dp);
+        let mut at = parent;
+        while at != NIL {
+            let n = &self.tree.nodes[at as usize];
+            if matches!(n.kind, Kind::Scroll | Kind::VList) {
+                room = room
+                    .intersect(&self.look.theme.ring_room(n.rect))
+                    .unwrap_or(room);
+            }
+            at = n.parent;
         }
+        let ringed = self.look.theme.ring_room(r);
+        let (cx, cy) = r.center();
+        let most_x = (cx - room.x).min(room.right() - cx) / (ringed.w * 0.5);
+        let most_y = (cy - room.y).min(room.bottom() - cy) / (ringed.h * 0.5);
+        wanted.min(most_x).min(most_y).max(1.0)
     }
 
     fn focus_ring(&mut self, rect: Rect, w: &Weights) {
@@ -2123,7 +2135,8 @@ impl Ui {
                     }
                 }
                 Kind::Scroll | Kind::VList => {
-                    self.ops.push(DrawOp::PushClip(self.clip_room(r)));
+                    self.ops
+                        .push(DrawOp::PushClip(self.look.theme.ring_room(r)));
                     clip_end.push(n.end);
                 }
                 Kind::Col | Kind::Row | Kind::Stack | Kind::Grid | Kind::Wrap => {
@@ -2134,7 +2147,7 @@ impl Ui {
                             self.ops.push(DrawOp::PushScale {
                                 cx,
                                 cy,
-                                s: 1.0 + grow * w.focus,
+                                s: self.growth_within_clip(n.parent, r, 1.0 + grow * w.focus),
                             });
                             scale_end.push(n.end);
                         }
@@ -2273,7 +2286,7 @@ impl Ui {
                         let done = stepper && (k as f32) < n.aux.0;
                         let current = has_current && k == n.sel;
                         let a = if stepper && !current {
-                            if done { 0.9 } else { 0.5 }
+                            if done { 0.9 } else { self.look.theme.text.dim }
                         } else {
                             0.95
                         };
@@ -2596,7 +2609,8 @@ impl Ui {
                         m.text(Role::Display).1,
                     )
                 } else {
-                    m.text(Role::Body)
+                    let (size, weight) = m.text(Role::Body);
+                    (size.min(r.h / m.line), weight)
                 };
                 let tile_ink = if n.value > 0.0 { Color::WHITE } else { paper };
                 let drawn = (n.count as usize)
@@ -2635,7 +2649,10 @@ impl Ui {
         let mut out = Vec::new();
         for (i, n) in self.tree.nodes.iter().enumerate() {
             let (cx, cy) = n.rect.center();
-            let value = matches!(n.kind, Kind::Toggle | Kind::Slider | Kind::Segmented);
+            let value = matches!(
+                n.kind,
+                Kind::Button | Kind::Toggle | Kind::Slider | Kind::Segmented
+            );
             let dot = n.kind == Kind::Glyph && n.sel == crate::tree::GLYPH_DOT;
             if !(n.focusable() || value || dot) || !self.visible_at(i as u32, cx, cy) {
                 continue;

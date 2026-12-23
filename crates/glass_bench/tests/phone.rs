@@ -103,7 +103,7 @@ fn touch_scrolls_a_long_page_and_taps_a_toggle() {
     let (n, rect) = (0..24)
         .step_by(2)
         .map(|n| (n, r.h.rect(row_id(&format!("advanced/opt{n}")))))
-        .find(|(_, rect)| rect.w > 0.0 && rect.y > 60.0)
+        .find(|(_, rect)| rect.w > 0.0 && rect.y > 60.0 && rect.bottom() < 844.0)
         .expect("a visible toggle row");
     assert!(n > 0);
     r.h.touch_tap(rect.x + 20.0, rect.y + rect.h * 0.5);
