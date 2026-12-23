@@ -15,13 +15,19 @@ fn profile5() -> DoviParams {
 }
 
 fn profile5_with_peak(peak: f64) -> DoviParams {
+    let mut p = profile5_declaring(None);
+    p.source_max_nits = peak;
+    p
+}
+
+fn profile5_declaring(source_max_pq: Option<u16>) -> DoviParams {
     let cfg = GenerateConfig {
         cm_version: CmVersion::V29,
         profile: GenerateProfile::Profile5,
         long_play_mode: false,
         length: 1,
         source_min_pq: None,
-        source_max_pq: None,
+        source_max_pq,
         l1_avg_pq_cm_version: None,
         level5: ExtMetadataBlockLevel5::default(),
         level6: None,
@@ -33,9 +39,20 @@ fn profile5_with_peak(peak: f64) -> DoviParams {
         }],
     };
     let rpu: DoviRpu = cfg.generate_rpu_list().unwrap().remove(0);
-    let mut p = DoviParams::from_nal(&rpu.write_hevc_unspec62_nalu().unwrap()).unwrap();
-    p.source_max_nits = peak;
-    p
+    DoviParams::from_nal(&rpu.write_hevc_unspec62_nalu().unwrap()).unwrap()
+}
+
+#[test]
+fn a_dolby_vision_picture_stays_lit_when_the_declared_peak_is_unset_or_tiny() {
+    let g = glass_bench_render::Gpu::software().unwrap();
+    for code in [0, 1, 200] {
+        let p = profile5_declaring(Some(code));
+        let px = render_sdr(&g, &frame(&p), &p);
+        let mean = px.chunks(4).map(|c| c[1] as f64).sum::<f64>() / (px.len() / 4) as f64;
+        assert!(mean > 25.0, "code {code}: mean {mean}");
+        let hdr = dovi_hdr_linear(&p, 0.5, 0.5, 0.5, 400.0);
+        assert!(hdr[1] * 203.0 > 5.0, "code {code}: {hdr:?}");
+    }
 }
 
 const BARS: [[f64; 3]; 8] = [
