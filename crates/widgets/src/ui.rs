@@ -226,6 +226,9 @@ pub struct Ui {
     pub text: TextFocus,
     pub reduced: bool,
     pub safe: [f32; 4],
+    seen_bottom: f32,
+    bare_bottom: f32,
+    keyboard_raised: bool,
     pub clipboard_out: Option<String>,
     pub want_paste: bool,
     pub ops: Vec<DrawOp>,
@@ -292,6 +295,9 @@ impl Ui {
             text: TextFocus::new(),
             reduced,
             safe: [0.0; 4],
+            seen_bottom: 0.0,
+            bare_bottom: 0.0,
+            keyboard_raised: false,
             clipboard_out: None,
             want_paste: false,
             ops: Vec::new(),
@@ -717,9 +723,34 @@ impl Ui {
             self.fill_responses();
             self.responses.restore_events();
         }
+        self.follow_keyboard();
         self.finish_frame(dt);
         self.info.nodes = self.tree.nodes.len();
         self.info
+    }
+
+    fn follow_keyboard(&mut self) {
+        let bottom = self.safe[3];
+        let moved = bottom != self.seen_bottom;
+        self.seen_bottom = bottom;
+        if !self.text.keyboard_visible() {
+            self.bare_bottom = bottom;
+            self.keyboard_raised = false;
+            return;
+        }
+        if bottom > self.bare_bottom {
+            self.keyboard_raised = true;
+        } else if self.keyboard_raised {
+            self.keyboard_raised = false;
+            self.text.close_keyboard();
+            return;
+        }
+        if moved
+            && let Some(owner) = self.text.owner()
+            && let Some(i) = self.tree.nodes.iter().position(|n| n.id.0 as u64 == owner)
+        {
+            self.reveal(i as u32, true);
+        }
     }
 
     fn build_pass(
@@ -1033,18 +1064,36 @@ impl Ui {
 
     fn visible_at(&self, i: u32, x: f32, y: f32) -> bool {
         let n = &self.tree.nodes[i as usize];
-        if !n.rect.contains(x, y) {
-            return false;
-        }
-        let mut p = n.parent;
-        while p != NIL {
-            let a = &self.tree.nodes[p as usize];
-            if matches!(a.kind, Kind::Scroll | Kind::VList) && !a.rect.contains(x, y) {
-                return false;
+        n.rect.contains(x, y) && self.scroll_views(i).all(|view| view.contains(x, y))
+    }
+
+    fn scroll_views(&self, i: u32) -> impl Iterator<Item = Rect> + '_ {
+        let mut p = self.tree.nodes[i as usize].parent;
+        core::iter::from_fn(move || {
+            while p != NIL {
+                let a = &self.tree.nodes[p as usize];
+                p = a.parent;
+                if matches!(a.kind, Kind::Scroll | Kind::VList) {
+                    return Some(a.rect);
+                }
             }
-            p = a.parent;
-        }
-        true
+            None
+        })
+    }
+
+    pub fn keyboard_raised(&self) -> bool {
+        self.keyboard_raised
+    }
+
+    pub fn clip_of(&self, id: Id) -> Rect {
+        let window = Rect::new(0.0, 0.0, self.scale.width_dp, self.scale.height_dp);
+        let Some(i) = self.tree.find(id) else {
+            return window;
+        };
+        self.scroll_views(i).fold(window, |clip, view| {
+            clip.intersect(&view)
+                .unwrap_or(Rect::new(0.0, 0.0, 0.0, 0.0))
+        })
     }
 
     fn hit(&self, p: Point, only_focusable: bool) -> Option<u32> {
@@ -1322,7 +1371,7 @@ impl Ui {
             }
             Kind::Slider => self.slide(i, at.x),
             Kind::Field => {
-                self.text.focus(n.id.0 as u64, KeyboardHint::Text);
+                self.text.summon(n.id.0 as u64, KeyboardHint::Text);
                 let id = n.id;
                 self.field_mut(id);
                 if self.field_geometry(id).is_some()

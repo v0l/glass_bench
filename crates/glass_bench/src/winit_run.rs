@@ -3,6 +3,7 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use glass_bench_core::input::{Button, Event, KeyName, Mods, Point, TouchPhase};
+use glass_bench_core::text_focus::KeyboardRequest;
 use glass_bench_render::{Gpu, Painter, Renderer};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -135,6 +136,9 @@ pub trait WindowApp {
         Flow::Continue
     }
     fn input(&mut self, _event: Event) {}
+    fn keyboard_requests(&mut self) -> Vec<KeyboardRequest> {
+        Vec::new()
+    }
     fn frame(&mut self, r: &mut Renderer, dt: f32, width: f32, height: f32) -> Painter;
     fn after(&mut self, _r: &mut Renderer, _times: FrameTimes) {}
 }
@@ -191,6 +195,7 @@ pub fn input_event(
             down: *state == ElementState::Pressed,
         }),
         WindowEvent::MouseWheel { delta, .. } => Some(wheel_event(*delta, mods_of(mods))),
+        WindowEvent::Ime(ime) => crate::winit_ime::ime_event(ime),
         WindowEvent::Touch(t) => Some(Event::Touch {
             id: t.id,
             phase: touch_phase_of(t.phase),
@@ -210,6 +215,12 @@ pub fn input_event(
         }
         _ => None,
     }
+}
+
+fn typed_text(text: Option<&str>, down: bool, mods: ModifiersState) -> Option<Event> {
+    let text = text.filter(|t| !t.is_empty() && !t.chars().any(char::is_control))?;
+    let shortcut = mods.super_key() || mods.control_key() != mods.alt_key() && mods.control_key();
+    (down && !shortcut).then(|| Event::Text(text.to_string()))
 }
 
 struct Live {
@@ -365,6 +376,11 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
                     l.renderer.gpu.queue.present(f);
                     present_ms = present_start.elapsed().as_secs_f32() * 1000.0;
                 }
+                for request in self.app.keyboard_requests() {
+                    let show = matches!(request, KeyboardRequest::Show(_));
+                    log::info!("keyboard request: {request:?}");
+                    l.window.set_ime_allowed(show);
+                }
                 l.drawn += 1;
                 if l.drawn == 1 {
                     log::info!("first frame presented");
@@ -383,6 +399,15 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
             }
             other => {
                 if let Some(e) = input_event(other, &mut l.pointer, l.mods) {
+                    self.app.input(e);
+                }
+                if let WindowEvent::KeyboardInput { event, .. } = other
+                    && let Some(e) = typed_text(
+                        event.text.as_deref(),
+                        event.state == ElementState::Pressed,
+                        l.mods,
+                    )
+                {
                     self.app.input(e);
                 }
             }
@@ -413,6 +438,38 @@ pub fn run_on<A: WindowApp>(el: EventLoop<()>, app: A, opts: Options) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ime_commits_reach_the_app() {
+        let mut pointer = Point { x: 0.0, y: 0.0 };
+        let event = WindowEvent::Ime(winit::event::Ime::Commit("abc".into()));
+        assert_eq!(
+            input_event(&event, &mut pointer, ModifiersState::empty()),
+            Some(Event::Ime(glass_bench_core::input::Ime::Commit(
+                "abc".into()
+            )))
+        );
+    }
+
+    #[test]
+    fn typed_keys_carry_their_text_and_shortcuts_and_controls_do_not() {
+        let none = ModifiersState::empty();
+        let text = |s: &str| Some(Event::Text(s.into()));
+        assert_eq!(typed_text(Some("a"), true, none), text("a"));
+        assert_eq!(
+            typed_text(Some("A"), true, ModifiersState::SHIFT),
+            text("A")
+        );
+        assert_eq!(typed_text(Some(" "), true, none), text(" "));
+        let alt_gr = ModifiersState::CONTROL | ModifiersState::ALT;
+        assert_eq!(typed_text(Some("@"), true, alt_gr), text("@"));
+        assert_eq!(typed_text(Some("a"), false, none), None);
+        assert_eq!(typed_text(Some("a"), true, ModifiersState::CONTROL), None);
+        assert_eq!(typed_text(Some("a"), true, ModifiersState::SUPER), None);
+        assert_eq!(typed_text(Some("\r"), true, none), None);
+        assert_eq!(typed_text(Some("\u{8}"), true, none), None);
+        assert_eq!(typed_text(None, true, none), None);
+    }
 
     #[test]
     fn mouse_buttons_map_and_unknown_ones_are_dropped() {
