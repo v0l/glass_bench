@@ -490,8 +490,7 @@ impl<'a> Layout<'a> {
                 for part in text.split('\n') {
                     let (mut tw, _) = self.meas.measure(part, size, weight, f32::INFINITY);
                     if n.flags & crate::tree::STEPPER != 0 {
-                        let (dw, _) = self.meas.measure(" done", size, weight, f32::INFINITY);
-                        tw += dw;
+                        tw += size + self.m.xs;
                     }
                     w = w.max(tw + self.m.seg_pad * 2.0);
                 }

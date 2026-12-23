@@ -1,4 +1,6 @@
-use glass_bench_widgets::{Align, Cmd, DrawOp, Harness, Id, Look, Query, Responses, Space, Tree};
+use glass_bench_widgets::{
+    Align, Cmd, DrawOp, Harness, Icon, Id, Look, Query, Responses, Space, Tree,
+};
 
 fn run(done: usize, current: Option<usize>) -> Harness {
     let mut h = Harness::new(Look::cinema(), 900.0, 300.0);
@@ -56,23 +58,39 @@ fn a_stepper_is_never_focusable_and_never_takes_the_first_focus() {
     assert_eq!(h.ui.focus(), Some(Id::new("after")));
 }
 
-#[test]
-fn done_cells_read_done_the_current_cell_is_bright_and_later_cells_are_dim() {
-    let h = run(1, Some(1));
-    let l = label_alphas(&h);
-    let find = |name: &str| l.iter().find(|(t, _)| t == name).map(|(_, a)| *a);
-    assert!(find("Network done").is_some(), "{l:?}");
-    assert!(find("Sources").unwrap() > find("Done").unwrap());
-    assert!(find("Network done").unwrap() < find("Sources").unwrap());
+fn checked_labels(h: &Harness) -> Vec<String> {
+    let mut out = Vec::new();
+    for pair in h.ui.ops.windows(2) {
+        if let [
+            DrawOp::Icon {
+                rect,
+                icon: Icon::Check,
+                ..
+            },
+            DrawOp::Text { x, style, s, .. },
+        ] = pair
+        {
+            assert!(rect.x >= *x && rect.right() < x + style.max_width.unwrap());
+            out.push(h.ui.ops_text[s.0 as usize..(s.0 + s.1) as usize].to_string());
+        }
+    }
+    out
 }
 
 #[test]
-fn a_finished_stepper_has_no_active_pill_and_every_cell_reads_done() {
-    let h = run(3, None);
+fn done_cells_carry_a_check_the_current_cell_is_bright_and_later_cells_are_dim() {
+    let h = run(1, Some(1));
     let l = label_alphas(&h);
-    for name in ["Network done", "Sources done", "Done done"] {
-        assert!(l.iter().any(|(t, _)| t == name), "{name} in {l:?}");
-    }
+    let find = |name: &str| l.iter().find(|(t, _)| t == name).map(|(_, a)| *a);
+    assert_eq!(checked_labels(&h), ["Network"], "{l:?}");
+    assert!(find("Sources").unwrap() > find("Done").unwrap());
+    assert!(find("Network").unwrap() < find("Sources").unwrap());
+}
+
+#[test]
+fn a_finished_stepper_has_no_active_pill_and_every_cell_is_checked() {
+    let h = run(3, None);
+    assert_eq!(checked_labels(&h), ["Network", "Sources", "Done"]);
     let with_current = run(1, Some(1));
     assert!(stepper_fills(&with_current) > stepper_fills(&h));
 }

@@ -17,7 +17,7 @@ pub use glass_bench_ui::look;
 
 pub use drawer::{Drawer, DrawerSpec, drawer_width};
 pub use glass_bench_ui::{
-    Cmd, Colors, Cost, Fx, Look, Stack, Surface, SurfaceStyle, Tone, Weights,
+    Cmd, Colors, Cost, Fx, Icon, Look, Stack, Surface, SurfaceStyle, Tone, Weights,
 };
 pub use harness::Harness;
 pub use id::Id;

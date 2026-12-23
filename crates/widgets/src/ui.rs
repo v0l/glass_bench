@@ -250,6 +250,7 @@ pub struct Ui {
     fades: Vec<Fade>,
     indicator_drag: Option<IndicatorDrag>,
     fields: Vec<FieldEntry>,
+    step_widths: Vec<(Id, u32, f32)>,
     frame_no: u32,
     clock: f32,
     modal: Option<(u32, u32)>,
@@ -316,6 +317,7 @@ impl Ui {
             fades: Vec::new(),
             indicator_drag: None,
             fields: Vec::new(),
+            step_widths: Vec::new(),
             frame_no: 0,
             clock: 0.0,
             modal: None,
@@ -831,6 +833,7 @@ impl Ui {
             }
         }
         self.update_field_geometry(meas);
+        self.measure_steps(meas);
     }
 
     fn m_pad_y(&self, n: &Node) -> f32 {
@@ -853,6 +856,21 @@ impl Ui {
             .iter()
             .find(|(i, _)| *i == id)
             .map(|(_, g)| *g)
+    }
+
+    fn measure_steps(&mut self, meas: &mut dyn Measurer) {
+        self.step_widths.clear();
+        let (size, weight) = Metrics::of(&self.look.theme).text(Role::Button);
+        for n in &self.tree.nodes {
+            if n.kind != Kind::Segmented || n.flags & crate::tree::STEPPER == 0 {
+                continue;
+            }
+            let text = &self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize];
+            for (k, part) in text.split('\n').enumerate() {
+                let (w, _) = meas.measure(part, size, weight, f32::INFINITY);
+                self.step_widths.push((n.id, k as u32, w));
+            }
+        }
     }
 
     fn update_field_geometry(&mut self, meas: &mut dyn Measurer) {
@@ -2200,7 +2218,6 @@ impl Ui {
                         let tail = &self.tree.text
                             [(n.text.0 + off) as usize..(n.text.0 + n.text.1) as usize];
                         let len = tail.find('\n').unwrap_or(tail.len()) as u32;
-                        let part = &tail[..len as usize];
                         let done = stepper && (k as f32) < n.aux.0;
                         let current = has_current && k == n.sel;
                         let a = if stepper && !current {
@@ -2231,16 +2248,24 @@ impl Ui {
                             y = top + m.mark_stack;
                         }
                         if stepper && done && !current {
-                            let start = self.ops_text.len() as u32;
-                            self.ops_text.push_str(part);
-                            self.ops_text.push_str(" done");
-                            let total = self.ops_text.len() as u32 - start;
-                            self.ops.push(DrawOp::Text {
-                                x: r.x + cw * k as f32,
-                                y,
-                                style: st,
-                                s: (start, total),
+                            let text_w = self
+                                .step_widths
+                                .iter()
+                                .find(|(id, at, _)| *id == n.id && *at == k)
+                                .map_or(0.0, |(_, _, w)| *w);
+                            let lead = size + m.xs;
+                            let x = r.x + cw * k as f32;
+                            self.ops.push(DrawOp::Icon {
+                                rect: Rect::new(
+                                    x + (cw - lead - text_w) * 0.5,
+                                    y + size * (m.line - 1.0) * 0.5,
+                                    size,
+                                    size,
+                                ),
+                                icon: Icon::Check,
+                                color: ink.alpha(a),
                             });
+                            self.tree_text_op(x + lead * 0.5, y, n.text, Some((off, len)), st);
                         } else {
                             self.tree_text_op(r.x + cw * k as f32, y, n.text, Some((off, len)), st);
                         }
