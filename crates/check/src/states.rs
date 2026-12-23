@@ -1,7 +1,8 @@
 use glass_bench_core::control::{Control, ControlState};
 use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{
-    Item, KIND_FILL, KIND_IMAGE, KIND_RADIAL, KIND_RING, Painter, TextAlign, TextItem, TextureId,
+    Instance, Item, KIND_FILL, KIND_IMAGE, KIND_RADIAL, KIND_RING, KIND_SHADOW, Painter, TextAlign,
+    TextItem, TextureId,
 };
 
 use crate::contrast::{ContrastKind, Fill, WCAG_NON_TEXT, contrast, effective_background_over};
@@ -11,12 +12,14 @@ use crate::scene::{Finding, Screen, color_of, instance_rect, quad_clip};
 pub const WCAG_FOCUS_RING_DP: f32 = 2.0;
 const SAME_SHAPE: f32 = 0.5;
 const UNDER_MOST: f32 = 0.5;
+const FACE_COVERED: f32 = 0.25;
 const NO_CONTRAST: f32 = 1.0;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 enum Ink {
     Fill(Fill),
     Ring(Color, f32),
+    Glow(Instance),
     Picture,
 }
 
@@ -69,7 +72,9 @@ fn own(controls: &[Control], rect: Rect, slack: f32) -> (Option<usize>, bool) {
     (inside, false)
 }
 
-fn parts(p: &Painter, controls: &[Control], slack: f32) -> Vec<Part> {
+fn parts(p: &Painter, screen: &Screen) -> Vec<Part> {
+    let (controls, slack) = (&screen.controls, screen.tolerance);
+    let profile = screen.quality.profile();
     p.items
         .iter()
         .enumerate()
@@ -77,12 +82,17 @@ fn parts(p: &Painter, controls: &[Control], slack: f32) -> Vec<Part> {
             let Item::Quad(q, tex) = item else {
                 return None;
             };
+            if !q.drawn_by(&profile) {
+                return None;
+            }
             let (a, b) = (color_of(q.c0), color_of(q.c1));
             let kind = q.misc[2];
             let ink = if (kind == KIND_FILL || kind == KIND_RADIAL) && *tex == TextureId::WHITE {
                 Ink::Fill(Fill::gradient(a, b))
             } else if kind == KIND_RING {
                 Ink::Ring(a, q.misc[1])
+            } else if kind == KIND_SHADOW {
+                Ink::Glow(*q)
             } else if kind == KIND_IMAGE && *tex != TextureId::GLASS {
                 Ink::Picture
             } else {
@@ -90,10 +100,11 @@ fn parts(p: &Painter, controls: &[Control], slack: f32) -> Vec<Part> {
             };
             let rect = instance_rect(q);
             let clip = quad_clip(q);
-            if a.a.max(b.a) <= 0.0 || rect.intersect(&clip).is_none() {
+            let shown = rect.intersect(&clip)?;
+            if a.a.max(b.a) <= 0.0 {
                 return None;
             }
-            let (owner, shape) = own(controls, rect, slack);
+            let (owner, shape) = own(controls, shown, slack);
             Some(Part {
                 index,
                 rect,
@@ -118,6 +129,19 @@ fn color_at(base: Color, parts: &[Part], spot: (f32, f32), keep: impl Fn(&Part) 
     effective_background_over(base, &under)
 }
 
+fn edge_cover(glow: &Instance, body: Rect, band: f32) -> f32 {
+    let (cx, cy) = body.center();
+    [
+        (body.x - band, cy),
+        (body.right() + band, cy),
+        (cx, body.y - band),
+        (cx, body.bottom() + band),
+    ]
+    .into_iter()
+    .map(|(x, y)| glow.shadow_cover(x, y))
+    .fold(f32::INFINITY, f32::min)
+}
+
 fn holds(outer: Rect, inner: Rect) -> bool {
     area(outer) > area(inner) && outer.contains(inner.center().0, inner.center().1)
 }
@@ -132,7 +156,7 @@ impl<'a> Judge<'a> {
     fn new(p: &'a Painter, screen: &'a Screen) -> Judge<'a> {
         Judge {
             screen,
-            parts: parts(p, &screen.controls, screen.tolerance),
+            parts: parts(p, screen),
             texts: p
                 .items
                 .iter()
@@ -147,6 +171,20 @@ impl<'a> Judge<'a> {
     fn on_screen(&self, c: &Control) -> bool {
         let (x, y) = c.rect.center();
         self.screen.bounds().contains(x, y)
+    }
+
+    fn face_covered(&self, at: usize) -> f32 {
+        let (x, y) = self.screen.controls[at].rect.center();
+        let mine = self.parts.iter().filter(|q| q.owner == Some(at) && q.shape);
+        mine.fold(0.0, |seen, q| match q.ink {
+            Ink::Glow(g) => {
+                let a = color_of(g.c0).a * g.shadow_cover(x, y);
+                seen + (1.0 - seen) * a
+            }
+            Ink::Fill(f) => seen * (1.0 - f.mean().a),
+            Ink::Picture => 0.0,
+            Ink::Ring(..) => seen,
+        })
     }
 
     fn seen(&self, at: usize) -> Seen {
@@ -174,7 +212,9 @@ impl<'a> Judge<'a> {
         } else {
             ground
         };
-        let fill_known = !mine.iter().any(|q| q.shape && q.ink == Ink::Picture);
+        let fill_known = !mine
+            .iter()
+            .any(|q| q.shape && matches!(q.ink, Ink::Picture));
         let mark = mine
             .iter()
             .filter(|q| !q.shape && matches!(q.ink, Ink::Fill(_)))
@@ -185,7 +225,7 @@ impl<'a> Judge<'a> {
         let min_ring = if c.state.is_rest() { 0.0 } else { wide_enough };
         let body = mine
             .iter()
-            .filter(|q| q.shape && !matches!(q.ink, Ink::Ring(..)))
+            .filter(|q| q.shape && matches!(q.ink, Ink::Fill(_) | Ink::Picture))
             .map(|q| q.rect)
             .reduce(|a, b| if area(a) > area(b) { a } else { b })
             .unwrap_or(c.rect);
@@ -197,18 +237,30 @@ impl<'a> Judge<'a> {
                         let shown = q.rect.intersect(&q.clip)?;
                         let past = outside(shown, body, wide_enough - self.screen.tolerance);
                         let under = if around { ground } else { fill };
-                        (past.is_some() == around)
+                        (past.is_some() == around && (around || fill_known))
                             .then(|| effective_background_over(under, &[Fill::flat(color)]))
                     }
                     _ => None,
                 })
                 .max_by(|a, b| contrast(*a, ground).total_cmp(&contrast(*b, ground)))
         };
+        let lit_by = |bg: Color, q: &&Part| match q.ink {
+            Ink::Glow(g) if q.shape && g.is_glow() => {
+                let k = edge_cover(&g, body, wide_enough);
+                effective_background_over(bg, &[Fill::flat(color_of(g.c0).fade(k))])
+            }
+            _ => bg,
+        };
+        let halo = mine.iter().fold(ground, lit_by);
+        let around = [ring(true), Some(halo).filter(|h| *h != ground)]
+            .into_iter()
+            .flatten()
+            .max_by(|a, b| contrast(*a, ground).total_cmp(&contrast(*b, ground)));
         let judged_inside = controls.iter().any(|o| {
             holds(c.rect, o.rect) && outside(o.rect, c.rect, self.screen.tolerance).is_none()
         });
         let content = judged_inside
-            || mine.iter().any(|q| q.ink == Ink::Picture)
+            || mine.iter().any(|q| matches!(q.ink, Ink::Picture))
             || self.texts.iter().any(|t| {
                 let slack = t.style.max_width.unwrap_or(0.0) * t.scale;
                 let along = match t.style.align {
@@ -225,7 +277,7 @@ impl<'a> Judge<'a> {
             fill_known,
             shaped,
             ring: ring(false),
-            ring_around: ring(true),
+            ring_around: around,
             mark,
             content,
         }
@@ -302,7 +354,7 @@ pub(crate) struct Label<'a> {
 
 pub(crate) fn ring_findings(p: &Painter, screen: &Screen, texts: &[Label]) -> Vec<Finding> {
     let mut out = Vec::new();
-    for q in &parts(p, &screen.controls, screen.tolerance) {
+    for q in &parts(p, screen) {
         let (Ink::Ring(..), true, Some(at)) = (q.ink, q.shape, q.owner) else {
             continue;
         };
@@ -359,6 +411,14 @@ pub(crate) fn state_findings(p: &Painter, screen: &Screen) -> Vec<Finding> {
         .collect();
     let mut out = Vec::new();
     for (i, c) in screen.controls.iter().enumerate() {
+        let share = judge.face_covered(i);
+        if looks[i].is_some() && c.state.has_cursor() && share > FACE_COVERED {
+            out.push(Finding::CoveredFace {
+                control: labelled(c),
+                state: c.state,
+                share,
+            });
+        }
         let Some(look) = &looks[i] else { continue };
         let (ratio, fg) = look.best(c.state);
         let known_by_content = c.state.is_rest() && look.content;

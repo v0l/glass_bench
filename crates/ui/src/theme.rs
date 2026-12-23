@@ -899,6 +899,8 @@ pub struct GlassTokens {
 }
 }
 
+pub const READABLE_LARGE: f32 = 3.0;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SelectedLook {
     pub fill: f32,
@@ -1013,6 +1015,10 @@ pub struct CardTokens {
     pub high_contrast_ring_grow: f32,
     pub high_contrast_ring_width: f32,
     pub edge_ring_alpha: f32,
+    pub halo_alpha: f32,
+    pub halo_blur: f32,
+    pub halo_inflate: f32,
+    pub halo_ring_width: f32,
     pub edge_ring_width: f32,
     pub accent_ring_alpha: f32,
     pub accent_ring_mix: f32,
@@ -1903,7 +1909,11 @@ impl Theme {
                 high_contrast_dim_factor: 0.4,
                 high_contrast_ring_grow: 7.0,
                 high_contrast_ring_width: 6.0,
-                edge_ring_alpha: 0.92,
+                edge_ring_alpha: 0.10,
+                halo_alpha: 0.65,
+                halo_blur: 18.0,
+                halo_inflate: 6.0,
+                halo_ring_width: 6.0,
                 edge_ring_width: 3.0,
                 accent_ring_alpha: 0.38,
                 accent_ring_mix: 0.4,
@@ -2038,7 +2048,7 @@ impl Theme {
                 glow_blur: 24.0,
                 glow_alpha: 0.45,
                 track_alpha: 0.16,
-                fill_alpha: 0.7,
+                fill_alpha: 0.75,
                 thumb_alpha: 0.96,
                 thumb_shadow_blur: 10.0,
                 thumb_shadow_alpha: 0.35,
@@ -2549,6 +2559,7 @@ impl Theme {
         t.card.focus_shadow_alpha = 0.3;
         t.card.rest_shadow_alpha = 0.18;
         t.card.dim = 0.12;
+        t.card.halo_alpha = 0.85;
         t.hero.body_alpha = 0.85;
         t.spacing.tab_pad = 28.0;
         t.toast.pad = 28.0;
@@ -2854,7 +2865,7 @@ impl Theme {
     }
 
     pub fn ring_room(&self, area: glass_bench_core::Rect) -> glass_bench_core::Rect {
-        area.inflate(self.pointer_ring().grow)
+        area.inflate(self.pointer_ring().grow.max(self.card.halo_ring_width))
     }
 
     pub fn pointer_fill(&self, rest: f32) -> f32 {
@@ -2924,6 +2935,15 @@ impl Skin {
             ink
         } else {
             paper
+        }
+    }
+
+    pub fn ink_on(&self, fill: Color, wanted: Color) -> Color {
+        let shown = fill.mix(wanted.alpha(1.0), wanted.a);
+        if crate::contrast_ratio(shown, fill) >= crate::READABLE_LARGE {
+            wanted
+        } else {
+            self.on_accent(fill).alpha(wanted.a)
         }
     }
 

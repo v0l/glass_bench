@@ -868,6 +868,22 @@ fn main() {
             }
         }
     }
+    for (size, w, h) in widgets_scene::WIDGET_SIZES {
+        for theme in [Theme::cinema(), Theme::daylight()] {
+            for q in glass_bench::Quality::ALL {
+                for (by, pointer) in [("keys", false), ("pointer", true)] {
+                    let skin = Skin::new(theme).with_pointer(pointer);
+                    let (p, _) = parts::card_focus_scene(&mut r, &skin, w, h);
+                    r.quality = q;
+                    r.render(&p).unwrap();
+                    let (pw, ph, rgba) = r.read_rgba().unwrap();
+                    let at = format!("{}-{by}-{q:?}-{size}", theme.name).to_lowercase();
+                    write_png(&out.join(format!("card-focus-{at}.png")), pw, ph, &rgba).unwrap();
+                }
+            }
+        }
+    }
+    r.quality = glass_bench::Quality::High;
     let day = glass_bench::ui::Look::from_theme(Theme::daylight());
     for (size, w, h) in widgets_scene::WIDGET_SIZES {
         for view in rich_scene::VIEWS {

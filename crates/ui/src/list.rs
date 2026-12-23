@@ -521,7 +521,7 @@ pub fn tile_cell(p: &mut Painter, s: &Skin, rect: Rect, fill: Color, label: &str
         rect.x,
         rect.y + (rect.h - size * s.theme.type_scale.line_height) * 0.5,
         label,
-        TextStyle::new(size, s.theme.type_scale.bold, Color::WHITE)
+        TextStyle::new(size, s.theme.type_scale.bold, s.ink_on(fill, Color::WHITE))
             .width(rect.w)
             .align(TextAlign::Center)
             .lines(1),

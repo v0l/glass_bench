@@ -1,4 +1,5 @@
 use glass_bench_core::Rect;
+use glass_bench_paint::Halo;
 use glass_bench_render::{Painter, Quality};
 use glass_bench_ui::effects::{Weights, expand_stack, replay};
 use glass_bench_ui::look::{Look, Surface};
@@ -212,13 +213,12 @@ fn card_rest_and_focus_shadow_stacks_match_the_card_tokens() {
     let mut a = Painter::new(900.0, 400.0);
     replay(&cmds, &mut a);
     let mut b = Painter::new(900.0, 400.0);
-    b.shadow(
+    b.outer_shadow(
         rect,
         radius,
         c.rest_shadow_blur,
         c.shadow_color.alpha(c.rest_shadow_alpha),
-        0.0,
-        c.rest_shadow_dy,
+        (0.0, c.rest_shadow_dy),
     );
     assert_eq!(a.dump(), b.dump());
     cmds.clear();
@@ -235,25 +235,30 @@ fn card_rest_and_focus_shadow_stacks_match_the_card_tokens() {
     let mut a = Painter::new(900.0, 400.0);
     replay(&cmds, &mut a);
     let mut b = Painter::new(900.0, 400.0);
-    b.shadow(
+    b.outer_shadow(
         rect,
         radius,
         c.focus_shadow_blur + c.focus_shadow_gain,
         c.shadow_color.alpha(c.focus_shadow_alpha),
-        0.0,
-        c.focus_shadow_dy + c.focus_shadow_dy_gain,
+        (0.0, c.focus_shadow_dy + c.focus_shadow_dy_gain),
     );
-    b.glow(
-        rect.inflate(c.glow_inflate),
-        radius + c.glow_inflate,
+    b.outer_glow(
+        rect,
+        radius,
+        c.glow_inflate,
         c.glow_blur + c.glow_blur_gain,
         theme.accent.alpha(c.glow_alpha),
     );
-    b.ring(
-        rect.inflate(c.edge_ring_width),
-        radius + c.edge_ring_width,
-        c.edge_ring_width,
-        theme.paper.alpha(c.edge_ring_alpha),
+    let halo = theme.paper.alpha(c.halo_alpha);
+    b.halo(
+        rect,
+        radius,
+        &Halo {
+            grow: c.halo_inflate,
+            blur: c.halo_blur,
+            color: halo,
+            ring_width: c.halo_ring_width,
+        },
     );
     assert_eq!(a.dump(), b.dump());
 }

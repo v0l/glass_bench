@@ -1,7 +1,7 @@
 use crate::fmath::{ceil, exp, floor, sqrt};
 use glass_bench_paint::{
-    GLOW_MARK, Instance, KIND_FILL, KIND_IMAGE, KIND_LINE, KIND_RADIAL, KIND_RING, KIND_SHADOW,
-    KIND_SHINE,
+    Instance, KIND_FILL, KIND_IMAGE, KIND_LINE, KIND_RADIAL, KIND_RING, KIND_SHADOW, KIND_SHINE,
+    QualityProfile, rrect_sd,
 };
 
 pub struct Texture {
@@ -35,36 +35,12 @@ impl Canvas<'_> {
     }
 }
 
-#[derive(Clone, Copy)]
-pub struct Enabled {
-    pub shadows: bool,
-    pub glow: bool,
-}
-
 #[inline]
 fn clamp01(v: f32) -> f32 {
     v.clamp(0.0, 1.0)
 }
 
 #[inline]
-fn rrect_sd(px: f32, py: f32, rect: [f32; 4], radius: f32) -> f32 {
-    let hx = rect[2] * 0.5;
-    let hy = rect[3] * 0.5;
-    let cx = rect[0] + hx;
-    let cy = rect[1] + hy;
-    let r = radius.min(hx.min(hy));
-    let qx = (px - cx).abs() - hx + r;
-    let qy = (py - cy).abs() - hy + r;
-    let ox = if qx > 0.0 { qx } else { 0.0 };
-    let oy = if qy > 0.0 { qy } else { 0.0 };
-    let outside = if ox > 0.0 || oy > 0.0 {
-        sqrt(ox * ox + oy * oy)
-    } else {
-        0.0
-    };
-    outside + qx.max(qy).min(0.0) - r
-}
-
 fn sample(t: &Texture, u: f32, v: f32) -> [f32; 4] {
     let fx = u * t.w as f32 - 0.5;
     let fy = v * t.h as f32 - 0.5;
@@ -153,15 +129,12 @@ pub fn draw_quad(
     canvas: &mut Canvas,
     q: &Instance,
     tex: Option<&Texture>,
-    enabled: Enabled,
+    profile: &QualityProfile,
 ) -> usize {
     let kind = q.misc[2];
     let is_shadow = kind == KIND_SHADOW;
-    if is_shadow {
-        let glow = q.misc[3] == GLOW_MARK;
-        if (glow && !enabled.glow) || (!glow && !enabled.shadows) {
-            return 0;
-        }
+    if !q.drawn_by(profile) {
+        return 0;
     }
     if kind == KIND_IMAGE && tex.is_none() {
         return 0;
@@ -240,7 +213,7 @@ pub fn draw_quad(
                 clip_cov = clamp01(cxm + 0.5) * clamp01(cym + 0.5);
                 if kind == KIND_SHADOW {
                     let sigma = param.max(0.001);
-                    cov = 1.0 / (1.0 + exp(1.702 * d / sigma));
+                    cov = 1.0 / (1.0 + exp(1.702 * d / sigma)) * q.outside_body(pxf, py);
                 } else if kind == KIND_RING {
                     cov = clamp01(0.5 - ((d + param * 0.5).abs() - param * 0.5));
                 } else if kind == KIND_LINE {

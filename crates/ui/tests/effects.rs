@@ -197,7 +197,7 @@ fn blend_different_shape_cross_fades_each_effect() {
         other => panic!("{other:?}"),
     }
     let gone = b.blend(&a, 0.5);
-    match gone.as_slice()[1] {
+    match gone.as_slice()[0] {
         Fx::Glow { a, .. } => assert!((a - 0.4).abs() < 1e-6),
         other => panic!("{other:?}"),
     }

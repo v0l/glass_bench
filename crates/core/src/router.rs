@@ -17,6 +17,7 @@ pub enum Target {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Slot {
     pub rect: Rect,
+    pub whole: bool,
     pub target: Target,
 }
 
@@ -150,6 +151,13 @@ impl Hits {
         })
     }
 
+    pub fn shown_items(&self) -> impl Iterator<Item = (usize, usize, Rect)> + '_ {
+        self.slots.iter().filter_map(|s| match s.target {
+            Target::Item(r, c) if s.whole => Some((r, c, s.rect)),
+            _ => None,
+        })
+    }
+
     pub fn tabs(&self) -> impl Iterator<Item = (usize, Rect)> + '_ {
         self.slots.iter().filter_map(|s| match s.target {
             Target::Tab(i) => Some((i, s.rect)),
@@ -170,6 +178,7 @@ impl Hits {
     }
 
     fn push(&mut self, rect: Rect, clip: Option<Rect>, target: Target) {
+        let whole = clip.is_none_or(|c| rect.intersect(&c) == Some(rect));
         let rect = match clip {
             Some(c) => match rect.intersect(&c) {
                 Some(r) => r,
@@ -177,7 +186,11 @@ impl Hits {
             },
             None => rect,
         };
-        self.slots.push(Slot { rect, target });
+        self.slots.push(Slot {
+            rect,
+            whole,
+            target,
+        });
     }
 
     pub fn at(&self, x: f32, y: f32) -> Option<Target> {

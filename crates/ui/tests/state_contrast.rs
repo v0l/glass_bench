@@ -653,6 +653,43 @@ fn frame(draw: Draw, s: &Skin, r: &mut TextEngine, focus: Option<usize>) -> (Pai
 }
 
 #[test]
+fn a_keyboard_focused_card_is_lit_by_its_glow_or_a_ring_where_no_glow_is_drawn() {
+    let mut r = TextEngine::new(false);
+    for theme in [Theme::cinema(), Theme::daylight()] {
+        for pointer in [false, true] {
+            let s = Skin::new(theme).with_pointer(pointer);
+            let (p, screen) = frame(draw_card, &s, &mut r, Some(1));
+            let bright = |q: Quality| {
+                p.items
+                    .iter()
+                    .filter(|i| match i {
+                        glass_bench_paint::Item::Quad(i, _) => {
+                            i.misc[2] == glass_bench_paint::KIND_RING
+                                && i.c0[3] > 0.5
+                                && i.drawn_by(&q.profile())
+                        }
+                        _ => false,
+                    })
+                    .count()
+            };
+            for q in Quality::ALL {
+                let ringed = pointer || !q.profile().glow;
+                assert_eq!(bright(q), ringed as usize, "{} {pointer} {q:?}", theme.name);
+                for (c, ratio) in screen.clone().quality(q).state_ratios(&p) {
+                    if c.state.focused {
+                        println!(
+                            "{} pointer={pointer} {q:?}: {} {ratio:.2}:1",
+                            theme.name, c.label
+                        );
+                        assert!(ratio >= 3.0);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn every_part_stays_visible_in_every_state_and_theme() {
     let mut r = TextEngine::new(false);
     let mut dirty = Vec::new();
@@ -666,11 +703,15 @@ fn every_part_stays_visible_in_every_state_and_theme() {
                 if focus.is_some() && !on {
                     continue;
                 }
-                let state = audit_states(&mut r, &lit.0, &lit.1);
-                let change = audit_change((&rest.0, &rest.1), (&lit.0, &lit.1));
-                for rep in [state, change] {
+                for (q, m) in Quality::ALL.iter().flat_map(|q| [(q, true), (q, false)]) {
+                    let (a, b) = (rest.1.clone().quality(*q), lit.1.clone().quality(*q));
+                    let rep = if m {
+                        audit_states(&mut r, &lit.0, &b)
+                    } else {
+                        audit_change((&rest.0, &a), (&lit.0, &b))
+                    };
                     if !rep.is_clean() {
-                        dirty.push(format!("{skin} {name}: {}", rep.message()));
+                        dirty.push(format!("{skin} {name}: {q:?} {}", rep.message()));
                     }
                 }
             }

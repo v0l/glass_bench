@@ -174,6 +174,7 @@ pub const COMPONENTS: &[Component] = &[
             (Shadow, "card.rest_shadow_blur"),
             (Rest, "card.rest_shadow_alpha"),
             (Focus, "card.focus_shadow_alpha"),
+            (Focus, "card.halo_alpha"),
             (Hover, "card.pointer_ring_alpha"),
             (Paint, "card.wash_alpha"),
         ],

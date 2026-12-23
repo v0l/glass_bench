@@ -48,21 +48,52 @@ fn settings_gallery_audit() {
     for (name, look) in looks {
         for (size, w, h) in widgets_scene::WIDGET_SIZES {
             for view in rich_scene::VIEWS {
-                let (p, controls) = rich_scene::scene(&mut r, look, w, h, view);
-                let screen = Screen::new(&p, rich_scene::scale(w, h))
-                    .base(look.theme.ink)
-                    .controls(controls);
-                let report = glass_bench::check::audit(&mut r, &p, &screen);
-                let at = view.name();
-                if at.starts_with("focus") {
-                    for (c, ratio) in screen.state_ratios(&p) {
-                        if !c.state.is_rest() {
-                            println!("{name} {at} {size}: {} {} {ratio:.2}:1", c.label, c.state);
+                for q in glass_bench::Quality::ALL {
+                    let (p, controls) = rich_scene::scene(&mut r, look.with_quality(q), w, h, view);
+                    let screen = Screen::new(&p, rich_scene::scale(w, h))
+                        .base(look.theme.ink)
+                        .quality(q)
+                        .controls(controls);
+                    let report = glass_bench::check::audit(&mut r, &p, &screen);
+                    let at = format!("{} {q:?}", view.name());
+                    if at.starts_with("focus") || at.starts_with("custom") {
+                        for (c, ratio) in screen.state_ratios(&p) {
+                            if !c.state.is_rest() {
+                                println!(
+                                    "{name} {at} {size}: {} {} {ratio:.2}:1",
+                                    c.label, c.state
+                                );
+                            }
                         }
                     }
+                    if !report.is_clean() {
+                        dirty.push(format!("{name} {at} {size}: {}", report.message()));
+                    }
                 }
-                if !report.is_clean() {
-                    dirty.push(format!("{name} {at} {size}: {}", report.message()));
+            }
+        }
+    }
+    assert!(dirty.is_empty(), "{}", dirty.join("\n"));
+}
+
+#[test]
+fn picture_cards_stay_visible_by_keyboard_and_pointer_on_every_quality() {
+    let mut r = Renderer::new(Arc::new(Gpu::noop().unwrap())).unwrap();
+    let mut dirty = Vec::new();
+    for theme in [Theme::cinema(), Theme::daylight()] {
+        for (w, h) in [(1920.0, 1080.0), (390.0, 844.0)] {
+            for pointer in [false, true] {
+                let skin = Skin::new(theme).with_pointer(pointer);
+                let (p, controls) = parts::card_focus_scene(&mut r, &skin, w, h);
+                for q in glass_bench::Quality::ALL {
+                    let screen = Screen::new(&p, Scale::fit(w, h, 1080.0, 1500.0))
+                        .quality(q)
+                        .controls(controls.clone());
+                    let report = glass_bench::check::audit_states(&mut r, &p, &screen);
+                    if !report.is_clean() {
+                        let at = format!("{} {w} pointer={pointer} {q:?}", theme.name);
+                        dirty.push(format!("{at}: {}", report.message()));
+                    }
                 }
             }
         }

@@ -1363,12 +1363,7 @@ impl Renderer {
         for (idx, it) in items.iter().enumerate() {
             match it {
                 Item::Quad(inst, tex) => {
-                    let is_shadow = inst.misc[2] == glass_bench_paint::KIND_SHADOW;
-                    let is_glow = is_shadow && inst.misc[3] == glass_bench_paint::GLOW_MARK;
-                    if (is_glow && !profile.glow)
-                        || (is_shadow && !is_glow && !profile.shadow)
-                        || (*tex == TextureId::GLASS && !profile.blur)
-                    {
+                    if !inst.drawn_by(&profile) || (*tex == TextureId::GLASS && !profile.blur) {
                         continue;
                     }
                     if hidden[idx] {

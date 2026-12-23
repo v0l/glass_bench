@@ -128,6 +128,70 @@ pub const KIND_SHINE: f32 = 4.0;
 pub const KIND_RADIAL: f32 = 5.0;
 pub const KIND_LINE: f32 = 6.0;
 pub const GLOW_MARK: f32 = 1.0;
+pub const CUT_SHADOW_MARK: f32 = 2.0;
+pub const CUT_GLOW_MARK: f32 = 3.0;
+pub const GLOWLESS_MARK: f32 = 1.0;
+const FALLOFF: f32 = 1.702;
+
+pub fn rrect_sd(px: f32, py: f32, rect: [f32; 4], radius: f32) -> f32 {
+    let hx = rect[2] * 0.5;
+    let hy = rect[3] * 0.5;
+    let cx = rect[0] + hx;
+    let cy = rect[1] + hy;
+    let r = radius.min(hx.min(hy));
+    let qx = (px - cx).abs() - hx + r;
+    let qy = (py - cy).abs() - hy + r;
+    let ox = if qx > 0.0 { qx } else { 0.0 };
+    let oy = if qy > 0.0 { qy } else { 0.0 };
+    let outside = if ox > 0.0 || oy > 0.0 {
+        (ox * ox + oy * oy).sqrt()
+    } else {
+        0.0
+    };
+    outside + qx.max(qy).min(0.0) - r
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Halo {
+    pub grow: f32,
+    pub blur: f32,
+    pub color: Color,
+    pub ring_width: f32,
+}
+
+impl Instance {
+    pub fn is_glow(&self) -> bool {
+        self.misc[2] == KIND_SHADOW && (self.misc[3] == GLOW_MARK || self.misc[3] == CUT_GLOW_MARK)
+    }
+
+    pub fn drawn_by(&self, profile: &crate::QualityProfile) -> bool {
+        if self.misc[2] == KIND_RING {
+            return self.misc[3] != GLOWLESS_MARK || !profile.glow;
+        }
+        if self.misc[2] != KIND_SHADOW {
+            return true;
+        }
+        if self.is_glow() {
+            profile.glow
+        } else {
+            profile.shadow
+        }
+    }
+
+    pub fn shadow_cover(&self, x: f32, y: f32) -> f32 {
+        let sigma = self.misc[1].max(0.001);
+        let d = rrect_sd(x, y, self.rect, self.misc[0]);
+        let cover = 1.0 / (1.0 + (FALLOFF * d / sigma).exp());
+        cover * self.outside_body(x, y)
+    }
+
+    pub fn outside_body(&self, x: f32, y: f32) -> f32 {
+        if self.misc[3] < CUT_SHADOW_MARK {
+            return 1.0;
+        }
+        (0.5 + rrect_sd(x, y, self.uv, self.grad[0])).clamp(0.0, 1.0)
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct TextItem {
@@ -481,6 +545,45 @@ impl Painter {
 
     pub fn glow(&mut self, rect: Rect, radius: f32, blur: f32, color: Color) {
         self.shadow_marked(rect, radius, blur, color, (0.0, 0.0), GLOW_MARK);
+    }
+
+    fn cut_out(&mut self, body: Rect, radius: f32) {
+        let t = self.xf();
+        let r = t.rect(body);
+        if let Some(Item::Quad(q, _)) = self.items.last_mut() {
+            q.uv = [r.x, r.y, r.w, r.h];
+            q.grad = [radius * t.s, 0.0];
+        }
+    }
+
+    pub fn halo(&mut self, body: Rect, radius: f32, h: &Halo) {
+        self.outer_glow(body, radius, h.grow, h.blur, h.color);
+        self.glowless_ring(body, radius, h.ring_width, h.color);
+    }
+
+    pub fn outer_glow(&mut self, body: Rect, radius: f32, grow: f32, blur: f32, color: Color) {
+        let grown = body.inflate(grow);
+        self.shadow_marked(grown, radius + grow, blur, color, (0.0, 0.0), CUT_GLOW_MARK);
+        self.cut_out(body, radius);
+    }
+
+    pub fn glowless_ring(&mut self, body: Rect, radius: f32, width: f32, color: Color) {
+        self.ring(body.inflate(width), radius + width, width, color);
+        if let Some(Item::Quad(q, _)) = self.items.last_mut() {
+            q.misc[3] = GLOWLESS_MARK;
+        }
+    }
+
+    pub fn outer_shadow(
+        &mut self,
+        body: Rect,
+        radius: f32,
+        blur: f32,
+        color: Color,
+        offset: (f32, f32),
+    ) {
+        self.shadow_marked(body, radius, blur, color, offset, CUT_SHADOW_MARK);
+        self.cut_out(body, radius);
     }
 
     pub fn ring(&mut self, rect: Rect, radius: f32, width: f32, color: Color) {

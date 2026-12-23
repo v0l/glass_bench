@@ -1,6 +1,6 @@
 use glass_bench_core::prelude::*;
 use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle, TextureId};
+use glass_bench_paint::{Halo, Painter, TextAlign, TextMeasurer, TextStyle, TextureId};
 
 use crate::components::pill;
 use crate::theme::Skin;
@@ -113,6 +113,13 @@ pub fn card(
                 c.glow_blur + c.glow_blur_gain * fc,
                 accent.alpha(c.glow_alpha * fc),
             );
+            let halo = Halo {
+                grow: c.halo_inflate * fc,
+                blur: c.halo_blur,
+                color: s.paper(c.halo_alpha * fc),
+                ring_width: c.halo_ring_width,
+            };
+            p.halo(rect, radius, &halo);
         }
     } else {
         p.shadow(
@@ -256,8 +263,8 @@ pub fn card(
     }
     if fc > 0.02 {
         p.ring(
-            rect.inflate(c.edge_ring_width),
-            radius + c.edge_ring_width,
+            rect.inflate(1.0),
+            radius,
             c.edge_ring_width,
             s.paper(c.edge_ring_alpha * fc),
         );
