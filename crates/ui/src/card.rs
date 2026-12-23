@@ -52,6 +52,22 @@ impl CardLook {
     }
 }
 
+fn focus_overshoot(focus: f32) -> f32 {
+    focus.clamp(0.0, 1.25)
+}
+
+impl Skin {
+    pub fn card_growth(&self, focus: f32) -> (f32, f32) {
+        let c = &self.theme.card;
+        let margin = if self.pointer {
+            c.pointer_ring_grow
+        } else {
+            0.0
+        };
+        (margin, 1.0 + c.focus_scale_gain * focus_overshoot(focus))
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn card(
     r: &mut dyn TextMeasurer,
@@ -65,11 +81,11 @@ pub fn card(
 ) {
     let c = &s.theme.card;
     let ts = &s.theme.type_scale;
-    let f = look.focus.clamp(0.0, 1.25);
+    let f = focus_overshoot(look.focus);
     let fc = f.min(1.0);
     let radius = look.radius;
-    let (cx, cy) = rect.center();
-    p.push_scale_about(cx, cy, 1.0 + c.focus_scale_gain * f);
+    let (margin, scale) = s.card_growth(look.focus);
+    p.push_scale_inward(rect, margin, scale);
     let accent = art
         .image
         .map(|i| i.accent)

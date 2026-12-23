@@ -283,6 +283,27 @@ impl Painter {
         *self.alphas.last().unwrap()
     }
 
+    pub fn push_scale_inward(&mut self, rect: Rect, margin: f32, s: f32) {
+        let t = self.xf();
+        let c = self
+            .clip()
+            .intersect(&Rect::new(0.0, 0.0, self.width, self.height))
+            .unwrap_or(Rect::new(0.0, 0.0, 0.0, 0.0));
+        let (cx, cy) = rect.center();
+        let left = (c.x - t.tx) / t.s;
+        let right = (c.right() - t.tx) / t.s;
+        let lo = left.min(rect.x);
+        let hi = right.max(rect.right());
+        let min = (s * (rect.right() + margin) - hi) / (s - 1.0);
+        let max = (s * (rect.x - margin) - lo) / (s - 1.0);
+        let ox = if s > 1.0 && min <= max {
+            cx.clamp(min, max)
+        } else {
+            cx
+        };
+        self.push_scale_about(ox, cy, s);
+    }
+
     pub fn push_scale_about(&mut self, cx: f32, cy: f32, s: f32) {
         let t = self.xf();
         let ncx = cx * t.s + t.tx;
