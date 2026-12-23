@@ -1,4 +1,5 @@
 use crate::prelude::*;
+use crate::text_focus::KeyboardHint;
 use unicode_segmentation::UnicodeSegmentation;
 
 const MASK: char = '\u{2022}';
@@ -37,6 +38,15 @@ pub enum Edit {
         text: String,
         cursor: Option<(usize, usize)>,
     },
+    Replace(TextState),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TextState {
+    pub text: String,
+    pub anchor: usize,
+    pub caret: usize,
+    pub marked: Option<(usize, usize)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,6 +67,8 @@ impl Display {
 
 #[derive(Clone, Debug)]
 pub struct TextField {
+    keyboard: KeyboardHint,
+    marked: Option<(usize, usize)>,
     text: String,
     caret: usize,
     anchor: usize,
@@ -64,6 +76,13 @@ pub struct TextField {
     max: usize,
     secret: bool,
     pub reveal: bool,
+}
+
+pub fn floor_boundary(text: &str, at: usize) -> usize {
+    (0..=at.min(text.len()))
+        .rev()
+        .find(|&i| text.is_char_boundary(i))
+        .unwrap_or(0)
 }
 
 fn clean(s: &str) -> String {
@@ -78,6 +97,8 @@ impl TextField {
             anchor: 0,
             preedit: None,
             max,
+            keyboard: KeyboardHint::Text,
+            marked: None,
             secret: false,
             reveal: false,
         }
@@ -86,6 +107,44 @@ impl TextField {
     pub fn secret(mut self) -> TextField {
         self.secret = true;
         self
+    }
+
+    pub fn set_keyboard(&mut self, hint: KeyboardHint) {
+        self.keyboard = hint;
+    }
+
+    pub fn keyboard(&self) -> KeyboardHint {
+        if self.secret {
+            KeyboardHint::Password
+        } else {
+            self.keyboard
+        }
+    }
+
+    pub fn state(&self) -> TextState {
+        TextState {
+            text: self.text.clone(),
+            anchor: self.anchor,
+            caret: self.caret,
+            marked: self.marked,
+        }
+    }
+
+    fn replace(&mut self, state: TextState) {
+        let kept = |end: usize| {
+            let end = floor_boundary(&state.text, end);
+            clean(&state.text[..end])
+                .chars()
+                .take(self.max)
+                .collect::<String>()
+                .len()
+        };
+        let (anchor, caret) = (kept(state.anchor), kept(state.caret));
+        let marked = state.marked.map(|(a, b)| (kept(a), kept(b)));
+        self.set_text(&state.text);
+        self.anchor = anchor;
+        self.caret = caret;
+        self.marked = marked.filter(|(a, b)| a < b);
     }
 
     pub fn with_text(mut self, text: &str) -> TextField {
@@ -106,6 +165,7 @@ impl TextField {
         self.caret = self.text.len();
         self.anchor = self.caret;
         self.preedit = None;
+        self.marked = None;
     }
 
     pub fn clear(&mut self) {
@@ -242,6 +302,7 @@ impl TextField {
     }
 
     pub fn apply(&mut self, e: Edit) {
+        self.marked = None;
         match e {
             Edit::Insert(s) | Edit::Paste(s) => self.insert(&s),
             Edit::Backspace { word } => {
@@ -311,6 +372,7 @@ impl TextField {
                 let to = self.snap(index);
                 self.move_to(to, extend);
             }
+            Edit::Replace(state) => self.replace(state),
             Edit::Preedit { text, cursor } => {
                 self.preedit = if text.is_empty() {
                     None
@@ -333,7 +395,7 @@ impl TextField {
                 let c = start + cursor.map(|c| c.1.min(p.len())).unwrap_or(p.len());
                 (t, c, None, Some((start, start + p.len())))
             }
-            None => (self.text.clone(), self.caret, self.selection(), None),
+            None => (self.text.clone(), self.caret, self.selection(), self.marked),
         };
         if self.masked() {
             let count = |s: &str, to: usize| s[..to].graphemes(true).count() * MASK.len_utf8();

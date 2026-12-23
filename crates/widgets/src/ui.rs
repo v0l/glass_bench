@@ -8,7 +8,7 @@ use glass_bench_core::scale::{COMPACT_WIDTH_DP, MIN_TOUCH_DP};
 use glass_bench_core::scroll::{
     FocusVia, ScrollConfig, ScrollKey, ScrollSource, ScrollTarget, Scroller,
 };
-use glass_bench_core::text_field::{Edit, TextField};
+use glass_bench_core::text_field::{Edit, TextField, TextState};
 use glass_bench_core::text_focus::{KeyboardHint, TextFocus};
 use glass_bench_core::{Color, Control, Scale};
 use glass_bench_paint::{Painter, TextAlign, TextStyle};
@@ -1111,6 +1111,12 @@ impl Ui {
         self.keyboard_raised
     }
 
+    pub fn text_input(&self) -> Option<(KeyboardHint, TextState)> {
+        let owner = self.text.owner().filter(|_| self.text.keyboard_visible())?;
+        let e = self.fields.iter().find(|e| e.id.0 as u64 == owner)?;
+        Some((e.f.keyboard(), e.f.state()))
+    }
+
     pub fn clip_of(&self, id: Id) -> Rect {
         let window = Rect::new(0.0, 0.0, self.scale.width_dp, self.scale.height_dp);
         let Some(i) = self.tree.find(id) else {
@@ -1332,7 +1338,8 @@ impl Ui {
                 }
             }
             Kind::Field => {
-                self.text.focus(n.id.0 as u64, KeyboardHint::Text);
+                let hint = self.field_mut(n.id).keyboard();
+                self.text.focus(n.id.0 as u64, hint);
                 if let Some(r) = self.event(n.id) {
                     r.activated = true;
                 }
@@ -1409,7 +1416,8 @@ impl Ui {
             }
             Kind::Slider => self.slide(i, at.x),
             Kind::Field => {
-                self.text.summon(n.id.0 as u64, KeyboardHint::Text);
+                let hint = self.field_mut(n.id).keyboard();
+                self.text.summon(n.id.0 as u64, hint);
                 let id = n.id;
                 self.field_mut(id);
                 if self.field_geometry(id).is_some()
@@ -1828,7 +1836,8 @@ impl Ui {
                 match f {
                     Some(i) if self.tree.nodes[i as usize].kind == Kind::Field => {
                         let id = self.tree.nodes[i as usize].id;
-                        self.text.focus(id.0 as u64, KeyboardHint::Text);
+                        let hint = self.field_mut(id).keyboard();
+                        self.text.focus(id.0 as u64, hint);
                         Some(id.0 as u64)
                     }
                     _ => None,

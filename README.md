@@ -34,6 +34,10 @@ A themeable wgpu UI toolkit for TV, tablet and kiosk apps: an instanced renderer
 | `wrap_report`, `words_split_mid_word` | lines, truncation, overflow, breaks inside a word |
 | `audit(...).assert_clean()` | all of the above over a painted scene, with `allow(kind, label, reason)` |
 
+## Android soft keyboards
+
+A NativeActivity app gets composed text (emoji, CJK, swipe typing, autocorrect) when its APK includes `crates/glass_bench/android/org/glassbench/text/TextBridge.kt` and its `WindowApp` returns `Ui::text_input` from `text_input`.
+
 ## Firmware demo
 
 `examples/uefi_demo` draws a dashboard (line graph, bar graph, buttons, text input, slider) straight into a UEFI graphics framebuffer with `glass_bench_soft`, no GPU and no OS. It is its own crate outside the workspace and needs nightly with `build-std`.

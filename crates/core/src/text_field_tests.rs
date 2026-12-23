@@ -1,5 +1,6 @@
-use super::text_field::{Edit, TextField};
+use super::text_field::{Edit, TextField, TextState};
 use crate::prelude::*;
+use crate::text_focus::KeyboardHint;
 
 fn field(s: &str) -> TextField {
     let mut f = TextField::new(64);
@@ -217,6 +218,44 @@ fn ime_preedit_is_shown_but_not_committed() {
     f.apply(Edit::Insert("日本".into()));
     assert!(!f.composing());
     assert_eq!(f.text(), "ab日本");
+}
+
+#[test]
+fn a_replacement_from_the_keyboard_keeps_selection_and_marked_text() {
+    let mut f = field("old");
+    f.apply(Edit::Replace(TextState {
+        text: "hi \u{1F600} teh".into(),
+        anchor: 11,
+        caret: 11,
+        marked: Some((8, 11)),
+    }));
+    assert_eq!(f.text(), "hi \u{1F600} teh");
+    assert_eq!(f.caret(), 11);
+    assert_eq!(f.display().preedit, Some((8, 11)));
+    ins(&mut f, "!");
+    assert_eq!(f.display().preedit, None);
+}
+
+#[test]
+fn a_replacement_longer_than_the_field_stays_inside_it() {
+    let mut f = TextField::new(2);
+    f.apply(Edit::Replace(TextState {
+        text: "a\nbcd".into(),
+        anchor: 5,
+        caret: 5,
+        marked: Some((3, 5)),
+    }));
+    assert_eq!(f.text(), "ab");
+    assert_eq!(f.caret(), 2);
+    assert_eq!(f.display().preedit, None);
+}
+
+#[test]
+fn a_secret_field_always_asks_for_a_password_keyboard() {
+    let mut f = TextField::new(8);
+    f.set_keyboard(KeyboardHint::Url);
+    assert_eq!(f.keyboard(), KeyboardHint::Url);
+    assert_eq!(f.secret().keyboard(), KeyboardHint::Password);
 }
 
 #[test]

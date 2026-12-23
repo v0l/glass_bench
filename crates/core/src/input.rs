@@ -151,6 +151,8 @@ pub enum Ime {
         cursor: Option<(usize, usize)>,
     },
     Commit(String),
+    Replace(crate::text_field::TextState),
+    Submit,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -709,6 +711,8 @@ impl Input {
         match i {
             Ime::Preedit { text, cursor } => vec![Command::Edit(Edit::Preedit { text, cursor })],
             Ime::Commit(s) => vec![Command::Edit(Edit::Insert(s))],
+            Ime::Replace(state) => vec![Command::Edit(Edit::Replace(state))],
+            Ime::Submit => vec![Command::Submit],
         }
     }
 

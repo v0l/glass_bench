@@ -14,6 +14,10 @@ pub use glass_bench_render::{
 };
 pub use glass_bench_ui::{FocusAnim, Skin, Theme};
 
+#[cfg(all(feature = "winit", target_os = "android"))]
+mod android_input;
+#[cfg(all(feature = "winit", any(target_os = "android", test)))]
+mod android_text;
 #[cfg(feature = "winit")]
 pub mod winit_ime;
 #[cfg(feature = "winit")]

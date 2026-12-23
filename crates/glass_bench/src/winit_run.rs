@@ -3,7 +3,8 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use glass_bench_core::input::{Button, Event, KeyName, Mods, Point, TouchPhase};
-use glass_bench_core::text_focus::KeyboardRequest;
+use glass_bench_core::text_field::TextState;
+use glass_bench_core::text_focus::{KeyboardHint, KeyboardRequest};
 use glass_bench_render::{Gpu, Painter, Renderer};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -139,6 +140,9 @@ pub trait WindowApp {
     fn keyboard_requests(&mut self) -> Vec<KeyboardRequest> {
         Vec::new()
     }
+    fn text_input(&self) -> Option<(KeyboardHint, TextState)> {
+        None
+    }
     fn frame(&mut self, r: &mut Renderer, dt: f32, width: f32, height: f32) -> Painter;
     fn after(&mut self, _r: &mut Renderer, _times: FrameTimes) {}
 }
@@ -232,6 +236,34 @@ struct Live {
     pointer: Point,
     mods: ModifiersState,
     drawn: u32,
+    #[cfg(target_os = "android")]
+    soft_input: Option<crate::android_input::AndroidInput>,
+}
+
+impl Live {
+    fn keyboard(
+        &mut self,
+        requests: Vec<KeyboardRequest>,
+        field: Option<(KeyboardHint, TextState)>,
+    ) {
+        let mut shown = false;
+        for request in requests {
+            let show = matches!(request, KeyboardRequest::Show(_));
+            shown |= show;
+            log::info!("keyboard request: {request:?}");
+            #[cfg(target_os = "android")]
+            if show && field.is_some() && self.soft_input.is_some() {
+                continue;
+            }
+            self.window.set_ime_allowed(show);
+        }
+        #[cfg(target_os = "android")]
+        if let Some(soft) = self.soft_input.as_mut() {
+            soft.sync(shown, field);
+        }
+        #[cfg(not(target_os = "android"))]
+        let _ = (shown, field);
+    }
 }
 
 struct Runner<A: WindowApp> {
@@ -289,7 +321,14 @@ impl<A: WindowApp> Runner<A> {
             config.format
         );
         let renderer = Renderer::new(gpu)?;
+        #[cfg(target_os = "android")]
+        let soft_input = {
+            use winit::platform::android::ActiveEventLoopExtAndroid;
+            crate::android_input::AndroidInput::attach(el.android_app())
+        };
         Ok(Live {
+            #[cfg(target_os = "android")]
+            soft_input,
             window,
             surface,
             config,
@@ -355,6 +394,12 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
                 let frame_start = Instant::now();
                 let dt = l.last.elapsed().as_secs_f32().min(0.1);
                 l.last = Instant::now();
+                #[cfg(target_os = "android")]
+                if let Some(soft) = l.soft_input.as_mut() {
+                    for ime in soft.receive() {
+                        self.app.input(Event::Ime(ime));
+                    }
+                }
                 let p = self.app.frame(
                     &mut l.renderer,
                     dt,
@@ -376,11 +421,7 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
                     l.renderer.gpu.queue.present(f);
                     present_ms = present_start.elapsed().as_secs_f32() * 1000.0;
                 }
-                for request in self.app.keyboard_requests() {
-                    let show = matches!(request, KeyboardRequest::Show(_));
-                    log::info!("keyboard request: {request:?}");
-                    l.window.set_ime_allowed(show);
-                }
+                l.keyboard(self.app.keyboard_requests(), self.app.text_input());
                 l.drawn += 1;
                 if l.drawn == 1 {
                     log::info!("first frame presented");
