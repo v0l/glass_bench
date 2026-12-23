@@ -48,6 +48,10 @@ impl TextFocus {
         if self.owner == Some(id) && self.keyboard && self.hint == hint {
             return;
         }
+        self.summon(id, hint);
+    }
+
+    pub fn summon(&mut self, id: u64, hint: KeyboardHint) {
         self.owner = Some(id);
         self.hint = hint;
         self.keyboard = true;
