@@ -4,7 +4,7 @@ use glass_bench_check::{Report, Screen, audit_change, audit_states};
 use glass_bench_core::input::{Button, Event};
 use glass_bench_core::scale::MIN_TOUCH_DP;
 use glass_bench_core::settings::{Category, Row, RowKind, SettingsModel};
-use glass_bench_paint::Painter;
+use glass_bench_paint::{Painter, Quality};
 use glass_bench_render::TextEngine;
 use glass_bench_ui::{Icon, Theme};
 use glass_bench_widgets::settings::row_id;
@@ -27,8 +27,11 @@ fn looks() -> Vec<(String, Look)> {
             Look::from_theme(Theme::cinema().with_high_contrast(true)),
         ),
     ] {
-        out.push((name.to_string(), look));
-        out.push((format!("{name} glass rows"), look.with_glass_rows()));
+        for q in Quality::ALL {
+            let look = look.with_quality(q);
+            out.push((format!("{name} {q:?}"), look));
+            out.push((format!("{name} {q:?} glass rows"), look.with_glass_rows()));
+        }
     }
     out
 }
@@ -43,7 +46,10 @@ fn shot(ui: &mut Ui, w: f32, h: f32) -> Shot {
     let ink = ui.look.theme.ink;
     p.fill(glass_bench_core::Rect::new(0.0, 0.0, w, h), 0.0, ink);
     ui.paint(&mut p);
-    let screen = Screen::new(&p, ui.scale).base(ink).controls(ui.controls());
+    let screen = Screen::new(&p, ui.scale)
+        .base(ink)
+        .quality(ui.look.quality)
+        .controls(ui.controls());
     Shot { p, screen }
 }
 
@@ -142,7 +148,6 @@ fn parts(t: &mut Tree) {
     t.end();
     t.end();
 }
-
 fn interactive_kinds() -> BTreeSet<String> {
     include_str!("../src/tree.rs")
         .lines()

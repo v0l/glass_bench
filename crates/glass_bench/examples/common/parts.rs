@@ -787,6 +787,69 @@ pub fn header_bar_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painte
     p
 }
 
+fn picture(r: &mut Renderer, seed: u32) -> glass_bench::ui::CardImage {
+    let (w, h) = (96u32, 54u32);
+    let mut px = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let sky = (y * 255 / h) as u8;
+            let sun = (x as i32 - 24 - 20 * seed as i32).pow(2) + (y as i32 - 18).pow(2) < 90;
+            let hill = y > h * 2 / 3 + (x * (seed + 1)) % 9;
+            let c = match (sun, hill) {
+                (_, true) => [30, 70 + 20 * seed as u8, 60],
+                (true, _) => [250, 236, 200],
+                _ => [90 + sky / 3, 130 + sky / 4, 190],
+            };
+            px.extend_from_slice(&[c[0], c[1], c[2], 255]);
+        }
+    }
+    glass_bench::ui::CardImage {
+        tex: r.create_texture(w, h, &px),
+        size: (w, h),
+        fade: 1.0,
+        accent: glass_bench::core::Color::new(0.5, 0.62, 0.8, 1.0),
+    }
+}
+
+pub fn card_focus_scene(
+    r: &mut Renderer,
+    skin: &Skin,
+    w: f32,
+    h: f32,
+) -> (Painter, Vec<glass_bench::core::Control>) {
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, skin.theme.ink);
+    let narrow = w < 700.0;
+    let (cw, gap) = if narrow { (220.0, 40.0) } else { (420.0, 90.0) };
+    let ch = cw * 9.0 / 16.0;
+    let mut out = Vec::new();
+    for i in 0..3u32 {
+        let step = i as f32;
+        let rect = if narrow {
+            Rect::new((w - cw) * 0.5, 60.0 + step * (ch + gap * 2.0), cw, ch)
+        } else {
+            Rect::new(150.0 + step * (cw + gap), h * 0.35, cw, ch)
+        };
+        let image = picture(r, i);
+        let focus = if i == 1 { 1.0 } else { 0.0 };
+        let art = glass_bench::ui::CardArt {
+            title: ["Harbour Lights", "Tide Tables", "Gannet Rock"][i as usize],
+            from: image.accent,
+            to: image.accent,
+            image: Some(image),
+            progress: None,
+            tag: None,
+            tag_fill: None,
+            note: None,
+        };
+        let look = glass_bench::ui::CardLook::new(skin, focus);
+        glass_bench::ui::card(r, &mut p, skin, rect, &art, &look, 0.0, &mut |_, _| {});
+        let grown = rect.scale_about_center(skin.card_growth(focus).1);
+        out.push(glass_bench::core::Control::new(art.title, grown).focused(i == 1));
+    }
+    (p, out)
+}
+
 pub fn image_card_scene(r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
     let mut p = Painter::new(w, h);
     backdrop(&mut p, skin, w, h);

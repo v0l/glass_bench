@@ -1,6 +1,6 @@
 use glass_bench_check::*;
 use glass_bench_core::{Color, Rect, Scale};
-use glass_bench_paint::{Painter, TextStyle};
+use glass_bench_paint::{Halo, Painter, Quality, TextStyle};
 use glass_bench_render::TextEngine;
 
 const NIGHT: Color = Color::new(0.04, 0.06, 0.09, 1.0);
@@ -256,6 +256,46 @@ fn a_label_squeezed_to_one_letter_per_line_is_found() {
     assert_eq!(squeezed(60.0).count(FindingKind::LetterColumn), 0);
 }
 
+fn glowing_banner(p: &mut Painter, cut: bool) -> Vec<Control> {
+    if cut {
+        let halo = Halo {
+            grow: 6.0,
+            blur: 18.0,
+            color: PAPER,
+            ring_width: 3.0,
+        };
+        p.halo(ROW, 24.0, &halo);
+    } else {
+        p.glow(ROW.inflate(6.0), 30.0, 18.0, PAPER);
+    }
+    label(p, ROW, "Update ready", PAPER);
+    vec![Control::new("Update ready", ROW).focused(true)]
+}
+
+#[test]
+fn a_glow_over_a_see_through_face_and_its_label_is_found() {
+    let mut p = page();
+    let controls = glowing_banner(&mut p, false);
+    let rep = judge(&p, controls);
+    assert_eq!(rep.count(FindingKind::LowContrast), 1, "{}", rep.message());
+    assert_eq!(rep.count(FindingKind::CoveredFace), 1, "{}", rep.message());
+    let mut p = page();
+    let controls = glowing_banner(&mut p, true);
+    judge(&p, controls).assert_clean();
+}
+
+#[test]
+fn a_halo_keeps_the_control_visible_on_every_quality_profile() {
+    for q in Quality::ALL {
+        let mut p = page();
+        let controls = glowing_banner(&mut p, true);
+        let screen = Screen::new(&p, Scale::fit(1280.0, 720.0, 720.0, 1280.0))
+            .quality(q)
+            .controls(controls);
+        audit(&mut TextEngine::new(false), &p, &screen).assert_clean();
+    }
+}
+
 #[test]
 fn a_glow_counts_by_its_colour_just_outside_the_edge_and_only_where_it_is_drawn() {
     let glowing = |alpha: f32, blur: f32, drawn: bool| {
@@ -269,7 +309,7 @@ fn a_glow_counts_by_its_colour_just_outside_the_edge_and_only_where_it_is_drawn(
             Color::WHITE,
         );
         let screen = Screen::new(&p, Scale::fit(1280.0, 720.0, 720.0, 1280.0))
-            .glows(drawn)
+            .quality(if drawn { Quality::High } else { Quality::Low })
             .controls(vec![Control::new("Poster", ROW).focused(true)]);
         audit(&mut TextEngine::new(false), &p, &screen)
     };

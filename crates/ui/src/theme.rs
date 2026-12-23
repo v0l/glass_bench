@@ -1018,6 +1018,7 @@ pub struct CardTokens {
     pub halo_alpha: f32,
     pub halo_blur: f32,
     pub halo_inflate: f32,
+    pub halo_ring_width: f32,
     pub edge_ring_width: f32,
     pub accent_ring_alpha: f32,
     pub accent_ring_mix: f32,
@@ -1912,6 +1913,7 @@ impl Theme {
                 halo_alpha: 0.65,
                 halo_blur: 18.0,
                 halo_inflate: 6.0,
+                halo_ring_width: 6.0,
                 edge_ring_width: 3.0,
                 accent_ring_alpha: 0.38,
                 accent_ring_mix: 0.4,
@@ -2863,7 +2865,7 @@ impl Theme {
     }
 
     pub fn ring_room(&self, area: glass_bench_core::Rect) -> glass_bench_core::Rect {
-        area.inflate(self.pointer_ring().grow)
+        area.inflate(self.pointer_ring().grow.max(self.card.halo_ring_width))
     }
 
     pub fn pointer_fill(&self, rest: f32) -> f32 {

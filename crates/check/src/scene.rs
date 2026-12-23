@@ -4,7 +4,8 @@ use glass_bench_core::control::{Control, ControlState};
 use glass_bench_core::scale::MIN_TOUCH_DP;
 use glass_bench_core::{Color, Rect, Scale};
 use glass_bench_paint::{
-    Instance, Item, KIND_FILL, KIND_RADIAL, Painter, TextItem, TextMeasurer, TextureId,
+    Instance, Item, KIND_FILL, KIND_RADIAL, KIND_SHADOW, Painter, Quality, QualityProfile,
+    TextItem, TextMeasurer, TextureId,
 };
 
 use crate::contrast::{ContrastKind, Fill, contrast, effective_background_over};
@@ -24,7 +25,7 @@ pub struct Screen {
     pub base: Color,
     pub targets: Vec<Labelled<Rect>>,
     pub controls: Vec<Control>,
-    pub glows: bool,
+    pub quality: Quality,
 }
 
 impl Screen {
@@ -39,7 +40,7 @@ impl Screen {
             base: Color::BLACK,
             targets: Vec::new(),
             controls: Vec::new(),
-            glows: true,
+            quality: Quality::High,
         }
     }
 
@@ -72,8 +73,8 @@ impl Screen {
         crate::states::state_ratios(p, self)
     }
 
-    pub fn glows(mut self, drawn: bool) -> Screen {
-        self.glows = drawn;
+    pub fn quality(mut self, q: Quality) -> Screen {
+        self.quality = q;
         self
     }
 
@@ -100,6 +101,7 @@ pub enum FindingKind {
     RingCut,
     RingCrossesText,
     LetterColumn,
+    CoveredFace,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -168,6 +170,11 @@ pub enum Finding {
         text: Labelled<Rect>,
         lines: usize,
     },
+    CoveredFace {
+        control: Labelled<Rect>,
+        state: ControlState,
+        share: f32,
+    },
 }
 
 fn at(r: &Rect) -> String {
@@ -188,6 +195,7 @@ impl Finding {
             Finding::RingCut { .. } => FindingKind::RingCut,
             Finding::RingCrossesText { .. } => FindingKind::RingCrossesText,
             Finding::LetterColumn { .. } => FindingKind::LetterColumn,
+            Finding::CoveredFace { .. } => FindingKind::CoveredFace,
         }
     }
 
@@ -199,7 +207,9 @@ impl Finding {
             | Finding::Truncated { text, .. }
             | Finding::MidWordWrap { text, .. } => vec![&text.label],
             Finding::TinyTarget { rect, .. } => vec![&rect.label],
-            Finding::HiddenState { control, .. } | Finding::RingCut { control, .. } => {
+            Finding::HiddenState { control, .. }
+            | Finding::CoveredFace { control, .. }
+            | Finding::RingCut { control, .. } => {
                 vec![&control.label]
             }
             Finding::RingCrossesText { control, text, .. } => vec![&control.label, &text.label],
@@ -293,6 +303,16 @@ impl Finding {
                 at(&control.value),
                 text.label,
                 at(&text.value)
+            ),
+            Finding::CoveredFace {
+                control,
+                state,
+                share,
+            } => format!(
+                "covered face: a glow or shadow paints {:.0} percent over the face of {:?} [{}] {state}. Fix: draw it with Painter::halo or outer_shadow, or give the control an opaque face",
+                share * 100.0,
+                control.label,
+                at(&control.value)
             ),
             Finding::LetterColumn { text, lines } => format!(
                 "letter column: {:?} [{}] is squeezed to one letter on each of {lines} lines. Fix: put the control beside it on its own line",
@@ -435,10 +455,20 @@ pub(crate) fn color_of(c: [f32; 4]) -> Color {
     Color::new(c[0], c[1], c[2], c[3])
 }
 
-fn fills_under(p: &Painter, text_index: usize, spot: (f32, f32)) -> Vec<Fill> {
+fn fills_under(
+    p: &Painter,
+    profile: &QualityProfile,
+    text_index: usize,
+    spot: (f32, f32),
+) -> Vec<Fill> {
     p.items[..text_index]
         .iter()
         .filter_map(|i| match i {
+            Item::Quad(q, _) if q.misc[2] == KIND_SHADOW => {
+                let shown = q.drawn_by(profile) && quad_clip(q).contains(spot.0, spot.1);
+                let cover = q.shadow_cover(spot.0, spot.1);
+                shown.then(|| Fill::flat(color_of(q.c0).fade(cover)))
+            }
             Item::Quad(q, tex)
                 if (q.misc[2] == KIND_FILL || q.misc[2] == KIND_RADIAL)
                     && *tex == TextureId::WHITE
@@ -526,7 +556,7 @@ fn shape_findings(
 
 fn low_contrast(p: &Painter, screen: &Screen, (index, t, a, seen): &Shown) -> Option<Finding> {
     let on_screen = seen.intersect(&screen.bounds())?;
-    let under = fills_under(p, *index, on_screen.center());
+    let under = fills_under(p, &screen.quality.profile(), *index, on_screen.center());
     let bg = effective_background_over(screen.base, &under);
     let ratio = contrast(t.style.color, bg);
     let size_dp = t.style.size * t.scale / screen.dp_scale;

@@ -223,11 +223,12 @@ impl Look {
                         blur: c.glow_blur + c.glow_blur_gain,
                         grow: c.glow_inflate,
                     })
-                    .with(Fx::Glow {
+                    .with(Fx::Halo {
                         tone: Tone::Paper,
                         a: c.halo_alpha,
                         blur: c.halo_blur,
                         grow: c.halo_inflate,
+                        ring: c.halo_ring_width,
                     }),
             );
         let field = pill_style(
@@ -361,7 +362,7 @@ impl Look {
             let base = *look.style(s);
             look.set(
                 s,
-                base.focus(glow(0.9, 44.0)).pointer_focus(glow(0.9, 44.0)),
+                base.focus(glow(0.9, 26.0)).pointer_focus(glow(0.9, 26.0)),
             );
         }
         look.set(
@@ -741,6 +742,13 @@ fn parse_fx(s: &str) -> Result<Fx, String> {
             a: num(&mut w)?,
             blur: num(&mut w)?,
             grow: num(&mut w)?,
+        },
+        "halo" => Fx::Halo {
+            tone: tone(&mut w)?,
+            a: num(&mut w)?,
+            blur: num(&mut w)?,
+            grow: num(&mut w)?,
+            ring: num(&mut w)?,
         },
         other => return Err(format!("unknown effect {other}")),
     })

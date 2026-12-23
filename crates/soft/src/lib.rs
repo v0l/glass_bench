@@ -18,7 +18,7 @@ use glass_bench_paint::{
 pub use raster::Texture;
 pub use text::{FontFace, Fonts};
 
-use raster::{Canvas, Enabled, draw_quad};
+use raster::{Canvas, draw_quad};
 
 const SMALL_QUAD_PX: f32 = 12.0;
 use text::{GlyphCache, TextDraw, draw_text};
@@ -193,10 +193,6 @@ impl Soft {
 
     pub fn render(&mut self, painter: &Painter) {
         let profile = self.quality.profile();
-        let enabled = Enabled {
-            shadows: profile.shadow,
-            glow: profile.glow,
-        };
         self.stats.quads = 0;
         self.stats.texts = 0;
         self.stats.skipped = 0;
@@ -232,7 +228,7 @@ impl Soft {
                         textures.get(&tex.0)
                     };
                     stats.quads += 1;
-                    let visited = draw_quad(&mut canvas, q, t, enabled);
+                    let visited = draw_quad(&mut canvas, q, t, &profile);
                     stats.quad_pixels += visited;
                     if q.rect[2] <= SMALL_QUAD_PX && q.rect[3] <= SMALL_QUAD_PX {
                         stats.small_quads += 1;

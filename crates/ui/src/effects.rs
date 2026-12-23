@@ -100,6 +100,13 @@ pub enum Fx {
         blur: f32,
         grow: f32,
     },
+    Halo {
+        tone: Tone,
+        a: f32,
+        blur: f32,
+        grow: f32,
+        ring: f32,
+    },
 }
 
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
@@ -115,6 +122,7 @@ impl Fx {
             Fx::Blur { .. } => 3,
             Fx::Shadow { .. } => 4,
             Fx::Glow { .. } => 5,
+            Fx::Halo { .. } => 6,
         }
     }
 
@@ -125,6 +133,7 @@ impl Fx {
             | Fx::Border { tone, .. }
             | Fx::Blur { tone, .. }
             | Fx::Shadow { tone, .. }
+            | Fx::Halo { tone, .. }
             | Fx::Glow { tone, .. } => (tone, tone),
         }
     }
@@ -171,6 +180,19 @@ impl Fx {
                 a: 0.0,
                 blur,
                 grow,
+            },
+            Fx::Halo {
+                tone,
+                blur,
+                grow,
+                ring,
+                ..
+            } => Fx::Halo {
+                tone,
+                a: 0.0,
+                blur,
+                grow,
+                ring,
             },
         }
     }
@@ -253,6 +275,22 @@ impl Fx {
                 a: lerp(a0, a, t),
                 blur: lerp(b0, blur, t),
                 grow: lerp(g0, grow, t),
+            },
+            (
+                Fx::Halo { a: a0, .. },
+                Fx::Halo {
+                    tone,
+                    a,
+                    blur,
+                    grow,
+                    ring,
+                },
+            ) => Fx::Halo {
+                tone,
+                a: lerp(a0, a, t),
+                blur,
+                grow,
+                ring,
             },
             _ => to,
         }
@@ -523,11 +561,19 @@ pub enum Cmd {
         color: Color,
         dx: f32,
         dy: f32,
+        body: Option<(glass_bench_core::Rect, f32)>,
     },
     Glow {
         rect: glass_bench_core::Rect,
         radius: f32,
         blur: f32,
+        color: Color,
+        body: Option<(glass_bench_core::Rect, f32)>,
+    },
+    GlowlessRing {
+        rect: glass_bench_core::Rect,
+        radius: f32,
+        width: f32,
         color: Color,
     },
 }
@@ -568,7 +614,8 @@ pub fn expand_stack(
     quality: Quality,
     out: &mut Vec<Cmd>,
 ) {
-    expand_into(stack, rect, radius, unit, colors, quality, &mut |c| {
+    let body = Some((rect, radius));
+    expand_into(stack, rect, radius, unit, colors, quality, body, &mut |c| {
         out.push(c)
     });
 }
@@ -582,11 +629,12 @@ pub fn paint_stack(
     colors: &Colors,
     quality: Quality,
 ) {
-    expand_into(stack, rect, radius, unit, colors, quality, &mut |c| {
+    expand_into(stack, rect, radius, unit, colors, quality, None, &mut |c| {
         replay(core::slice::from_ref(&c), p)
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 fn expand_into(
     stack: &Stack,
     rect: glass_bench_core::Rect,
@@ -594,6 +642,7 @@ fn expand_into(
     unit: f32,
     colors: &Colors,
     quality: Quality,
+    body: Option<(glass_bench_core::Rect, f32)>,
     out: &mut dyn FnMut(Cmd),
 ) {
     let profile = quality.profile();
@@ -662,6 +711,7 @@ fn expand_into(
                         color: colors.tone(tone).alpha(a),
                         dx: dx * unit,
                         dy: dy * unit,
+                        body,
                     });
                 }
             }
@@ -677,6 +727,33 @@ fn expand_into(
                         rect: rect.inflate(g),
                         radius: radius + g,
                         blur: blur * unit,
+                        color: colors.tone(tone).alpha(a),
+                        body,
+                    });
+                }
+            }
+            Fx::Halo {
+                tone,
+                a,
+                blur,
+                grow,
+                ring,
+            } => {
+                if a > MIN_ALPHA && profile.glow {
+                    let g = grow * unit;
+                    out(Cmd::Glow {
+                        rect: rect.inflate(g),
+                        radius: radius + g,
+                        blur: blur * unit,
+                        color: colors.tone(tone).alpha(a),
+                        body: Some((rect, radius)),
+                    });
+                }
+                if a > MIN_ALPHA {
+                    out(Cmd::GlowlessRing {
+                        rect,
+                        radius,
+                        width: ring * unit,
                         color: colors.tone(tone).alpha(a),
                     });
                 }
@@ -733,13 +810,36 @@ pub fn replay(cmds: &[Cmd], p: &mut Painter) {
                 color,
                 dx,
                 dy,
+                body: None,
             } => p.shadow(rect, radius, blur, color, dx, dy),
+            Cmd::Shadow {
+                blur,
+                color,
+                dx,
+                dy,
+                body: Some((face, r)),
+                ..
+            } => p.outer_shadow(face, r, blur, color, (dx, dy)),
             Cmd::Glow {
                 rect,
                 radius,
                 blur,
                 color,
+                body: None,
             } => p.glow(rect, radius, blur, color),
+            Cmd::Glow {
+                rect,
+                blur,
+                color,
+                body: Some((face, r)),
+                ..
+            } => p.outer_glow(face, r, face.x - rect.x, blur, color),
+            Cmd::GlowlessRing {
+                rect,
+                radius,
+                width,
+                color,
+            } => p.glowless_ring(rect, radius, width, color),
         }
     }
 }

@@ -95,6 +95,9 @@ fn shade(v: VOut, kind: f32) -> vec4<f32> {
     } else if (kind == KIND_SHADOW) {
         let sigma = max(param, 0.001);
         cov = 1.0 / (1.0 + exp(1.702 * d / sigma));
+        if (v.misc.w >= 2.0) {
+            cov = cov * clamp(0.5 + rrect_sd(v.p, v.uv, v.grad.x) * px, 0.0, 1.0);
+        }
     } else if (kind == KIND_RING) {
         let w = param;
         cov = clamp(0.5 - (abs(d + w * 0.5) - w * 0.5) * px, 0.0, 1.0);

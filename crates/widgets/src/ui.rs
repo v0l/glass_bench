@@ -1959,6 +1959,14 @@ impl Ui {
         )
     }
 
+    fn card_growth(&self, n: &Node, w: &Weights) -> f32 {
+        if n.surface != Some(Surface::Raised) || w.focus <= 0.001 {
+            return 1.0;
+        }
+        let wanted = 1.0 + self.look.theme.card.focus_scale_gain * w.focus;
+        self.growth_within_clip(n.parent, n.rect, wanted)
+    }
+
     fn growth_within_clip(&self, parent: u32, r: Rect, wanted: f32) -> f32 {
         let mut room = Rect::new(0.0, 0.0, self.scale.width_dp, self.scale.height_dp);
         let mut at = parent;
@@ -2141,13 +2149,12 @@ impl Ui {
                 }
                 Kind::Col | Kind::Row | Kind::Stack | Kind::Grid | Kind::Wrap => {
                     if n.surface.is_some() {
-                        let grow = self.look.theme.card.focus_scale_gain;
                         if n.surface == Some(Surface::Raised) && w.focus > 0.001 {
                             let (cx, cy) = r.center();
                             self.ops.push(DrawOp::PushScale {
                                 cx,
                                 cy,
-                                s: self.growth_within_clip(n.parent, r, 1.0 + grow * w.focus),
+                                s: self.card_growth(&n, &w),
                             });
                             scale_end.push(n.end);
                         }
@@ -2667,13 +2674,17 @@ impl Ui {
             let lit = |v: f32| v > 0.5;
             let label = self.spoken(i);
             let stepper = n.flags & crate::tree::STEPPER != 0;
+            let k = self.card_growth(n, &w);
             out.push(
-                Control::new(format!("{:?} {label}", n.kind), n.rect.scaled(factor))
-                    .group(format!("{:?} {surface}", n.kind))
-                    .focused(lit(w.focus))
-                    .hovered(lit(w.hover))
-                    .pressed(lit(w.pressed))
-                    .active(lit(w.active) || dot),
+                Control::new(
+                    format!("{:?} {label}", n.kind),
+                    n.rect.scale_about_center(k).scaled(factor),
+                )
+                .group(format!("{:?} {surface}", n.kind))
+                .focused(lit(w.focus))
+                .hovered(lit(w.hover))
+                .pressed(lit(w.pressed))
+                .active(lit(w.active) || dot),
             );
             let thumb = match n.kind {
                 Kind::Toggle => Some(self.toggle_thumb(n.rect, self.anim_val(n.id, n.value))),

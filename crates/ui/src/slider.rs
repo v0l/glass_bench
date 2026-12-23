@@ -533,7 +533,13 @@ pub fn slider(
     let thumb = layout.thumb_rect(frac);
     if f > t.focus_epsilon {
         if !s.pointer {
-            p.glow(thumb, thumb.w * 0.5, t.glow_blur, s.paper(t.glow_alpha * f));
+            p.outer_glow(
+                thumb,
+                thumb.w * 0.5,
+                0.0,
+                t.glow_blur,
+                s.paper(t.glow_alpha * f),
+            );
         }
         p.ring(
             layout.focus_rect(frac),
@@ -542,13 +548,12 @@ pub fn slider(
             s.paper(t.ring_alpha * f),
         );
     }
-    p.shadow(
+    p.outer_shadow(
         thumb,
         thumb.w * 0.5,
         t.thumb_shadow_blur,
         s.theme.ink.alpha(t.thumb_shadow_alpha),
-        0.0,
-        t.thumb_shadow_dy,
+        (0.0, t.thumb_shadow_dy),
     );
     p.fill(thumb, thumb.w * 0.5, s.paper(t.thumb_alpha));
     let size = t.label_size;

@@ -120,7 +120,7 @@ pub fn pill_focus(
         return 0.0;
     }
     if f > 0.02 && glow > 0.0 {
-        p.glow(rect, radius, glow, s.paper(t.glow_alpha * f));
+        p.outer_glow(rect, radius, 0.0, glow, s.paper(t.glow_alpha * f));
     }
     p.fill(rect, radius, s.paper(rest + (t.fill - rest) * f));
     f
@@ -302,24 +302,21 @@ pub fn button(
         y + hgt * 0.5,
         1.0 + th.focus.button_scale_gain * f,
     );
+    let hover = s.pointer && f > 0.02;
     if f > 0.02 {
-        p.glow(
-            rect,
-            radius,
-            th.focus.button_glow_blur,
-            accent.alpha(th.focus.button_glow_alpha * f.min(1.0)),
-        );
-        p.shadow(
-            rect,
-            radius,
-            bt.shadow_blur,
-            Color::BLACK.alpha(bt.shadow_alpha * f.min(1.0)),
-            0.0,
-            bt.shadow_dy,
-        );
+        let lit = f.min(1.0);
+        let glow = accent.alpha(th.focus.button_glow_alpha * lit);
+        let shade = Color::BLACK.alpha(bt.shadow_alpha * lit);
+        let blur = th.focus.button_glow_blur;
+        if hover {
+            p.outer_glow(rect, radius, 0.0, blur, glow);
+            p.outer_shadow(rect, radius, bt.shadow_blur, shade, (0.0, bt.shadow_dy));
+        } else {
+            p.glow(rect, radius, blur, glow);
+            p.shadow(rect, radius, bt.shadow_blur, shade, 0.0, bt.shadow_dy);
+        }
     }
     let hc = th.high_contrast;
-    let hover = s.pointer && f > 0.02;
     let hover_ring = f.min(1.0);
     let f = if hover { 0.0 } else { f };
     let rest_fill = match bt.fill {
