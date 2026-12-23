@@ -5,6 +5,7 @@ import android.content.Context
 import android.text.Editable
 import android.text.Selection
 import android.text.SpannableStringBuilder
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.BaseInputConnection
@@ -136,5 +137,24 @@ private class InputView(context: Context, private val updates: ConcurrentLinkedQ
         override fun setSelection(start: Int, end: Int) = changed(super.setSelection(start, end))
 
         override fun performEditorAction(action: Int) = submit()
+
+        override fun sendKeyEvent(event: KeyEvent): Boolean {
+            if (event.action != KeyEvent.ACTION_DOWN) return true
+            val typed = event.unicodeChar
+            return when {
+                event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER -> submit()
+                event.keyCode == KeyEvent.KEYCODE_DEL -> backspace()
+                typed != 0 -> commitText(String(Character.toChars(typed)), 1)
+                else -> super.sendKeyEvent(event)
+            }
+        }
+
+        private fun backspace(): Boolean {
+            val anchor = Selection.getSelectionStart(editable)
+            val caret = Selection.getSelectionEnd(editable)
+            if (anchor == caret) return deleteSurroundingTextInCodePoints(1, 0)
+            editable.delete(minOf(anchor, caret), maxOf(anchor, caret))
+            return changed(true)
+        }
     }
 }

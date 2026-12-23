@@ -7,6 +7,8 @@ use glass_bench_core::text_field::TextState;
 use glass_bench_core::text_focus::{KeyboardHint, KeyboardRequest};
 use glass_bench_render::{Gpu, Painter, Renderer};
 use winit::application::ApplicationHandler;
+#[cfg(target_os = "ios")]
+use winit::event::StartCause;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
@@ -342,6 +344,13 @@ impl<A: WindowApp> Runner<A> {
 }
 
 impl<A: WindowApp> ApplicationHandler for Runner<A> {
+    #[cfg(target_os = "ios")]
+    fn new_events(&mut self, _: &ActiveEventLoop, _: StartCause) {
+        if let Some(l) = self.live.as_ref() {
+            l.window.request_redraw();
+        }
+    }
+
     fn resumed(&mut self, el: &ActiveEventLoop) {
         log::info!("resumed, live: {}", self.live.is_some());
         if self.live.is_some() {

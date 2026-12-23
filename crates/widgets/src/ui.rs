@@ -840,7 +840,11 @@ impl Ui {
                 }
                 Kind::Field => {
                     let id = n.id;
-                    self.field_mut(id);
+                    let hint = n.keyboard;
+                    let field = self.field_mut(id);
+                    if let Some(hint) = hint {
+                        field.set_keyboard(hint);
+                    }
                     if let Some(e) = self.fields.iter_mut().find(|e| e.id == id) {
                         e.seen = frame;
                     }

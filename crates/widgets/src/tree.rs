@@ -1,5 +1,6 @@
 use glass_bench_core::Rect;
 use glass_bench_core::prelude::*;
+use glass_bench_core::text_focus::KeyboardHint;
 
 use crate::id::Id;
 use crate::layout::Metrics;
@@ -158,6 +159,7 @@ pub struct Node {
     pub memo_ok: bool,
     pub aux: (f32, f32),
     pub dx: f32,
+    pub keyboard: Option<KeyboardHint>,
 }
 
 impl Node {
@@ -203,6 +205,7 @@ impl Node {
             memo_ok: false,
             aux: (0.0, 0.0),
             dx: 0.0,
+            keyboard: None,
         }
     }
 
@@ -914,6 +917,11 @@ impl<'t> B<'t> {
 
     pub fn focus_group(mut self) -> Self {
         self.node().flags |= GROUP;
+        self
+    }
+
+    pub fn keyboard(mut self, hint: KeyboardHint) -> Self {
+        self.node().keyboard = Some(hint);
         self
     }
 

@@ -13,13 +13,13 @@ fn id() -> Id {
 }
 
 fn build(t: &mut Tree, _: &Responses, _: &Query) {
-    t.field(id(), "Address");
+    t.field(id(), "Address").keyboard(KeyboardHint::Url);
 }
 
 #[test]
 fn the_tapped_field_reports_its_hint_and_takes_what_the_keyboard_composed() {
     let mut h = Harness::new(Look::cinema(), 400.0, 300.0);
-    h.ui.field_mut(id()).set_keyboard(KeyboardHint::Url);
+    h.step(0.016, &mut |_, _, _| {});
     h.step(0.016, &mut build);
     assert_eq!(h.ui.text_input(), None);
     let caret = h.ui.field_geometry(id()).expect("a laid out field").caret;
