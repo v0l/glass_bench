@@ -164,6 +164,11 @@ pub enum DrawOp {
         icon: Icon,
         color: Color,
     },
+    Glyph {
+        rect: Rect,
+        glyph: glass_bench_ui::Glyph,
+        color: Color,
+    },
     PushClip(Rect),
     PopClip,
     PushScale {
@@ -2535,6 +2540,17 @@ impl Ui {
                     m.text(Role::Body)
                 };
                 let tile_ink = if n.value > 0.0 { Color::WHITE } else { paper };
+                let drawn = (n.count as usize)
+                    .checked_sub(1)
+                    .and_then(|i| glass_bench_ui::GLYPHS.get(i));
+                if let Some(&glyph) = drawn {
+                    self.ops.push(DrawOp::Glyph {
+                        rect: r,
+                        glyph,
+                        color: tile_ink.alpha(0.92 * n.alpha),
+                    });
+                    return;
+                }
                 let st = TextStyle::new(size, weight, tile_ink.alpha(0.92 * n.alpha))
                     .width(r.w)
                     .lines(1)
@@ -2658,6 +2674,9 @@ pub fn replay_ops(ops: &[DrawOp], text: &str, p: &mut Painter, factor: f32) {
                 radius,
                 color,
             } => p.fill(rect, radius, color),
+            DrawOp::Glyph { rect, glyph, color } => {
+                glass_bench_ui::glyph(p, rect, glyph, color);
+            }
             DrawOp::Icon { rect, icon, color } => {
                 glass_bench_ui::icon_fit(p, rect, icon, color);
             }

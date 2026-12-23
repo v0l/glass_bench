@@ -39,6 +39,7 @@ pub struct SettingsScreen {
     pub picker: Option<String>,
     pub columns: bool,
     pub peek: usize,
+    glyphs: fn(&str) -> Option<glass_bench_ui::Glyph>,
 }
 
 pub fn row_id(path: &str) -> Id {
@@ -91,6 +92,7 @@ impl SettingsScreen {
             picker: None,
             columns: false,
             peek: 0,
+            glyphs: |_| None,
         }
     }
 
@@ -427,6 +429,21 @@ impl SettingsScreen {
         }
     }
 
+    pub fn set_glyphs(&mut self, glyphs: fn(&str) -> Option<glass_bench_ui::Glyph>) {
+        self.glyphs = glyphs;
+    }
+
+    fn tile(&self, t: &mut Tree, icon: &str, tint: Option<u32>) {
+        let mut buf = [0u8; 4];
+        let tile = match (self.glyphs)(icon) {
+            Some(glyph) => t.glyph_tile(glyph),
+            None => t.tile(mark_of(icon, &mut buf)),
+        };
+        if let Some(rgb) = tint {
+            tile.tint(rgb);
+        }
+    }
+
     fn category_column(&self, t: &mut Tree, max_width: f32) {
         let active = self.active_category();
         let count = self.model.categories().len().max(1) as f32;
@@ -445,11 +462,7 @@ impl SettingsScreen {
                 .gap(Space::Sm)
                 .selected(i == active);
             if let Some(icon) = &c.icon {
-                let mut buf = [0u8; 4];
-                let tile = t.tile(mark_of(icon, &mut buf));
-                if let Some(rgb) = c.tint {
-                    tile.tint(rgb);
-                }
+                self.tile(t, icon, c.tint);
             }
             match (&c.summary, two) {
                 (Some(s), true) => {
@@ -489,11 +502,7 @@ impl SettingsScreen {
         let c = &self.model.categories()[i];
         t.list_row(category_id(i)).h(rh).gap(Space::Md);
         if let Some(icon) = &c.icon {
-            let mut buf = [0u8; 4];
-            let tile = t.tile(mark_of(icon, &mut buf));
-            if let Some(rgb) = c.tint {
-                tile.tint(rgb);
-            }
+            self.tile(t, icon, c.tint);
         }
         match &c.summary {
             Some(s) => {

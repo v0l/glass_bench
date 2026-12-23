@@ -1,4 +1,5 @@
 use glass_bench_core::settings::{Category, Row, SettingsModel};
+use glass_bench_ui::Glyph;
 use glass_bench_widgets::settings::{Page, SettingsScreen, category_id, row_id};
 use glass_bench_widgets::{DrawOp, Harness, Look, Query, Responses, SettingsChange, Tree};
 
@@ -180,6 +181,44 @@ fn the_longest_category_label_is_never_cut_in_the_two_pane_layout() {
 fn a_label_wider_than_the_share_leaves_the_rows_their_minimum() {
     let (_, _, rows_w) = column_of(1088.0, 570.0, &"W".repeat(120));
     assert!(rows_w >= 280.0, "{rows_w}");
+}
+
+fn glyph_of(key: &str) -> Option<Glyph> {
+    (key == "video").then_some(Glyph::Screen)
+}
+
+#[test]
+fn a_category_tile_draws_the_apps_glyph_and_falls_back_to_the_letter() {
+    for (w, h, columns) in [(1920.0, 1080.0, true), (412.0, 900.0, false)] {
+        let mut r = rig(w, h);
+        r.s.set_columns(columns);
+        r.s.set_glyphs(glyph_of);
+        r.frames(4);
+        r.h.ui.paint_ops();
+        let drawn: Vec<Glyph> =
+            r.h.ui
+                .ops
+                .iter()
+                .filter_map(|o| match o {
+                    DrawOp::Glyph { glyph, .. } => Some(*glyph),
+                    _ => None,
+                })
+                .collect();
+        assert_eq!(drawn, [Glyph::Screen], "{w}x{h}");
+        let texts: Vec<&str> =
+            r.h.ui
+                .ops
+                .iter()
+                .filter_map(|o| match o {
+                    DrawOp::Text { s, .. } => {
+                        Some(&r.h.ui.ops_text[s.0 as usize..(s.0 + s.1) as usize])
+                    }
+                    _ => None,
+                })
+                .collect();
+        assert!(!texts.contains(&"V"), "{texts:?}");
+        assert!(texts.contains(&"A"), "{texts:?}");
+    }
 }
 
 #[test]

@@ -680,6 +680,12 @@ impl Tree {
         b
     }
 
+    pub fn glyph_tile(&mut self, glyph: glass_bench_ui::Glyph) -> B<'_> {
+        let mut b = self.tile("");
+        b.node().count = glyph as u32 + 1;
+        b
+    }
+
     pub fn mark(&mut self, mark: Mark) -> B<'_> {
         let mut b = self.push(Kind::Glyph);
         let n = b.node();
