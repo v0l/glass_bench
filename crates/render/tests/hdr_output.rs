@@ -397,6 +397,22 @@ fn hdr10_at_its_own_peak_with_a_matching_display_is_not_tone_mapped() {
 }
 
 #[test]
+fn an_unset_content_peak_keeps_the_hdr_output_lit() {
+    let f = clip("hdr10_320x180.nv12");
+    for (mastering, content) in [
+        (Some((1000.0, 0.0)), Some(0.0)),
+        (Some((0.0, 0.0)), Some(0.0)),
+        (None, Some(1.0)),
+    ] {
+        let mut p = ToneParams::from_metadata(Transfer::Pq, mastering, content).unwrap();
+        p.display_peak_nits = 400.0;
+        let px = render_hdr(&f, &p, None);
+        let mean = px.iter().map(|c| c[1] as f64).sum::<f64>() / px.len() as f64;
+        assert!(mean > 100.0, "{p:?}: mean code {mean}");
+    }
+}
+
+#[test]
 fn a_dimmer_display_rolls_off_with_the_bt2390_curve() {
     let p = params(Transfer::Pq);
     let lin = hdr_linear_pixel::<f64>(235.0, 128.0, 128.0, &p, 600.0);

@@ -6,6 +6,8 @@ pub const FALLBACK_SOURCE_PEAK_NITS: f64 = 1000.0;
 pub const HLG_NOMINAL_PEAK_NITS: f64 = 1000.0;
 pub const HLG_SYSTEM_GAMMA: f64 = 1.2;
 pub const PQ_PEAK_NITS: f64 = 10000.0;
+pub const MASTERING_MAX_NITS_RANGE: std::ops::RangeInclusive<f64> = 5.0..=PQ_PEAK_NITS;
+pub const MASTERING_MIN_NITS_RANGE: std::ops::RangeInclusive<f64> = 0.0..=5.0;
 pub const HDR_OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgb10a2Unorm;
 pub const HDR_VIDEO_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub const DEFAULT_DISPLAY_PEAK_NITS: f64 = 1000.0;
@@ -99,6 +101,20 @@ pub struct ToneParams {
     pub full_range: bool,
 }
 
+pub fn source_peak_from(declared_nits: Option<f64>) -> Option<f64> {
+    let nits = declared_nits.filter(|n| n.is_finite())?;
+    (nits >= *MASTERING_MAX_NITS_RANGE.start())
+        .then(|| nits.clamp(SDR_REFERENCE_WHITE_NITS, *MASTERING_MAX_NITS_RANGE.end()))
+}
+
+pub fn source_min_from(declared_nits: f64) -> f64 {
+    if MASTERING_MIN_NITS_RANGE.contains(&declared_nits) {
+        declared_nits
+    } else {
+        0.0
+    }
+}
+
 impl ToneParams {
     pub fn for_transfer(transfer: Transfer) -> ToneParams {
         ToneParams {
@@ -121,13 +137,10 @@ impl ToneParams {
         }
         let mut p = ToneParams::for_transfer(transfer);
         if transfer == Transfer::Pq {
-            if let Some((max, min)) = mastering_nits {
-                p.source_peak_nits = max;
-                p.source_min_nits = min;
-            }
-            if let Some(peak) = content_peak_nits {
-                p.source_peak_nits = peak;
-            }
+            p.source_peak_nits = source_peak_from(content_peak_nits)
+                .or_else(|| source_peak_from(mastering_nits.map(|(max, _)| max)))
+                .unwrap_or(FALLBACK_SOURCE_PEAK_NITS);
+            p.source_min_nits = mastering_nits.map_or(0.0, |(_, min)| source_min_from(min));
         }
         Some(p)
     }
