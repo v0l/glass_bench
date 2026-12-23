@@ -7,9 +7,9 @@ use glass_bench_core::prelude::*;
 use glass_bench_core::scale::MIN_TOUCH_DP;
 use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
 
-use crate::components::pill_focus;
+use crate::components::{pill_focus, selected_fill};
 use crate::icons::{Icon, icon_fit};
-use crate::theme::{SegmentedTokens, Skin, Theme, corner};
+use crate::theme::{SegmentedTokens, SelectedLook, Skin, Theme, corner};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SegmentWidth {
@@ -577,25 +577,22 @@ pub fn segmented_control(
         let mut f = state.focus_amount(i).clamp(0.0, 1.0);
         if state.pressed() == Some(i) {
             p.fill(*rect, cell_radius, s.paper(t.press_alpha));
-            f = f.max(0.5);
+            f = 1.0;
         }
         if sel > t.select_min {
-            p.fill(*rect, cell_radius, s.paper(t.selected_alpha * sel));
-            p.ring(
-                *rect,
-                cell_radius,
-                t.border,
-                s.paper(t.selected_ring_alpha * sel * (1.0 - f)),
-            );
+            let look = SelectedLook {
+                fill: t.selected_alpha,
+                ring: t.selected_ring_alpha,
+            };
+            selected_fill(p, s, *rect, cell_radius, look, sel);
         }
         let glow = if scrolling { 0.0 } else { t.focus_glow };
         let fx = pill_focus(p, s, *rect, cell_radius, f, 0.0, glow);
         let lit = if s.pointer { 0.0 } else { fx };
         let rest = t.label_alpha + (t.selected_label_alpha - t.label_alpha) * sel;
         let label_c = s.paper(rest).mix(th.ink, lit);
-        let count_c = s
-            .paper(t.count_alpha)
-            .mix(th.ink.alpha(t.count_lit_alpha), lit);
+        let count_a = t.count_alpha + (t.selected_label_alpha - t.count_alpha) * sel;
+        let count_c = s.paper(count_a).mix(th.ink.alpha(t.count_lit_alpha), lit);
         let weight = if sel > 0.5 {
             th.type_scale.bold
         } else {

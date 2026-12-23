@@ -10,7 +10,7 @@ use glass_bench_core::settings::{
 use glass_bench_core::text_focus::TextFocus;
 use glass_bench_paint::{Painter, TextAlign, TextStyle};
 
-use crate::components::pill_focus;
+use crate::components::{pill_focus, selected_fill};
 use crate::scroll_view::{ScrollController, ScrollOffset, ScrollViewStyle, scroll_view};
 use crate::theme::{SettingsTokens, Skin, Theme};
 
@@ -448,7 +448,8 @@ impl SettingsView {
 fn paint_category(p: &mut Painter, s: &Skin, r: Rect, c: &Category, size: f32, selected: bool) {
     let th = &s.theme;
     if selected {
-        p.fill(r, th.list.row_radius, s.paper(th.list.selected_alpha));
+        let look = th.selected_look(th.list.selected_alpha);
+        selected_fill(p, s, r, th.list.row_radius, look, 1.0);
     }
     p.text(
         r.x + th.list.cell_pad,
@@ -468,6 +469,13 @@ fn paint_category(p: &mut Painter, s: &Skin, r: Rect, c: &Category, size: f32, s
     );
 }
 
+pub fn toggle_track(th: &crate::theme::Theme, row: Rect) -> Rect {
+    let w = row.h * th.settings.toggle_w_ratio;
+    let h = row.h * 0.5;
+    let right = row.right() - th.list.cell_pad;
+    Rect::new(right - w, row.y + (row.h - h) * 0.5, w, h)
+}
+
 fn paint_entry(
     p: &mut Painter,
     s: &Skin,
@@ -480,6 +488,7 @@ fn paint_entry(
     let th = &s.theme;
     let t = &th.list;
     pill_focus(p, s, r, t.row_radius, f, t.zebra_alpha, t.focus_glow);
+    let on_row = s.flipped(if s.pointer { 0.0 } else { f });
     let ink = s.paper(0.92).mix(th.ink, if s.pointer { 0.0 } else { f });
     let dim = s.secondary().mix(th.ink, if s.pointer { 0.0 } else { f });
     let (label, value, chevron, toggle) = match e {
@@ -512,16 +521,15 @@ fn paint_entry(
     );
     let right = r.right() - pad;
     if let Some(on) = toggle {
-        let w = r.h * th.settings.toggle_w_ratio;
-        let h = r.h * 0.5;
-        let track = Rect::new(right - w, r.y + (r.h - h) * 0.5, w, h);
+        let track = toggle_track(th, r);
+        let h = track.h;
         p.fill(
             track,
             h * 0.5,
             if on {
-                s.paper(th.settings.toggle_on_alpha)
+                on_row.paper(th.settings.toggle_on_alpha)
             } else {
-                s.paper(th.settings.toggle_off_alpha)
+                on_row.paper(th.settings.toggle_off_alpha)
             },
         );
         let d = h - th.settings.knob_inset * 2.0;
@@ -534,9 +542,9 @@ fn paint_entry(
             Rect::new(kx, track.y + th.settings.knob_inset, d, d),
             d * 0.5,
             if on {
-                th.ink
+                on_row.ink(1.0)
             } else {
-                s.paper(th.settings.knob_off_alpha)
+                on_row.paper(th.settings.knob_off_alpha)
             },
         );
     } else if chevron {

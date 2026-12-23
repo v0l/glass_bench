@@ -1,6 +1,7 @@
 mod contrast;
 mod geom;
 mod scene;
+mod states;
 mod wrap;
 
 pub use contrast::{
@@ -12,5 +13,10 @@ pub use geom::{
     Labelled, OverlapPair, Overshoot, outside, overlap_area, overlapping_pairs, overlaps,
     tap_target_ok, target_dp,
 };
-pub use scene::{Finding, FindingKind, Report, SUBPIXEL_TOLERANCE_PX, Scene, Screen, audit};
+pub use glass_bench_core::control::{Control, ControlState};
+pub use scene::{
+    Finding, FindingKind, Report, SUBPIXEL_TOLERANCE_PX, Scene, Screen, audit, audit_change,
+    audit_states,
+};
+pub use states::WCAG_FOCUS_RING_DP;
 pub use wrap::{WrapReport, split_line, words_split_mid_word, wrap_report};

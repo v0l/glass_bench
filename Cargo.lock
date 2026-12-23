@@ -917,6 +917,7 @@ dependencies = [
 name = "glass_bench_widgets"
 version = "0.1.0"
 dependencies = [
+ "glass_bench_check",
  "glass_bench_core",
  "glass_bench_paint",
  "glass_bench_render",

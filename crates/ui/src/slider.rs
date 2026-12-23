@@ -576,9 +576,8 @@ pub fn stepper(
     let f = focus.clamp(0.0, 1.0);
     let b = layout.bounds;
     pill_ring(p, s, b, f);
-    let ink = s
-        .paper(t.ink_alpha)
-        .mix(th.ink, if s.pointer { 0.0 } else { f });
+    let on_pill = s.flipped(if s.pointer { 0.0 } else { f });
+    let ink = on_pill.paper(t.ink_alpha);
     for (rect, dir) in [(layout.minus, -1), (layout.plus, 1)] {
         let pressed = state.held_direction() == Some(dir);
         let at_end = if dir < 0 {
@@ -592,7 +591,7 @@ pub fn stepper(
             t.button_alpha
         };
         let inner = rect.inflate(-t.button_inset);
-        p.fill(inner, inner.h.min(inner.w) * 0.5, s.paper(bg));
+        p.fill(inner, inner.h.min(inner.w) * 0.5, on_pill.paper(bg));
         let a = if at_end { t.disabled_alpha } else { 1.0 };
         let (cx, cy) = inner.center();
         let half = t.glyph_len * 0.5;

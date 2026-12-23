@@ -142,13 +142,18 @@ pub fn card(
         .unwrap_or_default();
     let letter_a = c.initial_alpha * (1.0 - art.image.map(|i| i.fade).unwrap_or(0.0));
     if letter_a > 0.004 && !look.title_inside {
+        let shown = art.from.mix(art.to, 0.5);
         p.text(
             rect.x,
             rect.y + rect.h * c.initial_top,
             &initial,
-            TextStyle::new(rect.h * c.initial_size, ts.bold, s.txt(letter_a))
-                .width(rect.w)
-                .align(TextAlign::Center),
+            TextStyle::new(
+                rect.h * c.initial_size,
+                ts.bold,
+                s.on_accent(shown).alpha(letter_a),
+            )
+            .width(rect.w)
+            .align(TextAlign::Center),
         );
     }
     match art.image {
@@ -251,8 +256,8 @@ pub fn card(
     }
     if fc > 0.02 {
         p.ring(
-            rect.inflate(1.0),
-            radius,
+            rect.inflate(c.edge_ring_width),
+            radius + c.edge_ring_width,
             c.edge_ring_width,
             s.paper(c.edge_ring_alpha * fc),
         );

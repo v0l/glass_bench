@@ -9,7 +9,7 @@ use glass_bench_core::motion::{Spring, SpringConfig, Tween};
 use glass_bench_core::scroll::TimedGlide;
 use glass_bench_paint::{Painter, TextAlign, TextStyle};
 
-use crate::components::pill_focus;
+use crate::components::{pill_focus, selected_fill};
 use crate::scroll_view::ScrollOffset;
 use crate::theme::{ListTokens, Skin, Theme};
 
@@ -483,7 +483,8 @@ pub fn list_view_with(
         };
         let zebra = if index % 2 == 1 { t.zebra_alpha } else { 0.0 };
         if selected {
-            p.fill(rect, t.row_radius, s.paper(t.selected_alpha));
+            let look = s.theme.selected_look(t.selected_alpha);
+            selected_fill(p, s, rect, t.row_radius, look, 1.0);
         }
         if options.row_fill {
             pill_focus(p, s, rect, t.row_radius, focus, zebra, t.focus_glow);

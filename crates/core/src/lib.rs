@@ -6,6 +6,7 @@ extern crate std;
 #[doc(hidden)]
 pub mod prelude;
 
+pub mod control;
 pub mod dialog;
 pub mod flow;
 pub mod focus;
@@ -29,6 +30,7 @@ pub mod text_focus;
 pub mod text_touch;
 pub mod transfer;
 
+pub use control::{Control, ControlState};
 pub use geom::{Color, Rect};
 pub use scale::{Scale, SizeClass};
 pub use transfer::Transfer;

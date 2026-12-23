@@ -4,7 +4,7 @@ use glass_bench_core::prelude::*;
 use glass_bench_core::router::Hits;
 use glass_bench_paint::{Painter, TextAlign, TextStyle};
 
-use crate::components::pill_focus;
+use crate::components::{pill_focus, selected_fill};
 use crate::input::TextMeasure;
 use crate::theme::{KeyboardTokens, Skin, read_default_theme};
 
@@ -158,16 +158,20 @@ fn paint_key(
 ) {
     let th = &s.theme;
     let k = &th.keyboard;
-    let rest = if tone == KeyTone::Plain {
-        k.rest_alpha
-    } else {
-        k.tone_alpha
+    let radius = rect.h * k.radius_ratio;
+    let rest = match tone {
+        KeyTone::Plain => k.rest_alpha,
+        KeyTone::Primary => k.tone_alpha,
+        KeyTone::Lit => {
+            selected_fill(p, s, rect, radius, th.selected_look(k.tone_alpha), 1.0);
+            0.0
+        }
     };
     pill_focus(
         p,
         s,
         rect,
-        rect.h * k.radius_ratio,
+        radius,
         focus,
         rest,
         th.focus.button_glow_blur * k.glow_ratio,

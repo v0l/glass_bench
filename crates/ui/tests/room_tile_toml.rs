@@ -82,7 +82,7 @@ fn a_toml_room_tile_sets_name_alpha_and_focus_epsilon_at_two_sizes() {
 fn the_default_room_tile_keeps_todays_numbers() {
     for t in [Theme::cinema(), Theme::daylight()] {
         let rt = t.room_tile;
-        assert_eq!((rt.name_alpha, rt.line_alpha), (0.8, 0.65));
+        assert_eq!((rt.name_alpha, rt.line_alpha), (0.8, 0.8));
         assert_eq!(rt.focus_epsilon, 0.02);
     }
 }

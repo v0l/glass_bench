@@ -45,6 +45,14 @@ pub struct Colors {
 }
 
 impl Colors {
+    pub fn flipped(&self, k: f32) -> Colors {
+        Colors {
+            paper: self.paper.mix(self.ink, k),
+            ink: self.ink.mix(self.paper, k),
+            accent: self.accent,
+        }
+    }
+
     pub fn tone(&self, t: Tone) -> Color {
         match t {
             Tone::Paper => self.paper,
@@ -108,6 +116,21 @@ impl Fx {
             Fx::Shadow { .. } => 4,
             Fx::Glow { .. } => 5,
         }
+    }
+
+    fn tones(&self) -> (Tone, Tone) {
+        match *self {
+            Fx::Gradient { from, to, .. } => (from, to),
+            Fx::Fill { tone, .. }
+            | Fx::Border { tone, .. }
+            | Fx::Blur { tone, .. }
+            | Fx::Shadow { tone, .. }
+            | Fx::Glow { tone, .. } => (tone, tone),
+        }
+    }
+
+    fn blends_with(&self, other: &Fx) -> bool {
+        self.kind() == other.kind() && self.tones() == other.tones()
     }
 
     fn faded(self) -> Fx {
@@ -285,6 +308,21 @@ impl Stack {
         self.len == 0
     }
 
+    pub fn is_solid(&self) -> bool {
+        let see_through: f32 = self
+            .as_slice()
+            .iter()
+            .map(|f| match f {
+                Fx::Fill {
+                    tone: Tone::Paper | Tone::Accent,
+                    a,
+                } => 1.0 - a,
+                _ => 1.0,
+            })
+            .product();
+        see_through < 0.5
+    }
+
     pub fn same_shape(&self, other: &Stack) -> bool {
         self.len == other.len
             && self
@@ -306,12 +344,12 @@ impl Stack {
         let mut out = Stack::new();
         for (j, d) in dst.iter().enumerate() {
             let rank = rank_of(dst, j);
-            let from = nth_of_kind(src, d.kind(), rank).unwrap_or_else(|| d.faded());
+            let from = nth_like(src, d, rank).unwrap_or_else(|| d.faded());
             out.push(from.mix(*d, t));
         }
         for (i, s) in src.iter().enumerate() {
             let rank = rank_of(src, i);
-            if nth_of_kind(dst, s.kind(), rank).is_none() {
+            if nth_like(dst, s, rank).is_none() {
                 out.push(s.mix(s.faded(), t));
             }
         }
@@ -320,14 +358,11 @@ impl Stack {
 }
 
 fn rank_of(list: &[Fx], i: usize) -> usize {
-    list[..i]
-        .iter()
-        .filter(|f| f.kind() == list[i].kind())
-        .count()
+    list[..i].iter().filter(|f| f.blends_with(&list[i])).count()
 }
 
-fn nth_of_kind(list: &[Fx], kind: u8, n: usize) -> Option<Fx> {
-    list.iter().filter(|f| f.kind() == kind).nth(n).copied()
+fn nth_like(list: &[Fx], fx: &Fx, n: usize) -> Option<Fx> {
+    list.iter().filter(|f| f.blends_with(fx)).nth(n).copied()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -379,6 +414,29 @@ impl SurfaceStyle {
         self
     }
 
+    fn focus_stack(&self, pointer: bool) -> Option<&Stack> {
+        if pointer {
+            self.pointer_focus.as_ref().or(self.focus.as_ref())
+        } else {
+            self.focus.as_ref()
+        }
+    }
+
+    pub fn solidity(&self, w: &Weights) -> f32 {
+        [
+            (self.hover.as_ref(), w.hover),
+            (self.active.as_ref(), w.active),
+            (self.focus_stack(w.pointer), w.focus),
+            (self.pressed.as_ref(), w.pressed),
+            (self.disabled.as_ref(), w.disabled),
+        ]
+        .into_iter()
+        .filter_map(|(stack, k)| Some((stack?, k.clamp(0.0, 1.0))))
+        .fold(0.0, |solid, (stack, k)| {
+            lerp(solid, stack.is_solid() as u8 as f32, k)
+        })
+    }
+
     pub fn resolve(&self, w: &Weights) -> Stack {
         let mut s = self.rest;
         if w.hover > 0.0
@@ -386,13 +444,13 @@ impl SurfaceStyle {
         {
             s = s.blend(h, w.hover.min(1.0));
         }
-        let focus = if w.pointer {
-            self.pointer_focus.as_ref().or(self.focus.as_ref())
-        } else {
-            self.focus.as_ref()
-        };
+        if w.active > 0.0
+            && let Some(a) = &self.active
+        {
+            s = s.blend(a, w.active.min(1.0));
+        }
         if w.focus > 0.0
-            && let Some(f) = focus
+            && let Some(f) = self.focus_stack(w.pointer)
         {
             s = s.blend(f, w.focus.min(1.0));
         }
@@ -400,11 +458,6 @@ impl SurfaceStyle {
             && let Some(p) = &self.pressed
         {
             s = s.blend(p, w.pressed.min(1.0));
-        }
-        if w.active > 0.0
-            && let Some(a) = &self.active
-        {
-            s = s.blend(a, w.active.min(1.0));
         }
         if w.disabled > 0.0
             && let Some(d) = &self.disabled

@@ -24,4 +24,5 @@ std = ["glass_bench_core/std", "glass_bench_paint/std", "glass_bench_ui/std"]
 qr = ["glass_bench_ui/qr"]
 
 [dev-dependencies]
+glass_bench_check = { path = "../check" }
 glass_bench_render = { path = "../render", features = ["bundled-fonts", "kit"] }

@@ -31,6 +31,7 @@ Every public module of core, ui and widgets has a row. The scene is where the ga
 
 | module | what it gives | gallery scene | never |
 |---|---|---|---|
+| `core::control` | `Control` and `ControlState`, what a screen test says about one control | `gallery.rs widgets_scene` | a private focus contrast check |
 | `core::dialog` | confirm and choice dialog model, safe default focus | `gallery.rs dialog_scene` | a bool and an if let ladder for the open dialog |
 | `core::flow` | `flex` and `grid` rect layout for painted components | `gallery.rs` | hand placed rect arithmetic |
 | `ui::meter` | spectrum bars from levels | `gallery.rs meter_scene` | a private bar loop |

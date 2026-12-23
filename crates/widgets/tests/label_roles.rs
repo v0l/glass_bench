@@ -182,8 +182,9 @@ fn a_tinted_label_draws_in_its_tint_and_keeps_its_alpha() {
         t.end();
     });
     let ops = text_ops(&h);
-    let paper = Look::cinema().theme.paper;
+    let theme = Look::cinema().theme;
+    let paper = theme.paper;
     assert_eq!(ops[0].2, paper.alpha(0.92));
     assert_eq!(ops[1].2, Color::hex(0xff9a8a).alpha(0.92));
-    assert_eq!(ops[2].2, Color::hex(0xff9a8a).alpha(0.6));
+    assert_eq!(ops[2].2, Color::hex(0xff9a8a).alpha(theme.text.dim));
 }

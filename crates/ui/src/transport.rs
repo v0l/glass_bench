@@ -1,6 +1,7 @@
 use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
 
+use crate::components::focus_ring;
 use crate::theme::{Skin, TransportTokens, read_default_theme};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +68,9 @@ pub fn seek_bar(p: &mut Painter, s: &Skin, track: Rect, spec: &SeekSpec) -> Rect
         );
     }
     p.fill(knob, kr, s.paper(1.0));
+    if spec.focus {
+        focus_ring(p, s, knob, kr, 1.0);
+    }
     knob
 }
 
@@ -116,6 +120,7 @@ pub fn chip(p: &mut Painter, s: &Skin, rect: Rect, state: ChipState, accent: Col
                 accent.alpha(t.focus_glow_alpha),
             );
             p.fill(rect, r, s.paper(th.focus.fill));
+            focus_ring(p, s, rect, r, 1.0);
         }
         ChipState::Open => p.fill(rect, r, accent.alpha(t.open_alpha)),
         ChipState::Rest if th.high_contrast => {
@@ -326,7 +331,7 @@ mod tests {
     }
 
     #[test]
-    fn focus_lights_the_knob_with_a_glow() {
+    fn focus_lights_the_knob_with_a_glow_and_a_ring() {
         let track = Rect::new(0.0, 0.0, 400.0, 10.0);
         let rest = items(|p| {
             seek_bar(p, &skin(), track, &spec(0.5, &[], false));
@@ -334,7 +339,7 @@ mod tests {
         let lit = items(|p| {
             seek_bar(p, &skin(), track, &spec(0.5, &[], true));
         });
-        assert_eq!(lit, rest + 1);
+        assert_eq!(lit, rest + 2);
     }
 
     #[test]
@@ -349,7 +354,7 @@ mod tests {
     }
 
     #[test]
-    fn a_focused_chip_glows_an_open_chip_is_accent_and_rest_has_a_ring() {
+    fn a_focused_chip_has_a_glow_and_a_ring_an_open_chip_is_accent_and_rest_has_a_ring() {
         let rect = Rect::new(10.0, 10.0, 88.0, 56.0);
         let accent = Color::new(0.5, 0.6, 0.9, 1.0);
         let count = |state| {
@@ -359,7 +364,7 @@ mod tests {
         };
         assert_eq!(count(ChipState::Rest), 2);
         assert_eq!(count(ChipState::Open), 1);
-        assert_eq!(count(ChipState::Focus), 2);
+        assert_eq!(count(ChipState::Focus), 3);
     }
 
     #[test]

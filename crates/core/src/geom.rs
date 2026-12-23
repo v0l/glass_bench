@@ -37,6 +37,10 @@ impl Rect {
         Self::new(self.x - d, self.y - d, self.w + d * 2.0, self.h + d * 2.0)
     }
 
+    pub fn scaled(&self, k: f32) -> Self {
+        Self::new(self.x * k, self.y * k, self.w * k, self.h * k)
+    }
+
     pub fn scale_about_center(&self, s: f32) -> Self {
         let (cx, cy) = self.center();
         let w = self.w * s;

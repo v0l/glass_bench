@@ -3,7 +3,7 @@ use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{Painter, Quality};
 
 use crate::effects::{Colors, Fx, Stack, SurfaceStyle, Tone};
-use crate::theme::Theme;
+use crate::theme::{SelectedLook, Theme};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Surface {
@@ -83,8 +83,39 @@ pub fn glass_stack(theme: &Theme, dark: f32) -> Stack {
         })
 }
 
+pub fn selected_stack(theme: &Theme, look: SelectedLook) -> Stack {
+    let t = &theme.focus;
+    let g = &theme.glass;
+    let (fill, w, a) = if theme.high_contrast {
+        (
+            t.high_contrast_selected_fill,
+            g.high_contrast_ring_width,
+            g.high_contrast_ring_alpha,
+        )
+    } else {
+        (look.fill, t.selected_ring_width, look.ring)
+    };
+    Stack::new().with(paper(fill)).with(Fx::Border {
+        tone: Tone::Paper,
+        w,
+        a,
+        grow: 0.0,
+    })
+}
+
+fn hover_ring(theme: &Theme) -> Fx {
+    let ring = theme.pointer_ring();
+    Fx::Border {
+        tone: Tone::Paper,
+        w: ring.width,
+        a: theme.focus.hover_ring_alpha,
+        grow: ring.grow,
+    }
+}
+
 pub fn pill_style(theme: &Theme, rest: f32, glow: f32) -> SurfaceStyle {
     let t = &theme.focus;
+    let ring = theme.pointer_ring();
     let mut focus = Stack::new();
     if glow > 0.0 {
         focus.push(Fx::Glow {
@@ -96,16 +127,24 @@ pub fn pill_style(theme: &Theme, rest: f32, glow: f32) -> SurfaceStyle {
     }
     focus.push(paper(t.fill));
     SurfaceStyle::new(Stack::new().with(paper(rest)))
-        .active(Stack::new().with(paper(t.fill)))
+        .hover(
+            Stack::new()
+                .with(paper(theme.pointer_fill(rest)))
+                .with(hover_ring(theme)),
+        )
+        .active(selected_stack(
+            theme,
+            theme.selected_look(theme.list.selected_alpha),
+        ))
         .focus(focus)
         .pointer_focus(
             Stack::new()
-                .with(paper(t.pointer_rest_cap.max(rest)))
+                .with(paper(theme.pointer_fill(rest)))
                 .with(Fx::Border {
                     tone: Tone::Paper,
-                    w: t.pointer_ring_width,
+                    w: ring.width,
                     a: t.pointer_ring_alpha,
-                    grow: 1.0,
+                    grow: ring.grow,
                 }),
         )
 }
@@ -133,10 +172,7 @@ pub fn glass_row_style(theme: &Theme) -> SurfaceStyle {
             grow: 0.0,
         })
     };
-    let mut style = SurfaceStyle::new(rest).active(Stack::new().with(paper(theme.focus.fill)));
-    style.focus = base.focus;
-    style.pointer_focus = base.pointer_focus;
-    style
+    SurfaceStyle { rest, ..base }
 }
 
 impl Default for Look {
@@ -154,29 +190,37 @@ impl Look {
 
     pub fn from_theme(theme: Theme) -> Look {
         let c = &theme.card;
-        let raised = SurfaceStyle::new(Stack::new().with(Fx::Shadow {
+        let rest_shadow = Fx::Shadow {
             tone: Tone::Black,
             a: c.rest_shadow_alpha,
             blur: c.rest_shadow_blur,
             dx: 0.0,
             dy: c.rest_shadow_dy,
-        }))
-        .focus(
-            Stack::new()
-                .with(Fx::Shadow {
-                    tone: Tone::Black,
-                    a: c.focus_shadow_alpha,
-                    blur: c.focus_shadow_blur + c.focus_shadow_gain,
-                    dx: 0.0,
-                    dy: c.focus_shadow_dy + c.focus_shadow_dy_gain,
-                })
-                .with(Fx::Glow {
-                    tone: Tone::Accent,
-                    a: c.glow_alpha,
-                    blur: c.glow_blur + c.glow_blur_gain,
-                    grow: c.glow_inflate,
-                }),
-        );
+        };
+        let raised = SurfaceStyle::new(Stack::new().with(rest_shadow))
+            .hover(Stack::new().with(rest_shadow).with(hover_ring(&theme)))
+            .focus(
+                Stack::new()
+                    .with(Fx::Shadow {
+                        tone: Tone::Black,
+                        a: c.focus_shadow_alpha,
+                        blur: c.focus_shadow_blur + c.focus_shadow_gain,
+                        dx: 0.0,
+                        dy: c.focus_shadow_dy + c.focus_shadow_dy_gain,
+                    })
+                    .with(Fx::Glow {
+                        tone: Tone::Accent,
+                        a: c.glow_alpha,
+                        blur: c.glow_blur + c.glow_blur_gain,
+                        grow: c.glow_inflate,
+                    })
+                    .with(Fx::Border {
+                        tone: Tone::Paper,
+                        w: c.edge_ring_width,
+                        a: c.edge_ring_alpha,
+                        grow: c.edge_ring_width,
+                    }),
+            );
         let field = pill_style(
             &theme,
             theme.text_input.rest_alpha,
@@ -238,6 +282,9 @@ impl Look {
         theme.paper = day.paper;
         theme.ink = day.ink;
         theme.accent = day.accent;
+        theme.on_accent = day.on_accent;
+        theme.focus.hover_ring_alpha = day.focus.hover_ring_alpha;
+        theme.focus.selected_ring_alpha = day.focus.selected_ring_alpha;
         let mut look = Look::from_theme(theme);
         let solid = |a: f32| {
             Stack::new()
@@ -253,19 +300,21 @@ impl Look {
         look.set(Surface::Overlay, SurfaceStyle::new(solid(0.98)));
         look.set(
             Surface::Raised,
-            SurfaceStyle::new(solid(0.9)).focus(
-                Stack::new()
-                    .with(Fx::Fill {
-                        tone: Tone::Ink,
-                        a: 0.9,
-                    })
-                    .with(Fx::Border {
-                        tone: Tone::Accent,
-                        w: 3.0,
-                        a: 1.0,
-                        grow: 0.0,
-                    }),
-            ),
+            SurfaceStyle::new(solid(0.9))
+                .hover(solid(0.9).with(hover_ring(&theme)))
+                .focus(
+                    Stack::new()
+                        .with(Fx::Fill {
+                            tone: Tone::Ink,
+                            a: 0.9,
+                        })
+                        .with(Fx::Border {
+                            tone: Tone::Accent,
+                            w: 3.0,
+                            a: 1.0,
+                            grow: 0.0,
+                        }),
+                ),
         );
         let ring = Stack::new().with(paper(0.9)).with(Fx::Border {
             tone: Tone::Accent,
@@ -274,8 +323,8 @@ impl Look {
             grow: 0.0,
         });
         for s in [Surface::Row, Surface::Pill, Surface::Field] {
-            let rest = look.style(s).rest;
-            look.set(s, SurfaceStyle::new(rest).focus(ring).pointer_focus(ring));
+            let base = *look.style(s);
+            look.set(s, base.focus(ring).pointer_focus(ring));
         }
         look
     }
@@ -299,12 +348,10 @@ impl Look {
                 })
         };
         for s in [Surface::Row, Surface::Pill, Surface::Field] {
-            let rest = look.style(s).rest;
+            let base = *look.style(s);
             look.set(
                 s,
-                SurfaceStyle::new(rest)
-                    .focus(glow(0.9, 44.0))
-                    .pointer_focus(glow(0.9, 44.0)),
+                base.focus(glow(0.9, 44.0)).pointer_focus(glow(0.9, 44.0)),
             );
         }
         look.set(

@@ -10,14 +10,14 @@ use glass_bench_core::scroll::{
 };
 use glass_bench_core::text_field::{Edit, TextField};
 use glass_bench_core::text_focus::{KeyboardHint, TextFocus};
-use glass_bench_core::{Color, Scale};
+use glass_bench_core::{Color, Control, Scale};
 use glass_bench_paint::{Painter, TextAlign, TextStyle};
 
 use crate::id::Id;
 use crate::layout::{Layout, Measurer, Metrics, Offsets};
 use crate::response::{Response, Responses};
 use crate::tree::{Kind, NIL, Node, Tree};
-use glass_bench_ui::effects::{Cmd, Cost, Weights, expand_stack};
+use glass_bench_ui::effects::{Cmd, Colors, Cost, SurfaceStyle, Weights, expand_stack};
 use glass_bench_ui::look::{Look, Surface};
 use glass_bench_ui::{Icon, Skin, header_bar_fills};
 
@@ -263,6 +263,7 @@ pub struct Ui {
     focus_moved_by_key: bool,
     pub cost: Cost,
     probe: Node,
+    tones: Colors,
     memo: Vec<Memo>,
     memo_used: usize,
     clip_end: Vec<u32>,
@@ -330,6 +331,7 @@ impl Ui {
             focus_moved_by_key: false,
             cost: Cost::default(),
             probe: Node::probe(),
+            tones: look.colors(),
             memo: vec![Memo::default(); MEMO_SLOTS],
             memo_used: 0,
             clip_end: Vec::new(),
@@ -1070,6 +1072,18 @@ impl Ui {
         true
     }
 
+    fn control_at(&self, i: u32) -> Id {
+        let mut c = i;
+        while c != NIL {
+            let n = &self.tree.nodes[c as usize];
+            if n.flags & crate::tree::FOCUSABLE != 0 {
+                return n.id;
+            }
+            c = n.parent;
+        }
+        self.tree.nodes[i as usize].id
+    }
+
     fn hit(&self, p: Point, only_focusable: bool) -> Option<u32> {
         let (x, y) = self.pt(p);
         let (lo, hi) = match self.modal {
@@ -1149,7 +1163,7 @@ impl Ui {
     fn route<S: Clone>(&mut self, nav: &mut NavStack<S>, c: &Command) {
         match c {
             Command::Hover(p) => {
-                let h = self.hit(*p, false).map(|i| self.tree.nodes[i as usize].id);
+                let h = self.hit(*p, false).map(|i| self.control_at(i));
                 self.hovered = h.unwrap_or(Id::NONE);
                 for r in &mut self.responses.items {
                     r.hovered = r.id == self.hovered;
@@ -1867,7 +1881,7 @@ impl Ui {
             None => (0.0, 0.0, 0.0),
         };
         Weights {
-            hover: h,
+            hover: if self.pointer { h } else { 0.0 },
             focus: f,
             pressed: p,
             active: match n.kind {
@@ -1902,16 +1916,78 @@ impl Ui {
         }
     }
 
+    fn style_of(&self, ov: u32, s: Surface) -> &SurfaceStyle {
+        self.tree.resolve_style(ov, s).unwrap_or(self.look.style(s))
+    }
+
+    fn solidity(&self, ov: u32, s: Surface, w: &Weights) -> f32 {
+        self.style_of(ov, s).solidity(w) * self.look.theme.focus.text_flip
+    }
+
+    fn toggle_thumb(&self, r: Rect, v: f32) -> Rect {
+        let inset = Metrics::of(&self.look.theme).inset;
+        let d = r.h - inset * 2.0;
+        let x = r.x + inset + (r.w - d - inset * 2.0) * v;
+        Rect::new(x, r.y + inset, d, d)
+    }
+
+    fn slider_track(&self, r: Rect) -> Rect {
+        let m = Metrics::of(&self.look.theme);
+        Rect::new(
+            r.x + m.thumb * 0.5,
+            r.y + (r.h - m.track) * 0.5,
+            (r.w - m.thumb).max(1.0),
+            m.track,
+        )
+    }
+
+    fn slider_thumb(&self, r: Rect, v: f32) -> Rect {
+        let d = Metrics::of(&self.look.theme).thumb;
+        let tr = self.slider_track(r);
+        Rect::new(tr.x + tr.w * v - d * 0.5, r.y + (r.h - d) * 0.5, d, d)
+    }
+
+    fn segment_cell(&self, r: Rect, count: u32, at: f32) -> Rect {
+        let inset = Metrics::of(&self.look.theme).inset;
+        let cw = r.w / count.max(1) as f32;
+        Rect::new(
+            r.x + cw * at + inset * 0.5,
+            r.y + inset * 0.5,
+            cw - inset,
+            r.h - inset,
+        )
+    }
+
+    fn clip_room(&self, r: Rect) -> Rect {
+        if self.pointer {
+            r.inflate(self.look.theme.pointer_ring().grow)
+        } else {
+            r
+        }
+    }
+
+    fn focus_ring(&mut self, rect: Rect, w: &Weights) {
+        let t = &self.look.theme.focus;
+        let lit = t.pointer_ring_alpha * w.focus.clamp(0.0, 1.0);
+        let alpha = lit.max(t.hover_ring_alpha * w.hover.clamp(0.0, 1.0));
+        if alpha <= 0.0 {
+            return;
+        }
+        let ring = self.look.theme.pointer_ring();
+        let grown = rect.inflate(ring.grow);
+        self.ops.push(DrawOp::Fx(Cmd::Ring {
+            rect: grown,
+            radius: grown.h.min(grown.w) * 0.5,
+            width: ring.width,
+            color: self.tones.paper.alpha(alpha),
+        }));
+    }
+
     fn surface(&mut self, n: &Node, rect: Rect, w: &Weights) {
         let Some(s) = n.surface else {
             return;
         };
-        let style = self
-            .tree
-            .resolve_style(n.ov, s)
-            .copied()
-            .unwrap_or(*self.look.style(s));
-        let stack = style.resolve(w);
+        let stack = self.style_of(n.ov, s).resolve(w);
         self.cmds.clear();
         let radius = self.radius_for(s, rect);
         expand_stack(
@@ -1919,7 +1995,7 @@ impl Ui {
             rect,
             radius,
             1.0,
-            &self.look.colors(),
+            &self.tones,
             self.look.quality,
             &mut self.cmds,
         );
@@ -1974,34 +2050,18 @@ impl Ui {
         });
     }
 
-    fn flip_at(&self, i: usize) -> Color {
-        let t = &self.look.theme;
-        let mut c = i as u32;
-        let mut depth = 0;
-        while c != NIL && depth < 8 {
+    fn flip_at(&self, from: u32) -> f32 {
+        let mut flip = 0.0;
+        let mut c = from;
+        while c != NIL {
             let n = &self.tree.nodes[c as usize];
-            let flips = (n.kind == Kind::Row && n.surface == Some(Surface::Row))
-                || (n.kind == Kind::Button && n.surface == Some(Surface::Pill))
-                || (n.kind == Kind::Field && n.surface == Some(Surface::Field));
-            if flips && n.focusable() {
-                let f = if self.pointer {
-                    0.0
-                } else {
-                    self.weights(n).focus
-                };
-                let held = if n.value > 0.0 && n.value <= 1.0 {
-                    n.value
-                } else {
-                    0.0
-                };
-                return t
-                    .paper
-                    .mix(t.ink, (f.max(held) * t.focus.text_flip).clamp(0.0, 1.0));
+            if let (Kind::Row | Kind::Button | Kind::Field, Some(s)) = (n.kind, n.surface) {
+                let k = self.solidity(n.ov, s, &self.weights(n));
+                flip = flip * (1.0 - k) + (1.0 - flip) * k;
             }
             c = n.parent;
-            depth += 1;
         }
-        t.paper
+        flip
     }
 
     pub fn paint_ops(&mut self) {
@@ -2048,7 +2108,10 @@ impl Ui {
                 alpha_end.push(n.end);
             }
             let w = self.weights(&n);
-            let paper = self.flip_at(i);
+            let base = self.look.colors();
+            self.tones = base.flipped(self.flip_at(n.parent));
+            let flip = self.flip_at(i as u32);
+            let paper = base.flipped(flip).paper;
             match n.kind {
                 Kind::Dialog => {
                     if n.value > 0.0 {
@@ -2060,7 +2123,7 @@ impl Ui {
                     }
                 }
                 Kind::Scroll | Kind::VList => {
-                    self.ops.push(DrawOp::PushClip(r));
+                    self.ops.push(DrawOp::PushClip(self.clip_room(r)));
                     clip_end.push(n.end);
                 }
                 Kind::Col | Kind::Row | Kind::Stack | Kind::Grid | Kind::Wrap => {
@@ -2114,7 +2177,8 @@ impl Ui {
                         let pad = Metrics::of(&self.look.theme);
                         let (px, py) = (pad.space(n.pad_x), pad.space(n.pad_y));
                         let a = if n.flags & crate::tree::DIM != 0 {
-                            0.6
+                            let t = &self.look.theme;
+                            t.text_alpha(t.text.dim)
                         } else {
                             0.92
                         };
@@ -2148,9 +2212,9 @@ impl Ui {
                     let mut track = n;
                     track.surface = Some(Surface::Track);
                     self.surface(&track, r, &tw);
-                    let d = r.h - m.inset * 2.0;
-                    let x = r.x + m.inset + (r.w - d - m.inset * 2.0) * v;
-                    let thumb = Rect::new(x, r.y + m.inset, d, d);
+                    self.focus_ring(r, &w);
+                    self.tones = self.tones.flipped(self.solidity(n.ov, Surface::Track, &tw));
+                    let thumb = self.toggle_thumb(r, v);
                     let mut th = n;
                     th.surface = Some(Surface::Thumb);
                     let mut tw2 = w;
@@ -2162,25 +2226,15 @@ impl Ui {
                     let mut fw = w;
                     fw.active = 0.0;
                     self.surface_at(Surface::Pill, n.ov, r, &fw);
-                    let inset = m.thumb * 0.5;
-                    let tr = Rect::new(
-                        r.x + inset,
-                        r.y + (r.h - m.track) * 0.5,
-                        (r.w - inset * 2.0).max(1.0),
-                        m.track,
-                    );
+                    self.tones = self.tones.flipped(self.solidity(n.ov, Surface::Pill, &fw));
+                    let tr = self.slider_track(r);
                     let rest = Weights::rest();
                     self.surface_at(Surface::Track, n.ov, tr, &rest);
                     let fill = Rect::new(tr.x, tr.y, tr.w * v, tr.h);
                     let mut aw = rest;
                     aw.active = 1.0;
                     self.surface_at(Surface::Track, n.ov, fill, &aw);
-                    let thumb = Rect::new(
-                        tr.x + tr.w * v - m.thumb * 0.5,
-                        r.y + (r.h - m.thumb) * 0.5,
-                        m.thumb,
-                        m.thumb,
-                    );
+                    let thumb = self.slider_thumb(r, v);
                     let tw = Weights {
                         focus: w.focus,
                         pressed: w.pressed,
@@ -2194,24 +2248,22 @@ impl Ui {
                     let cells = n.count.max(1) as f32;
                     let rest = Weights::rest();
                     self.surface(&n, r, &rest);
+                    self.focus_ring(r, &w);
                     let cw = r.w / cells;
                     let has_current = !stepper || n.aux.1 > 0.0;
                     let sel = self.anim_val(n.id, n.sel as f32);
-                    let cell = Rect::new(
-                        r.x + cw * sel + m.inset * 0.5,
-                        r.y + m.inset * 0.5,
-                        cw - m.inset,
-                        r.h - m.inset,
-                    );
+                    let cell = self.segment_cell(r, n.count, sel);
                     let sw = Weights {
                         active: 1.0,
-                        focus: if stepper { 1.0 } else { w.focus },
-                        pointer: if stepper { false } else { w.pointer },
                         ..Weights::default()
                     };
                     if has_current {
-                        self.surface_at(Surface::Pill, n.ov, cell, &sw);
+                        self.surface_at(Surface::Track, n.ov, cell, &sw);
                     }
+                    let lit = self
+                        .tones
+                        .flipped(self.solidity(n.ov, Surface::Track, &sw))
+                        .paper;
                     let (size, weight) = m.text(Role::Button);
                     let mut off = 0u32;
                     for k in 0..n.count {
@@ -2225,7 +2277,7 @@ impl Ui {
                         } else {
                             0.95
                         };
-                        let ink = if current { self.look.theme.ink } else { paper };
+                        let ink = if current { lit } else { paper };
                         let st = TextStyle::new(size, weight, ink.alpha(a))
                             .width(cw)
                             .align(TextAlign::Center);
@@ -2328,7 +2380,9 @@ impl Ui {
                             self.ops.push(DrawOp::PopClip);
                         }
                         _ => {
-                            let st = TextStyle::new(size, weight, paper.alpha(0.5))
+                            let faint = self.look.theme.text_input.placeholder_alpha;
+                            let faint = self.look.theme.text_alpha(faint);
+                            let st = TextStyle::new(size, weight, paper.alpha(faint))
                                 .width(r.w - pad * 2.0)
                                 .lines(1);
                             self.tree_text_op(r.x + pad, y, n.text, None, st);
@@ -2347,31 +2401,6 @@ impl Ui {
                     }
                 }
                 Kind::Progress => {
-                    let flipped = paper != self.look.theme.paper;
-                    if flipped {
-                        let track = paper.alpha(0.15);
-                        let fill = paper.alpha(0.6);
-                        self.ops.push(DrawOp::Rect {
-                            rect: r,
-                            radius: r.h * 0.5,
-                            color: track,
-                        });
-                        if n.value != crate::tree::BUSY {
-                            let w = (r.w * n.value.clamp(0.0, 1.0)).max(if n.value > 0.0 {
-                                r.h
-                            } else {
-                                0.0
-                            });
-                            if w > 0.0 {
-                                self.ops.push(DrawOp::Rect {
-                                    rect: Rect::new(r.x, r.y, w.min(r.w), r.h),
-                                    radius: r.h * 0.5,
-                                    color: fill,
-                                });
-                            }
-                        }
-                        continue;
-                    }
                     let rest = Weights::rest();
                     self.surface(&n, r, &rest);
                     let mut aw = rest;
@@ -2412,7 +2441,7 @@ impl Ui {
                         self.ops.push(DrawOp::PopAlpha);
                     }
                 }
-                Kind::Glyph => self.glyph(&n, r, paper, &m),
+                Kind::Glyph => self.glyph(&n, r, paper, flip, &m),
                 Kind::Spacer | Kind::Custom => {}
             }
         }
@@ -2430,7 +2459,7 @@ impl Ui {
         self.scale_end = scale_end;
     }
 
-    fn glyph(&mut self, n: &Node, r: Rect, paper: Color, m: &Metrics) {
+    fn glyph(&mut self, n: &Node, r: Rect, paper: Color, flip: f32, m: &Metrics) {
         match n.sel {
             crate::tree::GLYPH_CHEVRON => {
                 let stroke = (r.h * 0.14).max(2.0);
@@ -2533,10 +2562,15 @@ impl Ui {
             }
             crate::tree::GLYPH_DOT => {
                 let d = r.w.min(r.h);
+                let on_ground = if self.look.theme.high_contrast {
+                    1.0
+                } else {
+                    flip
+                };
                 self.ops.push(DrawOp::Rect {
                     rect: Rect::new(r.x + (r.w - d) * 0.5, r.y + (r.h - d) * 0.5, d, d),
                     radius: d * 0.5,
-                    color: self.look.theme.accent.alpha(n.alpha),
+                    color: self.look.theme.accent.mix(paper, on_ground).alpha(n.alpha),
                 });
             }
             _ => {
@@ -2586,6 +2620,68 @@ impl Ui {
         }
     }
 
+    fn spoken(&self, i: usize) -> String {
+        let end = self.tree.nodes[i].end.max(i as u32 + 1) as usize;
+        self.tree.nodes[i..end]
+            .iter()
+            .map(|n| &self.tree.text[n.text.0 as usize..(n.text.0 + n.text.1) as usize])
+            .find(|s| !s.is_empty())
+            .map(|s| s.replace('\n', " "))
+            .unwrap_or_default()
+    }
+
+    pub fn controls(&self) -> Vec<Control> {
+        let factor = self.scale.factor;
+        let mut out = Vec::new();
+        for (i, n) in self.tree.nodes.iter().enumerate() {
+            let (cx, cy) = n.rect.center();
+            let value = matches!(n.kind, Kind::Toggle | Kind::Slider | Kind::Segmented);
+            let dot = n.kind == Kind::Glyph && n.sel == crate::tree::GLYPH_DOT;
+            if !(n.focusable() || value || dot) || !self.visible_at(i as u32, cx, cy) {
+                continue;
+            }
+            let surface = n.surface.map_or("", Surface::name);
+            let w = self.weights(n);
+            let lit = |v: f32| v > 0.5;
+            let label = self.spoken(i);
+            let stepper = n.flags & crate::tree::STEPPER != 0;
+            out.push(
+                Control::new(format!("{:?} {label}", n.kind), n.rect.scaled(factor))
+                    .group(format!("{:?} {surface}", n.kind))
+                    .focused(lit(w.focus))
+                    .hovered(lit(w.hover))
+                    .pressed(lit(w.pressed))
+                    .active(lit(w.active) || dot),
+            );
+            let thumb = match n.kind {
+                Kind::Toggle => Some(self.toggle_thumb(n.rect, self.anim_val(n.id, n.value))),
+                Kind::Slider => {
+                    let v = self.anim_val(n.id, 0.0).clamp(0.0, 1.0);
+                    Some(self.slider_thumb(n.rect, v))
+                }
+                _ => None,
+            };
+            if let Some(thumb) = thumb {
+                out.push(
+                    Control::new(format!("{:?} thumb", n.kind), thumb.scaled(factor))
+                        .group(format!("thumb {i}")),
+                );
+            }
+            if n.kind == Kind::Segmented {
+                for (k, text) in label_parts(&self.tree.text, n.text).enumerate() {
+                    let on = k as u32 == n.sel && (!stepper || n.aux.1 > 0.0);
+                    let cell = self.segment_cell(n.rect, n.count, k as f32);
+                    out.push(
+                        Control::new(format!("Segment {text}"), cell.scaled(factor))
+                            .group(format!("segments {i}"))
+                            .active(on),
+                    );
+                }
+            }
+        }
+        out
+    }
+
     pub fn paint(&mut self, p: &mut Painter) {
         self.paint_ops();
         replay_ops(&self.ops, &self.ops_text, p, self.scale.factor);
@@ -2600,6 +2696,10 @@ impl Node {
         t.begin(0.0, 0.0, [0.0; 4]);
         t.nodes[0]
     }
+}
+
+fn label_parts(text: &str, at: (u32, u32)) -> core::str::Split<'_, char> {
+    text[at.0 as usize..(at.0 + at.1) as usize].split('\n')
 }
 
 fn first_focusable_id(t: &Tree, row: u32) -> Id {

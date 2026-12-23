@@ -899,6 +899,18 @@ pub struct GlassTokens {
 }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SelectedLook {
+    pub fill: f32,
+    pub ring: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointerRing {
+    pub width: f32,
+    pub grow: f32,
+}
+
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FocusTokens {
@@ -907,6 +919,7 @@ pub struct FocusTokens {
     pub pointer_rest_cap: f32,
     pub pointer_ring_alpha: f32,
     pub pointer_ring_width: f32,
+    pub pointer_ring_grow: f32,
     pub tab_glow_blur: f32,
     pub tab_scale_gain: f32,
     pub button_glow_blur: f32,
@@ -915,6 +928,10 @@ pub struct FocusTokens {
     pub high_contrast_ring_width: f32,
     pub high_contrast_ring_grow: f32,
     pub text_flip: f32,
+    pub selected_ring_alpha: f32,
+    pub selected_ring_width: f32,
+    pub hover_ring_alpha: f32,
+    pub high_contrast_selected_fill: f32,
 }
 }
 
@@ -1850,6 +1867,7 @@ impl Theme {
                 pointer_rest_cap: 0.2,
                 pointer_ring_alpha: 0.92,
                 pointer_ring_width: 3.0,
+                pointer_ring_grow: 3.0,
                 tab_glow_blur: 36.0,
                 tab_scale_gain: 0.08,
                 button_glow_blur: 50.0,
@@ -1858,6 +1876,10 @@ impl Theme {
                 high_contrast_ring_width: 5.0,
                 high_contrast_ring_grow: 6.0,
                 text_flip: 1.0,
+                selected_ring_alpha: 0.6,
+                selected_ring_width: 2.0,
+                hover_ring_alpha: 0.6,
+                high_contrast_selected_fill: 0.36,
             },
             card: CardTokens {
                 focus_scale_gain: 0.11,
@@ -1880,7 +1902,7 @@ impl Theme {
                 high_contrast_dim_factor: 0.4,
                 high_contrast_ring_grow: 7.0,
                 high_contrast_ring_width: 6.0,
-                edge_ring_alpha: 0.10,
+                edge_ring_alpha: 0.92,
                 edge_ring_width: 3.0,
                 accent_ring_alpha: 0.38,
                 accent_ring_mix: 0.4,
@@ -1890,7 +1912,7 @@ impl Theme {
                 title_focus_lift: 8.0,
                 title_rest_alpha: 0.62,
                 initial_size: 0.34,
-                initial_alpha: 0.22,
+                initial_alpha: 0.7,
                 progress_inset: 18.0,
                 progress_bottom: 26.0,
                 progress_height: 8.0,
@@ -1981,10 +2003,10 @@ impl Theme {
                 count_gap: 10.0,
                 track_dark: 0.35,
                 selected_alpha: 0.22,
-                selected_ring_alpha: 0.5,
+                selected_ring_alpha: 0.6,
                 label_alpha: 0.7,
                 selected_label_alpha: 0.98,
-                count_alpha: 0.5,
+                count_alpha: 0.78,
                 focus_glow: 16.0,
                 select_stiffness: 360.0,
                 select_damping: 34.0,
@@ -2030,7 +2052,7 @@ impl Theme {
                 stepper_rest_alpha: 0.1,
                 button_inset: 4.0,
                 button_alpha: 0.14,
-                pressed_alpha: 0.4,
+                pressed_alpha: 0.55,
                 disabled_alpha: 0.35,
                 glyph_len: 18.0,
                 glyph_w: 3.0,
@@ -2049,7 +2071,7 @@ impl Theme {
                 caret_margin: 4.0,
                 blink_period: 1.06,
                 selection_alpha: 0.4,
-                placeholder_alpha: 0.4,
+                placeholder_alpha: 0.7,
                 underline_height: 2.0,
                 rest_alpha: 0.1,
                 glow_blur: 24.0,
@@ -2357,7 +2379,7 @@ impl Theme {
             },
             room_tile: RoomTileTokens {
                 name_alpha: 0.8,
-                line_alpha: 0.65,
+                line_alpha: 0.8,
                 focus_epsilon: 0.02,
             },
             back_pill: BackPillTokens {
@@ -2519,6 +2541,9 @@ impl Theme {
         t.type_scale.bold = 600;
         t.focus.glow_alpha = 0.18;
         t.focus.tab_glow_blur = 22.0;
+        t.focus.selected_ring_alpha = 0.72;
+        t.focus.hover_ring_alpha = 0.72;
+        t.segmented.selected_ring_alpha = 0.72;
         t.card.focus_shadow_alpha = 0.3;
         t.card.rest_shadow_alpha = 0.18;
         t.card.dim = 0.12;
@@ -2811,6 +2836,44 @@ impl Theme {
         self
     }
 
+    pub fn text_alpha(&self, a: f32) -> f32 {
+        if self.high_contrast {
+            (0.55 + a * 0.45).min(1.0)
+        } else {
+            a
+        }
+    }
+
+    pub fn selected_look(&self, fill: f32) -> SelectedLook {
+        SelectedLook {
+            fill,
+            ring: self.focus.selected_ring_alpha,
+        }
+    }
+
+    pub fn pointer_fill(&self, rest: f32) -> f32 {
+        if self.high_contrast {
+            rest
+        } else {
+            self.focus.pointer_rest_cap.max(rest)
+        }
+    }
+
+    pub fn pointer_ring(&self) -> PointerRing {
+        let t = &self.focus;
+        if self.high_contrast {
+            PointerRing {
+                width: t.high_contrast_ring_width,
+                grow: t.high_contrast_ring_grow,
+            }
+        } else {
+            PointerRing {
+                width: t.pointer_ring_width,
+                grow: t.pointer_ring_grow,
+            }
+        }
+    }
+
     pub fn with_high_contrast(mut self, on: bool) -> Theme {
         self.high_contrast = on;
         self
@@ -2864,6 +2927,18 @@ impl Skin {
             .mix(self.theme.paper, self.theme.text.accent_lift)
     }
 
+    pub fn flipped(&self, k: f32) -> Skin {
+        let t = &self.theme;
+        Skin {
+            theme: Theme {
+                paper: t.paper.mix(t.ink, k),
+                ink: t.ink.mix(t.paper, k),
+                ..*t
+            },
+            ..*self
+        }
+    }
+
     pub fn secondary(&self) -> Color {
         self.txt(self.theme.text.secondary)
     }
@@ -2873,11 +2948,7 @@ impl Skin {
     }
 
     pub fn txt(&self, a: f32) -> Color {
-        if self.theme.high_contrast {
-            self.paper((0.55 + a * 0.45).min(1.0))
-        } else {
-            self.paper(a)
-        }
+        self.paper(self.theme.text_alpha(a))
     }
 
     pub fn hover_split(&self, f: f32) -> (f32, f32) {

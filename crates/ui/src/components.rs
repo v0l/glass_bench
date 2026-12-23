@@ -7,7 +7,7 @@ use glass_bench_core::focus::{Focus, FocusGrid};
 use glass_bench_core::motion::{Spring, SpringConfig, curve, spring_cfg, time};
 use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
 
-use crate::theme::{ChipShape, Skin, Theme, corner};
+use crate::theme::{ChipShape, SelectedLook, Skin, Theme, corner};
 
 pub fn glass(p: &mut Painter, s: &Skin, rect: Rect, radius: f32, dark: f32) {
     let g = &s.theme.glass;
@@ -27,13 +27,48 @@ pub fn glass(p: &mut Painter, s: &Skin, rect: Rect, radius: f32, dark: f32) {
         rect,
         radius,
         1.0,
-        &crate::effects::Colors {
-            paper: s.theme.paper,
-            ink: s.theme.ink,
-            accent: s.theme.accent,
-        },
+        &theme_colors(s),
         glass_bench_paint::Quality::High,
     );
+}
+
+pub fn focus_ring(p: &mut Painter, s: &Skin, rect: Rect, radius: f32, f: f32) {
+    let ring = s.theme.pointer_ring();
+    p.ring(
+        rect.inflate(ring.grow),
+        radius + ring.grow,
+        ring.width,
+        s.paper(s.theme.focus.pointer_ring_alpha * f.clamp(0.0, 1.0)),
+    );
+}
+
+pub fn selected_fill(
+    p: &mut Painter,
+    s: &Skin,
+    rect: Rect,
+    radius: f32,
+    look: SelectedLook,
+    amount: f32,
+) {
+    p.push_alpha(amount.clamp(0.0, 1.0));
+    crate::effects::paint_stack(
+        p,
+        &crate::look::selected_stack(&s.theme, look),
+        rect,
+        radius,
+        1.0,
+        &theme_colors(s),
+        glass_bench_paint::Quality::High,
+    );
+    p.pop_alpha();
+}
+
+fn theme_colors(s: &Skin) -> crate::effects::Colors {
+    crate::effects::Colors {
+        paper: s.theme.paper,
+        ink: s.theme.ink,
+        accent: s.theme.accent,
+    }
 }
 
 pub fn wash(
@@ -77,18 +112,10 @@ pub fn pill_focus(
     let t = &s.theme.focus;
     let f = f.clamp(0.0, 1.0);
     if s.pointer {
-        p.fill(
-            rect,
-            radius,
-            s.paper(rest + (t.pointer_rest_cap - rest).max(0.0) * f),
-        );
+        let lit = s.theme.pointer_fill(rest);
+        p.fill(rect, radius, s.paper(rest + (lit - rest) * f));
         if f > 0.02 {
-            p.ring(
-                rect.inflate(1.0),
-                radius + 1.0,
-                t.pointer_ring_width,
-                s.paper(t.pointer_ring_alpha * f),
-            );
+            focus_ring(p, s, rect, radius, f);
         }
         return 0.0;
     }
@@ -176,20 +203,12 @@ pub fn tab_bar(
             .clamp(0.0, 1.0);
         let ty = rect.y + (pill_h - size * th.type_scale.line_height) * 0.5;
         if f > 0.02 && s.pointer {
-            p.fill(
-                rect,
-                radius,
-                s.paper(
-                    th.focus.pointer_rest_cap * f
-                        + th.tab.selected_fill * (i == selected) as u8 as f32,
-                ),
-            );
-            p.ring(
-                rect,
-                radius,
-                th.focus.pointer_ring_width,
-                s.paper(th.focus.pointer_ring_alpha * f),
-            );
+            p.fill(rect, radius, s.paper(th.pointer_fill(0.0) * f));
+            if i == selected {
+                let look = th.selected_look(th.tab.selected_fill);
+                selected_fill(p, s, rect, radius, look, 1.0);
+            }
+            focus_ring(p, s, rect, radius, f);
             p.text(
                 rect.x + pad,
                 ty,
@@ -224,7 +243,8 @@ pub fn tab_bar(
         if a > 0.02 {
             let sel = i == selected;
             if sel {
-                p.fill(rect, radius, s.paper(th.tab.selected_fill * a));
+                let look = th.selected_look(th.tab.selected_fill);
+                selected_fill(p, s, rect, radius, look, a);
             }
             let c = s.paper(
                 (if sel {
@@ -400,12 +420,7 @@ pub fn accent_button(
     }
     p.fill(rect, radius, th.accent);
     if f > 0.02 {
-        p.ring(
-            rect.inflate(th.focus.high_contrast_ring_grow),
-            radius + th.focus.high_contrast_ring_grow,
-            th.focus.high_contrast_ring_width,
-            th.on_accent.alpha(f),
-        );
+        focus_ring(p, s, rect, radius, f);
     }
     let size = th.type_scale.button;
     p.text(

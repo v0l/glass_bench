@@ -18,6 +18,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 
 | module | crate | what it is | shown in | tests |
 |---|---|---|---|---|
+| `control` | core | what a screen test says about one control: label, sibling group, rect and `ControlState` (focused, hovered, pressed, active); `Ui::controls()` in widgets lists them for a built tree | gallery.rs widgets_scene | self |
 | `dialog` | core | confirm and choice dialog model with safe default focus | gallery.rs dialog_scene | self |
 | `focus` | core | directional focus grid with column memory, key repeat | gallery.rs scroll_scene | self |
 | `geom` | core | Rect and Color | gallery.rs gallery | self |
@@ -88,3 +89,5 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 ## Checking a screen
 
 Build the painter, then `audit(&mut renderer, &painter, &Screen::new(&painter, scale)).assert_clean()`. A text belongs to the smallest panel containing its anchor; over another panel it is an Overlap. Gradients count as their mean colour and blur as its tint. An `allow` needs a reason and is printed.
+
+Give `Screen::controls` the list of `Control`s (widgets: `ui.controls()`) and the audit also judges states: a lit control needs 3:1 against the fill under it (HiddenState) and against its unlit siblings (SameLook). `audit_states` runs only those and the label contrast; `audit_change` compares one control before and after it is lit.

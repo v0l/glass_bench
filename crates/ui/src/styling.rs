@@ -148,8 +148,8 @@ pub const COMPONENTS: &[Component] = &[
             (Gap, "badge.gap"),
             (Radius, "badge.radius"),
             (Paint, "badge.fill_alpha"),
-            (Focus, "badge.halo"),
-            (Focus, "badge.halo_alpha"),
+            (Paint, "badge.halo"),
+            (Paint, "badge.halo_alpha"),
         ],
     ),
     c(
@@ -244,6 +244,24 @@ pub const COMPONENTS: &[Component] = &[
         &[
             (Focus, "focus.glow_alpha"),
             (Shadow, "focus.button_glow_blur"),
+        ],
+    ),
+    c(
+        "components",
+        "focus_ring",
+        &[
+            (Focus, "focus.pointer_ring_alpha"),
+            (Border, "focus.pointer_ring_width"),
+            (Gap, "focus.pointer_ring_grow"),
+        ],
+    ),
+    c(
+        "components",
+        "selected_fill",
+        &[
+            (Pressed, "focus.selected_ring_alpha"),
+            (Border, "focus.selected_ring_width"),
+            (Paint, "focus.high_contrast_selected_fill"),
         ],
     ),
     c("components", "blur_ramp", &[]),

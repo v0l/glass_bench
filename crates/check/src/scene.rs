@@ -1,5 +1,6 @@
 use std::fmt::Write;
 
+use glass_bench_core::control::{Control, ControlState};
 use glass_bench_core::scale::MIN_TOUCH_DP;
 use glass_bench_core::{Color, Rect, Scale};
 use glass_bench_paint::{
@@ -8,6 +9,7 @@ use glass_bench_paint::{
 
 use crate::contrast::{ContrastKind, Fill, contrast, effective_background_over};
 use crate::geom::{Labelled, Overshoot, outside, overlap_area, overlaps, target_dp};
+use crate::states::{change_findings, state_findings};
 use crate::wrap::{split_line, wrap_report};
 
 pub const SUBPIXEL_TOLERANCE_PX: f32 = 0.5;
@@ -21,6 +23,7 @@ pub struct Screen {
     pub tolerance: f32,
     pub base: Color,
     pub targets: Vec<Labelled<Rect>>,
+    pub controls: Vec<Control>,
 }
 
 impl Screen {
@@ -34,6 +37,7 @@ impl Screen {
             tolerance: SUBPIXEL_TOLERANCE_PX,
             base: Color::BLACK,
             targets: Vec::new(),
+            controls: Vec::new(),
         }
     }
 
@@ -62,7 +66,12 @@ impl Screen {
         self
     }
 
-    fn bounds(&self) -> Rect {
+    pub fn controls(mut self, list: impl IntoIterator<Item = Control>) -> Screen {
+        self.controls.extend(list);
+        self
+    }
+
+    pub(crate) fn bounds(&self) -> Rect {
         Rect::new(0.0, 0.0, self.width, self.height)
     }
 }
@@ -75,6 +84,8 @@ pub enum FindingKind {
     Truncated,
     MidWordWrap,
     TinyTarget,
+    HiddenState,
+    SameLook,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -109,6 +120,24 @@ pub enum Finding {
         dp: f32,
         needed: f32,
     },
+    HiddenState {
+        control: Labelled<Rect>,
+        state: ControlState,
+        ratio: f32,
+        needed: f32,
+        fg: Color,
+        bg: Color,
+    },
+    SameLook {
+        control: Labelled<Rect>,
+        state: ControlState,
+        other: Labelled<Rect>,
+        other_state: ControlState,
+        ratio: f32,
+        needed: f32,
+        fg: Color,
+        bg: Color,
+    },
 }
 
 fn at(r: &Rect) -> String {
@@ -124,6 +153,8 @@ impl Finding {
             Finding::Truncated { .. } => FindingKind::Truncated,
             Finding::MidWordWrap { .. } => FindingKind::MidWordWrap,
             Finding::TinyTarget { .. } => FindingKind::TinyTarget,
+            Finding::HiddenState { .. } => FindingKind::HiddenState,
+            Finding::SameLook { .. } => FindingKind::SameLook,
         }
     }
 
@@ -135,6 +166,8 @@ impl Finding {
             | Finding::Truncated { text, .. }
             | Finding::MidWordWrap { text, .. } => vec![&text.label],
             Finding::TinyTarget { rect, .. } => vec![&rect.label],
+            Finding::HiddenState { control, .. } => vec![&control.label],
+            Finding::SameLook { control, other, .. } => vec![&control.label, &other.label],
         }
     }
 
@@ -195,6 +228,42 @@ impl Finding {
                 at(&rect.value),
                 dp,
                 needed
+            ),
+            Finding::HiddenState {
+                control,
+                state,
+                ratio,
+                needed,
+                fg,
+                bg,
+            } => format!(
+                "hidden state: {:?} [{}] {state} is {:.2}:1 against the fill under it, needs {:.1}:1 (control {:?}, under it {:?}). Fix: take the state fill or ring from the theme for the ground it sits on",
+                control.label,
+                at(&control.value),
+                ratio,
+                needed,
+                fg.to_rgba8(),
+                bg.to_rgba8()
+            ),
+            Finding::SameLook {
+                control,
+                state,
+                other,
+                other_state,
+                ratio,
+                needed,
+                fg,
+                bg,
+            } => format!(
+                "same look: {:?} [{}] {state} is {:.2}:1 apart from {:?} [{}] {other_state}, needs {:.1}:1 (this {:?}, other {:?}). Fix: give the state its own fill or a ring in the theme",
+                control.label,
+                at(&control.value),
+                ratio,
+                other.label,
+                at(&other.value),
+                needed,
+                fg.to_rgba8(),
+                bg.to_rgba8()
             ),
         }
     }
@@ -284,15 +353,15 @@ struct Panel {
     rect: Rect,
 }
 
-fn instance_rect(q: &Instance) -> Rect {
+pub(crate) fn instance_rect(q: &Instance) -> Rect {
     Rect::new(q.rect[0], q.rect[1], q.rect[2], q.rect[3])
 }
 
-fn quad_clip(q: &Instance) -> Rect {
+pub(crate) fn quad_clip(q: &Instance) -> Rect {
     Rect::new(q.clip[0], q.clip[1], q.clip[2], q.clip[3])
 }
 
-fn color_of(c: [f32; 4]) -> Color {
+pub(crate) fn color_of(c: [f32; 4]) -> Color {
     Color::new(c[0], c[1], c[2], c[3])
 }
 
@@ -322,6 +391,62 @@ fn text_label(t: &TextItem) -> String {
     t.text.clone()
 }
 
+pub fn audit_states(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
+    let mut findings: Vec<Finding> = visible_texts(m, p)
+        .iter()
+        .filter_map(|t| low_contrast(p, screen, t))
+        .collect();
+    findings.extend(state_findings(p, screen));
+    Report {
+        findings,
+        allows: Vec::new(),
+    }
+}
+
+type Shown<'a> = (usize, &'a TextItem, Labelled<Rect>, Rect);
+
+fn visible_texts<'a>(m: &mut dyn TextMeasurer, p: &'a Painter) -> Vec<Shown<'a>> {
+    let mut texts = Vec::new();
+    for (index, item) in p.items.iter().enumerate() {
+        let Item::Text(t) = item else { continue };
+        if !t.visible() {
+            continue;
+        }
+        let metrics = m.measure_text(&t.text, &t.style);
+        let full = t.measured_rect(&metrics);
+        texts.push((
+            index,
+            t,
+            Labelled::new(text_label(t), full),
+            visible_part(t, full),
+        ));
+    }
+    texts
+}
+
+fn low_contrast(p: &Painter, screen: &Screen, (index, t, a, _): &Shown) -> Option<Finding> {
+    let on_screen = a.value.intersect(&screen.bounds())?;
+    let under = fills_under(p, *index, on_screen.center());
+    let bg = effective_background_over(screen.base, &under);
+    let ratio = contrast(t.style.color, bg);
+    let size_dp = t.style.size * t.scale / screen.dp_scale;
+    let needed = ContrastKind::for_text(size_dp, t.style.weight).needed();
+    (ratio < needed).then(|| Finding::LowContrast {
+        text: a.clone(),
+        ratio,
+        needed,
+        fg: t.style.color,
+        bg,
+    })
+}
+
+pub fn audit_change(rest: (&Painter, &Screen), lit: (&Painter, &Screen)) -> Report {
+    Report {
+        findings: change_findings(rest, lit),
+        allows: Vec::new(),
+    }
+}
+
 pub struct Scene;
 
 impl Scene {
@@ -342,21 +467,7 @@ pub fn audit(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
             }
         })
         .collect();
-    let mut texts: Vec<(usize, &TextItem, Labelled<Rect>, Rect)> = Vec::new();
-    for (index, item) in p.items.iter().enumerate() {
-        let Item::Text(t) = item else { continue };
-        if !t.visible() {
-            continue;
-        }
-        let metrics = m.measure_text(&t.text, &t.style);
-        let full = t.measured_rect(&metrics);
-        texts.push((
-            index,
-            t,
-            Labelled::new(text_label(t), full),
-            visible_part(t, full),
-        ));
-    }
+    let texts = visible_texts(m, p);
 
     for (i, (_, _, a, a_seen)) in texts.iter().enumerate() {
         for (_, _, b, b_seen) in &texts[i + 1..] {
@@ -404,25 +515,12 @@ pub fn audit(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
         }
     }
 
-    for (index, t, a, _) in &texts {
-        let Some(on_screen) = a.value.intersect(&screen.bounds()) else {
+    for shown in &texts {
+        let (_, t, a, _) = shown;
+        if a.value.intersect(&screen.bounds()).is_none() {
             continue;
-        };
-        let center = on_screen.center();
-        let under = fills_under(p, *index, center);
-        let bg = effective_background_over(screen.base, &under);
-        let ratio = contrast(t.style.color, bg);
-        let size_dp = t.style.size * t.scale / screen.dp_scale;
-        let needed = ContrastKind::for_text(size_dp, t.style.weight).needed();
-        if ratio < needed {
-            findings.push(Finding::LowContrast {
-                text: a.clone(),
-                ratio,
-                needed,
-                fg: t.style.color,
-                bg,
-            });
         }
+        findings.extend(low_contrast(p, screen, shown));
         let metrics = m.measure_text(&t.text, &t.style);
         if metrics.truncated {
             let shown = match t.style.max_width {
@@ -455,6 +553,8 @@ pub fn audit(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
             });
         }
     }
+
+    findings.extend(state_findings(p, screen));
 
     Report {
         findings,

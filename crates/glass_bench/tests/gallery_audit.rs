@@ -21,12 +21,7 @@ const SIZES: [(f32, f32); 9] = [
     (390.0, 844.0),
 ];
 
-const KNOWN: [(&str, FindingKind, &str, &str); 1] = [(
-    "frames",
-    FindingKind::LowContrast,
-    "C",
-    "decorative initial",
-)];
+const KNOWN: [(&str, FindingKind, &str, &str); 0] = [];
 
 fn audit(r: &mut Renderer, p: &Painter, w: f32, h: f32, scene: &str) -> Report {
     let scale = Scale::fit(w, h, 1080.0, 1500.0);
