@@ -1,3 +1,4 @@
+use crate::geom::SafeArea;
 use crate::input::Point;
 use crate::prelude::*;
 use crate::scale::{EDGE_SWIPE_DP, EDGE_SWIPE_TRAVEL_DP, Scale};
@@ -53,6 +54,30 @@ impl Gesture {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EdgeSwipe {
+    Pending,
+    Back,
+    Dropped,
+}
+
+impl EdgeSwipe {
+    pub fn starts(scale: &Scale, safe: SafeArea, x: f32) -> bool {
+        x <= scale.px(safe.left + EDGE_SWIPE_DP)
+    }
+
+    pub fn follow(scale: &Scale, start: Point, at: Point) -> EdgeSwipe {
+        let (dx, dy) = (at.x - start.x, at.y - start.y);
+        if dy.abs() >= scale.touch_slop() && dy.abs() > dx.abs() {
+            EdgeSwipe::Dropped
+        } else if dx >= scale.px(EDGE_SWIPE_TRAVEL_DP) && dx.abs() > dy.abs() * 1.5 {
+            EdgeSwipe::Back
+        } else {
+            EdgeSwipe::Pending
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Down {
     kind: Pointer,
@@ -69,6 +94,7 @@ struct Down {
 pub struct Gestures {
     scale: Scale,
     width: f32,
+    safe: SafeArea,
     now: f32,
     pos: Option<Point>,
     down: Option<Down>,
@@ -83,6 +109,7 @@ impl Gestures {
         Self {
             scale,
             width,
+            safe: SafeArea::default(),
             now: 0.0,
             pos: None,
             down: None,
@@ -92,6 +119,10 @@ impl Gestures {
     pub fn set_scale(&mut self, scale: Scale, width: f32) {
         self.scale = scale;
         self.width = width;
+    }
+
+    pub fn set_safe_area(&mut self, safe: SafeArea) {
+        self.safe = safe;
     }
 
     pub fn is_pressed(&self) -> bool {
@@ -158,7 +189,6 @@ impl Gestures {
             return Vec::new();
         }
         self.pos = Some(p);
-        let edge = self.scale.px(EDGE_SWIPE_DP);
         self.down = Some(Down {
             kind,
             start: p,
@@ -166,7 +196,7 @@ impl Gestures {
             began: self.now,
             dragging: false,
             long_fired: false,
-            from_edge: kind == Pointer::Touch && p.x <= edge,
+            from_edge: kind == Pointer::Touch && EdgeSwipe::starts(&self.scale, self.safe, p.x),
             swiped: false,
         });
         vec![Gesture::Press(p)]
@@ -183,13 +213,22 @@ impl Gestures {
         self.pos = Some(p);
         let mut out = Vec::new();
         if d.from_edge && !d.swiped {
-            let travel = self.scale.px(EDGE_SWIPE_TRAVEL_DP);
-            let (dx, dy) = (p.x - d.start.x, p.y - d.start.y);
-            if dx >= travel && dx.abs() > dy.abs() * 1.5 {
-                d.swiped = true;
-                d.dragging = true;
-                self.down = Some(d);
-                return vec![Gesture::EdgeSwipeBack];
+            match EdgeSwipe::follow(&self.scale, d.start, p) {
+                EdgeSwipe::Back => {
+                    if d.dragging {
+                        out.push(Gesture::DragEnd {
+                            at: d.last,
+                            cancelled: true,
+                        });
+                    }
+                    d.swiped = true;
+                    d.dragging = true;
+                    self.down = Some(d);
+                    out.push(Gesture::EdgeSwipeBack);
+                    return out;
+                }
+                EdgeSwipe::Dropped => d.from_edge = false,
+                EdgeSwipe::Pending => {}
             }
         }
         if d.swiped {
@@ -197,6 +236,7 @@ impl Gestures {
         }
         if !d.dragging {
             if dist(p, d.start) < self.slop(d.kind) {
+                self.down = Some(d);
                 return out;
             }
             d.dragging = true;
@@ -436,6 +476,44 @@ mod tests {
             1
         );
         assert!(!out.iter().any(|e| e.activates()));
+    }
+
+    #[test]
+    fn a_vertical_drag_from_the_edge_never_turns_into_back() {
+        let mut g = g();
+        let out = feed(
+            &mut g,
+            &[
+                PointerEvent::Down(pt(2.0, 500.0), Pointer::Touch),
+                PointerEvent::Move(pt(4.0, 440.0)),
+                PointerEvent::Move(pt(600.0, 430.0)),
+            ],
+        );
+        assert!(!out.contains(&Gesture::EdgeSwipeBack));
+        assert!(out.iter().any(|e| matches!(e, Gesture::Drag { .. })));
+    }
+
+    #[test]
+    fn a_swipe_that_began_as_a_drag_cancels_it_before_going_back() {
+        let mut g = g();
+        let out = feed(
+            &mut g,
+            &[
+                PointerEvent::Down(pt(2.0, 500.0), Pointer::Touch),
+                PointerEvent::Move(pt(30.0, 500.0)),
+                PointerEvent::Move(pt(300.0, 500.0)),
+            ],
+        );
+        assert!(matches!(
+            out[out.len() - 2..],
+            [
+                Gesture::DragEnd {
+                    cancelled: true,
+                    ..
+                },
+                Gesture::EdgeSwipeBack
+            ]
+        ));
     }
 
     #[test]

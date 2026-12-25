@@ -75,6 +75,77 @@ impl Rect {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct SafeArea {
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+}
+
+impl SafeArea {
+    pub fn inside(&self, window: Rect) -> Rect {
+        let left = self.left.clamp(0.0, window.w.max(0.0));
+        let top = self.top.clamp(0.0, window.h.max(0.0));
+        Rect::new(
+            window.x + left,
+            window.y + top,
+            (window.w - left - self.right.max(0.0)).max(0.0),
+            (window.h - top - self.bottom.max(0.0)).max(0.0),
+        )
+    }
+}
+
+impl From<[f32; 4]> for SafeArea {
+    fn from([left, top, right, bottom]: [f32; 4]) -> Self {
+        let edge = |v: f32| if v.is_finite() { v.max(0.0) } else { 0.0 };
+        SafeArea {
+            left: edge(left),
+            top: edge(top),
+            right: edge(right),
+            bottom: edge(bottom),
+        }
+    }
+}
+
+#[cfg(test)]
+mod safe_area_tests {
+    use super::*;
+
+    #[test]
+    fn the_safe_rect_is_the_window_less_each_inset() {
+        let portrait = Rect::new(0.0, 0.0, 390.0, 844.0);
+        let landscape = Rect::new(0.0, 0.0, 844.0, 390.0);
+        let cases = [
+            (portrait, [0.0; 4], portrait),
+            (
+                portrait,
+                [0.0, 47.0, 0.0, 34.0],
+                Rect::new(0.0, 47.0, 390.0, 763.0),
+            ),
+            (
+                landscape,
+                [48.0, 24.0, 0.0, 21.0],
+                Rect::new(48.0, 24.0, 796.0, 345.0),
+            ),
+            (
+                portrait,
+                [0.0, 47.0, 0.0, 336.0],
+                Rect::new(0.0, 47.0, 390.0, 461.0),
+            ),
+            (portrait, [-4.0, f32::NAN, 0.0, 0.0], portrait),
+            (
+                portrait,
+                [500.0, 0.0, 0.0, 900.0],
+                Rect::new(390.0, 0.0, 0.0, 0.0),
+            ),
+        ];
+        for (window, insets, want) in cases {
+            assert_eq!(SafeArea::from(insets).inside(window), want, "{insets:?}");
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Color {
     pub r: f32,
     pub g: f32,

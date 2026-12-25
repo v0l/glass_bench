@@ -31,7 +31,7 @@ pub mod text_touch;
 pub mod transfer;
 
 pub use control::{Control, ControlState};
-pub use geom::{Color, Rect};
+pub use geom::{Color, Rect, SafeArea};
 pub use scale::{Scale, SizeClass};
 pub use transfer::Transfer;
 

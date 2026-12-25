@@ -1,5 +1,8 @@
 use crate::focus::{Jump, Key};
+use crate::geom::SafeArea;
+use crate::gestures::EdgeSwipe;
 use crate::prelude::*;
+use crate::scale::Scale;
 use crate::text_field::Edit;
 
 pub const HIDE_AFTER: f32 = 3.0;
@@ -286,6 +289,8 @@ pub struct Input {
     finger: Option<Finger>,
     two: Option<TwoTap>,
     width: f32,
+    scale: Scale,
+    safe: SafeArea,
     inertia: Option<Inertia>,
 }
 
@@ -320,8 +325,6 @@ const CLICK_SLOP: f32 = 6.0;
 const DOUBLE_SECS: f32 = 0.4;
 const DOUBLE_DIST: f32 = 12.0;
 const TOUCH_SLOP: f32 = 12.0;
-const EDGE_FRACTION: f32 = 0.04;
-const SWIPE_FRACTION: f32 = 0.12;
 const TWO_TAP_SECS: f32 = 0.5;
 const LONG_PRESS: f32 = 0.6;
 const FLING_MIN: f32 = 120.0;
@@ -354,12 +357,26 @@ impl Input {
             finger: None,
             two: None,
             width: 0.0,
+            scale: Scale {
+                factor: 1.0,
+                width_dp: 0.0,
+                height_dp: 0.0,
+            },
+            safe: SafeArea::default(),
             inertia: None,
         }
     }
 
     pub fn set_width(&mut self, width: f32) {
         self.width = width;
+    }
+
+    pub fn set_scale(&mut self, scale: Scale) {
+        self.scale = scale;
+    }
+
+    pub fn set_safe_area(&mut self, safe: SafeArea) {
+        self.safe = safe;
     }
 
     pub fn set_seek_bar(&mut self, bar: Option<SeekBar>) {
@@ -423,7 +440,7 @@ impl Input {
             let k = (-dt * COAST_DECAY).exp();
             c.vx *= k;
             c.vy *= k;
-            if (c.vx * c.vx + c.vy * c.vy).sqrt() < COAST_STOP {
+            if (c.vx * c.vx + c.vy * c.vy).sqrt() < self.scale.px(COAST_STOP) {
                 self.inertia = None;
             } else {
                 out.push(Command::Scroll {
@@ -840,7 +857,7 @@ impl Input {
                     dragging: false,
                     horizontal: false,
                     long_fired: false,
-                    from_edge: self.width > 0.0 && at.x <= self.width * EDGE_FRACTION,
+                    from_edge: self.width > 0.0 && EdgeSwipe::starts(&self.scale, self.safe, at.x),
                     swiped: false,
                     samples: vec![(self.now, at)],
                 });
@@ -855,15 +872,18 @@ impl Input {
                     return Vec::new();
                 }
                 if f.from_edge {
-                    let (dx, dy) = (at.x - f.start.x, at.y - f.start.y);
-                    if dx >= self.width * SWIPE_FRACTION && dx.abs() > dy.abs() * 2.0 {
-                        f.swiped = true;
-                        f.dragging = true;
-                        return vec![Command::Back];
+                    match EdgeSwipe::follow(&self.scale, f.start, at) {
+                        EdgeSwipe::Back => {
+                            f.swiped = true;
+                            f.dragging = true;
+                            return vec![Command::Back];
+                        }
+                        EdgeSwipe::Dropped => f.from_edge = false,
+                        EdgeSwipe::Pending => {}
                     }
                 }
                 if !f.dragging {
-                    if dist(at, f.start) < TOUCH_SLOP {
+                    if dist(at, f.start) < self.scale.px(TOUCH_SLOP) {
                         return Vec::new();
                     }
                     f.dragging = true;
@@ -908,7 +928,7 @@ impl Input {
                             } else {
                                 vx = 0.0;
                             }
-                            if (vx * vx + vy * vy).sqrt() >= FLING_MIN {
+                            if (vx * vx + vy * vy).sqrt() >= self.scale.px(FLING_MIN) {
                                 self.inertia = Some(Inertia { at, vx, vy });
                             }
                         }

@@ -100,6 +100,27 @@ impl Scale {
         }
     }
 
+    pub fn fit_touch(
+        window_w: f32,
+        window_h: f32,
+        design_h: f32,
+        min_w: f32,
+        density: f32,
+    ) -> Scale {
+        let fit = Scale::fit(window_w, window_h, design_h, min_w);
+        let density = if density.is_finite() && density > 0.0 {
+            density
+        } else {
+            1.0
+        };
+        let factor = fit.factor.max(density);
+        Scale {
+            factor,
+            width_dp: fit.width_dp * fit.factor / factor,
+            height_dp: fit.height_dp * fit.factor / factor,
+        }
+    }
+
     pub fn px(&self, dp: f32) -> f32 {
         dp * self.factor
     }
@@ -174,6 +195,30 @@ mod tests {
         assert!((hd.min_touch() - MIN_TOUCH_DP * hd.factor).abs() < 1e-5);
         let k = Scale::fit(3840.0, 2160.0, DESIGN_H, MIN_W);
         assert!(k.touch_slop() > hd.touch_slop());
+    }
+
+    #[test]
+    fn a_touch_screen_never_shrinks_a_target_below_its_density() {
+        for (w, h, density, class) in [
+            (390.0, 844.0, 1.0, SizeClass::Compact),
+            (1008.0, 2244.0, 2.625, SizeClass::Compact),
+            (1280.0, 800.0, 1.0, SizeClass::Wide),
+        ] {
+            let s = Scale::fit_touch(w, h, DESIGN_H, MIN_W, density);
+            assert_eq!(s.factor, density, "{w}x{h}");
+            assert!(s.min_touch() >= MIN_TOUCH_DP * density);
+            assert!((s.px(s.width_dp) - w).abs() < 1e-3);
+            assert!((s.px(s.height_dp) - h).abs() < 1e-3);
+            assert_eq!(s.size_class(), class, "{w}x{h}");
+        }
+    }
+
+    #[test]
+    fn a_large_screen_keeps_its_fitted_scale() {
+        for density in [1.0, 0.0, f32::NAN] {
+            let s = Scale::fit_touch(3840.0, 2160.0, DESIGN_H, MIN_W, density);
+            assert_eq!(s, Scale::fit(3840.0, 2160.0, DESIGN_H, MIN_W));
+        }
     }
 
     #[test]

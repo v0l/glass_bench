@@ -1,3 +1,4 @@
+use glass_bench_core::{Rect, SafeArea};
 use glass_bench_ui::look::Look;
 use glass_bench_ui::{Icon, Theme};
 use glass_bench_widgets::{DrawOp, Harness, Id, Ui};
@@ -42,6 +43,57 @@ fn built(w: f32, h: f32, marks: &[Icon]) -> Ui {
     });
     hn.ui.paint_ops();
     hn.ui
+}
+
+#[test]
+fn a_phone_tab_bar_and_filter_tabs_are_touch_sized_inside_the_safe_area() {
+    for (w, h, safe) in [
+        (390.0, 844.0, [0.0, 47.0, 0.0, 34.0]),
+        (412.0, 900.0, [0.0, 24.0, 0.0, 48.0]),
+        (844.0, 390.0, [48.0, 0.0, 0.0, 21.0]),
+        (390.0, 844.0, [0.0, 47.0, 0.0, 336.0]),
+    ] {
+        let mut hn = Harness::new(Look::from_theme(theme()), w, h);
+        hn.ui.safe = safe;
+        hn.settle(&mut |t, _, _| {
+            t.col().align_self(
+                glass_bench_widgets::Align::Stretch,
+                glass_bench_widgets::Align::Stretch,
+            );
+            t.segmented(Id::new("filter"), "All\nMovies\nShows\nLive", 0);
+            t.spacer();
+            t.floating_bar();
+            t.segmented(Id::new("nav"), "One\nTwo\nThree\nFour\nFive", 0)
+                .expand()
+                .marks(&[Icon::Play, Icon::Pause, Icon::Play, Icon::Pause, Icon::Play]);
+            t.end();
+            t.end();
+        });
+        hn.ui.paint_ops();
+        let inside = SafeArea::from(safe).inside(Rect::new(0.0, 0.0, w, h));
+        let controls = hn.ui.controls();
+        let cells: Vec<_> = controls
+            .iter()
+            .filter(|c| c.label.starts_with("Segment "))
+            .collect();
+        assert_eq!(cells.len(), 9, "{w}x{h}");
+        for id in ["filter", "nav"] {
+            let bar = hn.ui.responses.get(Id::new(id)).rect;
+            assert!(bar.h >= 44.0, "{w}x{h} {id}: {bar:?}");
+        }
+        for c in cells {
+            let r = c.rect;
+            assert!(r.w >= 44.0, "{w}x{h} {}: {r:?}", c.label);
+            assert!(
+                r.x >= inside.x
+                    && r.y >= inside.y
+                    && r.right() <= inside.right()
+                    && r.bottom() <= inside.bottom(),
+                "{w}x{h} {}: {r:?} outside {inside:?}",
+                c.label
+            );
+        }
+    }
 }
 
 #[test]

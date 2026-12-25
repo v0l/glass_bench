@@ -98,6 +98,70 @@ fn a_drag_over_the_view_scrolls_it_and_a_hover_does_not() {
     assert_eq!(taps, 0);
 }
 
+fn settle(c: &mut ScrollController) -> f32 {
+    for _ in 0..600 {
+        c.step(1.0 / 60.0);
+        assert!(c.scroller().offset() <= c.scroller().max());
+    }
+    assert!(!c.is_moving());
+    c.scroller().offset()
+}
+
+fn swipe(axis: Axis, speed: f32, cancel: bool) -> (f32, f32) {
+    let mut g = Gestures::new(Scale::fit(390.0, 844.0, 844.0, 390.0), 390.0);
+    let mut c = ctl(axis);
+    let area = Rect::new(0.0, 0.0, 390.0, 844.0);
+    let at = |d: f32| match axis {
+        Axis::Vertical => pt(200.0, 700.0 - d),
+        Axis::Horizontal => pt(360.0 - d, 400.0),
+    };
+    let mut events = vec![PointerEvent::Down(at(0.0), Pointer::Touch)];
+    let mut travelled = 0.0;
+    for _ in 0..5 {
+        travelled += speed / 60.0;
+        events.push(PointerEvent::Move(at(travelled)));
+    }
+    events.push(if cancel {
+        PointerEvent::Cancel
+    } else {
+        PointerEvent::Up(at(travelled))
+    });
+    for e in events {
+        c.step(1.0 / 60.0);
+        for ev in g.handle(e) {
+            c.gesture(&ev, area);
+        }
+    }
+    let released = c.scroller().offset();
+    (released, settle(&mut c))
+}
+
+#[test]
+fn a_faster_swipe_coasts_further_on_both_axes_and_stops_at_the_end() {
+    for axis in [Axis::Vertical, Axis::Horizontal] {
+        let coast = |speed| {
+            let (released, rest) = swipe(axis, speed, false);
+            rest - released
+        };
+        assert_eq!(coast(120.0), 0.0);
+        assert!(coast(900.0) > 0.0);
+        assert!(coast(2400.0) > coast(900.0));
+    }
+    let mut c = ctl(Axis::Horizontal);
+    assert!(c.fling(1.0e6));
+    assert_eq!(settle(&mut c), 3600.0);
+    assert!(!c.fling(1000.0));
+    assert!(c.fling(-1.0e6));
+    assert_eq!(settle(&mut c), 0.0);
+    assert!(!c.fling(f32::NAN));
+}
+
+#[test]
+fn a_cancelled_drag_does_not_coast() {
+    let (released, rest) = swipe(Axis::Vertical, 2400.0, true);
+    assert_eq!(released, rest);
+}
+
 #[test]
 fn the_wheel_only_scrolls_over_the_view() {
     let mut c = ctl(Axis::Vertical);

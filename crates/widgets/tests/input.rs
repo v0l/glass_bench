@@ -1,4 +1,4 @@
-use glass_bench_core::input::KeyName;
+use glass_bench_core::input::{Event, KeyName, TouchPhase};
 use glass_bench_core::text_focus::{KeyboardHint, KeyboardRequest};
 use glass_bench_widgets::{Align, Harness, Id, Look, Responses, Space, Tree, tree::DISABLED};
 
@@ -280,6 +280,29 @@ fn the_focused_field_stays_above_a_keyboard_that_shrinks_the_view() {
         r.h > 0.0 && r.y >= 0.0 && r.y + r.h <= 400.0,
         "field at {r:?}"
     );
+}
+
+#[test]
+fn a_swipe_in_from_the_left_edge_pops_the_nav_stack() {
+    use glass_bench_core::input::Point;
+    let mut h = Harness::new(Look::cinema(), 390.0, 844.0);
+    h.ui.scale.factor = 3.0;
+    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| screen(t, false);
+    h.nav.push(1);
+    h.settle(&mut build);
+    for (phase, x) in [
+        (TouchPhase::Started, 30.0),
+        (TouchPhase::Moved, 330.0),
+        (TouchPhase::Ended, 330.0),
+    ] {
+        h.queue.push(Event::Touch {
+            id: 1,
+            phase,
+            at: Point { x, y: 1200.0 },
+        });
+    }
+    h.settle(&mut build);
+    assert_eq!(*h.nav.current(), 0);
 }
 
 #[test]

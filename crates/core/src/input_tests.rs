@@ -1,6 +1,8 @@
 use crate::focus::{Jump, Key};
+use crate::geom::SafeArea;
 use crate::input::*;
 use crate::prelude::*;
+use crate::scale::Scale;
 use crate::text_field::Edit;
 
 fn p(x: f32, y: f32) -> Point {
@@ -877,6 +879,70 @@ fn a_swipe_that_starts_off_the_edge_or_goes_down_scrolls_instead() {
     touch(&mut i, TouchPhase::Started, p(10.0, 300.0));
     let out = touch(&mut i, TouchPhase::Moved, p(30.0, 600.0));
     assert!(!out.contains(&Command::Back));
+}
+
+#[test]
+fn a_vertical_drag_from_the_edge_never_turns_into_back() {
+    let mut i = wide();
+    touch(&mut i, TouchPhase::Started, p(10.0, 300.0));
+    touch(&mut i, TouchPhase::Moved, p(12.0, 240.0));
+    let out = touch(&mut i, TouchPhase::Moved, p(400.0, 230.0));
+    assert!(!out.contains(&Command::Back), "{out:?}");
+}
+
+#[test]
+fn the_edge_band_and_travel_are_dp_not_a_share_of_the_width() {
+    for factor in [1.0_f32, 2.625, 3.0] {
+        let scale = Scale {
+            factor,
+            width_dp: 390.0,
+            height_dp: 844.0,
+        };
+        let swipe = |start_dp: f32, travel_dp: f32| {
+            let mut i = wide();
+            i.set_scale(scale);
+            touch(&mut i, TouchPhase::Started, p(start_dp * factor, 300.0));
+            touch(
+                &mut i,
+                TouchPhase::Moved,
+                p((start_dp + travel_dp) * factor, 300.0),
+            )
+        };
+        assert_eq!(swipe(20.0, 80.0), vec![Command::Back], "{factor}");
+        assert!(!swipe(30.0, 80.0).contains(&Command::Back), "{factor}");
+        assert!(!swipe(20.0, 60.0).contains(&Command::Back), "{factor}");
+    }
+}
+
+#[test]
+fn a_left_inset_moves_the_edge_band_past_a_cutout() {
+    let back = |inset: f32| {
+        let mut i = wide();
+        i.set_safe_area(SafeArea::from([inset, 0.0, 0.0, 0.0]));
+        touch(&mut i, TouchPhase::Started, p(60.0, 300.0));
+        touch(&mut i, TouchPhase::Moved, p(200.0, 300.0)).contains(&Command::Back)
+    };
+    assert!(!back(0.0));
+    assert!(back(48.0));
+}
+
+#[test]
+fn finger_jitter_on_a_dense_screen_is_still_a_click() {
+    let mut i = wide();
+    i.set_scale(Scale {
+        factor: 3.0,
+        width_dp: 390.0,
+        height_dp: 844.0,
+    });
+    touch(&mut i, TouchPhase::Started, p(500.0, 300.0));
+    assert!(touch(&mut i, TouchPhase::Moved, p(500.0, 330.0)).is_empty());
+    assert_eq!(
+        touch(&mut i, TouchPhase::Ended, p(500.0, 330.0)),
+        vec![Command::Click {
+            at: p(500.0, 330.0),
+            clicks: 1
+        }]
+    );
 }
 
 #[test]

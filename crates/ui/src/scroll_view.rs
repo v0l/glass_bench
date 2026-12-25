@@ -101,6 +101,11 @@ impl ScrollController {
         self.focus_item(top, row_h, via)
     }
 
+    pub fn fling(&mut self, velocity: f32) -> bool {
+        self.idle = 0.0;
+        self.scroller.fling(velocity)
+    }
+
     pub fn key(&mut self, key: ScrollKey, line: f32) -> bool {
         self.idle = 0.0;
         self.scroller.scroll_key(key, line)
@@ -132,9 +137,13 @@ impl ScrollController {
                 self.scroller.drag_move(pick(dx, dy), self.now);
                 true
             }
-            Gesture::DragEnd { .. } if self.capturing => {
+            Gesture::DragEnd { cancelled, .. } if self.capturing => {
                 self.capturing = false;
-                self.scroller.drag_end(self.now);
+                if cancelled {
+                    self.scroller.drag_cancel();
+                } else {
+                    self.scroller.drag_end(self.now);
+                }
                 true
             }
             _ => false,

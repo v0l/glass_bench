@@ -10,7 +10,7 @@ use glass_bench_core::scroll::{
 };
 use glass_bench_core::text_field::{Edit, TextField, TextState};
 use glass_bench_core::text_focus::{KeyboardHint, TextFocus};
-use glass_bench_core::{Color, Control, Scale};
+use glass_bench_core::{Color, Control, SafeArea, Scale};
 use glass_bench_paint::{Painter, TextAlign, TextStyle};
 
 use crate::id::Id;
@@ -1066,6 +1066,8 @@ impl Ui {
         let ctx = Context {
             text_field: focused_field || self.text.typing(),
         };
+        self.input.set_width(self.scale.width_dp);
+        self.input.set_safe_area(SafeArea::from(self.safe));
         let mut out = self.input.tick(dt);
         for e in events {
             let mut e = e.clone();

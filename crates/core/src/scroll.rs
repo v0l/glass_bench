@@ -470,19 +470,30 @@ impl Scroller {
             self.over.set_target(0.0);
             return;
         }
-        if self.cfg.reduced || v.abs() < self.cfg.fling_min * self.viewport {
-            return;
+        self.fling(v);
+    }
+
+    pub fn drag_cancel(&mut self) {
+        self.samples.clear();
+        self.drag_end(0.0);
+    }
+
+    pub fn fling(&mut self, velocity: f32) -> bool {
+        let slow = velocity.abs() < self.cfg.fling_min * self.viewport;
+        if self.cfg.reduced || !velocity.is_finite() || slow {
+            return false;
         }
         let omega = self.cfg.fling.stiffness.sqrt();
-        let to = (self.offset + v / omega).clamp(0.0, self.max());
+        let to = (self.offset + velocity / omega).clamp(0.0, self.max());
         if to == self.offset {
-            return;
+            return false;
         }
         self.timed = None;
         let mut g = Spring::new(self.offset, self.cfg.fling);
-        g.velocity = v;
+        g.velocity = velocity;
         g.set_target(to);
         self.glide = Some(g);
+        true
     }
 
     fn release_velocity(&self, now: f32) -> f32 {
