@@ -111,6 +111,9 @@ impl TextMirror {
         if kind == 1 {
             return Some(Ime::Submit);
         }
+        if kind == 2 {
+            return Some(Ime::Back);
+        }
         let mut offset = || next().map(|n| usize::try_from(n).ok().map(|n| byte_offset(text, n)));
         let anchor = offset()??;
         let caret = offset()??;
@@ -206,5 +209,13 @@ mod tests {
         let mut m = TextMirror::default();
         let g = shown(&mut m, "q");
         assert_eq!(m.receive(&format!("{g} 1\n")), Some(Ime::Submit));
+    }
+
+    #[test]
+    fn back_from_the_soft_keyboard_is_a_back_press() {
+        let mut m = TextMirror::default();
+        let g = shown(&mut m, "q");
+        assert_eq!(m.receive(&format!("{g} 2\n")), Some(Ime::Back));
+        assert_eq!(m.receive("7 2\n"), None);
     }
 }

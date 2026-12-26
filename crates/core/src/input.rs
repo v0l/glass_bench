@@ -156,6 +156,7 @@ pub enum Ime {
     Commit(String),
     Replace(crate::text_field::TextState),
     Submit,
+    Back,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -730,6 +731,7 @@ impl Input {
             Ime::Commit(s) => vec![Command::Edit(Edit::Insert(s))],
             Ime::Replace(state) => vec![Command::Edit(Edit::Replace(state))],
             Ime::Submit => vec![Command::Submit],
+            Ime::Back => vec![Command::Key(Key::Back, true)],
         }
     }
 

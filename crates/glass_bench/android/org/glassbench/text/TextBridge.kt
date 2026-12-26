@@ -74,6 +74,14 @@ private class InputView(context: Context, private val updates: ConcurrentLinkedQ
 
     override fun onCheckIsTextEditor() = true
 
+    override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_UP) updates.add("$generation 2\n")
+            return true
+        }
+        return super.onKeyPreIme(keyCode, event)
+    }
+
     override fun onCreateInputConnection(attrs: EditorInfo): InputConnection {
         attrs.inputType = inputType
         attrs.imeOptions = imeOptions
