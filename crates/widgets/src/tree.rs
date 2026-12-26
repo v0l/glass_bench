@@ -29,6 +29,7 @@ pub enum Kind {
     Progress,
     Scroll,
     VList,
+    VGrid,
     Dialog,
     Custom,
     ScrollIndicator,
@@ -227,6 +228,7 @@ impl Node {
                 | Kind::Wrap
                 | Kind::Scroll
                 | Kind::VList
+                | Kind::VGrid
                 | Kind::Dialog
         )
     }
@@ -398,7 +400,8 @@ impl Tree {
             let p = &self.nodes[parent as usize];
             (p.id, p.kind, p.nchild, p.count)
         };
-        let id = if pkind == Kind::VList {
+        let windowed = matches!(pkind, Kind::VList | Kind::VGrid);
+        let id = if windowed {
             pid.index(pcount.wrapping_add(k))
         } else {
             pid.index(k)
@@ -406,7 +409,7 @@ impl Tree {
         let idx = self.nodes.len() as u32;
         let mut n = Node::new(kind, id, parent);
         n.ov = self.scope;
-        if pkind == Kind::VList {
+        if windowed {
             n.sel = pcount.wrapping_add(k);
         }
         self.nodes.push(n);
@@ -510,6 +513,25 @@ impl Tree {
         n.count = start as u32;
         n.value = count as f32;
         n.aux = (row_dp, stop as f32);
+        b
+    }
+
+    pub fn vgrid(
+        &mut self,
+        id: Id,
+        count: usize,
+        cols: usize,
+        row_dp: f32,
+        window: (usize, usize),
+    ) -> B<'_> {
+        let start = window.0.min(count);
+        let stop = window.1.min(count).max(start);
+        let mut b = self.open_node(Kind::VGrid).id(id);
+        let n = b.node();
+        n.count = start as u32;
+        n.value = count as f32;
+        n.lo = stop as f32;
+        n.aux = (row_dp, cols.max(1) as f32);
         b
     }
 

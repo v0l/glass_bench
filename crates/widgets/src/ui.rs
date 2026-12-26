@@ -218,6 +218,10 @@ impl Query<'_> {
         self.ui.offset(id)
     }
 
+    pub fn grid_window(&self, grid: Id, count: usize, cols: usize, row_dp: f32) -> (usize, usize) {
+        self.ui.grid_window(grid, count, cols, row_dp)
+    }
+
     pub fn clock(&self) -> f32 {
         self.ui.clock
     }
@@ -262,6 +266,7 @@ pub struct Ui {
     field_xs: Vec<f32>,
     field_bounds: Vec<usize>,
     row_ids: Vec<(Id, u32, Id)>,
+    grids: Vec<GridEntry>,
     cmds: Vec<Cmd>,
     focus_moved_by_key: bool,
     pub cost: Cost,
@@ -275,6 +280,31 @@ pub struct Ui {
 }
 
 const MAX_REBUILDS: u32 = 1;
+
+struct GridEntry {
+    id: Id,
+    scroll: Option<Id>,
+    top: f32,
+    view: f32,
+    cols: usize,
+    pitch: f32,
+    count: usize,
+    built: (usize, usize),
+}
+
+fn grid_rows(offset: f32, view: f32, top: f32, rows: usize, pitch: f32) -> (usize, usize) {
+    if rows == 0 || pitch <= 0.0 {
+        return (0, rows);
+    }
+    let first = ((offset - top) / pitch).floor().max(0.0) as usize;
+    let last = ((offset - top + view) / pitch).ceil().max(0.0) as usize;
+    let lo = first.min(rows - 1);
+    (lo, last.clamp(lo + 1, rows))
+}
+
+fn grid_items(rows: (usize, usize), cols: usize, count: usize) -> (usize, usize) {
+    ((rows.0 * cols).min(count), (rows.1 * cols).min(count))
+}
 
 pub fn row_window(offset: f32, view: f32, count: usize, row_dp: f32) -> (usize, usize) {
     let first = (offset / row_dp).floor().max(0.0) as usize;
@@ -333,6 +363,7 @@ impl Ui {
             field_xs: Vec::new(),
             field_bounds: Vec::new(),
             row_ids: Vec::new(),
+            grids: Vec::new(),
             cmds: Vec::new(),
             focus_moved_by_key: false,
             cost: Cost::default(),
@@ -470,6 +501,79 @@ impl Ui {
             }
         }
         (lo.min(count), hi)
+    }
+
+    pub fn grid_window(&self, grid: Id, count: usize, cols: usize, row_dp: f32) -> (usize, usize) {
+        let cols = cols.max(1);
+        let rows = count.div_ceil(cols);
+        let (off, view, top) = match self.grids.iter().find(|g| g.id == grid) {
+            Some(g) => (
+                g.scroll.map_or(0.0, |s| self.shown_offset(s)),
+                g.view,
+                g.top,
+            ),
+            None => (0.0, self.scale.height_dp, 0.0),
+        };
+        let (lo, hi) = grid_rows(off, view, top, rows, row_dp);
+        let (mut lo, hi) = (lo.saturating_sub(1), (hi + 1).min(rows));
+        if let Some((fl, fi)) = self.focus_row
+            && fl == grid
+        {
+            let row = fi as usize / cols;
+            if row + 2 >= lo && row <= hi {
+                lo = lo.min(row.saturating_sub(1));
+            }
+        }
+        grid_items((lo, hi), cols, count)
+    }
+
+    fn shown_offset(&self, id: Id) -> f32 {
+        Offs(&self.scrolls).offset(id)
+    }
+
+    fn record_grids(&mut self) {
+        let mut grids = core::mem::take(&mut self.grids);
+        grids.clear();
+        for n in &self.tree.nodes {
+            if n.kind != Kind::VGrid {
+                continue;
+            }
+            let mut p = n.parent;
+            while p != NIL && self.tree.nodes[p as usize].kind != Kind::Scroll {
+                p = self.tree.nodes[p as usize].parent;
+            }
+            let (scroll, top, view) = if p == NIL {
+                (None, n.rect.y, self.scale.height_dp)
+            } else {
+                let s = &self.tree.nodes[p as usize];
+                let off = self.shown_offset(s.id);
+                (Some(s.id), n.rect.y - s.rect.y + off, s.rect.h)
+            };
+            grids.push(GridEntry {
+                id: n.id,
+                scroll,
+                top,
+                view,
+                cols: n.aux.1 as usize,
+                pitch: n.aux.0,
+                count: n.value as usize,
+                built: (n.count as usize, n.lo as usize),
+            });
+        }
+        self.grids = grids;
+    }
+
+    fn grids_behind(&self) -> bool {
+        self.grids.iter().any(|g| {
+            let off = g.scroll.map_or(0.0, |s| self.shown_offset(s));
+            let rows = g.count.div_ceil(g.cols);
+            let need = grid_items(
+                grid_rows(off, g.view, g.top, rows, g.pitch),
+                g.cols,
+                g.count,
+            );
+            need.0 < g.built.0 || need.1 > g.built.1
+        })
     }
 
     pub fn indicator(&self, id: Id, track: f32, min_thumb: f32) -> Option<(f32, f32)> {
@@ -724,7 +828,7 @@ impl Ui {
             self.route(nav, c);
         }
 
-        if self.responses.any_event() && self.info.builds <= MAX_REBUILDS {
+        if (self.responses.any_event() || self.grids_behind()) && self.info.builds <= MAX_REBUILDS {
             self.responses.stash_events();
             self.build_pass(meas, build);
             self.info.builds += 1;
@@ -796,6 +900,7 @@ impl Ui {
             l.run();
         }
         self.tree = tree;
+        self.record_grids();
     }
 
     fn sync_state(&mut self, first: bool, meas: &mut dyn Measurer) {
@@ -805,6 +910,15 @@ impl Ui {
         for i in 0..self.tree.nodes.len() {
             let n = self.tree.nodes[i];
             match n.kind {
+                Kind::VGrid => {
+                    let mut c = n.first;
+                    while c != NIL {
+                        let cn = &self.tree.nodes[c as usize];
+                        self.row_ids
+                            .push((n.id, cn.sel, first_focusable_id(&self.tree, c)));
+                        c = cn.next;
+                    }
+                }
                 Kind::Scroll | Kind::VList => {
                     if n.kind == Kind::VList {
                         let mut c = n.first;
@@ -1171,7 +1285,7 @@ impl Ui {
             if p == NIL {
                 return None;
             }
-            if self.tree.nodes[p as usize].kind == Kind::VList {
+            if matches!(self.tree.nodes[p as usize].kind, Kind::VList | Kind::VGrid) {
                 return Some((
                     self.tree.nodes[p as usize].id,
                     self.tree.nodes[c as usize].sel,
@@ -1533,6 +1647,9 @@ impl Ui {
         };
         let ln = self.tree.nodes[li as usize];
         let count = ln.value as u32;
+        if ln.kind == Kind::VGrid {
+            return self.cell_step(li, idx, k);
+        }
         let step: i32 = match k {
             Key::Down => 1,
             Key::Up => -1,
@@ -1552,6 +1669,35 @@ impl Ui {
         self.focus_row(list, next as usize, row);
         self.focus_moved_by_key = true;
         true
+    }
+
+    fn cell_step(&mut self, grid: u32, idx: u32, k: Key) -> bool {
+        let n = self.tree.nodes[grid as usize];
+        let (count, cols) = (n.value as u32, n.aux.1 as u32);
+        let next = match k {
+            Key::Up => idx.checked_sub(cols),
+            Key::Down if idx / cols + 1 < count.div_ceil(cols) => Some((idx + cols).min(count - 1)),
+            _ => None,
+        };
+        let Some(next) = next else {
+            return false;
+        };
+        let mut c = n.first;
+        while c != NIL {
+            let cn = self.tree.nodes[c as usize];
+            if cn.sel == next {
+                let end = cn.end.max(c + 1);
+                return match (c..end).find(|i| self.tree.nodes[*i as usize].focusable()) {
+                    Some(i) => {
+                        self.set_focus_node(i, true);
+                        true
+                    }
+                    None => false,
+                };
+            }
+            c = cn.next;
+        }
+        false
     }
 
     fn row_takes_focus(&self, list: u32, index: u32) -> bool {
@@ -2211,7 +2357,7 @@ impl Ui {
                         .push(DrawOp::PushClip(self.look.theme.ring_room(r)));
                     clip_end.push(n.end);
                 }
-                Kind::Col | Kind::Row | Kind::Stack | Kind::Grid | Kind::Wrap => {
+                Kind::Col | Kind::Row | Kind::Stack | Kind::Grid | Kind::Wrap | Kind::VGrid => {
                     if n.surface.is_some() {
                         if n.surface == Some(Surface::Raised) && w.focus > 0.001 {
                             let (cx, cy) = r.center();

@@ -547,6 +547,11 @@ impl<'a> Layout<'a> {
                 };
                 (cw, if ih.is_finite() { ih } else { ch })
             }
+            Kind::VGrid => {
+                let rows = (n.value / n.aux.1).ceil();
+                let total = (rows * n.aux.0 - self.m.space(n.gap)).max(0.0);
+                (if iw.is_finite() { iw } else { 0.0 }, total)
+            }
             Kind::VList => {
                 let total = n.value * n.aux.0;
                 (
@@ -935,6 +940,23 @@ impl<'a> Layout<'a> {
                         n.first,
                         Rect::new(inner.x, inner.y - off, inner.w.max(cw), ch),
                     );
+                }
+            }
+            Kind::VGrid => {
+                let (pitch, cols) = (n.aux.0, n.aux.1 as u32);
+                let gap = self.m.space(n.gap);
+                let w = ((inner.w - gap * (cols - 1) as f32) / cols as f32).max(0.0);
+                let h = (pitch - gap).max(0.0);
+                let mut k = n.count;
+                let mut c = n.first;
+                while c != NIL {
+                    let x = inner.x + (k % cols) as f32 * (w + gap);
+                    let y = inner.y + (k / cols) as f32 * pitch;
+                    let next = self.next(c);
+                    self.measure(c, w, h);
+                    self.place(c, Rect::new(x, y, w, h));
+                    k += 1;
+                    c = next;
                 }
             }
             Kind::VList => {
