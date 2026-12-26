@@ -171,8 +171,8 @@ pub fn touch_phase_of(p: winit::event::TouchPhase) -> TouchPhase {
 
 pub fn wheel_event(delta: MouseScrollDelta, mods: Mods) -> Event {
     let (dx, dy, lines) = match delta {
-        MouseScrollDelta::LineDelta(x, y) => (-x, -y, true),
-        MouseScrollDelta::PixelDelta(p) => (-p.x as f32, -p.y as f32, false),
+        MouseScrollDelta::LineDelta(x, y) => (x, y, true),
+        MouseScrollDelta::PixelDelta(p) => (p.x as f32, p.y as f32, false),
     };
     Event::Wheel {
         dx,
@@ -528,27 +528,48 @@ mod tests {
         assert_eq!(button_of(MouseButton::Other(9)), None);
     }
 
+    fn scrolled(delta: MouseScrollDelta, mods: Mods) -> (f32, f32) {
+        let mut input = glass_bench_core::input::Input::new(false);
+        match input
+            .handle(wheel_event(delta, mods), Default::default())
+            .as_slice()
+        {
+            [glass_bench_core::input::Command::Scroll { dx, dy, .. }] => (*dx, *dy),
+            other => panic!("no scroll from {delta:?}: {other:?}"),
+        }
+    }
+
     #[test]
-    fn wheel_lines_and_pixels_flip_sign_and_keep_the_unit() {
-        let mods = Mods::default();
-        assert_eq!(
-            wheel_event(MouseScrollDelta::LineDelta(0.0, 2.0), mods),
-            Event::Wheel {
-                dx: 0.0,
-                dy: -2.0,
-                lines: true,
-                mods
-            }
-        );
-        let px = winit::dpi::PhysicalPosition::new(0.0, 30.0);
-        assert!(matches!(
-            wheel_event(MouseScrollDelta::PixelDelta(px), mods),
-            Event::Wheel {
-                lines: false,
-                dy,
-                ..
-            } if dy == -30.0
-        ));
+    fn wheel_down_scrolls_down_and_wheel_right_scrolls_right() {
+        let none = Mods::default();
+        let shift = Mods {
+            shift: true,
+            ..none
+        };
+        let lines = MouseScrollDelta::LineDelta;
+        let pixels = |x, y| MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(x, y));
+        for delta in [lines(0.0, -1.0), pixels(0.0, -30.0)] {
+            let (dx, dy) = scrolled(delta, none);
+            assert!(dx == 0.0 && dy > 0.0, "down: {delta:?} gave {dx},{dy}");
+            let (dx, dy) = scrolled(delta, shift);
+            assert!(
+                dx > 0.0 && dy == 0.0,
+                "shift down: {delta:?} gave {dx},{dy}"
+            );
+        }
+        for delta in [lines(0.0, 1.0), pixels(0.0, 30.0)] {
+            let (dx, dy) = scrolled(delta, none);
+            assert!(dx == 0.0 && dy < 0.0, "up: {delta:?} gave {dx},{dy}");
+        }
+        for delta in [lines(-1.0, 0.0), pixels(-30.0, 0.0)] {
+            let (dx, dy) = scrolled(delta, none);
+            assert!(dx > 0.0 && dy == 0.0, "right: {delta:?} gave {dx},{dy}");
+        }
+        for delta in [lines(1.0, 0.0), pixels(30.0, 0.0)] {
+            let (dx, dy) = scrolled(delta, none);
+            assert!(dx < 0.0 && dy == 0.0, "left: {delta:?} gave {dx},{dy}");
+        }
+        assert_eq!(scrolled(pixels(0.0, -30.0), none), (0.0, 30.0));
     }
 
     #[test]
