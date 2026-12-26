@@ -29,6 +29,7 @@ class TextBridge(private val activity: Activity) {
             input.inputType = inputType
             input.imeOptions = imeOptions
             input.replace(generation, text, anchor, caret)
+            input.showing = true
             input.post {
                 input.requestFocus()
                 input.manager.restartInput(input)
@@ -48,6 +49,7 @@ class TextBridge(private val activity: Activity) {
     fun hide() {
         activity.runOnUiThread {
             val input = view ?: return@runOnUiThread
+            input.showing = false
             input.manager.hideSoftInputFromWindow(input.windowToken, 0)
             input.clearFocus()
         }
@@ -58,6 +60,7 @@ private class InputView(context: Context, private val updates: ConcurrentLinkedQ
     val manager = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
     var inputType = 0
     var imeOptions = 0
+    var showing = false
     private var generation = 0
     private var editable: Editable = SpannableStringBuilder()
 
@@ -75,7 +78,7 @@ private class InputView(context: Context, private val updates: ConcurrentLinkedQ
     override fun onCheckIsTextEditor() = true
 
     override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && showing) {
             if (event.action == KeyEvent.ACTION_UP) updates.add("$generation 2\n")
             return true
         }
