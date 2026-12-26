@@ -598,6 +598,25 @@ fn ime_preedit_and_commit_become_field_edits() {
 }
 
 #[test]
+fn a_back_from_the_soft_keyboard_presses_and_releases_back() {
+    let mut i = Input::new(false);
+    assert_eq!(
+        i.handle(Event::Ime(Ime::Back), typing()),
+        vec![
+            Command::Key(Key::Back, true),
+            Command::Key(Key::Back, false)
+        ]
+    );
+    assert_eq!(
+        i.handle(Event::Ime(Ime::Back), typing()),
+        vec![
+            Command::Key(Key::Back, true),
+            Command::Key(Key::Back, false)
+        ]
+    );
+}
+
+#[test]
 fn text_field_shortcuts_are_edits_and_clipboard_commands() {
     let mut i = kb();
     let t = typing();

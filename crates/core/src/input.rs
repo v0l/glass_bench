@@ -731,7 +731,10 @@ impl Input {
             Ime::Commit(s) => vec![Command::Edit(Edit::Insert(s))],
             Ime::Replace(state) => vec![Command::Edit(Edit::Replace(state))],
             Ime::Submit => vec![Command::Submit],
-            Ime::Back => vec![Command::Key(Key::Back, true)],
+            Ime::Back => vec![
+                Command::Key(Key::Back, true),
+                Command::Key(Key::Back, false),
+            ],
         }
     }
 
