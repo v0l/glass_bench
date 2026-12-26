@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use glass_bench_core::input::{Button, Event, KeyName, Mods, Point, TouchPhase};
@@ -7,8 +7,6 @@ use glass_bench_core::text_field::TextState;
 use glass_bench_core::text_focus::{KeyboardHint, KeyboardRequest};
 use glass_bench_render::{Gpu, Painter, Renderer};
 use winit::application::ApplicationHandler;
-#[cfg(target_os = "ios")]
-use winit::event::StartCause;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
@@ -22,6 +20,7 @@ pub struct Options {
     pub size: Option<(u32, u32)>,
     pub software: bool,
     pub max_frames: Option<u32>,
+    pub max_seconds: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,6 +146,38 @@ pub trait WindowApp {
     }
     fn frame(&mut self, r: &mut Renderer, dt: f32, width: f32, height: f32) -> Painter;
     fn after(&mut self, _r: &mut Renderer, _times: FrameTimes) {}
+    fn needs_redraw(&self) -> bool {
+        false
+    }
+    fn wait_ms(&self) -> u64 {
+        0
+    }
+    fn set_wake(&mut self, _wake: Arc<dyn Fn() + Send + Sync + 'static>) {}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Next {
+    Redraw,
+    WaitFor(u64),
+    Sleep,
+}
+
+fn next_step(dirty: bool, due: bool, animating: bool, wait_ms: u64) -> Next {
+    if dirty || due {
+        return Next::Redraw;
+    }
+    if animating {
+        return Next::Redraw;
+    }
+    match wait_ms {
+        0 => Next::Sleep,
+        ms => Next::WaitFor(ms),
+    }
+}
+
+fn wake_window(window: &Arc<Window>) -> Arc<dyn Fn() + Send + Sync + 'static> {
+    let w = window.clone();
+    Arc::new(move || w.request_redraw())
 }
 
 pub fn button_of(b: MouseButton) -> Option<Button> {
@@ -235,11 +266,14 @@ struct Live {
     config: wgpu::SurfaceConfiguration,
     renderer: Renderer,
     last: Instant,
+    started: Instant,
     pointer: Point,
     mods: ModifiersState,
     drawn: u32,
     #[cfg(target_os = "android")]
     soft_input: Option<crate::android_input::AndroidInput>,
+    dirty: bool,
+    redraw_at: Option<Instant>,
 }
 
 impl Live {
@@ -336,21 +370,17 @@ impl<A: WindowApp> Runner<A> {
             config,
             renderer,
             last: Instant::now(),
+            started: Instant::now(),
             pointer: Point { x: 0.0, y: 0.0 },
             mods: ModifiersState::empty(),
             drawn: 0,
+            dirty: true,
+            redraw_at: None,
         })
     }
 }
 
 impl<A: WindowApp> ApplicationHandler for Runner<A> {
-    #[cfg(target_os = "ios")]
-    fn new_events(&mut self, _: &ActiveEventLoop, _: StartCause) {
-        if let Some(l) = self.live.as_ref() {
-            l.window.request_redraw();
-        }
-    }
-
     fn resumed(&mut self, el: &ActiveEventLoop) {
         log::info!("resumed, live: {}", self.live.is_some());
         if self.live.is_some() {
@@ -360,6 +390,10 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
             Ok(live) => {
                 live.window.request_redraw();
                 self.live = Some(live);
+                if let Some(l) = &self.live {
+                    let wake = wake_window(&l.window);
+                    self.app.set_wake(wake);
+                }
             }
             Err(e) => {
                 self.error = Some(e);
@@ -379,6 +413,9 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
             el.exit();
             return;
         }
+        if !matches!(event, WindowEvent::RedrawRequested) {
+            l.dirty = true;
+        }
         match &event {
             WindowEvent::CloseRequested => el.exit(),
             WindowEvent::Resized(s) => {
@@ -393,6 +430,7 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.app
                     .resized(l.config.width, l.config.height, *scale_factor);
+                l.dirty = true;
                 let insets = safe_dp(&WindowSafeArea(&l.window), *scale_factor);
                 self.app.safe_area(insets);
             }
@@ -445,11 +483,27 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
                     el.exit();
                     return;
                 }
-                l.window.request_redraw();
+                if self
+                    .opts
+                    .max_seconds
+                    .is_some_and(|s| l.started.elapsed().as_secs_f32() >= s)
+                {
+                    log::info!(
+                        "drawn {} frames in {:.1} s",
+                        l.drawn,
+                        l.started.elapsed().as_secs_f32()
+                    );
+                    el.exit();
+                    return;
+                }
+                if self.app.needs_redraw() {
+                    l.window.request_redraw();
+                }
             }
             other => {
                 if let Some(e) = input_event(other, &mut l.pointer, l.mods) {
                     self.app.input(e);
+                    l.dirty = true;
                 }
                 if let WindowEvent::KeyboardInput { event, .. } = other
                     && let Some(e) = typed_text(
@@ -463,6 +517,52 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
             }
         }
     }
+
+    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        let Some(l) = self.live.as_mut() else { return };
+        let now = Instant::now();
+        if self
+            .opts
+            .max_seconds
+            .is_some_and(|s| l.started.elapsed().as_secs_f32() >= s)
+        {
+            log::info!(
+                "drawn {} frames in {:.1} s",
+                l.drawn,
+                l.started.elapsed().as_secs_f32()
+            );
+            el.exit();
+            return;
+        }
+        let due = l.redraw_at.is_some_and(|t| now >= t);
+        let step = next_step(l.dirty, due, self.app.needs_redraw(), self.app.wait_ms());
+        l.dirty = false;
+        let deadline = self
+            .opts
+            .max_seconds
+            .map(|s| l.started + Duration::from_secs_f32(s));
+        match step {
+            Next::Redraw => {
+                l.redraw_at = None;
+                l.window.request_redraw();
+                el.set_control_flow(ControlFlow::Wait);
+            }
+            Next::WaitFor(ms) => {
+                let mut at = *l.redraw_at.get_or_insert(now + Duration::from_millis(ms));
+                if let Some(d) = deadline {
+                    at = at.min(d);
+                }
+                el.set_control_flow(ControlFlow::WaitUntil(at));
+            }
+            Next::Sleep => {
+                l.redraw_at = None;
+                match deadline {
+                    Some(d) => el.set_control_flow(ControlFlow::WaitUntil(d)),
+                    None => el.set_control_flow(ControlFlow::Wait),
+                }
+            }
+        }
+    }
 }
 
 pub fn run<A: WindowApp>(app: A, opts: Options) -> Result<A> {
@@ -471,7 +571,7 @@ pub fn run<A: WindowApp>(app: A, opts: Options) -> Result<A> {
 }
 
 pub fn run_on<A: WindowApp>(el: EventLoop<()>, app: A, opts: Options) -> Result<A> {
-    el.set_control_flow(ControlFlow::Poll);
+    el.set_control_flow(ControlFlow::Wait);
     let mut runner = Runner {
         app,
         opts,
@@ -482,6 +582,44 @@ pub fn run_on<A: WindowApp>(el: EventLoop<()>, app: A, opts: Options) -> Result<
     match runner.error {
         Some(e) => Err(e),
         None => Ok(runner.app),
+    }
+}
+
+#[cfg(test)]
+mod redraw_tests {
+    use super::*;
+
+    #[test]
+    fn the_default_app_asks_for_no_frames_of_its_own() {
+        struct Still;
+        impl WindowApp for Still {
+            fn frame(&mut self, _: &mut Renderer, _: f32, _: f32, _: f32) -> Painter {
+                Painter::new(1.0, 1.0)
+            }
+        }
+        assert!(!Still.needs_redraw());
+        assert_eq!(Still.wait_ms(), 0);
+    }
+
+    #[test]
+    fn a_still_screen_sleeps_until_something_happens() {
+        assert_eq!(next_step(false, false, false, 0), Next::Sleep);
+    }
+
+    #[test]
+    fn input_or_a_resize_asks_for_one_frame() {
+        assert_eq!(next_step(true, false, false, 0), Next::Redraw);
+        assert_eq!(next_step(false, true, false, 0), Next::Redraw);
+    }
+
+    #[test]
+    fn an_animating_screen_asks_for_every_frame() {
+        assert_eq!(next_step(false, false, true, 0), Next::Redraw);
+    }
+
+    #[test]
+    fn a_pending_wait_wakes_after_its_gap() {
+        assert_eq!(next_step(false, false, false, 100), Next::WaitFor(100));
     }
 }
 

@@ -816,6 +816,9 @@ impl Ui {
             e.sc.set_reduced(self.reduced);
             e.sc.step(dt);
         }
+        for f in self.fields.iter_mut() {
+            f.state.step(dt);
+        }
         self.responses.clear_events();
 
         self.build_pass(meas, build);
@@ -2074,6 +2077,26 @@ impl Ui {
                 && a.val.is_settled())
         }) || self.scrolls.iter().any(|e| e.sc.is_moving())
             || self.fading()
+    }
+
+    pub fn needs_redraw(&self) -> bool {
+        if self.is_animating() || self.caret_blinking() {
+            return true;
+        }
+        !self.reduced
+            && self.tree.nodes.iter().any(|n| {
+                (n.kind == Kind::Progress && n.value == crate::tree::BUSY)
+                    || (n.kind == Kind::Glyph && n.sel == crate::tree::GLYPH_BUSY)
+            })
+    }
+
+    fn caret_blinking(&self) -> bool {
+        !self.reduced
+            && self.text.caret_blink()
+            && self
+                .fields
+                .iter()
+                .any(|f| self.text.is_focused(f.id.0 as u64) && f.state.is_animating())
     }
 
     fn fading(&self) -> bool {

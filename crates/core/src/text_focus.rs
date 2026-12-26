@@ -40,6 +40,10 @@ impl TextFocus {
         self.owner.is_some()
     }
 
+    pub fn caret_blink(&self) -> bool {
+        self.typing() && self.keyboard
+    }
+
     pub fn keyboard_visible(&self) -> bool {
         self.keyboard
     }
