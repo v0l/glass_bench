@@ -163,12 +163,69 @@ pub fn choose_present_mode(offered: &[wgpu::PresentMode]) -> Option<wgpu::Presen
         .or_else(|| offered.first().copied())
 }
 
-pub fn choose_alpha_mode(offered: &[wgpu::CompositeAlphaMode]) -> Option<wgpu::CompositeAlphaMode> {
-    offered
-        .iter()
-        .copied()
-        .find(|m| *m == wgpu::CompositeAlphaMode::Opaque)
-        .or_else(|| offered.first().copied())
+#[derive(Clone, Debug, PartialEq)]
+pub struct AlphaPlan {
+    pub mode: wgpu::CompositeAlphaMode,
+    pub format: wgpu::TextureFormat,
+    pub translucent: bool,
+    pub rejected: Vec<String>,
+}
+
+fn holds_smooth_alpha(format: wgpu::TextureFormat) -> bool {
+    matches!(
+        format,
+        wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm
+    )
+}
+
+pub fn plan_alpha(
+    modes: &[wgpu::CompositeAlphaMode],
+    formats: &[wgpu::TextureFormat],
+    preferred: wgpu::TextureFormat,
+) -> Option<AlphaPlan> {
+    use wgpu::CompositeAlphaMode as Mode;
+    let smooth = std::iter::once(preferred)
+        .chain(formats.iter().copied())
+        .find(|f| holds_smooth_alpha(*f));
+    let translucent = modes.contains(&Mode::PreMultiplied) && smooth.is_some();
+    let (mode, format) = match smooth {
+        Some(format) if translucent => (Mode::PreMultiplied, format),
+        _ => (
+            modes
+                .iter()
+                .copied()
+                .find(|m| *m == Mode::Opaque)
+                .or_else(|| modes.first().copied())?,
+            preferred,
+        ),
+    };
+    let mut rejected = Vec::new();
+    if !modes.contains(&Mode::PreMultiplied) {
+        rejected.push(format!(
+            "translucency: the surface offers no premultiplied alpha, only {modes:?}"
+        ));
+    } else if !translucent {
+        rejected.push(format!(
+            "translucency: no 8 bit alpha format among {formats:?}"
+        ));
+    }
+    if format != preferred {
+        rejected.push(format!(
+            "format {preferred:?}: too little alpha to blend with the desktop"
+        ));
+    }
+    rejected.extend(
+        modes
+            .iter()
+            .filter(|m| **m != mode)
+            .map(|m| format!("alpha mode {m:?}: {mode:?} is used")),
+    );
+    Some(AlphaPlan {
+        mode,
+        format,
+        translucent,
+        rejected,
+    })
 }
 
 #[cfg(test)]
@@ -260,8 +317,7 @@ mod tests {
     }
 
     #[test]
-    fn present_and_alpha_modes_come_from_what_is_offered() {
-        use wgpu::CompositeAlphaMode as A;
+    fn present_modes_come_from_what_is_offered() {
         use wgpu::PresentMode as P;
         assert_eq!(
             choose_present_mode(&[P::Fifo, P::Mailbox]),
@@ -270,11 +326,66 @@ mod tests {
         assert_eq!(choose_present_mode(&[P::Immediate, P::Fifo]), Some(P::Fifo));
         assert_eq!(choose_present_mode(&[P::Immediate]), Some(P::Immediate));
         assert_eq!(choose_present_mode(&[]), None);
-        assert_eq!(
-            choose_alpha_mode(&[A::PreMultiplied, A::Opaque]),
-            Some(A::Opaque)
-        );
-        assert_eq!(choose_alpha_mode(&[A::Inherit]), Some(A::Inherit));
-        assert_eq!(choose_alpha_mode(&[]), None);
+    }
+
+    fn subsets<T: Copy>(all: &[T]) -> impl Iterator<Item = Vec<T>> {
+        (0..1u32 << all.len()).map(move |bits| {
+            all.iter()
+                .enumerate()
+                .filter(|(i, _)| bits & (1 << i) != 0)
+                .map(|(_, v)| *v)
+                .collect()
+        })
+    }
+
+    #[test]
+    fn every_offered_set_gets_translucency_or_an_opaque_frame_with_a_reason() {
+        use wgpu::CompositeAlphaMode as A;
+        use wgpu::TextureFormat as F;
+        let modes = [
+            A::Auto,
+            A::Opaque,
+            A::PreMultiplied,
+            A::PostMultiplied,
+            A::Inherit,
+        ];
+        let formats = [
+            F::Bgra8Unorm,
+            F::Rgba8Unorm,
+            F::Rgb10a2Unorm,
+            F::Rgba16Float,
+        ];
+        for offered in subsets(&modes) {
+            for listed in subsets(&formats) {
+                for &preferred in &listed {
+                    let plan = plan_alpha(&offered, &listed, preferred);
+                    let case = format!("{offered:?} {listed:?} {preferred:?}: {plan:?}");
+                    let Some(plan) = plan else {
+                        assert!(offered.is_empty(), "{case}");
+                        continue;
+                    };
+                    let can = offered.contains(&A::PreMultiplied)
+                        && listed.iter().any(|f| holds_smooth_alpha(*f));
+                    assert_eq!(plan.translucent, can, "{case}");
+                    assert!(offered.contains(&plan.mode), "{case}");
+                    assert!(listed.contains(&plan.format), "{case}");
+                    if can {
+                        assert_eq!(plan.mode, A::PreMultiplied, "{case}");
+                        assert!(holds_smooth_alpha(plan.format), "{case}");
+                        if holds_smooth_alpha(preferred) {
+                            assert_eq!(plan.format, preferred, "{case}");
+                        }
+                    } else {
+                        assert_eq!(plan.format, preferred, "{case}");
+                        assert_eq!(
+                            plan.mode == A::Opaque,
+                            offered.contains(&A::Opaque),
+                            "{case}"
+                        );
+                        assert!(plan.rejected[0].starts_with("translucency: "), "{case}");
+                    }
+                }
+            }
+        }
     }
 }
