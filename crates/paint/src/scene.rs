@@ -32,9 +32,21 @@ pub struct TextStyle {
     pub max_lines: usize,
     pub align: TextAlign,
     pub keep_edge_spaces: bool,
+    pub family: Option<&'static str>,
+    pub letter_spacing: f32,
 }
 
 impl TextStyle {
+    pub fn family(mut self, name: &'static str) -> Self {
+        self.family = Some(name);
+        self
+    }
+
+    pub fn tracking(mut self, px: f32) -> Self {
+        self.letter_spacing = px;
+        self
+    }
+
     pub fn new(size: f32, weight: u16, color: Color) -> Self {
         Self {
             size,
@@ -45,6 +57,8 @@ impl TextStyle {
             max_lines: 0,
             align: TextAlign::Left,
             keep_edge_spaces: false,
+            family: None,
+            letter_spacing: 0.0,
         }
     }
 

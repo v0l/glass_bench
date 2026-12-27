@@ -11,7 +11,7 @@ use glass_bench_core::scroll::{
 use glass_bench_core::text_field::{Edit, TextField, TextState};
 use glass_bench_core::text_focus::{KeyboardHint, TextFocus};
 use glass_bench_core::{Color, Control, SafeArea, Scale};
-use glass_bench_paint::{Painter, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextAlign, TextMetrics, TextStyle};
 
 use crate::id::Id;
 use crate::layout::{Layout, Measurer, Metrics, Offsets};
@@ -83,6 +83,10 @@ struct Cached<'a> {
 }
 
 impl Measurer for Cached<'_> {
+    fn measure_styled(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
+        self.inner.measure_styled(text, style)
+    }
+
     fn measure_editing(&mut self, text: &str, size: f32, weight: u16) -> f32 {
         self.inner.measure_editing(text, size, weight)
     }

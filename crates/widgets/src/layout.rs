@@ -1,7 +1,7 @@
 use glass_bench_core::Rect;
 use glass_bench_core::flow;
 use glass_bench_core::prelude::*;
-use glass_bench_paint::TextMeasurer;
+use glass_bench_paint::{TextMeasurer, TextMetrics, TextStyle};
 use glass_bench_ui::{HeaderBarMetrics, Theme};
 
 use crate::id::Id;
@@ -12,6 +12,17 @@ pub trait Measurer {
 
     fn measure_editing(&mut self, text: &str, size: f32, weight: u16) -> f32 {
         self.measure(text, size, weight, f32::INFINITY).0
+    }
+
+    fn measure_styled(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
+        let max_w = style.max_width.unwrap_or(f32::INFINITY);
+        let (width, height) = self.measure(text, style.size, style.weight, max_w);
+        TextMetrics {
+            width,
+            height,
+            lines: 1,
+            truncated: false,
+        }
     }
 }
 
@@ -33,6 +44,10 @@ impl<T: TextMeasurer> Measurer for T {
 
     fn measure_editing(&mut self, text: &str, size: f32, weight: u16) -> f32 {
         glass_bench_ui::TextMeasure::width(self, text, size, weight)
+    }
+
+    fn measure_styled(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
+        self.measure_text(text, style)
     }
 }
 
@@ -825,20 +840,29 @@ impl<'a> Layout<'a> {
         };
         let slot = self.tree.flow.solve(area, Shape::stack(), &items);
         self.tree.flow.give_items(items);
-        self.place_slot(n, slot, place.is_some());
+        self.place_slot(n, slot, place);
         let _ = i;
         self.tree.flow.size(slot)
     }
 
-    fn place_slot(&mut self, n: &Node, slot: usize, placing: bool) {
-        if !placing {
+    fn place_slot(&mut self, n: &Node, slot: usize, placing: Option<Rect>) {
+        let Some(origin) = placing else {
             return;
-        }
+        };
         let mut c = n.first;
         let mut k = 0;
         while c != NIL {
             let next = self.next(c);
-            let rect = self.tree.flow.rect(slot, k);
+            let mut rect = self.tree.flow.rect(slot, k);
+            let cn = &self.tree.nodes[c as usize];
+            if let (Kind::Stack | Kind::Dialog, Some((x, y))) = (n.kind, cn.at) {
+                rect = Rect::new(
+                    origin.x + x,
+                    origin.y + y,
+                    if set(cn.w) { cn.w } else { rect.w },
+                    if set(cn.h) { cn.h } else { rect.h },
+                );
+            }
             self.place(c, rect);
             k += 1;
             c = next;
@@ -874,7 +898,7 @@ impl<'a> Layout<'a> {
         }
         let slot = self.tree.flow.solve(area, shape, &items);
         self.tree.flow.give_items(items);
-        self.place_slot(n, slot, place.is_some());
+        self.place_slot(n, slot, place);
         let _ = i;
         self.tree.flow.size(slot)
     }
@@ -897,7 +921,7 @@ impl<'a> Layout<'a> {
         let area = flow::Area::fit(x, y, iw.is_finite().then_some(iw), None);
         let slot = self.tree.flow.solve(area, Shape::wrap(gap), &items);
         self.tree.flow.give_items(items);
-        self.place_slot(n, slot, place.is_some());
+        self.place_slot(n, slot, place);
         let _ = i;
         self.tree.flow.extent(slot, x, y)
     }
@@ -976,6 +1000,32 @@ impl<'a> Layout<'a> {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod at_tests {
+    use super::*;
+
+    #[test]
+    fn a_stack_child_placed_at_a_point_gets_exactly_that_box() {
+        let mut t = Tree::new();
+        let id = Id::new("placed");
+        t.begin(400.0, 300.0, [0.0; 4]);
+        t.stack().w(400.0).h(300.0);
+        t.custom(id, 10.0, 10.0).at(37.5, 12.0).w(120.0).h(44.0);
+        t.end();
+        t.finish();
+        let theme = glass_bench_ui::Theme::cinema();
+        Layout {
+            tree: &mut t,
+            m: &Metrics::of(&theme),
+            meas: &mut FixedMeasure::default(),
+            offsets: &(),
+        }
+        .run();
+        let r = t.nodes[t.find(id).unwrap() as usize].rect;
+        assert_eq!((r.x, r.y, r.w, r.h), (37.5, 12.0, 120.0, 44.0));
     }
 }
 

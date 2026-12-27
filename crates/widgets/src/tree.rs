@@ -161,6 +161,7 @@ pub struct Node {
     pub aux: (f32, f32),
     pub dx: f32,
     pub keyboard: Option<KeyboardHint>,
+    pub at: Option<(f32, f32)>,
 }
 
 impl Node {
@@ -206,6 +207,7 @@ impl Node {
             memo_ok: false,
             aux: (0.0, 0.0),
             dx: 0.0,
+            at: None,
             keyboard: None,
         }
     }
@@ -817,6 +819,11 @@ impl<'t> B<'t> {
         }
         self.node().flags |= KEYED;
         self.t.register(self.n);
+        self
+    }
+
+    pub fn at(mut self, x: f32, y: f32) -> Self {
+        self.node().at = Some((x, y));
         self
     }
 

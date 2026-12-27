@@ -89,6 +89,19 @@ struct Key {
     lines: usize,
     align: u8,
     keep_edge_spaces: bool,
+    family: Option<&'static str>,
+    letter_spacing: u32,
+}
+
+fn attrs_for(style: &TextStyle) -> Attrs<'static> {
+    let attrs = Attrs::new()
+        .family(style.family.map_or(Family::SansSerif, Family::Name))
+        .weight(Weight(style.weight));
+    if style.letter_spacing == 0.0 || style.size <= 0.0 {
+        attrs
+    } else {
+        attrs.letter_spacing(style.letter_spacing / style.size)
+    }
 }
 
 fn key_for(s: &TextStyle) -> Key {
@@ -99,6 +112,8 @@ fn key_for(s: &TextStyle) -> Key {
         width: s.max_width.map(|w| (w * 64.0) as u32 + 1).unwrap_or(0),
         lines: s.max_lines,
         keep_edge_spaces: s.keep_edge_spaces,
+        family: s.family,
+        letter_spacing: s.letter_spacing.to_bits(),
         align: match s.align {
             TextAlign::Left => 0,
             TextAlign::Center => 1,
@@ -149,6 +164,31 @@ impl TextEngine {
         }
     }
 
+    pub fn add_family(&mut self, name: &str, bytes: impl Into<Vec<u8>>) -> bool {
+        let db = self.font_system.db_mut();
+        let source = fontdb::Source::Binary(std::sync::Arc::new(bytes.into()));
+        let mut added = false;
+        for id in db.load_font_source(source) {
+            let Some(mut face) = db.face(id).cloned() else {
+                continue;
+            };
+            face.families = vec![(name.to_string(), fontdb::Language::English_UnitedStates)];
+            db.remove_face(id);
+            db.push_face_info(face);
+            added = true;
+        }
+        self.cache.clear();
+        added
+    }
+
+    pub fn set_default_family(&mut self, name: &str) {
+        let db = self.font_system.db_mut();
+        db.set_sans_serif_family(name);
+        db.set_serif_family(name);
+        db.set_monospace_family(name);
+        self.cache.clear();
+    }
+
     pub fn begin_frame(&mut self) {
         self.generation += 1;
         if self.cache.values().map(HashMap::len).sum::<usize>() > 2048 {
@@ -171,9 +211,7 @@ impl TextEngine {
         let wrap_on = style.max_width.is_some();
         buffer.set_wrap(Wrap::None);
         buffer.set_size(style.max_width, None);
-        let attrs = Attrs::new()
-            .family(Family::SansSerif)
-            .weight(Weight(style.weight))
+        let attrs = attrs_for(style)
             .cache_key_flags(glyphon::cosmic_text::CacheKeyFlags::DISABLE_HINTING);
         let align = match style.align {
             TextAlign::Left => None,
@@ -311,9 +349,7 @@ fn natural_width(fs: &mut FontSystem, text: &str, style: &TextStyle) -> f32 {
     let mut b = Buffer::new(fs, Metrics::new(style.size, style.size * style.line_height));
     b.set_wrap(Wrap::None);
     b.set_size(None, None);
-    let attrs = Attrs::new()
-        .family(Family::SansSerif)
-        .weight(Weight(style.weight));
+    let attrs = attrs_for(style);
     b.set_text(text, &attrs, Shaping::Advanced, None);
     b.shape_until_scroll(fs, false);
     b.layout_runs().map(|r| r.line_w).fold(0.0, f32::max)
@@ -362,6 +398,19 @@ mod tests {
         let wrapped = t.wrap_lines(title, &style(300.0, 0));
         assert!(wrapped.len() >= 2, "{wrapped:?}");
         assert_eq!(wrapped.join(" "), title);
+    }
+
+    #[test]
+    fn a_named_family_and_tracking_change_the_measured_width() {
+        let mut t = TextEngine::new(false);
+        let face = glass_bench_fonts::all()[0].to_vec();
+        assert!(t.add_family("Second", face));
+        let base = TextStyle::new(20.0, 400, Color::WHITE);
+        let plain = t.measure("Watch stream", &base).width;
+        let named = t.measure("Watch stream", &base.family("Second")).width;
+        let tight = t.measure("Watch stream", &base.tracking(-1.0)).width;
+        assert!((plain - named).abs() < 0.5, "{plain} {named}");
+        assert!((plain - tight - 12.0).abs() < 0.5, "{plain} {tight}");
     }
 
     #[test]
