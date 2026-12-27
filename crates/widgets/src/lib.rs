@@ -5,6 +5,7 @@ extern crate std;
 
 pub mod drawer;
 pub mod harness;
+pub mod boxes;
 pub mod id;
 pub mod layout;
 pub mod response;
