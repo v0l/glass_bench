@@ -22,11 +22,20 @@ r.render(&p)?;
 
 ## Features
 
-`bundled-fonts` (Inter and Noto, about 6.5 MB, off by default), `dolby_vision`, `kit` (stills and layout helpers), `serde`.
+`bundled-fonts` (Inter and Noto, about 6.5 MB, off by default), `dolby_vision`, `kit` (stills and layout helpers), `serde`, `layer-shell` (Linux and FreeBSD).
 
 ## Examples
 
 `winit_run` passes the window safe area in dp as `Ready::safe_dp` and `WindowApp::safe_area` (zero where the platform reports none); `cargo run --example safe_area` shows it. `cargo run --example gallery -- out` renders every component in both themes headless. `cargo run --example gallery -- --window` and `cargo run --example hello` open a window.
+
+## Wayland layer shell
+
+`layer_run` puts a `WindowApp` on a wlr layer shell surface (bars, launchers, overlays). It needs the libwayland and libxkbcommon development packages and a compositor with `zwlr_layer_shell_v1`.
+
+```
+cargo run -p glass_bench --example layer_demo --features bundled-fonts,layer-shell -- bar
+cargo run -p glass_bench --example layer_probe --features layer-shell -- overlay --json
+```
 
 ## Android
 

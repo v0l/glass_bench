@@ -20,6 +20,7 @@ check = ["dep:glass_bench_check"]
 hdr = ["glass_bench_render/hdr"]
 dolby_vision = ["glass_bench_render/dolby_vision"]
 kit = ["glass_bench_render/kit"]
+layer-shell = ["dep:wgpu", "dep:smithay-client-toolkit", "dep:xkbcommon"]
 noop = ["glass_bench_render/noop"]
 serde = ["glass_bench_core/serde"]
 toml = ["glass_bench_ui/toml"]
@@ -36,7 +37,13 @@ glass_bench_check = { version = "0.1.0", path = "../check", optional = true }
 anyhow = "1"
 log = "0.4"
 
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+smithay-client-toolkit = { version = "0.21", features = ["system"], optional = true }
+xkbcommon = { version = "0.8", optional = true }
+
 [dev-dependencies]
+env_logger = "0.11"
+serde_json = "1"
 glass_bench_svg = { path = "../svg" }
 glass_bench = { path = ".", features = ["bundled-fonts", "kit", "winit", "noop", "toml", "check"] }
 winit = "0.30"
@@ -83,6 +90,14 @@ required-features = ["bundled-fonts"]
 [[example]]
 name = "hello"
 required-features = ["bundled-fonts"]
+
+[[example]]
+name = "layer_demo"
+required-features = ["bundled-fonts", "layer-shell"]
+
+[[example]]
+name = "layer_probe"
+required-features = ["layer-shell"]
 
 [package.metadata.docs.rs]
 all-features = true

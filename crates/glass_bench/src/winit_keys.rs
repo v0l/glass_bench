@@ -40,7 +40,7 @@ pub fn key_name(k: &WKey) -> KeyName {
         WKey::Character(s) => {
             let mut it = s.chars();
             match (it.next(), it.next()) {
-                (Some(c), None) => KeyName::Char(c.to_lowercase().next().unwrap_or(c)),
+                (Some(c), None) => KeyName::of_char(c),
                 _ => KeyName::Other,
             }
         }
@@ -49,14 +49,10 @@ pub fn key_name(k: &WKey) -> KeyName {
 }
 
 pub fn key_name_physical(logical: &WKey, physical: &PhysicalKey) -> KeyName {
-    match key_name(logical) {
-        KeyName::Char(c) if c.is_ascii() => KeyName::Char(c),
-        KeyName::Char(_) | KeyName::Other => match physical {
-            PhysicalKey::Code(code) => latin_of(*code).map(KeyName::Char).unwrap_or(KeyName::Other),
-            _ => KeyName::Other,
-        },
-        k => k,
-    }
+    key_name(logical).or_position(match physical {
+        PhysicalKey::Code(code) => latin_of(*code),
+        _ => None,
+    })
 }
 
 fn latin_of(code: KeyCode) -> Option<char> {

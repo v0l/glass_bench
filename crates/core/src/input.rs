@@ -112,6 +112,18 @@ impl KeyName {
         KeyName::Blue,
     ];
 
+    pub fn of_char(c: char) -> KeyName {
+        KeyName::Char(c.to_lowercase().next().unwrap_or(c))
+    }
+
+    pub fn or_position(self, latin: Option<char>) -> KeyName {
+        match self {
+            KeyName::Char(c) if c.is_ascii() => self,
+            KeyName::Char(_) | KeyName::Other => latin.map_or(KeyName::Other, KeyName::of_char),
+            named => named,
+        }
+    }
+
     pub const fn named_index(self) -> Option<usize> {
         Some(match self {
             KeyName::Up => 0,

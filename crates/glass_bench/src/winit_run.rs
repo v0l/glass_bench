@@ -5,29 +5,16 @@ use anyhow::{Context, Result};
 use glass_bench_core::input::{Button, Event, KeyName, Mods, Point, TouchPhase};
 use glass_bench_core::text_field::TextState;
 use glass_bench_core::text_focus::{KeyboardHint, KeyboardRequest};
-use glass_bench_render::{Gpu, Painter, Renderer};
+use glass_bench_render::{Gpu, Renderer};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
 use winit::window::{Window, WindowId};
 
+pub use crate::window::{Flow, FrameTimes, Options, WindowApp};
+use crate::window::{Next, Pacer, draw, open_surface, surface_config, typed_text};
 use crate::winit_keys::{key_name_physical, mods_of};
-
-#[derive(Clone, Debug, Default)]
-pub struct Options {
-    pub title: String,
-    pub size: Option<(u32, u32)>,
-    pub software: bool,
-    pub max_frames: Option<u32>,
-    pub max_seconds: Option<f32>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Flow {
-    Continue,
-    Exit,
-}
 
 pub struct Ready<'a> {
     pub window: &'a Window,
@@ -123,58 +110,6 @@ pub fn safe_dp(source: &dyn SafeAreaSource, scale_factor: f64) -> [f32; 4] {
     source.insets().to_dp(scale_factor)
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-pub struct FrameTimes {
-    pub encode_ms: f32,
-    pub present_ms: f32,
-    pub total_ms: f32,
-}
-
-pub trait WindowApp {
-    fn ready(&mut self, _ready: &Ready) {}
-    fn resized(&mut self, _width: u32, _height: u32, _scale_factor: f64) {}
-    fn safe_area(&mut self, _insets_dp: [f32; 4]) {}
-    fn event(&mut self, _event: &WindowEvent) -> Flow {
-        Flow::Continue
-    }
-    fn input(&mut self, _event: Event) {}
-    fn keyboard_requests(&mut self) -> Vec<KeyboardRequest> {
-        Vec::new()
-    }
-    fn text_input(&self) -> Option<(KeyboardHint, TextState)> {
-        None
-    }
-    fn frame(&mut self, r: &mut Renderer, dt: f32, width: f32, height: f32) -> Painter;
-    fn after(&mut self, _r: &mut Renderer, _times: FrameTimes) {}
-    fn needs_redraw(&self) -> bool {
-        false
-    }
-    fn wait_ms(&self) -> u64 {
-        0
-    }
-    fn set_wake(&mut self, _wake: Arc<dyn Fn() + Send + Sync + 'static>) {}
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Next {
-    Redraw,
-    WaitFor(u64),
-    Sleep,
-}
-
-fn next_step(dirty: bool, due: bool, animating: bool, wait_ms: u64) -> Next {
-    if dirty || due {
-        return Next::Redraw;
-    }
-    if animating {
-        return Next::Redraw;
-    }
-    match wait_ms {
-        0 => Next::Sleep,
-        ms => Next::WaitFor(ms),
-    }
-}
-
 fn wake_window(window: &Arc<Window>) -> Arc<dyn Fn() + Send + Sync + 'static> {
     let w = window.clone();
     Arc::new(move || w.request_redraw())
@@ -254,12 +189,6 @@ pub fn input_event(
     }
 }
 
-fn typed_text(text: Option<&str>, down: bool, mods: ModifiersState) -> Option<Event> {
-    let text = text.filter(|t| !t.is_empty() && !t.chars().any(char::is_control))?;
-    let shortcut = mods.super_key() || mods.control_key() != mods.alt_key() && mods.control_key();
-    (down && !shortcut).then(|| Event::Text(text.to_string()))
-}
-
 struct Live {
     window: Arc<Window>,
     surface: wgpu::Surface<'static>,
@@ -272,8 +201,7 @@ struct Live {
     drawn: u32,
     #[cfg(target_os = "android")]
     soft_input: Option<crate::android_input::AndroidInput>,
-    dirty: bool,
-    redraw_at: Option<Instant>,
+    pacer: Pacer,
 }
 
 impl Live {
@@ -316,27 +244,16 @@ impl<A: WindowApp> Runner<A> {
             attrs = attrs.with_inner_size(winit::dpi::PhysicalSize::new(w, h));
         }
         let window = Arc::new(el.create_window(attrs).context("create the window")?);
-        let (gpu, surface) = if self.opts.software {
-            let gpu = Gpu::software()?;
-            let surface = gpu
-                .instance
+        let (gpu, surface) = open_surface(self.opts.software, None, |instance| {
+            instance
                 .create_surface(window.clone())
-                .context("create the surface")?;
-            (gpu, surface)
-        } else {
-            let instance = wgpu::Instance::new(Gpu::instance_descriptor());
-            let surface = instance
-                .create_surface(window.clone())
-                .context("create the surface")?;
-            (Gpu::with_instance(instance, Some(&surface))?, surface)
-        };
-        let gpu = Arc::new(gpu);
+                .context("create the surface")
+        })?;
         let size = window.inner_size();
-        let mut config = surface
-            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
-            .context("the adapter cannot present to this surface")?;
-        config.format = config.format.remove_srgb_suffix();
-        config.view_formats = vec![];
+        let (config, rejected) = surface_config(&surface, &gpu, size.width, size.height)?;
+        for why in rejected {
+            log::debug!("rejected {why}");
+        }
         surface.configure(&gpu.device, &config);
         self.app.ready(&Ready {
             window: &window,
@@ -374,8 +291,7 @@ impl<A: WindowApp> Runner<A> {
             pointer: Point { x: 0.0, y: 0.0 },
             mods: ModifiersState::empty(),
             drawn: 0,
-            dirty: true,
-            redraw_at: None,
+            pacer: Pacer::default(),
         })
     }
 }
@@ -414,7 +330,7 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
             return;
         }
         if !matches!(event, WindowEvent::RedrawRequested) {
-            l.dirty = true;
+            l.pacer.dirty = true;
         }
         match &event {
             WindowEvent::CloseRequested => el.exit(),
@@ -430,7 +346,7 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.app
                     .resized(l.config.width, l.config.height, *scale_factor);
-                l.dirty = true;
+                l.pacer.dirty = true;
                 let insets = safe_dp(&WindowSafeArea(&l.window), *scale_factor);
                 self.app.safe_area(insets);
             }
@@ -438,7 +354,6 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
             WindowEvent::RedrawRequested => {
                 let insets = safe_dp(&WindowSafeArea(&l.window), l.window.scale_factor());
                 self.app.safe_area(insets);
-                let frame_start = Instant::now();
                 let dt = l.last.elapsed().as_secs_f32().min(0.1);
                 l.last = Instant::now();
                 #[cfg(target_os = "android")]
@@ -447,37 +362,19 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
                         self.app.input(Event::Ime(ime));
                     }
                 }
-                let p = self.app.frame(
-                    &mut l.renderer,
-                    dt,
-                    l.config.width as f32,
-                    l.config.height as f32,
-                );
-                let encode_start = Instant::now();
-                let mut present_ms = 0.0;
-                if let wgpu::CurrentSurfaceTexture::Success(f)
-                | wgpu::CurrentSurfaceTexture::Suboptimal(f) = l.surface.get_current_texture()
-                {
-                    let view = f.texture.create_view(&Default::default());
-                    if let Err(e) = l.renderer.render_to(&p, Some((&view, l.config.format))) {
+                let times = match draw(&mut self.app, &mut l.renderer, &l.surface, &l.config, dt) {
+                    Ok((times, _)) => times,
+                    Err(e) => {
                         self.error = Some(e);
                         el.exit();
                         return;
                     }
-                    let present_start = Instant::now();
-                    l.renderer.gpu.queue.present(f);
-                    present_ms = present_start.elapsed().as_secs_f32() * 1000.0;
-                }
+                };
                 l.keyboard(self.app.keyboard_requests(), self.app.text_input());
                 l.drawn += 1;
                 if l.drawn == 1 {
                     log::info!("first frame presented");
                 }
-                let times = FrameTimes {
-                    encode_ms: encode_start.elapsed().as_secs_f32() * 1000.0 - present_ms,
-                    present_ms,
-                    total_ms: frame_start.elapsed().as_secs_f32() * 1000.0,
-                };
                 self.app.after(&mut l.renderer, times);
                 if self.opts.max_frames.is_some_and(|m| l.drawn >= m) {
                     el.exit();
@@ -496,6 +393,10 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
                     el.exit();
                     return;
                 }
+                if self.app.flow() == Flow::Exit {
+                    el.exit();
+                    return;
+                }
                 if self.app.needs_redraw() {
                     l.window.request_redraw();
                 }
@@ -503,18 +404,22 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
             other => {
                 if let Some(e) = input_event(other, &mut l.pointer, l.mods) {
                     self.app.input(e);
-                    l.dirty = true;
+                    l.pacer.dirty = true;
                 }
                 if let WindowEvent::KeyboardInput { event, .. } = other
                     && let Some(e) = typed_text(
                         event.text.as_deref(),
                         event.state == ElementState::Pressed,
-                        l.mods,
+                        mods_of(l.mods),
+                        l.mods.super_key(),
                     )
                 {
                     self.app.input(e);
                 }
             }
+        }
+        if self.app.flow() == Flow::Exit {
+            el.exit();
         }
     }
 
@@ -534,33 +439,25 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
             el.exit();
             return;
         }
-        let due = l.redraw_at.is_some_and(|t| now >= t);
-        let step = next_step(l.dirty, due, self.app.needs_redraw(), self.app.wait_ms());
-        l.dirty = false;
+        let step = l
+            .pacer
+            .step(now, self.app.needs_redraw(), self.app.wait_ms());
         let deadline = self
             .opts
             .max_seconds
             .map(|s| l.started + Duration::from_secs_f32(s));
         match step {
             Next::Redraw => {
-                l.redraw_at = None;
                 l.window.request_redraw();
                 el.set_control_flow(ControlFlow::Wait);
             }
-            Next::WaitFor(ms) => {
-                let mut at = *l.redraw_at.get_or_insert(now + Duration::from_millis(ms));
-                if let Some(d) = deadline {
-                    at = at.min(d);
-                }
-                el.set_control_flow(ControlFlow::WaitUntil(at));
+            Next::WaitUntil(at) => {
+                el.set_control_flow(ControlFlow::WaitUntil(deadline.map_or(at, |d| at.min(d))));
             }
-            Next::Sleep => {
-                l.redraw_at = None;
-                match deadline {
-                    Some(d) => el.set_control_flow(ControlFlow::WaitUntil(d)),
-                    None => el.set_control_flow(ControlFlow::Wait),
-                }
-            }
+            Next::Sleep => match deadline {
+                Some(d) => el.set_control_flow(ControlFlow::WaitUntil(d)),
+                None => el.set_control_flow(ControlFlow::Wait),
+            },
         }
     }
 }
@@ -586,44 +483,6 @@ pub fn run_on<A: WindowApp>(el: EventLoop<()>, app: A, opts: Options) -> Result<
 }
 
 #[cfg(test)]
-mod redraw_tests {
-    use super::*;
-
-    #[test]
-    fn the_default_app_asks_for_no_frames_of_its_own() {
-        struct Still;
-        impl WindowApp for Still {
-            fn frame(&mut self, _: &mut Renderer, _: f32, _: f32, _: f32) -> Painter {
-                Painter::new(1.0, 1.0)
-            }
-        }
-        assert!(!Still.needs_redraw());
-        assert_eq!(Still.wait_ms(), 0);
-    }
-
-    #[test]
-    fn a_still_screen_sleeps_until_something_happens() {
-        assert_eq!(next_step(false, false, false, 0), Next::Sleep);
-    }
-
-    #[test]
-    fn input_or_a_resize_asks_for_one_frame() {
-        assert_eq!(next_step(true, false, false, 0), Next::Redraw);
-        assert_eq!(next_step(false, true, false, 0), Next::Redraw);
-    }
-
-    #[test]
-    fn an_animating_screen_asks_for_every_frame() {
-        assert_eq!(next_step(false, false, true, 0), Next::Redraw);
-    }
-
-    #[test]
-    fn a_pending_wait_wakes_after_its_gap() {
-        assert_eq!(next_step(false, false, false, 100), Next::WaitFor(100));
-    }
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -637,26 +496,6 @@ mod tests {
                 "abc".into()
             )))
         );
-    }
-
-    #[test]
-    fn typed_keys_carry_their_text_and_shortcuts_and_controls_do_not() {
-        let none = ModifiersState::empty();
-        let text = |s: &str| Some(Event::Text(s.into()));
-        assert_eq!(typed_text(Some("a"), true, none), text("a"));
-        assert_eq!(
-            typed_text(Some("A"), true, ModifiersState::SHIFT),
-            text("A")
-        );
-        assert_eq!(typed_text(Some(" "), true, none), text(" "));
-        let alt_gr = ModifiersState::CONTROL | ModifiersState::ALT;
-        assert_eq!(typed_text(Some("@"), true, alt_gr), text("@"));
-        assert_eq!(typed_text(Some("a"), false, none), None);
-        assert_eq!(typed_text(Some("a"), true, ModifiersState::CONTROL), None);
-        assert_eq!(typed_text(Some("a"), true, ModifiersState::SUPER), None);
-        assert_eq!(typed_text(Some("\r"), true, none), None);
-        assert_eq!(typed_text(Some("\u{8}"), true, none), None);
-        assert_eq!(typed_text(None, true, none), None);
     }
 
     #[test]
