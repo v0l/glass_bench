@@ -42,6 +42,7 @@ impl Rig {
     fn send(&mut self, ev: Event) -> Vec<Command> {
         let ctx = Context {
             text_field: self.focused,
+            ..Context::default()
         };
         let cmds = self.input.handle(ev, ctx);
         for c in &cmds {
@@ -107,7 +108,10 @@ fn idle_secs_resets_on_pointer_activity_and_grows_with_ticks() {
     assert!((input.idle_secs() - 2.0).abs() < 1e-4);
     input.handle(
         Event::PointerMoved(at(5.0, 5.0)),
-        Context { text_field: false },
+        Context {
+            text_field: false,
+            ..Context::default()
+        },
     );
     assert_eq!(input.idle_secs(), 0.0);
     input.tick(0.5);

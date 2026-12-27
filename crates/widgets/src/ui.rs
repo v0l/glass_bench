@@ -59,12 +59,21 @@ struct FieldEntry {
     state: glass_bench_ui::TextInputState,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FieldGeometry {
     pub text_x: f32,
     pub caret: Rect,
     pub selection: Option<Rect>,
     pub preedit: Option<Rect>,
+    pub lines: Vec<FieldLine>,
+    pub selection_lines: Vec<Rect>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FieldLine {
+    pub start: u32,
+    pub end: u32,
+    pub rect: Rect,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -291,6 +300,7 @@ pub struct Ui {
     focus_before_modal: Option<Id>,
     field_geo: Vec<(Id, FieldGeometry)>,
     field_xs: Vec<f32>,
+    field_ys: Vec<f32>,
     field_bounds: Vec<usize>,
     row_ids: Vec<(Id, u32, Id)>,
     grids: Vec<GridEntry>,
@@ -395,6 +405,7 @@ impl Ui {
             focus_before_modal: None,
             field_geo: Vec::new(),
             field_xs: Vec::new(),
+            field_ys: Vec::new(),
             field_bounds: Vec::new(),
             row_ids: Vec::new(),
             grids: Vec::new(),
@@ -1196,6 +1207,7 @@ impl Ui {
                     if let Some(hint) = hint {
                         field.set_keyboard(hint);
                     }
+                    field.set_multiline(n.count > 0);
                     if let Some(e) = self.fields.iter_mut().find(|e| e.id == id) {
                         e.seen = frame;
                     }
@@ -1244,7 +1256,7 @@ impl Ui {
         self.field_geo
             .iter()
             .find(|(i, _)| *i == id)
-            .map(|(_, g)| *g)
+            .map(|(_, g)| g.clone())
     }
 
     fn measure_steps(&mut self, meas: &mut dyn Measurer) {
@@ -1265,6 +1277,7 @@ impl Ui {
     fn update_field_geometry(&mut self, meas: &mut dyn Measurer) {
         self.field_geo.clear();
         self.field_xs.clear();
+        self.field_ys.clear();
         self.field_bounds.clear();
         let m = Metrics::of(&self.look.theme);
         let theme = self.look.theme;
@@ -1278,61 +1291,122 @@ impl Ui {
             let Some(pos) = self.fields.iter().position(|f| f.id == n.id) else {
                 continue;
             };
-            let dressed = self.tree.part_text(&n, theme.paper);
-            let size = dressed.map_or(if n.lo > 0.0 { n.lo } else { m.text_body }, |d| d.size);
-            let line_h = size * dressed.map_or(m.line, |d| d.line_height);
-            let side = if dressed.is_some() { 0.0 } else { m.md };
-            let layout = glass_bench_ui::TextInputLayout {
-                bounds: n.rect,
-                text: Rect::new(
+            let (size, line_h, side) = crate::layout::field_text(&self.tree, &m, &n);
+            let lines = n.count;
+            let text = if lines > 0 {
+                Rect::new(
+                    n.rect.x + side,
+                    n.rect.y + side,
+                    (n.rect.w - side * 2.0).max(1.0),
+                    lines as f32 * line_h,
+                )
+            } else {
+                Rect::new(
                     n.rect.x + side,
                     n.rect.y + (n.rect.h - line_h) * 0.5,
                     (n.rect.w - side * 2.0).max(1.0),
                     line_h,
-                ),
+                )
+            };
+            let layout = glass_bench_ui::TextInputLayout {
+                bounds: n.rect,
+                text,
                 size,
                 line_h,
             };
             let display = self.fields[pos].f.display();
             let mut adapter = crate::layout::MeasureAdapter(meas);
             let mut state = self.fields[pos].state;
-            state.fit(&mut adapter, t, &layout, &display, weight);
-            self.fields[pos].state = state;
-            let g = glass_bench_ui::text_input_geometry(
-                &mut adapter,
-                &theme,
-                &layout,
-                &display,
-                &state,
-            );
-            for b in display.boundaries() {
-                let w = glass_bench_ui::TextMeasure::width(
-                    &mut adapter,
-                    &display.text[..b],
-                    size,
-                    weight,
-                );
-                self.field_bounds.push(b);
-                self.field_xs.push(g.text_x + w);
+            if lines > 0 {
+                state.fit_wrapped(&mut adapter, &layout, &display, weight);
+            } else {
+                state.fit(&mut adapter, t, &layout, &display, weight);
             }
-            self.field_geo.push((
-                n.id,
-                FieldGeometry {
+            self.fields[pos].state = state;
+            let geo = if lines > 0 {
+                let wrap = glass_bench_ui::text_input_wrap(
+                    &mut adapter,
+                    &theme,
+                    &layout,
+                    &display,
+                    &state,
+                );
+                let bounds = display.boundaries();
+                let mut field_lines = Vec::with_capacity(wrap.lines.len());
+                for (k, l) in wrap.lines.iter().enumerate() {
+                    let y = wrap.top + k as f32 * layout.line_h;
+                    field_lines.push(FieldLine {
+                        start: l.start as u32,
+                        end: l.end as u32,
+                        rect: Rect::new(wrap.left, y, layout.text.w, layout.line_h),
+                    });
+                    for &b in &bounds {
+                        if b < l.start || b > l.end {
+                            continue;
+                        }
+                        let w = glass_bench_ui::TextMeasure::width(
+                            &mut adapter,
+                            &display.text[l.start..b],
+                            size,
+                            weight,
+                        );
+                        self.field_bounds.push(b);
+                        self.field_xs.push(wrap.left + w);
+                        self.field_ys.push(y);
+                    }
+                }
+                Some(FieldGeometry {
+                    text_x: wrap.left,
+                    caret: wrap.caret,
+                    selection: None,
+                    preedit: wrap.underline,
+                    selection_lines: wrap.selection,
+                    lines: field_lines,
+                })
+            } else {
+                let g = glass_bench_ui::text_input_geometry(
+                    &mut adapter,
+                    &theme,
+                    &layout,
+                    &display,
+                    &state,
+                );
+                for b in display.boundaries() {
+                    let w = glass_bench_ui::TextMeasure::width(
+                        &mut adapter,
+                        &display.text[..b],
+                        size,
+                        weight,
+                    );
+                    self.field_bounds.push(b);
+                    self.field_xs.push(g.text_x + w);
+                    self.field_ys.push(g.caret.y);
+                }
+                Some(FieldGeometry {
                     text_x: g.text_x,
                     caret: g.caret,
                     selection: g.selection,
                     preedit: g.underline,
-                },
-            ));
+                    lines: Vec::new(),
+                    selection_lines: Vec::new(),
+                })
+            };
+            if let Some(geo) = geo {
+                self.field_geo.push((n.id, geo));
+            }
         }
     }
-
-    fn index_in_field(&self, id: Id, x: f32) -> Option<usize> {
+    fn index_in_field(&self, id: Id, x: f32, y: f32) -> Option<usize> {
         let pos = self.fields.iter().position(|f| f.id == id)?;
         let mut best = None;
-        let mut best_d = f32::MAX;
-        for (b, bx) in self.field_bounds.iter().zip(&self.field_xs) {
-            let d = (bx - x).abs();
+        let mut best_d = (f32::MAX, f32::MAX);
+        for ((b, bx), by) in self
+            .field_bounds
+            .iter()
+            .zip(&self.field_xs)
+            .zip(&self.field_ys)
+        {
+            let d = ((by - y).abs(), (bx - x).abs());
             if d < best_d {
                 best_d = d;
                 best = Some(*b);
@@ -1395,6 +1469,21 @@ impl Ui {
     fn fill_responses(&mut self) {
         self.responses.items.clear();
         for n in &self.tree.nodes {
+            if n.rich.runs.1 > 0 {
+                let runs = n.rich.runs.0 as usize;
+                for run in &self.tree.rich_runs[runs..runs + n.rich.runs.1 as usize] {
+                    if run.id.is_none() {
+                        continue;
+                    }
+                    self.responses.items.push(Response {
+                        id: run.id,
+                        rect: n.rect,
+                        hovered: self.hovered == run.id,
+                        pressed: self.pressed == run.id,
+                        ..Response::default()
+                    });
+                }
+            }
             if n.flags & crate::tree::KEYED == 0 {
                 continue;
             }
@@ -1416,8 +1505,15 @@ impl Ui {
             .focus
             .and_then(|f| self.find_node(f))
             .is_some_and(|i| self.tree.nodes[i as usize].kind == Kind::Field);
+        let multiline = self.text.owner().is_some_and(|o| {
+            self.tree
+                .nodes
+                .iter()
+                .any(|n| n.id.0 as u64 == o && n.kind == Kind::Field && n.count > 0)
+        });
         let ctx = Context {
             text_field: focused_field || self.text.typing(),
+            multiline,
         };
         self.input.set_width(self.scale.width_dp);
         self.input.set_safe_area(SafeArea::from(self.safe));
@@ -1497,6 +1593,31 @@ impl Ui {
             c = n.parent;
         }
         self.tree.nodes[i as usize].id
+    }
+
+    fn rich_at(&self, x: f32, y: f32) -> Option<Id> {
+        let (lo, hi) = match self.modal {
+            Some((a, b)) => (a as usize, b as usize),
+            None => (0, self.tree.nodes.len()),
+        };
+        for i in (lo..hi).rev() {
+            let n = &self.tree.nodes[i];
+            if n.rich.segs.1 == 0 || !self.visible_at(i as u32, x, y) {
+                continue;
+            }
+            let segs = n.rich.segs.0 as usize;
+            for seg in &self.tree.rich_segs[segs..segs + n.rich.segs.1 as usize] {
+                let run = self.tree.rich_runs[seg.run as usize];
+                if run.id.is_none() {
+                    continue;
+                }
+                let r = Rect::new(n.rect.x + seg.x, n.rect.y + seg.y, seg.w, seg.h);
+                if r.contains(x, y) {
+                    return Some(run.id);
+                }
+            }
+        }
+        None
     }
 
     fn hit(&self, p: Point, only_focusable: bool) -> Option<u32> {
@@ -1591,14 +1712,21 @@ impl Ui {
     fn route<S: Clone>(&mut self, nav: &mut NavStack<S>, c: &Command) {
         match c {
             Command::Hover(p) => {
-                let h = self.hit(*p, false).map(|i| self.control_at(i));
+                let h = self
+                    .rich_at(p.x, p.y)
+                    .or_else(|| self.hit(*p, false).map(|i| self.control_at(i)));
                 self.hovered = h.unwrap_or(Id::NONE);
                 for r in &mut self.responses.items {
                     r.hovered = r.id == self.hovered;
                 }
             }
             Command::Press { at, .. } => {
-                if let Some(i) = self.indicator_hit(at.x, at.y) {
+                if let Some(id) = self.rich_at(at.x, at.y) {
+                    self.pressed = id;
+                    if let Some(r) = self.event(id) {
+                        r.pressed = true;
+                    }
+                } else if let Some(i) = self.indicator_hit(at.x, at.y) {
                     self.indicator_press(i, *at);
                 } else if let Some(i) = self.hit(*at, true) {
                     let n = self.tree.nodes[i as usize];
@@ -1755,6 +1883,12 @@ impl Ui {
     }
 
     fn click(&mut self, at: Point) {
+        if let Some(id) = self.rich_at(at.x, at.y) {
+            if let Some(r) = self.event(id) {
+                r.clicked = true;
+            }
+            return;
+        }
         if let Some(i) = self.indicator_hit(at.x, at.y) {
             self.indicator_click(i, at);
             return;
@@ -1793,7 +1927,7 @@ impl Ui {
                 let id = n.id;
                 self.field_mut(id);
                 if self.field_geometry(id).is_some()
-                    && let Some(idx) = self.index_in_field(id, at.x)
+                    && let Some(idx) = self.index_in_field(id, at.x, at.y)
                 {
                     self.field_mut(id).apply(Edit::Caret {
                         index: idx,
@@ -1884,10 +2018,70 @@ impl Ui {
                 _ => {}
             }
         }
+        if matches!(k, Key::Up | Key::Down)
+            && n.kind == Kind::Field
+            && n.count > 0
+            && self.text.is_focused(n.id.0 as u64)
+            && self.field_line_step(n.id, k)
+        {
+            return;
+        }
         if matches!(k, Key::Up | Key::Down) && self.list_step(k) {
             return;
         }
         self.grid_move(i, k);
+    }
+
+    fn field_line_step(&mut self, id: Id, k: Key) -> bool {
+        let Some(geo) = self.field_geometry(id) else {
+            return false;
+        };
+        if geo.lines.is_empty() {
+            return false;
+        }
+        let cy = geo.caret.y + geo.caret.h * 0.5;
+        let cx = geo.caret.x;
+        let mut cur = 0;
+        let mut best = f32::MAX;
+        for (i, l) in geo.lines.iter().enumerate() {
+            let d = (l.rect.y + l.rect.h * 0.5 - cy).abs();
+            if d < best {
+                best = d;
+                cur = i;
+            }
+        }
+        let dir: i32 = if k == Key::Up { -1 } else { 1 };
+        let target = (cur as i32 + dir).clamp(0, geo.lines.len() as i32 - 1) as usize;
+        if target == cur {
+            return true;
+        }
+        let y = geo.lines[target].rect.y;
+        let mut bound = None;
+        let mut best_x = f32::MAX;
+        for ((b, bx), by) in self
+            .field_bounds
+            .iter()
+            .zip(&self.field_xs)
+            .zip(&self.field_ys)
+        {
+            if (*by - y).abs() > 0.5 {
+                continue;
+            }
+            let dx = (*bx - cx).abs();
+            if dx < best_x {
+                best_x = dx;
+                bound = Some(*b);
+            }
+        }
+        let Some(b) = bound else {
+            return true;
+        };
+        let idx = self.field_mut(id).index_from_display(b);
+        self.field_mut(id).apply(Edit::Caret {
+            index: idx,
+            extend: false,
+        });
+        true
     }
 
     fn list_step(&mut self, k: Key) -> bool {
@@ -2874,14 +3068,39 @@ impl Ui {
                         .find(|f| f.id == n.id)
                         .map(|f| f.f.display());
                     let y = r.y + (r.h - size * line) * 0.5;
+                    let rows = n.count;
                     let focused = self.text.is_focused(n.id.0 as u64);
                     let geo = self.field_geometry(n.id);
-                    let clip = Rect::new(r.x + pad, r.y, (r.w - pad * 2.0).max(1.0), r.h);
+                    let clip = if rows > 0 {
+                        Rect::new(
+                            r.x + pad,
+                            r.y + pad,
+                            (r.w - pad * 2.0).max(1.0),
+                            (r.h - pad * 2.0).max(1.0),
+                        )
+                    } else {
+                        Rect::new(r.x + pad, r.y, (r.w - pad * 2.0).max(1.0), r.h)
+                    };
                     match typed {
                         Some(d) if !d.text.is_empty() => {
                             self.ops.push(DrawOp::PushClip(clip));
-                            let tx = geo.map(|g| g.text_x).unwrap_or(r.x + pad);
-                            if let Some(sel) = geo.and_then(|g| g.selection) {
+                            let tx = geo.as_ref().map(|g| g.text_x).unwrap_or(r.x + pad);
+                            for sel in geo
+                                .as_ref()
+                                .into_iter()
+                                .flat_map(|g| g.selection_lines.iter().copied())
+                            {
+                                self.ops.push(DrawOp::Rect {
+                                    rect: sel,
+                                    radius: m.small_radius,
+                                    color: self
+                                        .look
+                                        .theme
+                                        .accent
+                                        .alpha(self.look.theme.text_input.selection_alpha),
+                                });
+                            }
+                            if let Some(sel) = geo.as_ref().and_then(|g| g.selection) {
                                 self.ops.push(DrawOp::Rect {
                                     rect: sel,
                                     radius: m.small_radius,
@@ -2895,8 +3114,21 @@ impl Ui {
                             let st = TextStyle::new(size, weight, paper.alpha(0.95))
                                 .width(r.w * 20.0)
                                 .lines(1);
-                            self.text_op(tx, y, &d.text, dress(st));
-                            if let Some(u) = geo.and_then(|g| g.preedit) {
+                            let mut drawn = false;
+                            if let Some(g) = geo.as_ref() {
+                                for l in &g.lines {
+                                    let slice = &d.text[l.start as usize..l.end as usize];
+                                    if slice.is_empty() {
+                                        continue;
+                                    }
+                                    self.text_op(l.rect.x, l.rect.y, slice, dress(st));
+                                    drawn = true;
+                                }
+                            }
+                            if !drawn {
+                                self.text_op(tx, y, &d.text, dress(st));
+                            }
+                            if let Some(u) = geo.as_ref().and_then(|g| g.preedit) {
                                 self.ops.push(DrawOp::Rect {
                                     rect: u,
                                     radius: 0.0,
@@ -2905,7 +3137,7 @@ impl Ui {
                             }
                             if focused
                                 && d.selection.is_none()
-                                && let Some(g) = geo
+                                && let Some(g) = geo.as_ref()
                             {
                                 self.ops.push(DrawOp::Rect {
                                     rect: g.caret,
@@ -2924,9 +3156,10 @@ impl Ui {
                             let faint = self.look.theme.text_alpha(faint);
                             let st = TextStyle::new(size, weight, paper.alpha(faint))
                                 .width(r.w - pad * 2.0)
-                                .lines(1);
-                            self.tree_text_op(r.x + pad, y, n.text, None, dress(st));
-                            if focused && let Some(g) = geo {
+                                .lines(if rows > 0 { rows as usize } else { 1 });
+                            let py = if rows > 0 { r.y + pad } else { y };
+                            self.tree_text_op(r.x + pad, py, n.text, None, dress(st));
+                            if focused && let Some(g) = geo.as_ref() {
                                 self.ops.push(DrawOp::Rect {
                                     rect: g.caret,
                                     radius: 1.0,

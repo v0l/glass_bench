@@ -167,6 +167,30 @@ pub struct Node {
     pub bx: u32,
     pub part: u32,
     pub anchor: u32,
+    pub rich: Rich,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rich {
+    pub runs: (u32, u32),
+    pub segs: (u32, u32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RichRun {
+    pub text: (u32, u32),
+    pub part: u32,
+    pub id: Id,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RichSeg {
+    pub run: u32,
+    pub text: (u32, u32),
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
 }
 
 impl Node {
@@ -215,6 +239,7 @@ impl Node {
             bx: NIL,
             part: NIL,
             anchor: NIL,
+            rich: Rich::default(),
             keyboard: None,
         }
     }
@@ -270,6 +295,8 @@ pub struct Tree {
     pub boxes: Vec<crate::boxes::BoxStyle>,
     pub parts: glass_bench_ui::parts::Parts,
     pub part_names: Vec<&'static str>,
+    pub rich_runs: Vec<RichRun>,
+    pub rich_segs: Vec<RichSeg>,
     pub names: Vec<(u32, String)>,
     pub inspect: bool,
     pub collisions: Vec<Collision>,
@@ -308,6 +335,8 @@ impl Tree {
             boxes: Vec::new(),
             parts: glass_bench_ui::parts::Parts::EMPTY,
             part_names: Vec::new(),
+            rich_runs: Vec::new(),
+            rich_segs: Vec::new(),
             names: Vec::new(),
             inspect: false,
             collisions: Vec::new(),
@@ -333,6 +362,8 @@ impl Tree {
         self.overrides.clear();
         self.boxes.clear();
         self.part_names.clear();
+        self.rich_runs.clear();
+        self.rich_segs.clear();
         self.names.clear();
         self.collisions.clear();
         self.open.clear();
@@ -1082,6 +1113,11 @@ impl<'t> B<'t> {
         let n = self.node();
         n.flags |= WRAP;
         n.count = max_lines.max(1) as u32;
+        self
+    }
+
+    pub fn multiline(mut self, rows: u32) -> Self {
+        self.node().count = rows.max(1);
         self
     }
 }

@@ -203,6 +203,7 @@ pub enum Event {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Context {
     pub text_field: bool,
+    pub multiline: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -684,6 +685,9 @@ impl Input {
             }
             KeyName::Left => vec![Command::Key(Key::Left, true)],
             KeyName::Right => vec![Command::Key(Key::Right, true)],
+            KeyName::Enter if field && self.typing && ctx.multiline => {
+                edit(self, Edit::Insert("\n".into()))
+            }
             KeyName::Enter if field && self.typing => vec![Command::Submit],
             KeyName::Enter => vec![Command::Key(Key::Select, true)],
             KeyName::Space if !field => {

@@ -18,7 +18,17 @@ fn plain() -> Context {
 }
 
 fn typing() -> Context {
-    Context { text_field: true }
+    Context {
+        text_field: true,
+        ..Context::default()
+    }
+}
+
+fn multiline() -> Context {
+    Context {
+        text_field: true,
+        multiline: true,
+    }
 }
 
 fn key(i: &mut Input, key: KeyName, mods: Mods, ctx: Context) -> Vec<Command> {
@@ -996,4 +1006,21 @@ fn a_slow_or_moving_two_finger_touch_is_not_back() {
     touch_id(&mut i, 2, TouchPhase::Started, p(500.0, 300.0));
     touch_id(&mut i, 2, TouchPhase::Moved, p(500.0, 400.0));
     assert!(touch_id(&mut i, 2, TouchPhase::Ended, p(500.0, 400.0)).is_empty());
+}
+
+#[test]
+fn enter_starts_a_new_line_in_a_multiline_field_and_submits_a_one_line_field() {
+    let mut i = kb();
+    let t = typing();
+    let m = multiline();
+    i.handle(Event::Text("a".into()), m);
+    assert_eq!(
+        key(&mut i, KeyName::Enter, Mods::default(), m),
+        vec![Command::Edit(Edit::Insert("\n".into()))]
+    );
+    i.handle(Event::Text("a".into()), t);
+    assert_eq!(
+        key(&mut i, KeyName::Enter, Mods::default(), t),
+        vec![Command::Submit]
+    );
 }

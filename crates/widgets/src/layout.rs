@@ -198,6 +198,14 @@ impl Metrics {
     }
 }
 
+pub(crate) fn field_text(tree: &Tree, m: &Metrics, n: &Node) -> (f32, f32, f32) {
+    let dressed = tree.part_text(n, glass_bench_core::Color::WHITE);
+    let size = dressed.map_or(if n.lo > 0.0 { n.lo } else { m.text_body }, |d| d.size);
+    let line_h = size * dressed.map_or(m.line, |d| d.line_height);
+    let pad = if dressed.is_some() { 0.0 } else { m.md };
+    (size, line_h, pad)
+}
+
 pub trait Offsets {
     fn offset(&self, id: Id) -> f32;
 }
@@ -527,7 +535,7 @@ impl<'a> Layout<'a> {
                     .tree
                     .part_text(n, glass_bench_core::Color::WHITE)
                     .expect("checked");
-                crate::parted::label_size(self.tree, n, style, iw, self.meas)
+                crate::parted::label_size(self.tree, i, style, iw, self.meas)
             }
             Kind::Label => {
                 let (role_size, weight) = self.m.text(n.role);
@@ -580,14 +588,21 @@ impl<'a> Layout<'a> {
                 };
                 (w, self.m.seg_h + marks)
             }
-            Kind::Field => (
-                if iw.is_finite() {
-                    iw
-                } else {
-                    self.m.field_h * 8.0
-                },
-                self.m.field_h,
-            ),
+            Kind::Field => {
+                let (_, line_h, pad) = field_text(self.tree, self.m, n);
+                (
+                    if iw.is_finite() {
+                        iw
+                    } else {
+                        self.m.field_h * 8.0
+                    },
+                    if n.count > 0 {
+                        n.count as f32 * line_h + pad * 2.0
+                    } else {
+                        self.m.field_h
+                    },
+                )
+            }
             Kind::Progress => (
                 if iw.is_finite() {
                     iw
