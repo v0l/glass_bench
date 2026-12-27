@@ -7,8 +7,15 @@ use glass_bench_ui::parts::{PartState, PartStyle};
 
 use crate::Id;
 use crate::layout::Measurer;
-use crate::tree::{B, FOCUSABLE, Kind, NIL, Node, Tree};
+use crate::tree::{B, FOCUSABLE, Kind, NIL, Node, Rich, RichRun, RichSeg, Tree};
 use crate::ui::{DrawOp, Ui};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Run<'a> {
+    pub text: &'a str,
+    pub part: Option<&'a str>,
+    pub id: Option<Id>,
+}
 
 fn edges(v: [f32; 4]) -> Edges {
     Edges {
@@ -70,6 +77,37 @@ impl Tree {
         self.label(text).part(part)
     }
 
+    pub fn rich(&mut self, part: &str, runs: &[Run<'_>]) -> B<'_> {
+        let joined: String = runs.iter().map(|r| r.text).collect();
+        let first = self.rich_runs.len() as u32;
+        let mut at = 0u32;
+        for r in runs {
+            let name = r
+                .part
+                .and_then(|name| self.parts.names().find(|n| *n == name));
+            let slot = match name {
+                Some(name) => {
+                    self.part_names.push(name);
+                    self.part_names.len() as u32 - 1
+                }
+                None => NIL,
+            };
+            let len = r.text.len() as u32;
+            self.rich_runs.push(RichRun {
+                text: (at, len),
+                part: slot,
+                id: r.id.unwrap_or(Id::NONE),
+            });
+            at += len;
+        }
+        let mut b = self.label(&joined);
+        b.node().rich = Rich {
+            runs: (first, runs.len() as u32),
+            segs: (0, 0),
+        };
+        b.part(part)
+    }
+
     pub fn picture(&mut self, part: &str, source: Option<&str>) -> B<'_> {
         self.media(Kind::Picture, part, source.unwrap_or_default())
     }
@@ -96,16 +134,17 @@ impl Tree {
 }
 
 pub(crate) fn label_size(
-    tree: &Tree,
-    n: &Node,
+    tree: &mut Tree,
+    i: u32,
     style: TextStyle,
     avail: f32,
     meas: &mut dyn Measurer,
 ) -> (f32, f32) {
-    let text = tree.node_text(n);
+    let n = tree.nodes[i as usize];
+    let text = tree.node_text(&n);
     let line = style.size * style.line_height;
     let ch = tree
-        .part_of(n)
+        .part_of(&n)
         .and_then(|p| tree.parts.get(p)?.max_ch)
         .map(|count| {
             let zero = style.tracking(0.0).lines(1).width(100_000.0);
@@ -115,14 +154,83 @@ pub(crate) fn label_size(
     let full = meas
         .measure_styled(text, &style.lines(1).width(100_000.0))
         .width;
+    let rows = if full <= room + 0.01 || style.max_lines <= 1 {
+        1
+    } else {
+        meas.measure_styled(text, &style.width(room))
+            .lines
+            .clamp(1, style.max_lines)
+    };
+    if n.rich.runs.1 > 0 {
+        rich_segments(tree, i, &style, room, rows, meas);
+    }
     if full <= room + 0.01 {
         return (full, line);
     }
     if style.max_lines <= 1 {
         return (room, line);
     }
-    let rows = meas.measure_styled(text, &style.width(room)).lines;
-    (room, rows.clamp(1, style.max_lines) as f32 * line)
+    (room, rows as f32 * line)
+}
+
+fn rich_segments(
+    tree: &mut Tree,
+    i: u32,
+    style: &TextStyle,
+    room: f32,
+    lines: usize,
+    meas: &mut dyn Measurer,
+) {
+    let n = tree.nodes[i as usize];
+    let base = n.text.0 as usize;
+    let len = n.text.1 as usize;
+    let text = tree.text[base..base + len].to_string();
+    let broken = glass_bench_ui::break_lines(
+        &mut crate::layout::MeasureAdapter(meas),
+        &text,
+        style.size,
+        style.weight,
+        room,
+        lines,
+    );
+    let first =
+        if n.rich.segs.1 > 0 && (n.rich.segs.0 + n.rich.segs.1) as usize == tree.rich_segs.len() {
+            tree.rich_segs.truncate(n.rich.segs.0 as usize);
+            n.rich.segs.0
+        } else {
+            tree.rich_segs.len() as u32
+        };
+    let line = style.size * style.line_height;
+    for (row, span) in broken.iter().enumerate() {
+        let mut x = 0.0f32;
+        let mut at = span.start;
+        while at < span.end {
+            let run = (n.rich.runs.0..n.rich.runs.0 + n.rich.runs.1)
+                .map(|r| (r, tree.rich_runs[r as usize]))
+                .find(|(_, r)| (r.text.0 as usize) <= at && at < (r.text.0 + r.text.1) as usize);
+            let Some((ri, r)) = run else {
+                break;
+            };
+            let end = span.end.min((r.text.0 + r.text.1) as usize);
+            if end <= at {
+                break;
+            }
+            let w = meas
+                .measure(&text[at..end], style.size, style.weight, f32::INFINITY)
+                .0;
+            tree.rich_segs.push(RichSeg {
+                run: ri,
+                text: (at as u32, (end - at) as u32),
+                x,
+                w,
+                y: row as f32 * line,
+                h: line,
+            });
+            x += w;
+            at = end;
+        }
+    }
+    tree.nodes[i as usize].rich.segs = (first, tree.rich_segs.len() as u32 - first);
 }
 
 impl Ui {
@@ -243,6 +351,22 @@ impl Ui {
             return false;
         };
         self.part_box(i);
+        if n.rich.segs.1 > 0 {
+            let segs = n.rich.segs.0 as usize;
+            for k in segs..segs + n.rich.segs.1 as usize {
+                let seg = self.tree.rich_segs[k];
+                let run = self.tree.rich_runs[seg.run as usize];
+                let st = self.run_style(style, run.part, run.id).lines(1);
+                self.tree_text_op(
+                    n.rect.x + seg.x,
+                    n.rect.y + seg.y,
+                    n.text,
+                    Some(seg.text),
+                    st,
+                );
+            }
+            return true;
+        }
         let width = if style.max_lines > 1 {
             n.rect.w
         } else {
@@ -250,6 +374,23 @@ impl Ui {
         };
         self.tree_text_op(n.rect.x, n.rect.y, n.text, None, style.width(width));
         true
+    }
+
+    fn run_style(&self, base: TextStyle, part: u32, id: Id) -> TextStyle {
+        if part == NIL {
+            return base;
+        }
+        let name = self.tree.part_names[part as usize];
+        let state = PartState {
+            hover: !id.is_none() && self.hovered() == id,
+            ..PartState::default()
+        };
+        let ps = self.tree.parts.resolve(name, state);
+        TextStyle {
+            weight: ps.weight.unwrap_or(base.weight),
+            color: ps.color.unwrap_or(base.color),
+            ..base
+        }
     }
 
     pub(crate) fn part_media(&mut self, i: u32) {

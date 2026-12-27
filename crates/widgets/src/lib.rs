@@ -26,7 +26,7 @@ pub use glass_bench_ui::{
 pub use harness::Harness;
 pub use id::Id;
 pub use layout::{FixedMeasure, Layout, Measurer, Metrics};
-pub use parted::Tiles;
+pub use parted::{Run, Tiles};
 pub use response::{Response, Responses};
 pub use settings::{SettingsChange, SettingsScreen};
 pub use tree::{Align, Kind, Mark, Role, Space, Tree};

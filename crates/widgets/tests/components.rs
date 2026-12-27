@@ -7,7 +7,7 @@ use glass_bench_widgets::components::{
 };
 use glass_bench_widgets::effects::Cmd;
 use glass_bench_widgets::{
-    Align, DrawOp, FixedMeasure, Harness, Id, Look, Query, Responses, Space, Tiles, Tree, Ui,
+    Align, DrawOp, FixedMeasure, Harness, Id, Look, Query, Responses, Run, Space, Tiles, Tree, Ui,
 };
 
 const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
@@ -135,6 +135,21 @@ fn look() -> Look {
             PartStyle {
                 lines: Some(2),
                 ..text(19.0)
+            },
+        ),
+        (
+            "rich_body",
+            PartStyle {
+                lines: Some(4),
+                ..text(16.0)
+            },
+        ),
+        (
+            "rich_link",
+            PartStyle {
+                color: Some(BLUE),
+                weight: Some(700),
+                ..PartStyle::default()
             },
         ),
         ("card_by", text(14.0)),
@@ -576,4 +591,108 @@ fn escape_cancels_the_menu() {
     h.back();
     h.step(0.016, &mut build);
     assert!(h.response(Id::new("menu")).cancelled);
+}
+
+const LEAD: &str = "Links and bold text ";
+const TAIL: &str = "wrap in one paragraph";
+
+#[test]
+fn two_rich_runs_wrap_as_one_paragraph_like_the_joined_label() {
+    let mut p = Page::new(300.0, 300.0);
+    let build = |t: &mut Tree| {
+        t.col().w(200.0).align(Align::Start);
+        t.text("rich_body", &format!("{LEAD}{TAIL}")).named("plain");
+        t.rich(
+            "rich_body",
+            &[
+                Run {
+                    text: LEAD,
+                    part: None,
+                    id: None,
+                },
+                Run {
+                    text: TAIL,
+                    part: Some("rich_link"),
+                    id: None,
+                },
+            ],
+        )
+        .named("rich");
+        t.end();
+    };
+    p.frame(&[], &build);
+    let plain = p.rect("plain");
+    let rich = p.rect("rich");
+    assert!(plain.h > 16.0 * 1.5, "{plain:?}");
+    assert_eq!(rich.h, plain.h, "{rich:?} {plain:?}");
+    assert_eq!(rich.w, plain.w, "{rich:?} {plain:?}");
+    let lines =
+        p.ui.ops
+            .iter()
+            .filter_map(|o| match o {
+                DrawOp::Text { x, y, style, .. } if *y >= rich.y && *y < rich.bottom() => {
+                    Some((*x - rich.x, *y - rich.y, style.weight, style.color))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert_eq!(
+        (lines[0].0, lines[0].1, lines[0].2),
+        (0.0, 0.0, 400),
+        "{lines:?}"
+    );
+    assert_ne!(lines[0].3, BLUE, "{lines:?}");
+    assert_eq!((lines[1].0, lines[1].1, lines[1].2), (160.0, 0.0, 700));
+    assert_eq!(lines[1].3, BLUE);
+    assert_eq!((lines[2].0, lines[2].1, lines[2].2), (0.0, 24.0, 700));
+    assert_eq!(lines[2].3, BLUE);
+}
+
+#[test]
+fn a_click_on_the_second_line_of_a_link_run_reports_its_id() {
+    let mut p = Page::new(300.0, 300.0);
+    let link = Id::new("terms");
+    let build = |t: &mut Tree| {
+        t.col().w(200.0).align(Align::Start);
+        t.rich(
+            "rich_body",
+            &[
+                Run {
+                    text: LEAD,
+                    part: None,
+                    id: None,
+                },
+                Run {
+                    text: TAIL,
+                    part: Some("rich_link"),
+                    id: Some(link),
+                },
+            ],
+        )
+        .named("rich");
+        t.end();
+    };
+    p.frame(&[], &build);
+    let r = p.rect("rich");
+    assert!(r.h > 24.0, "{r:?}");
+    let at = Point {
+        x: r.x + 30.0,
+        y: r.y + r.h - 8.0,
+    };
+    let mut clicked = false;
+    for down in [true, false] {
+        p.frame(
+            &[
+                Event::PointerMoved(at),
+                Event::PointerButton {
+                    button: Button::Left,
+                    down,
+                },
+            ],
+            &build,
+        );
+        clicked |= p.ui.responses.clicked(link);
+    }
+    assert!(clicked, "{:?}", p.ui.responses.iter().collect::<Vec<_>>());
 }

@@ -1395,6 +1395,21 @@ impl Ui {
     fn fill_responses(&mut self) {
         self.responses.items.clear();
         for n in &self.tree.nodes {
+            if n.rich.runs.1 > 0 {
+                let runs = n.rich.runs.0 as usize;
+                for run in &self.tree.rich_runs[runs..runs + n.rich.runs.1 as usize] {
+                    if run.id.is_none() {
+                        continue;
+                    }
+                    self.responses.items.push(Response {
+                        id: run.id,
+                        rect: n.rect,
+                        hovered: self.hovered == run.id,
+                        pressed: self.pressed == run.id,
+                        ..Response::default()
+                    });
+                }
+            }
             if n.flags & crate::tree::KEYED == 0 {
                 continue;
             }
@@ -1499,6 +1514,31 @@ impl Ui {
         self.tree.nodes[i as usize].id
     }
 
+    fn rich_at(&self, x: f32, y: f32) -> Option<Id> {
+        let (lo, hi) = match self.modal {
+            Some((a, b)) => (a as usize, b as usize),
+            None => (0, self.tree.nodes.len()),
+        };
+        for i in (lo..hi).rev() {
+            let n = &self.tree.nodes[i];
+            if n.rich.segs.1 == 0 || !self.visible_at(i as u32, x, y) {
+                continue;
+            }
+            let segs = n.rich.segs.0 as usize;
+            for seg in &self.tree.rich_segs[segs..segs + n.rich.segs.1 as usize] {
+                let run = self.tree.rich_runs[seg.run as usize];
+                if run.id.is_none() {
+                    continue;
+                }
+                let r = Rect::new(n.rect.x + seg.x, n.rect.y + seg.y, seg.w, seg.h);
+                if r.contains(x, y) {
+                    return Some(run.id);
+                }
+            }
+        }
+        None
+    }
+
     fn hit(&self, p: Point, only_focusable: bool) -> Option<u32> {
         let (x, y) = self.pt(p);
         let (lo, hi) = match self.modal {
@@ -1591,14 +1631,21 @@ impl Ui {
     fn route<S: Clone>(&mut self, nav: &mut NavStack<S>, c: &Command) {
         match c {
             Command::Hover(p) => {
-                let h = self.hit(*p, false).map(|i| self.control_at(i));
+                let h = self
+                    .rich_at(p.x, p.y)
+                    .or_else(|| self.hit(*p, false).map(|i| self.control_at(i)));
                 self.hovered = h.unwrap_or(Id::NONE);
                 for r in &mut self.responses.items {
                     r.hovered = r.id == self.hovered;
                 }
             }
             Command::Press { at, .. } => {
-                if let Some(i) = self.indicator_hit(at.x, at.y) {
+                if let Some(id) = self.rich_at(at.x, at.y) {
+                    self.pressed = id;
+                    if let Some(r) = self.event(id) {
+                        r.pressed = true;
+                    }
+                } else if let Some(i) = self.indicator_hit(at.x, at.y) {
                     self.indicator_press(i, *at);
                 } else if let Some(i) = self.hit(*at, true) {
                     let n = self.tree.nodes[i as usize];
@@ -1755,6 +1802,12 @@ impl Ui {
     }
 
     fn click(&mut self, at: Point) {
+        if let Some(id) = self.rich_at(at.x, at.y) {
+            if let Some(r) = self.event(id) {
+                r.clicked = true;
+            }
+            return;
+        }
         if let Some(i) = self.indicator_hit(at.x, at.y) {
             self.indicator_click(i, at);
             return;

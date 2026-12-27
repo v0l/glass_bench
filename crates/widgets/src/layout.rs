@@ -527,7 +527,7 @@ impl<'a> Layout<'a> {
                     .tree
                     .part_text(n, glass_bench_core::Color::WHITE)
                     .expect("checked");
-                crate::parted::label_size(self.tree, n, style, iw, self.meas)
+                crate::parted::label_size(self.tree, i, style, iw, self.meas)
             }
             Kind::Label => {
                 let (role_size, weight) = self.m.text(n.role);
