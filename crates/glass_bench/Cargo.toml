@@ -23,6 +23,7 @@ kit = ["glass_bench_render/kit"]
 layer-shell = ["dep:wgpu", "dep:smithay-client-toolkit", "dep:xkbcommon"]
 noop = ["glass_bench_render/noop"]
 serde = ["glass_bench_core/serde"]
+session-lock = ["layer-shell"]
 toml = ["glass_bench_ui/toml"]
 winit = ["dep:winit", "dep:wgpu"]
 
@@ -98,6 +99,10 @@ required-features = ["bundled-fonts", "layer-shell"]
 [[example]]
 name = "layer_probe"
 required-features = ["layer-shell"]
+
+[[example]]
+name = "lock_probe"
+required-features = ["session-lock"]
 
 [package.metadata.docs.rs]
 all-features = true

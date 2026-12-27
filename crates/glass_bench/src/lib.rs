@@ -33,6 +33,21 @@ pub mod layer_plan;
     any(target_os = "linux", target_os = "freebsd")
 ))]
 pub mod layer_run;
+#[cfg(all(
+    feature = "session-lock",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+pub mod lock_run;
+#[cfg(all(
+    feature = "layer-shell",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+pub mod wayland_plan;
+#[cfg(all(
+    feature = "layer-shell",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+mod wayland_run;
 #[cfg(any(
     feature = "winit",
     all(

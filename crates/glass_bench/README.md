@@ -22,11 +22,19 @@ r.render(&p)?;
 
 ## Features
 
-`bundled-fonts` (Inter and Noto, about 6.5 MB, off by default), `dolby_vision`, `kit` (stills and layout helpers), `serde`, `layer-shell` (Linux and FreeBSD).
+`bundled-fonts` (Inter and Noto, about 6.5 MB, off by default), `dolby_vision`, `kit` (stills and layout helpers), `serde`, `layer-shell` and `session-lock` (Linux and FreeBSD).
 
 ## Examples
 
 `winit_run` passes the window safe area in dp as `Ready::safe_dp` and `WindowApp::safe_area` (zero where the platform reports none); `cargo run --example safe_area` shows it. `cargo run --example gallery -- out` renders every component in both themes headless. `cargo run --example gallery -- --window` and `cargo run --example hello` open a window.
+
+## Wayland session lock
+
+`lock_run` locks the session through `ext-session-lock-v1` and runs a `WindowApp` on every output until one of them returns `Flow::Exit`. A crash or a failure leaves the session locked. The probe locks the current session for a second and unlocks it:
+
+```
+cargo run -p glass_bench --example lock_probe --features session-lock -- --json
+```
 
 ## Wayland layer shell
 
