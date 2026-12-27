@@ -1024,9 +1024,7 @@ impl<R: Role> Dispatch2<WpViewport, State<R>> for Unused {
     }
 }
 
-impl<R: Role> Dispatch2<WpFractionalScaleManagerV1, State<R>>
-    for Unused
-{
+impl<R: Role> Dispatch2<WpFractionalScaleManagerV1, State<R>> for Unused {
     fn event(
         &self,
         _: &mut State<R>,
@@ -1038,9 +1036,7 @@ impl<R: Role> Dispatch2<WpFractionalScaleManagerV1, State<R>>
     }
 }
 
-impl<R: Role> Dispatch2<WpFractionalScaleV1, State<R>>
-    for FractionalOf
-{
+impl<R: Role> Dispatch2<WpFractionalScaleV1, State<R>> for FractionalOf {
     fn event(
         &self,
         state: &mut State<R>,
@@ -1057,9 +1053,7 @@ impl<R: Role> Dispatch2<WpFractionalScaleV1, State<R>>
     }
 }
 
-impl<R: Role> Dispatch2<wl_keyboard::WlKeyboard, State<R>>
-    for FocusWithoutKeymap
-{
+impl<R: Role> Dispatch2<wl_keyboard::WlKeyboard, State<R>> for FocusWithoutKeymap {
     fn event(
         &self,
         state: &mut State<R>,
