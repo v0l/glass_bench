@@ -30,6 +30,7 @@ fn main() -> anyhow::Result<()> {
                 "buffer": s.buffer, "format": format!("{:?}", s.format),
                 "present_mode": format!("{:?}", s.present_mode),
                 "alpha_mode": format!("{:?}", s.alpha_mode), "adapter": s.adapter,
+                "translucent": s.translucent,
                 "keyboard": format!("{:?}", s.keyboard),
                 "exclusive_zone": s.exclusive_zone, "frames": s.frames,
                 "rejected": s.rejected,
