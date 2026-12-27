@@ -1,0 +1,413 @@
+use glass_bench_core::Color;
+use glass_bench_core::input::{Button, Event, Point};
+use glass_bench_core::nav::NavStack;
+use glass_bench_ui::parts::PartStyle;
+use glass_bench_widgets::components::{
+    CoverCard, Hero, MediaCard, NavItem, StatPanel, StatRow, Tag,
+};
+use glass_bench_widgets::effects::Cmd;
+use glass_bench_widgets::{
+    Align, DrawOp, FixedMeasure, Id, Look, Query, Responses, Tiles, Tree, Ui,
+};
+
+const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
+const BLUE: Color = Color::new(0.0, 0.0, 1.0, 1.0);
+const GREY: Color = Color::new(0.5, 0.5, 0.5, 1.0);
+
+fn look() -> Look {
+    let mut theme = glass_bench_ui::Theme::cinema();
+    let text = |size: f32| PartStyle {
+        size: Some(size),
+        leading: Some(1.5),
+        ..PartStyle::default()
+    };
+    let sized = |w: f32, h: f32| PartStyle {
+        width: Some(w),
+        height: Some(h),
+        ..PartStyle::default()
+    };
+    for (name, style) in [
+        (
+            "nav_item",
+            PartStyle {
+                pad: Some([8.0, 10.0, 8.0, 10.0]),
+                gap: Some([0.0, 12.0]),
+                color: Some(GREY),
+                ..PartStyle::default()
+            },
+        ),
+        (
+            "nav_item:selected",
+            PartStyle {
+                fill: Some(BLUE),
+                bar: Some(RED),
+                bar_width: Some(3.0),
+                color: Some(RED),
+                ..PartStyle::default()
+            },
+        ),
+        (
+            "nav_item:hover",
+            PartStyle {
+                color: Some(BLUE),
+                ..PartStyle::default()
+            },
+        ),
+        ("nav_icon", sized(20.0, 20.0)),
+        ("nav_text", text(16.0)),
+        ("tab_strip", sized(200.0, 38.0)),
+        ("tab_text", text(16.0)),
+        (
+            "tab_row",
+            PartStyle {
+                gap: Some([0.0, 24.0]),
+                ..PartStyle::default()
+            },
+        ),
+        (
+            "search",
+            PartStyle {
+                line: Some(GREY),
+                line_width: Some(1.0),
+                pad: Some([8.0, 12.0, 8.0, 12.0]),
+                ..PartStyle::default()
+            },
+        ),
+        (
+            "search:focus",
+            PartStyle {
+                line: Some(RED),
+                ..PartStyle::default()
+            },
+        ),
+        ("search_field", text(16.0)),
+        ("search_icon", sized(16.0, 16.0)),
+        (
+            "hero_body",
+            PartStyle {
+                pad: Some([0.0, 28.0, 24.0, 28.0]),
+                ..PartStyle::default()
+            },
+        ),
+        ("hero_flag_text", text(14.0)),
+        ("hero_meta_text", text(16.0)),
+        ("hero_button_text", text(16.0)),
+        (
+            "hero_title",
+            PartStyle {
+                lines: Some(3),
+                max_ch: Some(20.0),
+                ..text(26.0)
+            },
+        ),
+        (
+            "stat_panel_short",
+            PartStyle {
+                max_height: Some(60.0),
+                clip: Some(true),
+                ..PartStyle::default()
+            },
+        ),
+        ("stat_who", text(16.0)),
+        ("stat_value", text(16.0)),
+        ("stat_label", text(15.0)),
+        ("stat_total_text", text(34.0)),
+        ("stat_unit", text(16.0)),
+        (
+            "card_tags",
+            PartStyle {
+                pad: Some([10.0; 4]),
+                ..PartStyle::default()
+            },
+        ),
+        ("card_placeholder", sized(60.0, 20.0)),
+        ("tag_text", text(13.0)),
+        ("tag_dot", sized(7.0, 7.0)),
+        (
+            "card_title",
+            PartStyle {
+                lines: Some(2),
+                ..text(19.0)
+            },
+        ),
+        ("card_by", text(14.0)),
+        ("cover_title", text(16.0)),
+        ("cover_note", text(14.0)),
+        ("section_title_text", text(22.0)),
+    ] {
+        theme.parts.set(name, style);
+    }
+    Look::from_theme(theme)
+}
+
+struct Page {
+    ui: Ui,
+    nav: NavStack<()>,
+}
+
+impl Page {
+    fn new(w: f32, h: f32) -> Page {
+        let scale = glass_bench_core::Scale {
+            factor: 1.0,
+            width_dp: w,
+            height_dp: h,
+        };
+        let mut ui = Ui::new(look(), scale);
+        ui.inspect = true;
+        Page {
+            ui,
+            nav: NavStack::new(()),
+        }
+    }
+
+    fn frame(&mut self, events: &[Event], build: &dyn Fn(&mut Tree)) {
+        let mut meas = FixedMeasure::default();
+        let mut run = |t: &mut Tree, _: &Responses, _: &Query| {
+            t.col().align(Align::Start);
+            build(t);
+            t.end();
+        };
+        self.ui
+            .frame(&mut self.nav, events, 1.0 / 60.0, &mut meas, &mut run);
+        self.ui.paint_ops();
+    }
+
+    fn rect(&self, name: &str) -> glass_bench_core::Rect {
+        let found = self.ui.named_parts().find(|s| s.name == name);
+        found.unwrap_or_else(|| panic!("no {name}")).node.rect
+    }
+
+    fn ink(&self, name: &str) -> Color {
+        self.ui.named_parts().find(|s| s.name == name).unwrap().ink
+    }
+}
+
+fn nav(selected: usize) -> Vec<NavItem<'static>> {
+    ["One", "Two", "Three"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, label)| NavItem {
+            id: Id::new("nav").index(i as u32),
+            label,
+            icon: "mark",
+            selected: i == selected,
+        })
+        .collect()
+}
+
+#[test]
+fn a_nav_item_hands_its_selected_and_hovered_colour_to_its_icon_and_text() {
+    let mut p = Page::new(300.0, 300.0);
+    let build = |t: &mut Tree| t.nav_list("side", &nav(1));
+    p.frame(&[], &build);
+    assert_eq!(p.ink("side.item.1.text"), RED);
+    assert_eq!(p.ink("side.item.1.icon"), RED);
+    assert_eq!(p.ink("side.item.0.text"), GREY);
+    let icon = p.rect("side.item.0.icon");
+    let text = p.rect("side.item.0.text");
+    assert_eq!((icon.x, icon.w), (10.0, 20.0));
+    assert_eq!(text.x, icon.right() + 12.0);
+    let (x, y) = p.rect("side.item.0").center();
+    p.frame(&[Event::PointerMoved(Point { x, y })], &build);
+    p.frame(&[], &build);
+    assert_eq!(p.ink("side.item.0.icon"), BLUE);
+    let bar = p.rect("side.item.1");
+    let clips = p.ui.ops.iter().filter(
+        |op| matches!(op, DrawOp::PushClip(r) if r.x == bar.x && r.y == bar.y && r.w == 3.0),
+    );
+    assert_eq!(clips.count(), 1);
+}
+
+#[test]
+fn a_tab_strip_wider_than_its_room_keeps_tab_widths_and_reports_the_overflow() {
+    let mut p = Page::new(300.0, 300.0);
+    let tabs: Vec<NavItem> = (0..9)
+        .map(|i| NavItem {
+            id: Id::new("tab").index(i),
+            label: "A longer tab",
+            icon: "",
+            selected: i == 0,
+        })
+        .collect();
+    let scroll = Id::new("tabs");
+    p.frame(&[], &|t| t.tab_strip(scroll, &tabs));
+    let (first, second) = (p.rect("tabs.0"), p.rect("tabs.1"));
+    assert_eq!(second.x, first.right() + 24.0);
+    assert_eq!(p.rect("tabs").w, 200.0);
+    assert!(p.rect("tabs.8").right() > 200.0);
+    let node = p.ui.tree.nodes[p.ui.tree.find(scroll).unwrap() as usize];
+    assert!(node.aux.0 > node.aux.1);
+}
+
+#[test]
+fn a_search_box_lights_its_own_line_while_its_field_has_focus() {
+    let mut p = Page::new(400.0, 200.0);
+    let (field, go) = (Id::new("field"), Id::new("go"));
+    let build = |t: &mut Tree| {
+        t.row().w(300.0);
+        t.search_box(field, go, "Find", "lens");
+        t.end();
+    };
+    let line = |p: &Page| {
+        p.ui.ops
+            .iter()
+            .find_map(|op| match op {
+                DrawOp::Fx(Cmd::Ring { color, .. }) => Some(*color),
+                _ => None,
+            })
+            .unwrap()
+    };
+    p.frame(&[], &build);
+    assert_eq!(line(&p), GREY);
+    let (x, y) = p.rect("bar.search.input").center();
+    for e in [
+        Event::PointerMoved(Point { x, y }),
+        Event::PointerButton {
+            button: Button::Left,
+            down: true,
+        },
+        Event::PointerButton {
+            button: Button::Left,
+            down: false,
+        },
+    ] {
+        p.frame(&[e], &build);
+    }
+    assert_eq!(p.ui.focus(), Some(field));
+    assert_eq!(line(&p), RED);
+}
+
+#[test]
+fn a_hero_pins_its_words_to_the_bottom_edges_and_caps_its_height() {
+    let mut p = Page::new(1000.0, 900.0);
+    let meta = vec!["Someone".to_string(), "9 here".to_string()];
+    p.frame(&[], &|t| {
+        t.col().w(800.0);
+        t.hero(&Hero {
+            id: Id::new("hero"),
+            action: Id::new("go"),
+            picture: None,
+            flag: "Now",
+            title: "A title that is long enough to need more than one line of room",
+            title_size: 26.0,
+            meta: &meta,
+            button: Some("Open"),
+            roomy: true,
+            ratio: 16.0 / 9.0,
+            max_height: 400.0,
+            fill: false,
+        });
+        t.end();
+    });
+    let hero = p.rect("hero");
+    let button = p.rect("hero.action");
+    assert_eq!((hero.w, hero.h), (800.0, 400.0));
+    assert_eq!(hero.right() - button.right(), 28.0);
+    assert_eq!(hero.bottom() - button.bottom(), 24.0);
+    assert_eq!(p.rect("hero.meta.0").bottom(), button.bottom());
+    assert!(p.rect("hero.title").h > 26.0 * 1.5);
+    assert!(p.rect("hero.title").x == hero.x + 28.0);
+}
+
+#[test]
+fn a_stat_panel_over_its_height_is_clipped_to_its_own_box() {
+    let mut p = Page::new(400.0, 400.0);
+    let rows: Vec<StatRow> = (0..8)
+        .map(|i| StatRow {
+            label: format!("Person {i}"),
+            value: "10".into(),
+            note: String::new(),
+        })
+        .collect();
+    p.frame(&[], &|t| {
+        t.col().w(300.0);
+        t.stat_panel(&StatPanel {
+            id: Id::new("panel"),
+            label: "Total",
+            total: "80",
+            unit: "u",
+            rows: &rows,
+            fill: false,
+        });
+        t.end();
+    });
+    let panel = p.rect("stats");
+    assert_eq!(panel.h, 60.0);
+    assert!(p.rect("stats.row.7").y > panel.bottom());
+    let clipped = |op: &DrawOp| matches!(op, DrawOp::PushClip(r) if *r == panel);
+    assert!(p.ui.ops.iter().any(clipped));
+}
+
+#[test]
+fn cards_share_a_row_start_and_only_the_window_is_built() {
+    let mut p = Page::new(700.0, 500.0);
+    let tag = Tag {
+        part: "tag",
+        icon: None,
+        text: "On",
+    };
+    let window = Tiles {
+        first: 2,
+        end: 4,
+        before: 300.0,
+        after: 600.0,
+    };
+    p.frame(&[], &|t| {
+        t.col().w(620.0);
+        t.tiles(Id::new("grid"), "cards", 10, 268.0, window);
+        for i in window.first..window.end {
+            t.media_card(&MediaCard {
+                id: Id::new("card").index(i as u32),
+                name: &format!("card.{i}"),
+                picture: None,
+                placeholder: "mark",
+                left: Some(tag),
+                right: None,
+                title: if i == 2 {
+                    "Short"
+                } else {
+                    "Much longer than one line of this card can ever hold"
+                },
+                by: "Someone",
+                note: None,
+            });
+        }
+        t.end();
+        t.end();
+    });
+    let (a, b) = (p.rect("card.2"), p.rect("card.3"));
+    assert_eq!((a.y, b.y), (300.0, 300.0));
+    assert!(b.h > a.h);
+    let media = p.rect("card.2.thumb");
+    assert!((media.w / media.h - 16.0 / 9.0).abs() < 0.01);
+    let left = p.rect("card.2.left");
+    assert_eq!((left.x - media.x, left.y - media.y), (10.0, 10.0));
+    assert_eq!(p.rect("card.2.placeholder").h, 20.0);
+}
+
+#[test]
+fn a_cover_card_without_an_id_takes_no_focus() {
+    let mut p = Page::new(300.0, 500.0);
+    let card = |id| CoverCard {
+        id,
+        name: "cover.0",
+        cover: "plain",
+        picture: None,
+        badge: Tag {
+            part: "tag",
+            icon: None,
+            text: "2",
+        },
+        title: "Name",
+        note: "Note",
+    };
+    p.frame(&[], &|t| {
+        t.col().w(150.0);
+        t.section_title("title", "Group");
+        t.cover_card(&card(None));
+        t.end();
+    });
+    assert!(p.ui.tree.nodes.iter().all(|n| !n.focusable()));
+    assert_eq!(p.rect("cover.0.cover").h, 200.0);
+    assert!(p.rect("title").bottom() <= p.rect("cover.0").y);
+}

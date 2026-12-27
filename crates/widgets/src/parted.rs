@@ -136,7 +136,7 @@ impl Ui {
         if control != NIL {
             let c = &self.tree.nodes[control as usize];
             state.selected = c.kind != Kind::Field && c.value >= 1.0;
-            state.focus = control == i && !self.pointer && self.focus() == Some(c.id);
+            state.focus = control == i && self.keyed && self.focus() == Some(c.id);
         }
         let mut at = control;
         while at != NIL && !state.hover {
@@ -144,11 +144,12 @@ impl Ui {
             state.hover = c.flags & FOCUSABLE != 0 && self.hovered() == c.id;
             at = c.parent;
         }
-        let field = self
-            .focus()
-            .and_then(|f| self.tree.find(f))
-            .filter(|f| (i..n.end).contains(f) && self.tree.nodes[*f as usize].kind == Kind::Field);
-        state.focus |= n.container() && field.is_some();
+        let typing = n.container()
+            && (i..n.end).any(|k| {
+                let c = &self.tree.nodes[k as usize];
+                c.kind == Kind::Field && self.text.is_focused(c.id.0 as u64)
+            });
+        state.focus |= typing;
         state
     }
 

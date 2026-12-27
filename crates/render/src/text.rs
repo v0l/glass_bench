@@ -458,9 +458,9 @@ mod tests {
         let face = glass_bench_fonts::all()[0].to_vec();
         assert!(t.add_family("Second", face));
         let base = TextStyle::new(20.0, 400, Color::WHITE);
-        let plain = t.measure("Watch stream", &base).width;
-        let named = t.measure("Watch stream", &base.family("Second")).width;
-        let tight = t.measure("Watch stream", &base.tracking(-1.0)).width;
+        let plain = t.measure("Twelve chars", &base).width;
+        let named = t.measure("Twelve chars", &base.family("Second")).width;
+        let tight = t.measure("Twelve chars", &base.tracking(-1.0)).width;
         assert!((plain - named).abs() < 0.5, "{plain} {named}");
         assert!((plain - tight - 12.0).abs() < 0.5, "{plain} {tight}");
     }

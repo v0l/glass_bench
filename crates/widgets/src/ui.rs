@@ -275,7 +275,8 @@ pub struct Ui {
     group_memory: Vec<(Id, Id)>,
     hovered: Id,
     pressed: Id,
-    pub(crate) pointer: bool,
+    pointer: bool,
+    pub(crate) keyed: bool,
     pointer_override: Option<bool>,
     anims: Vec<Anim>,
     cursor: usize,
@@ -376,6 +377,7 @@ impl Ui {
             hovered: Id::NONE,
             pressed: Id::NONE,
             pointer: false,
+            keyed: false,
             pointer_override: None,
             anims: Vec::new(),
             cursor: 0,
@@ -961,6 +963,13 @@ impl Ui {
         self.sync_state(true, meas);
         self.fill_responses();
 
+        for e in events {
+            match e {
+                Event::Key { .. } => self.keyed = true,
+                Event::PointerButton { .. } | Event::Touch { .. } => self.keyed = false,
+                _ => {}
+            }
+        }
         let cmds = self.collect_commands(events, dt);
         for c in &cmds {
             self.route(nav, c);

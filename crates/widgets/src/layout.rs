@@ -15,13 +15,20 @@ pub trait Measurer {
         self.measure(text, size, weight, f32::INFINITY).0
     }
 
+    fn lines_of(&mut self, text: &str, style: &TextStyle, height: f32) -> usize {
+        let one = self
+            .measure(text, style.size, style.weight, f32::INFINITY)
+            .1;
+        (height / one.max(1.0)).round().max(1.0) as usize
+    }
+
     fn measure_styled(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
         let max_w = style.max_width.unwrap_or(f32::INFINITY);
         let (width, height) = self.measure(text, style.size, style.weight, max_w);
         TextMetrics {
             width,
             height,
-            lines: 1,
+            lines: self.lines_of(text, style, height),
             truncated: false,
         }
     }
