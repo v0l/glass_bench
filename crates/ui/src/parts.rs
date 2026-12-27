@@ -80,6 +80,7 @@ part_style! {
     tabular: bool,
     lines: usize,
     max_ch: f32,
+    hit: f32,
 }
 
 impl PartStyle {

@@ -33,6 +33,7 @@ fn look() -> Look {
                 pad: Some([8.0, 10.0, 8.0, 10.0]),
                 gap: Some([0.0, 12.0]),
                 color: Some(GREY),
+                hit: Some(44.0),
                 ..PartStyle::default()
             },
         ),
@@ -81,7 +82,13 @@ fn look() -> Look {
             },
         ),
         ("search_field", text(16.0)),
-        ("search_icon", sized(16.0, 16.0)),
+        (
+            "search_icon",
+            PartStyle {
+                hit: Some(44.0),
+                ..sized(16.0, 16.0)
+            },
+        ),
         (
             "hero_body",
             PartStyle {
@@ -410,4 +417,67 @@ fn a_cover_card_without_an_id_takes_no_focus() {
     assert!(p.ui.tree.nodes.iter().all(|n| !n.focusable()));
     assert_eq!(p.rect("cover.0.cover").h, 200.0);
     assert!(p.rect("title").bottom() <= p.rect("cover.0").y);
+}
+
+#[test]
+fn a_tap_just_outside_a_small_control_still_reaches_it() {
+    let mut p = Page::new(400.0, 200.0);
+    let (field, go) = (Id::new("field"), Id::new("go"));
+    let build = |t: &mut Tree| {
+        t.row().w(300.0).h(60.0).align(Align::Center);
+        t.search_box(field, go, "Find", "lens");
+        t.end();
+    };
+    p.frame(&[], &build);
+    let icon = p.rect("bar.search.icon");
+    let index = p.ui.tree.find(go).unwrap() as usize;
+    let area = p.ui.hit_rect(index);
+    assert_eq!((icon.w, icon.h), (16.0, 16.0));
+    assert!(area.w >= 44.0 && area.h >= 44.0, "{area:?}");
+    let y = icon.bottom() + 8.0;
+    let mut clicked = false;
+    for down in [true, false] {
+        let at = Point { x: icon.x + 8.0, y };
+        p.frame(
+            &[
+                Event::PointerMoved(at),
+                Event::PointerButton {
+                    button: Button::Left,
+                    down,
+                },
+            ],
+            &build,
+        );
+        clicked |= p.ui.responses.clicked(go);
+    }
+    assert!(clicked || p.ui.focus() == Some(go), "{:?}", p.ui.focus());
+}
+
+#[test]
+fn a_tap_in_a_box_keeps_it_and_one_beside_two_goes_to_the_nearer() {
+    let mut p = Page::new(300.0, 300.0);
+    let build = |t: &mut Tree| t.nav_list("side", &nav(0));
+    p.frame(&[], &build);
+    let (first, second) = (p.rect("side.item.0"), p.rect("side.item.1"));
+    assert_eq!(second.y - first.y, first.h);
+    let ids = [Id::new("nav").index(0), Id::new("nav").index(1)];
+    let area = |p: &Page, id| p.ui.hit_rect(p.ui.tree.find(id).unwrap() as usize);
+    let (a, b) = (area(&p, ids[0]), area(&p, ids[1]));
+    assert!(
+        a.h >= 44.0 && b.h >= 44.0 && a.bottom() > b.y,
+        "{a:?} {b:?}"
+    );
+    for (y, want) in [
+        (first.bottom() - 0.5, ids[0]),
+        (second.y + 0.5, ids[1]),
+        (first.y - 1.0, ids[0]),
+    ] {
+        let at = Point {
+            x: first.x + 4.0,
+            y,
+        };
+        p.frame(&[Event::PointerMoved(at)], &build);
+        p.frame(&[], &build);
+        assert_eq!(p.ui.hovered(), want, "{y}");
+    }
 }

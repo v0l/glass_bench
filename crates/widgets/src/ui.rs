@@ -297,6 +297,9 @@ pub struct Ui {
     tiles: Vec<crate::parted::TileRows>,
     pub dialog_op: Option<usize>,
     pub inspect: bool,
+    hits: Vec<(u32, Rect)>,
+    targets: Vec<crate::hit::Target>,
+    areas: Vec<Rect>,
     cmds: Vec<Cmd>,
     focus_moved_by_key: bool,
     pub cost: Cost,
@@ -398,6 +401,9 @@ impl Ui {
             tiles: Vec::new(),
             dialog_op: None,
             inspect: false,
+            hits: Vec::new(),
+            targets: Vec::new(),
+            areas: Vec::new(),
             cmds: Vec::new(),
             focus_moved_by_key: false,
             cost: Cost::default(),
@@ -567,6 +573,85 @@ impl Ui {
 
     fn shown_offset(&self, id: Id) -> f32 {
         Offs(&self.scrolls).offset(id)
+    }
+
+    pub fn hit_rect(&self, i: usize) -> Rect {
+        let grown = self.hits.binary_search_by_key(&(i as u32), |h| h.0);
+        grown.map_or(self.tree.nodes[i].rect, |k| self.hits[k].1)
+    }
+
+    fn least_hit(&self, n: &Node) -> f32 {
+        if !n.focusable() {
+            return 0.0;
+        }
+        let style = self.tree.part_of(n).and_then(|p| self.tree.parts.get(p));
+        style.and_then(|s| s.hit).unwrap_or(0.0)
+    }
+
+    fn record_hits(&mut self) {
+        self.hits.clear();
+        if self.tree.nodes.iter().all(|n| self.least_hit(n) <= 0.0) {
+            return;
+        }
+        let mut targets = core::mem::take(&mut self.targets);
+        targets.clear();
+        for (i, n) in self.tree.nodes.iter().enumerate() {
+            if !n.focusable() || n.rect.w <= 0.0 {
+                continue;
+            }
+            let mut layer = n.parent;
+            while layer != NIL && self.tree.nodes[layer as usize].kind != Kind::Dialog {
+                layer = self.tree.nodes[layer as usize].parent;
+            }
+            targets.push(crate::hit::Target {
+                rect: n.rect,
+                least: self.least_hit(n),
+                index: i,
+                end: n.end as usize,
+                layer: layer as usize,
+            });
+        }
+        crate::hit::hit_areas(&targets, &mut self.areas);
+        let grown = targets.iter().zip(&self.areas);
+        self.hits.extend(
+            grown
+                .filter(|(t, area)| **area != t.rect)
+                .map(|(t, area)| (t.index as u32, *area)),
+        );
+        self.targets = targets;
+    }
+
+    fn grown_at(&self, x: f32, y: f32, within: Option<u32>) -> Option<u32> {
+        let (lo, hi) = self.scope();
+        let inside = within.map(|v| (v + 1, self.tree.nodes[v as usize].end));
+        let away = |i: u32| crate::hit::distance(self.tree.nodes[i as usize].rect, x, y);
+        self.hits
+            .iter()
+            .filter(|(i, area)| {
+                (lo..hi).contains(&(*i as usize))
+                    && inside.is_none_or(|(from, to)| (from..to).contains(i))
+                    && area.contains(x, y)
+                    && self.reaches(*i, x, y)
+            })
+            .map(|h| h.0)
+            .min_by(|a, b| away(*a).total_cmp(&away(*b)))
+    }
+
+    fn reaches(&self, i: u32, x: f32, y: f32) -> bool {
+        let mut p = self.tree.nodes[i as usize].parent;
+        while p != NIL {
+            let a = &self.tree.nodes[p as usize];
+            p = a.parent;
+            let seen = match a.kind {
+                Kind::Scroll if a.count == 1 => x >= a.rect.x && x < a.rect.right(),
+                Kind::Scroll | Kind::VList => y >= a.rect.y && y < a.rect.bottom(),
+                _ => true,
+            };
+            if !seen {
+                return false;
+            }
+        }
+        true
     }
 
     fn record_grids(&mut self) {
@@ -1052,6 +1137,7 @@ impl Ui {
         }
         self.tree = tree;
         self.record_grids();
+        self.record_hits();
     }
 
     fn sync_state(&mut self, first: bool, meas: &mut dyn Measurer) {
@@ -1419,12 +1505,20 @@ impl Ui {
             Some((a, b)) => (a as usize, b as usize),
             None => (0, self.tree.nodes.len()),
         };
-        (lo..hi).rev().map(|i| i as u32).find(|&i| {
+        let shown = (lo..hi).rev().map(|i| i as u32).find(|&i| {
             let n = &self.tree.nodes[i as usize];
             (!only_focusable || n.flags & crate::tree::FOCUSABLE != 0)
                 && (n.kind != Kind::ScrollIndicator || self.indicator_geometry(i).is_some())
                 && self.visible_at(i, x, y)
-        })
+        });
+        let control = shown.and_then(|i| {
+            let mut c = i;
+            while c != NIL && !self.tree.nodes[c as usize].focusable() {
+                c = self.tree.nodes[c as usize].parent;
+            }
+            (c != NIL).then_some(c)
+        });
+        self.grown_at(x, y, control).or(shown)
     }
 
     fn event(&mut self, id: Id) -> Option<&mut Response> {

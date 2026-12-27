@@ -7,6 +7,7 @@ pub mod boxes;
 pub mod components;
 pub mod drawer;
 pub mod harness;
+pub mod hit;
 pub mod id;
 pub mod layout;
 pub mod parted;
