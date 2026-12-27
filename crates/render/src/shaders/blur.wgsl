@@ -41,5 +41,9 @@ fn fs_main(v: VOut) -> @location(0) vec4<f32> {
         c += textureSample(t, s, v.uv - d * 3.2307692308) * 0.0702702703;
         return c;
     }
-    return textureSample(t, s, v.uv);
+    let c = textureSample(t, s, v.uv);
+    if (mode < 2.5) {
+        return c;
+    }
+    return vec4<f32>(c.rgb / max(c.a, 1.0 / 255.0), c.a);
 }
