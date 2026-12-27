@@ -481,7 +481,7 @@ fn lean_pipeline(inst: &Instance, texture_opaque: bool, screen: Rect, scale: f32
         kind == glass_bench_paint::KIND_FILL,
         kind == glass_bench_paint::KIND_IMAGE,
     );
-    if !(fill || image) || inst.rect[2] <= 0.0 || inst.rect[3] <= 0.0 {
+    if !(fill || image) || inst.mid_stop().is_some() || inst.rect[2] <= 0.0 || inst.rect[3] <= 0.0 {
         return None;
     }
     let square = inst.misc[0] == 0.0;

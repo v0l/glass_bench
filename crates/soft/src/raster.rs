@@ -90,8 +90,9 @@ fn fill_span(canvas: &mut Canvas, q: &Instance, y: i32, x0: i32, x1: i32, centre
     };
     let row = (y * canvas.w) as usize * 4;
     let dst = &mut canvas.px[row + x0 as usize * 4..row + x1 as usize * 4];
-    if q.c0[3] >= 1.0 && q.c1[3] >= 1.0 {
-        if flat || q.c0 == q.c1 {
+    let mid = q.mid_stop().unwrap_or(q.c0);
+    if q.c0[3] >= 1.0 && q.c1[3] >= 1.0 && mid[3] >= 1.0 {
+        if flat || (q.c0 == q.c1 && q.c0 == mid) {
             let rgb = [0, 1, 2].map(|k| (q.c0[k].clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
             for px in dst.as_chunks_mut::<4>().0.iter_mut() {
                 *px = [rgb[0], rgb[1], rgb[2], 255];
@@ -99,9 +100,9 @@ fn fill_span(canvas: &mut Canvas, q: &Instance, y: i32, x0: i32, x1: i32, centre
             return;
         }
         for (i, px) in dst.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            let t = clamp01(raw0 + step * i as f32);
+            let (from, to, t) = q.ramp_at(clamp01(raw0 + step * i as f32));
             for k in 0..3 {
-                let src = q.c0[k] + (q.c1[k] - q.c0[k]) * t;
+                let src = from[k] + (to[k] - from[k]) * t;
                 px[k] = (src.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
             }
             px[3] = 255;
@@ -109,15 +110,15 @@ fn fill_span(canvas: &mut Canvas, q: &Instance, y: i32, x0: i32, x1: i32, centre
         return;
     }
     for (i, px) in dst.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        let t = clamp01(raw0 + step * i as f32);
-        let a = q.c0[3] + (q.c1[3] - q.c0[3]) * t;
+        let (from, to, t) = q.ramp_at(clamp01(raw0 + step * i as f32));
+        let a = from[3] + (to[3] - from[3]) * t;
         if a <= 0.0 {
             continue;
         }
         let a = if a > 1.0 { 1.0 } else { a };
         let inv = 1.0 - a;
         for k in 0..3 {
-            let src = q.c0[k] + (q.c1[k] - q.c0[k]) * t;
+            let src = from[k] + (to[k] - from[k]) * t;
             let v = (src * a + px[k] as f32 * (1.0 / 255.0) * inv).clamp(0.0, 1.0);
             px[k] = (v * 255.0 + 0.5) as u8;
         }
@@ -240,8 +241,9 @@ pub fn draw_quad(
                 if span_g > 0.0 {
                     t = clamp01(((pxf - cx) * q.grad[0] + (py - cy) * q.grad[1]) / span_g + 0.5);
                 }
+                let (from, to, t) = q.ramp_at(t);
                 for k in 0..4 {
-                    color[k] = q.c0[k] + (q.c1[k] - q.c0[k]) * t;
+                    color[k] = from[k] + (to[k] - from[k]) * t;
                 }
             } else if kind == KIND_IMAGE {
                 if let Some(t) = tex {

@@ -7,7 +7,7 @@ use glass_bench_paint::{
 
 use crate::contrast::{ContrastKind, Fill, WCAG_NON_TEXT, contrast, effective_background_over};
 use crate::geom::{Labelled, outside, overlap_area};
-use crate::scene::{Finding, Screen, color_of, instance_rect, quad_clip};
+use crate::scene::{Finding, Screen, color_of, fill_of, instance_rect, quad_clip};
 
 pub const WCAG_FOCUS_RING_DP: f32 = 2.0;
 const SAME_SHAPE: f32 = 0.5;
@@ -17,7 +17,7 @@ const NO_CONTRAST: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug)]
 enum Ink {
-    Fill(Fill),
+    Fill(Instance),
     Ring(Color, f32),
     Glow(Instance),
     Picture,
@@ -88,7 +88,7 @@ fn parts(p: &Painter, screen: &Screen) -> Vec<Part> {
             let (a, b) = (color_of(q.c0), color_of(q.c1));
             let kind = q.misc[2];
             let ink = if (kind == KIND_FILL || kind == KIND_RADIAL) && *tex == TextureId::WHITE {
-                Ink::Fill(Fill::gradient(a, b))
+                Ink::Fill(*q)
             } else if kind == KIND_RING {
                 Ink::Ring(a, q.misc[1])
             } else if kind == KIND_SHADOW {
@@ -101,7 +101,7 @@ fn parts(p: &Painter, screen: &Screen) -> Vec<Part> {
             let rect = instance_rect(q);
             let clip = quad_clip(q);
             let shown = rect.intersect(&clip)?;
-            if a.a.max(b.a) <= 0.0 {
+            if a.a.max(b.a).max(q.mid_stop().map_or(0.0, |m| m[3])) <= 0.0 {
                 return None;
             }
             let (owner, shape) = own(controls, shown, slack);
@@ -122,7 +122,7 @@ fn color_at(base: Color, parts: &[Part], spot: (f32, f32), keep: impl Fn(&Part) 
         .iter()
         .filter(|q| q.rect.contains(spot.0, spot.1) && q.clip.contains(spot.0, spot.1) && keep(q))
         .filter_map(|q| match q.ink {
-            Ink::Fill(f) => Some(f),
+            Ink::Fill(f) => Some(fill_of(&f, spot)),
             _ => None,
         })
         .collect();
@@ -181,7 +181,7 @@ impl<'a> Judge<'a> {
                 let a = color_of(g.c0).a * g.shadow_cover(x, y);
                 seen + (1.0 - seen) * a
             }
-            Ink::Fill(f) => seen * (1.0 - f.mean().a),
+            Ink::Fill(f) => seen * (1.0 - fill_of(&f, (x, y)).mean().a),
             Ink::Picture => 0.0,
             Ink::Ring(..) => seen,
         })

@@ -159,6 +159,7 @@ pub const GLOW_MARK: f32 = 1.0;
 pub const CUT_SHADOW_MARK: f32 = 2.0;
 pub const CUT_GLOW_MARK: f32 = 3.0;
 pub const GLOWLESS_MARK: f32 = 1.0;
+pub const STOPS_MARK: f32 = 1.0;
 const FALLOFF: f32 = 1.702;
 
 pub fn rrect_sd(px: f32, py: f32, rect: [f32; 4], radius: f32) -> f32 {
@@ -188,6 +189,27 @@ pub struct Halo {
 }
 
 impl Instance {
+    pub fn mid_stop(&self) -> Option<[f32; 4]> {
+        (self.misc[2] == KIND_FILL && self.misc[3] == STOPS_MARK).then_some(self.uv)
+    }
+
+    pub fn ramp_at(&self, t: f32) -> ([f32; 4], [f32; 4], f32) {
+        match self.mid_stop() {
+            None => (self.c0, self.c1, t),
+            Some(mid) if t < 0.5 => (self.c0, mid, t * 2.0),
+            Some(mid) => (mid, self.c1, t * 2.0 - 1.0),
+        }
+    }
+
+    pub fn fill_ends(&self, x: f32, y: f32) -> ([f32; 4], [f32; 4]) {
+        let [rx, ry, w, h] = self.rect;
+        let span = self.grad[0].abs() * w + self.grad[1].abs() * h;
+        let along = (x - rx - w * 0.5) * self.grad[0] + (y - ry - h * 0.5) * self.grad[1];
+        let t = if span > 0.0 { along / span + 0.5 } else { 0.0 };
+        let (from, to, _) = self.ramp_at(t);
+        (from, to)
+    }
+
     pub fn is_glow(&self) -> bool {
         self.misc[2] == KIND_SHADOW && (self.misc[3] == GLOW_MARK || self.misc[3] == CUT_GLOW_MARK)
     }
@@ -535,44 +557,17 @@ impl Painter {
     }
 
     pub fn gradient_stops(&mut self, rect: Rect, radius: f32, stops: [Color; 3], angle_deg: f32) {
-        let down = angle_deg.to_radians().sin().abs() < 0.5;
-        let half = if down { rect.h } else { rect.w } * 0.5;
-        if half <= 0.0 {
-            return;
-        }
-        let spill = radius.min(half);
-        let past = |a: Color, b: Color| {
-            let k = (half + spill) / half;
-            let run = |a: f32, b: f32| (a + (b - a) * k).clamp(0.0, 1.0);
-            Color::new(run(a.r, b.r), run(a.g, b.g), run(a.b, b.b), run(a.a, b.a))
-        };
+        let a = angle_deg.to_radians();
         let [first, middle, last] = stops;
-        let cut = |from: f32, len: f32| {
-            if down {
-                Rect::new(rect.x, rect.y + from, rect.w, len)
-            } else {
-                Rect::new(rect.x + from, rect.y, len, rect.h)
-            }
-        };
-        let runs = [
-            (
-                cut(0.0, half),
-                cut(0.0, half + spill),
-                first,
-                past(first, middle),
-            ),
-            (
-                cut(half, half),
-                cut(half - spill, half + spill),
-                past(last, middle),
-                last,
-            ),
-        ];
-        for (clip, run, from, to) in runs {
-            self.push_clip(clip);
-            self.gradient(run, radius, from, to, if down { 180.0 } else { 90.0 });
-            self.pop_clip();
-        }
+        self.quad(
+            rect,
+            first,
+            last,
+            middle.fade(self.alpha_now()).to_array(),
+            [a.sin(), -a.cos()],
+            [radius, 0.0, KIND_FILL, STOPS_MARK],
+            TextureId::WHITE,
+        );
     }
 
     pub fn radial(&mut self, rect: Rect, radius: f32, inner: Color, outer: Color) {
