@@ -1052,7 +1052,7 @@ impl Ui {
             let Some(pos) = self.fields.iter().position(|f| f.id == n.id) else {
                 continue;
             };
-            let size = m.text_body;
+            let size = if n.lo > 0.0 { n.lo } else { m.text_body };
             let line_h = size * m.line;
             let layout = glass_bench_ui::TextInputLayout {
                 bounds: n.rect,
@@ -2596,7 +2596,8 @@ impl Ui {
                 }
                 Kind::Field => {
                     self.surface(&n, r, &w);
-                    let (size, weight) = m.text(Role::Body);
+                    let (role_size, weight) = m.text(Role::Body);
+                    let size = if n.lo > 0.0 { n.lo } else { role_size };
                     let pad = m.md;
                     let typed = self
                         .fields

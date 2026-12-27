@@ -91,12 +91,21 @@ struct Key {
     keep_edge_spaces: bool,
     family: Option<&'static str>,
     letter_spacing: u32,
+    tabular: bool,
+    css_wrap: bool,
 }
 
 fn attrs_for(style: &TextStyle) -> Attrs<'static> {
     let attrs = Attrs::new()
         .family(style.family.map_or(Family::SansSerif, Family::Name))
         .weight(Weight(style.weight));
+    let attrs = if style.tabular {
+        let mut features = glyphon::cosmic_text::FontFeatures::new();
+        features.enable(glyphon::cosmic_text::FeatureTag::new(b"tnum"));
+        attrs.font_features(features)
+    } else {
+        attrs
+    };
     if style.letter_spacing == 0.0 || style.size <= 0.0 {
         attrs
     } else {
@@ -114,6 +123,8 @@ fn key_for(s: &TextStyle) -> Key {
         keep_edge_spaces: s.keep_edge_spaces,
         family: s.family,
         letter_spacing: s.letter_spacing.to_bits(),
+        tabular: s.tabular,
+        css_wrap: s.css_wrap,
         align: match s.align {
             TextAlign::Left => 0,
             TextAlign::Center => 1,
@@ -418,6 +429,41 @@ mod tests {
         let tight = t.measure("Watch stream", &base.tracking(-1.0)).width;
         assert!((plain - named).abs() < 0.5, "{plain} {named}");
         assert!((plain - tight - 12.0).abs() < 0.5, "{plain} {tight}");
+    }
+
+    #[test]
+    fn tabular_digits_are_all_one_width() {
+        let mut t = TextEngine::new(false);
+        let style = TextStyle::new(40.0, 400, Color::WHITE);
+        let ones = t.measure("1111", &style.tabular()).width;
+        let zeros = t.measure("0000", &style.tabular()).width;
+        assert!((ones - zeros).abs() < 0.5, "{ones} {zeros}");
+        assert!(t.measure("1111", &style).width < ones - 1.0);
+    }
+
+    #[test]
+    fn css_wrap_breaks_after_a_hyphen_and_fills_the_last_line() {
+        let mut t = TextEngine::new(false);
+        let text = "one two three extraordinarily long";
+        let style = TextStyle::new(20.0, 400, Color::WHITE)
+            .width(
+                t.measure(
+                    "one two three extra",
+                    &TextStyle::new(20.0, 400, Color::WHITE),
+                )
+                .width,
+            )
+            .lines(1);
+        let words = t.wrap_lines(text, &style);
+        let filled = t.wrap_lines(text, &style.css_wrap());
+        assert_eq!(words, ["one two three\u{2026}"]);
+        assert!(filled[0].starts_with("one two three ex"), "{filled:?}");
+        let hyphen = TextStyle::new(20.0, 400, Color::WHITE);
+        let width = t.measure("Self-Liberati", &hyphen).width;
+        assert_eq!(
+            t.wrap_lines("Self-Liberation", &hyphen.width(width).css_wrap()),
+            ["Self-", "Liberation"]
+        );
     }
 
     #[test]

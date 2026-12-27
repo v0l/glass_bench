@@ -34,11 +34,23 @@ pub struct TextStyle {
     pub keep_edge_spaces: bool,
     pub family: Option<&'static str>,
     pub letter_spacing: f32,
+    pub tabular: bool,
+    pub css_wrap: bool,
 }
 
 impl TextStyle {
     pub fn family(mut self, name: &'static str) -> Self {
         self.family = Some(name);
+        self
+    }
+
+    pub fn tabular(mut self) -> Self {
+        self.tabular = true;
+        self
+    }
+
+    pub fn css_wrap(mut self) -> Self {
+        self.css_wrap = true;
         self
     }
 
@@ -59,6 +71,8 @@ impl TextStyle {
             keep_edge_spaces: false,
             family: None,
             letter_spacing: 0.0,
+            tabular: false,
+            css_wrap: false,
         }
     }
 

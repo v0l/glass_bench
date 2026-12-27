@@ -965,7 +965,10 @@ impl<'a> Layout<'a> {
                         self.offsets.offset(n.id)
                     };
                     let (aux, at) = if across {
-                        ((cw, inner.w), Rect::new(inner.x - off, inner.y, cw, inner.h))
+                        (
+                            (cw, inner.w),
+                            Rect::new(inner.x - off, inner.y, cw, inner.h),
+                        )
                     } else {
                         (
                             (ch, inner.h),
