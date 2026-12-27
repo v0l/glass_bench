@@ -1,3 +1,5 @@
+#![cfg(feature = "qr")]
+
 use glass_bench_render::Painter;
 use glass_bench_ui::{QUIET_MODULES, QrModules, paint_qr, qr_size};
 
