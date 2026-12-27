@@ -331,7 +331,7 @@ pub fn components_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter
             name: "cover",
             cover: "plain_cover",
             picture: None,
-            badge: tag("3"),
+            badge: Some(tag("3")),
             title: "A cover",
             note: "Three parts",
         });
