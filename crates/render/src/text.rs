@@ -142,6 +142,7 @@ struct Entry {
 pub struct TextEngine {
     pub(crate) font_system: FontSystem,
     emoji_family: Option<String>,
+    optical: Vec<(&'static str, f32, &'static str)>,
     cache: HashMap<Key, HashMap<String, Entry>>,
     generation: u64,
 }
@@ -170,6 +171,7 @@ impl TextEngine {
         Self {
             font_system,
             emoji_family,
+            optical: Vec::new(),
             cache: HashMap::new(),
             generation: 0,
         }
@@ -190,6 +192,36 @@ impl TextEngine {
         }
         self.cache.clear();
         added
+    }
+
+    pub fn add_optical(
+        &mut self,
+        name: &'static str,
+        size: f32,
+        bytes: impl Into<Vec<u8>>,
+    ) -> bool {
+        let face: &'static str = Box::leak(format!("{name} {size}").into_boxed_str());
+        let added = self.add_family(face, bytes);
+        if added {
+            self.optical.push((name, size, face));
+        }
+        added
+    }
+
+    fn at_optical_size(&self, style: &TextStyle) -> TextStyle {
+        let nearest = self
+            .optical
+            .iter()
+            .filter(|o| Some(o.0) == style.family)
+            .min_by(|a, b| {
+                (a.1 - style.size)
+                    .abs()
+                    .total_cmp(&(b.1 - style.size).abs())
+            });
+        TextStyle {
+            family: nearest.map(|o| o.2).or(style.family),
+            ..*style
+        }
     }
 
     pub fn has_family(&self, name: &str) -> bool {
@@ -219,6 +251,7 @@ impl TextEngine {
     }
 
     fn ensure(&mut self, text: &str, style: &TextStyle) -> Key {
+        let style = &self.at_optical_size(style);
         let key = key_for(style);
         if let Some(e) = self.cache.get_mut(&key).and_then(|m| m.get_mut(text)) {
             e.used = self.generation;
@@ -280,7 +313,8 @@ impl TextEngine {
         if style.max_width.is_none() {
             return vec![text.to_string()];
         }
-        break_lines(&mut self.font_system, text, style)
+        let style = self.at_optical_size(style);
+        break_lines(&mut self.font_system, text, &style)
     }
 
     pub fn measure(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
@@ -429,6 +463,18 @@ mod tests {
         let tight = t.measure("Watch stream", &base.tracking(-1.0)).width;
         assert!((plain - named).abs() < 0.5, "{plain} {named}");
         assert!((plain - tight - 12.0).abs() < 0.5, "{plain} {tight}");
+    }
+
+    #[test]
+    fn an_optical_family_uses_the_face_drawn_nearest_the_size() {
+        let mut t = TextEngine::new(false);
+        t.add_optical("Shown", 16.0, glass_bench_fonts::all()[0].to_vec());
+        t.add_optical("Shown", 40.0, glass_bench_fonts::all()[2].to_vec());
+        let style = |size| TextStyle::new(size, 400, Color::WHITE).family("Shown");
+        assert_eq!(t.at_optical_size(&style(20.0)).family, Some("Shown 16"));
+        assert_eq!(t.at_optical_size(&style(46.0)).family, Some("Shown 40"));
+        let other = TextStyle::new(46.0, 400, Color::WHITE);
+        assert_eq!(t.at_optical_size(&other).family, None);
     }
 
     #[test]

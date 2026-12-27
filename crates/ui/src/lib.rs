@@ -27,6 +27,7 @@ pub mod lit_glow;
 pub mod look;
 pub mod meter;
 #[cfg(feature = "qr")]
+pub mod parts;
 pub mod qr;
 pub mod room_tile;
 pub mod scene_parts;

@@ -502,6 +502,19 @@ impl<'a> Layout<'a> {
             Kind::Grid => self.grid(n, iw, ih, None),
             Kind::Wrap => self.wrap(i, n, iw, ih, None),
             Kind::Spacer => (0.0, 0.0),
+            Kind::Picture | Kind::Svg => (0.0, 0.0),
+            Kind::Label
+                if self
+                    .tree
+                    .part_text(n, glass_bench_core::Color::WHITE)
+                    .is_some() =>
+            {
+                let style = self
+                    .tree
+                    .part_text(n, glass_bench_core::Color::WHITE)
+                    .expect("checked");
+                crate::parted::label_size(self.tree, n, style, iw, self.meas)
+            }
             Kind::Label => {
                 let (role_size, weight) = self.m.text(n.role);
                 let size = if n.lo > 0.0 { n.lo } else { role_size };
@@ -918,7 +931,7 @@ impl<'a> Layout<'a> {
 
     fn grid(&mut self, n: &Node, iw: f32, ih: f32, place: Option<Rect>) -> (f32, f32) {
         let gap = self.gaps(n);
-        let cols = match self.boxed(n).and_then(|b| b.min_column) {
+        let cols = match self.boxed(n).and_then(|b| b.least_column(iw)) {
             Some(least) if iw.is_finite() => auto_fill_columns(iw, least, gap.0) as u32,
             _ => n.count.max(1),
         };
@@ -943,6 +956,10 @@ impl<'a> Layout<'a> {
             let cell_w = self.tree.flow.rect(slot, k).w;
             let (cw, ch) = self.measure(c, cell_w, ih);
             items[k] = flow::Item::auto(cw, ch).shrink(0.0);
+            let own = self.tree.nodes[c as usize].self_y;
+            if own != Align::Inherit {
+                items[k] = items[k].align_self(flow_align(own));
+            }
             k += 1;
             c = self.next(c);
         }

@@ -534,6 +534,47 @@ impl Painter {
         );
     }
 
+    pub fn gradient_stops(&mut self, rect: Rect, radius: f32, stops: [Color; 3], angle_deg: f32) {
+        let down = angle_deg.to_radians().sin().abs() < 0.5;
+        let half = if down { rect.h } else { rect.w } * 0.5;
+        if half <= 0.0 {
+            return;
+        }
+        let spill = radius.min(half);
+        let past = |a: Color, b: Color| {
+            let k = (half + spill) / half;
+            let run = |a: f32, b: f32| (a + (b - a) * k).clamp(0.0, 1.0);
+            Color::new(run(a.r, b.r), run(a.g, b.g), run(a.b, b.b), run(a.a, b.a))
+        };
+        let [first, middle, last] = stops;
+        let cut = |from: f32, len: f32| {
+            if down {
+                Rect::new(rect.x, rect.y + from, rect.w, len)
+            } else {
+                Rect::new(rect.x + from, rect.y, len, rect.h)
+            }
+        };
+        let runs = [
+            (
+                cut(0.0, half),
+                cut(0.0, half + spill),
+                first,
+                past(first, middle),
+            ),
+            (
+                cut(half, half),
+                cut(half - spill, half + spill),
+                past(last, middle),
+                last,
+            ),
+        ];
+        for (clip, run, from, to) in runs {
+            self.push_clip(clip);
+            self.gradient(run, radius, from, to, if down { 180.0 } else { 90.0 });
+            self.pop_clip();
+        }
+    }
+
     pub fn radial(&mut self, rect: Rect, radius: f32, inner: Color, outer: Color) {
         self.quad(
             rect,

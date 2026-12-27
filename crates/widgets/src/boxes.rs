@@ -1,4 +1,5 @@
 use glass_bench_core::flow::{Edges, Inset, Justify};
+#[cfg(not(feature = "std"))]
 use glass_bench_core::prelude::*;
 
 use crate::tree::{B, NIL};
@@ -13,6 +14,14 @@ pub struct BoxStyle {
     pub justify: Justify,
     pub shrink: bool,
     pub min_column: Option<f32>,
+    pub min_share: Option<f32>,
+}
+
+impl BoxStyle {
+    pub fn least_column(&self, width: f32) -> Option<f32> {
+        let share = self.min_share.map_or(f32::INFINITY, |s| s * width);
+        self.min_column.map(|m| m.min(share))
+    }
 }
 
 impl Default for BoxStyle {
@@ -26,6 +35,7 @@ impl Default for BoxStyle {
             justify: Justify::Start,
             shrink: false,
             min_column: None,
+            min_share: None,
         }
     }
 }
@@ -76,6 +86,10 @@ impl B<'_> {
 
     pub fn shrinks(self) -> Self {
         self.boxed(|b| b.shrink = true)
+    }
+
+    pub fn least_share(self, share: f32) -> Self {
+        self.boxed(|b| b.min_share = Some(share))
     }
 
     pub fn auto_fill(self, min_column: f32) -> Self {

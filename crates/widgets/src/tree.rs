@@ -14,6 +14,8 @@ pub const UNSET: f32 = -1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
+    Picture,
+    Svg,
     Col,
     Row,
     Stack,
@@ -162,6 +164,7 @@ pub struct Node {
     pub dx: f32,
     pub keyboard: Option<KeyboardHint>,
     pub bx: u32,
+    pub part: u32,
 }
 
 impl Node {
@@ -208,6 +211,7 @@ impl Node {
             aux: (0.0, 0.0),
             dx: 0.0,
             bx: NIL,
+            part: NIL,
             keyboard: None,
         }
     }
@@ -256,6 +260,10 @@ pub struct Tree {
     pub marks: Vec<Icon>,
     pub overrides: Vec<Override>,
     pub boxes: Vec<crate::boxes::BoxStyle>,
+    pub parts: glass_bench_ui::parts::Parts,
+    pub part_names: Vec<&'static str>,
+    pub names: Vec<(u32, String)>,
+    pub inspect: bool,
     pub collisions: Vec<Collision>,
     pub strict: bool,
     pub width: f32,
@@ -290,6 +298,10 @@ impl Tree {
             marks: Vec::new(),
             overrides: Vec::new(),
             boxes: Vec::new(),
+            parts: glass_bench_ui::parts::Parts::EMPTY,
+            part_names: Vec::new(),
+            names: Vec::new(),
+            inspect: false,
             collisions: Vec::new(),
             strict: cfg!(debug_assertions),
             width: 0.0,
@@ -312,6 +324,8 @@ impl Tree {
         self.marks.clear();
         self.overrides.clear();
         self.boxes.clear();
+        self.part_names.clear();
+        self.names.clear();
         self.collisions.clear();
         self.open.clear();
         self.scope = NIL;
@@ -355,7 +369,7 @@ impl Tree {
         self.nodes.iter().position(|n| n.id == id).map(|i| i as u32)
     }
 
-    fn intern(&mut self, s: &str) -> (u32, u32) {
+    pub(crate) fn intern(&mut self, s: &str) -> (u32, u32) {
         let start = self.text.len() as u32;
         self.text.push_str(s);
         (start, s.len() as u32)
@@ -399,7 +413,7 @@ impl Tree {
         }
     }
 
-    fn push(&mut self, kind: Kind) -> B<'_> {
+    pub(crate) fn push(&mut self, kind: Kind) -> B<'_> {
         let parent = *self.open.last().unwrap_or(&0);
         let (pid, pkind, k, pcount) = {
             let p = &self.nodes[parent as usize];
@@ -814,7 +828,7 @@ impl Tree {
 }
 
 impl<'t> B<'t> {
-    fn node(&mut self) -> &mut Node {
+    pub(crate) fn node(&mut self) -> &mut Node {
         &mut self.t.nodes[self.n as usize]
     }
 
