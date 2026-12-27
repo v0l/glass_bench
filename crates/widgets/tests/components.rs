@@ -7,7 +7,7 @@ use glass_bench_widgets::components::{
 };
 use glass_bench_widgets::effects::Cmd;
 use glass_bench_widgets::{
-    Align, DrawOp, FixedMeasure, Id, Look, Query, Responses, Tiles, Tree, Ui,
+    Align, DrawOp, FixedMeasure, Harness, Id, Look, Query, Responses, Space, Tiles, Tree, Ui,
 };
 
 const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
@@ -480,4 +480,100 @@ fn a_tap_in_a_box_keeps_it_and_one_beside_two_goes_to_the_nearer() {
         p.frame(&[], &build);
         assert_eq!(p.ui.hovered(), want, "{y}");
     }
+}
+
+fn anchored_menu(t: &mut Tree, anchor_y: Option<f32>, align: Align, open: bool) {
+    t.col().align(align).gap(Space::Sm);
+    match anchor_y {
+        Some(dp) => {
+            t.col().h(dp);
+            t.end();
+        }
+        None => {
+            t.spacer();
+        }
+    }
+    t.button(Id::new("anchor"), "Menu");
+    t.end();
+    if open {
+        t.menu(Id::new("menu"), Id::new("anchor"));
+        t.panel().id(Id::new("panel")).gap(Space::Xs).w(180.0);
+        t.label("One");
+        t.label("Two");
+        t.end();
+        t.end();
+    }
+}
+
+fn open_menu(h: &mut Harness, anchor_y: Option<f32>, align: Align) {
+    let mut build =
+        move |t: &mut Tree, _: &Responses, _: &Query| anchored_menu(t, anchor_y, align, true);
+    h.settle(&mut build);
+}
+
+#[test]
+fn menu_sits_below_its_anchor_with_right_edges_aligned() {
+    let mut h = Harness::new(Look::cinema(), 800.0, 600.0);
+    open_menu(&mut h, Some(40.0), Align::End);
+    let anchor = h.rect(Id::new("anchor"));
+    let panel = h.rect(Id::new("panel"));
+    assert!(panel.y >= anchor.bottom(), "{panel:?} {anchor:?}");
+    assert!(panel.y - anchor.bottom() < 24.0, "{panel:?} {anchor:?}");
+    assert_eq!(panel.right(), anchor.right());
+    assert_eq!(panel.w, 180.0);
+}
+
+#[test]
+fn menu_flips_above_its_anchor_at_the_bottom_edge() {
+    let mut h = Harness::new(Look::cinema(), 800.0, 600.0);
+    let anchor_y = None;
+    open_menu(&mut h, anchor_y, Align::End);
+    let anchor = h.rect(Id::new("anchor"));
+    let panel = h.rect(Id::new("panel"));
+    assert!(panel.bottom() <= anchor.y, "{panel:?} {anchor:?}");
+    assert!(anchor.bottom() > 500.0, "{anchor:?}");
+}
+
+#[test]
+fn menu_stays_inside_the_window_at_phone_size() {
+    for align in [Align::Start, Align::End] {
+        for anchor_y in [Some(0.0), Some(400.0), None] {
+            let mut h = Harness::new(Look::cinema(), 390.0, 844.0);
+            open_menu(&mut h, anchor_y, align);
+            let panel = h.rect(Id::new("panel"));
+            assert!(
+                panel.x >= 0.0
+                    && panel.right() <= 390.0
+                    && panel.y >= 0.0
+                    && panel.bottom() <= 844.0,
+                "{panel:?} {align:?} {anchor_y:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_press_outside_the_menu_cancels_it() {
+    let mut h = Harness::new(Look::cinema(), 800.0, 600.0);
+    let mut build =
+        |t: &mut Tree, _: &Responses, _: &Query| anchored_menu(t, Some(40.0), Align::End, true);
+    h.settle(&mut build);
+    let panel = h.rect(Id::new("panel"));
+    h.tap(panel.x + 4.0, panel.y + 4.0);
+    h.step(0.016, &mut build);
+    assert!(!h.response(Id::new("menu")).cancelled);
+    h.tap(panel.x - 20.0, 590.0);
+    h.step(0.016, &mut build);
+    assert!(h.response(Id::new("menu")).cancelled);
+}
+
+#[test]
+fn escape_cancels_the_menu() {
+    let mut h = Harness::new(Look::cinema(), 800.0, 600.0);
+    let mut build =
+        |t: &mut Tree, _: &Responses, _: &Query| anchored_menu(t, Some(40.0), Align::End, true);
+    h.settle(&mut build);
+    h.back();
+    h.step(0.016, &mut build);
+    assert!(h.response(Id::new("menu")).cancelled);
 }

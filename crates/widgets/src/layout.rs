@@ -506,6 +506,13 @@ impl<'a> Layout<'a> {
         match n.kind {
             Kind::Col | Kind::Row => self.flow_axis(i, n, iw, ih, None),
             Kind::Stack | Kind::Dialog => self.stack(i, n, iw, ih, None),
+            Kind::Menu => {
+                if n.first == NIL {
+                    (0.0, 0.0)
+                } else {
+                    self.measure(n.first, iw, ih)
+                }
+            }
             Kind::Grid => self.grid(n, iw, ih, None),
             Kind::Wrap => self.wrap(i, n, iw, ih, None),
             Kind::Spacer => (0.0, 0.0),
@@ -921,6 +928,29 @@ impl<'a> Layout<'a> {
         self.tree.flow.size(slot)
     }
 
+    fn menu(&mut self, i: u32, n: &Node, win: Rect) {
+        if n.first == NIL {
+            self.tree.nodes[i as usize].rect = Rect::new(win.x, win.y, 0.0, 0.0);
+            return;
+        }
+        let (cw, ch) = self.measure(n.first, win.w, win.h);
+        let gap = self.m.xs;
+        let anchor = self
+            .tree
+            .nodes
+            .get(n.anchor as usize)
+            .map_or(win, |a| a.rect);
+        let mut y = anchor.bottom() + gap;
+        if y + ch > win.bottom() {
+            y = anchor.y - gap - ch;
+        }
+        let y = y.clamp(win.y, (win.bottom() - ch).max(win.y));
+        let x = (anchor.right() - cw).min(win.right() - cw).max(win.x);
+        let panel = Rect::new(x, y, cw, ch);
+        self.tree.nodes[i as usize].rect = panel;
+        self.place(n.first, panel);
+    }
+
     fn place_slot(&mut self, n: &Node, slot: usize, placing: bool) {
         if !placing {
             return;
@@ -1017,6 +1047,9 @@ impl<'a> Layout<'a> {
             }
             Kind::Stack | Kind::Dialog => {
                 self.stack(i, &n, inner.w, inner.h, Some(inner));
+            }
+            Kind::Menu => {
+                self.menu(i, &n, inner);
             }
             Kind::Grid => {
                 self.grid(&n, inner.w, inner.h, Some(inner));

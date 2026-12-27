@@ -600,7 +600,7 @@ impl Ui {
                 continue;
             }
             let mut layer = n.parent;
-            while layer != NIL && self.tree.nodes[layer as usize].kind != Kind::Dialog {
+            while layer != NIL && !self.tree.nodes[layer as usize].modal() {
                 layer = self.tree.nodes[layer as usize].parent;
             }
             targets.push(crate::hit::Target {
@@ -1200,7 +1200,7 @@ impl Ui {
                         e.seen = frame;
                     }
                 }
-                Kind::Dialog => modal = Some((i as u32, n.end)),
+                Kind::Dialog | Kind::Menu => modal = Some((i as u32, n.end)),
                 _ => {}
             }
         }
@@ -2981,6 +2981,7 @@ impl Ui {
                         self.ops.push(DrawOp::PopAlpha);
                     }
                 }
+                Kind::Menu => {}
                 Kind::Glyph => self.glyph(&n, r, paper, flip, &m),
                 Kind::Spacer | Kind::Custom => {}
             }

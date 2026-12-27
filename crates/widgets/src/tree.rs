@@ -33,6 +33,7 @@ pub enum Kind {
     VList,
     VGrid,
     Dialog,
+    Menu,
     Custom,
     ScrollIndicator,
     Glyph,
@@ -165,6 +166,7 @@ pub struct Node {
     pub keyboard: Option<KeyboardHint>,
     pub bx: u32,
     pub part: u32,
+    pub anchor: u32,
 }
 
 impl Node {
@@ -212,6 +214,7 @@ impl Node {
             dx: 0.0,
             bx: NIL,
             part: NIL,
+            anchor: NIL,
             keyboard: None,
         }
     }
@@ -236,7 +239,12 @@ impl Node {
                 | Kind::VList
                 | Kind::VGrid
                 | Kind::Dialog
+                | Kind::Menu
         )
+    }
+
+    pub fn modal(&self) -> bool {
+        matches!(self.kind, Kind::Dialog | Kind::Menu)
     }
 }
 
@@ -507,6 +515,15 @@ impl Tree {
         let mut b = self.open_node(Kind::Dialog).id(id);
         b.node().flags |= KEYED;
         b.node().value = 1.0;
+        b.align_self(Align::Stretch, Align::Stretch).surface_none()
+    }
+
+    pub fn menu(&mut self, id: Id, anchor: Id) -> B<'_> {
+        let a = self.find(anchor).unwrap_or(NIL);
+        let mut b = self.open_node(Kind::Menu).id(id);
+        let n = b.node();
+        n.flags |= KEYED | DISMISS;
+        n.anchor = a;
         b.align_self(Align::Stretch, Align::Stretch).surface_none()
     }
 
