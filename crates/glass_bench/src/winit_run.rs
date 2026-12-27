@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use glass_bench_core::input::{Button, Event, KeyName, Mods, Point, TouchPhase};
 use glass_bench_core::text_field::TextState;
 use glass_bench_core::text_focus::{KeyboardHint, KeyboardRequest};
-use glass_bench_render::{Gpu, Renderer};
+use glass_bench_render::{FontSet, Gpu, Renderer};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -288,6 +288,7 @@ impl Live {
 struct Runner<A: WindowApp> {
     app: A,
     opts: Options,
+    fonts: FontSet,
     live: Option<Live>,
     error: Option<anyhow::Error>,
 }
@@ -331,7 +332,7 @@ impl<A: WindowApp> Runner<A> {
             window.scale_factor(),
             config.format
         );
-        let renderer = Renderer::new(gpu)?;
+        let renderer = Renderer::with_fonts(gpu, &self.fonts)?;
         #[cfg(target_os = "android")]
         let soft_input = {
             use winit::platform::android::ActiveEventLoopExtAndroid;
@@ -526,16 +527,32 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
     }
 }
 
+#[cfg(feature = "bundled-fonts")]
 pub fn run<A: WindowApp>(app: A, opts: Options) -> Result<A> {
-    let el = EventLoop::new().context("create the event loop")?;
-    run_on(el, app, opts)
+    run_with_fonts(app, opts, FontSet::bundled())
 }
 
+#[cfg(feature = "bundled-fonts")]
 pub fn run_on<A: WindowApp>(el: EventLoop<()>, app: A, opts: Options) -> Result<A> {
+    run_on_with_fonts(el, app, opts, FontSet::bundled())
+}
+
+pub fn run_with_fonts<A: WindowApp>(app: A, opts: Options, fonts: FontSet) -> Result<A> {
+    let el = EventLoop::new().context("create the event loop")?;
+    run_on_with_fonts(el, app, opts, fonts)
+}
+
+pub fn run_on_with_fonts<A: WindowApp>(
+    el: EventLoop<()>,
+    app: A,
+    opts: Options,
+    fonts: FontSet,
+) -> Result<A> {
     el.set_control_flow(ControlFlow::Wait);
     let mut runner = Runner {
         app,
         opts,
+        fonts,
         live: None,
         error: None,
     };
