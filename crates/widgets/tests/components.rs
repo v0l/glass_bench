@@ -416,11 +416,11 @@ fn a_cover_card_without_an_id_takes_no_focus() {
         name: "cover.0",
         cover: "plain",
         picture: None,
-        badge: Tag {
+        badge: Some(Tag {
             part: "tag",
             icon: None,
             text: "2",
-        },
+        }),
         title: "Name",
         note: "Note",
     };
@@ -433,6 +433,38 @@ fn a_cover_card_without_an_id_takes_no_focus() {
     assert!(p.ui.tree.nodes.iter().all(|n| !n.focusable()));
     assert_eq!(p.rect("cover.0.cover").h, 200.0);
     assert!(p.rect("title").bottom() <= p.rect("cover.0").y);
+}
+
+#[test]
+fn a_cover_card_without_a_badge_draws_no_cover_tags() {
+    let mut p = Page::new(300.0, 500.0);
+    let card = CoverCard {
+        id: None,
+        name: "cover.0",
+        cover: "plain",
+        picture: None,
+        badge: None,
+        title: "Name",
+        note: "Note",
+    };
+    p.frame(&[], &|t| {
+        t.col().w(150.0);
+        t.cover_card(&card);
+        t.end();
+    });
+    assert_eq!(p.rect("cover.0.cover").h, 200.0);
+    let parts: Vec<&str> =
+        p.ui.tree
+            .nodes
+            .iter()
+            .filter_map(|n| p.ui.tree.part_of(n))
+            .collect();
+    assert!(!parts.contains(&"cover_tags"));
+    assert!(!parts.contains(&"tag_dot"));
+    assert!(!parts.contains(&"tag"));
+    let names: Vec<&str> = p.ui.named_parts().map(|s| s.name).collect();
+    assert!(!names.iter().any(|n| n.contains("badge")));
+    assert!(names.contains(&"cover.0.cover"));
 }
 
 #[test]
