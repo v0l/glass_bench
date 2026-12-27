@@ -79,7 +79,7 @@ pub struct CoverCard<'a> {
     pub name: &'a str,
     pub cover: &'a str,
     pub picture: Option<&'a str>,
-    pub badge: Tag<'a>,
+    pub badge: Option<Tag<'a>>,
     pub title: &'a str,
     pub note: &'a str,
 }
@@ -401,16 +401,18 @@ impl Tree {
         if c.picture.is_some() {
             self.picture("cover_picture", c.picture).inset(PIN);
         }
-        self.row()
-            .part("cover_tags")
-            .align(Align::Start)
-            .inset(Inset {
-                bottom: None,
-                right: None,
-                ..PIN
-            });
-        self.tag(&format!("{name}.badge"), c.badge);
-        self.end();
+        if let Some(badge) = c.badge {
+            self.row()
+                .part("cover_tags")
+                .align(Align::Start)
+                .inset(Inset {
+                    bottom: None,
+                    right: None,
+                    ..PIN
+                });
+            self.tag(&format!("{name}.badge"), badge);
+            self.end();
+        }
         self.end();
         self.col();
         self.text("cover_title", c.title)
