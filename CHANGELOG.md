@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `layer-shell` feature: `layer_run` runs a `WindowApp` on Wayland layer shell surfaces, with `layer_demo` and `layer_probe` examples.
+- `Renderer::set_translucent` draws premultiplied frames. `layer_run` uses it when the surface offers premultiplied alpha, so unpainted areas show the desktop, and stays opaque otherwise.
 - `WindowApp`, `Options`, `Flow` and `FrameTimes` also live in `glass_bench::window`; `WindowApp::flow` lets an app ask its runner to close.
 
 ## 0.1.0
