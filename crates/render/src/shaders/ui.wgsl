@@ -36,6 +36,7 @@ const KIND_IMAGE: f32 = 3.0;
 const KIND_SHINE: f32 = 4.0;
 const KIND_RADIAL: f32 = 5.0;
 const KIND_LINE: f32 = 6.0;
+const STOPS_MARK: f32 = 1.0;
 
 @vertex
 fn vs_main(@builtin(vertex_index) vi: u32, inst: Inst) -> VOut {
@@ -92,6 +93,9 @@ fn shade(v: VOut, kind: f32) -> vec4<f32> {
             t = clamp(dot(v.p - center, v.grad) / span + 0.5, 0.0, 1.0);
         }
         color = mix(v.c0, v.c1, t);
+        if (v.misc.w == STOPS_MARK) {
+            color = mix(mix(v.c0, v.uv, min(t * 2.0, 1.0)), v.c1, max(t * 2.0 - 1.0, 0.0));
+        }
     } else if (kind == KIND_SHADOW) {
         let sigma = max(param, 0.001);
         cov = 1.0 / (1.0 + exp(1.702 * d / sigma));
