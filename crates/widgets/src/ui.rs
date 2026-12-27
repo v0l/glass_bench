@@ -385,6 +385,10 @@ impl Ui {
         self.clock
     }
 
+    pub fn hovered(&self) -> Id {
+        self.hovered
+    }
+
     pub fn focus(&self) -> Option<Id> {
         self.focus
     }

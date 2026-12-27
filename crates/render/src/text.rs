@@ -181,6 +181,13 @@ impl TextEngine {
         added
     }
 
+    pub fn has_family(&self, name: &str) -> bool {
+        self.font_system
+            .db()
+            .faces()
+            .any(|f| f.families.iter().any(|(n, _)| n == name))
+    }
+
     pub fn set_default_family(&mut self, name: &str) {
         let db = self.font_system.db_mut();
         db.set_sans_serif_family(name);
