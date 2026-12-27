@@ -195,7 +195,10 @@ fn a_tap_maps_to_the_nearest_character_boundary() {
 fn ime_events_drive_the_field_through_input_routing() {
     let mut input = Input::new(false);
     let mut f = TextField::new(20);
-    let ctx = Context { text_field: true };
+    let ctx = Context {
+        text_field: true,
+        ..Context::default()
+    };
     let events = [
         Event::Ime(Ime::Preedit {
             text: "ni".into(),

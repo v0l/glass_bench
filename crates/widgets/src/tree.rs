@@ -1115,4 +1115,9 @@ impl<'t> B<'t> {
         n.count = max_lines.max(1) as u32;
         self
     }
+
+    pub fn multiline(mut self, rows: u32) -> Self {
+        self.node().count = rows.max(1);
+        self
+    }
 }

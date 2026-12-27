@@ -346,3 +346,23 @@ fn double_click_selects_a_word() {
     f.apply(Edit::SelectWord);
     assert_eq!(f.selected_text(), Some("two".to_string()));
 }
+
+#[test]
+fn a_multiline_field_keeps_line_breaks_and_drops_the_rest() {
+    let mut f = TextField::new(64).multiline();
+    ins(&mut f, "a");
+    ins(&mut f, "\n");
+    ins(&mut f, "b");
+    assert_eq!(f.text(), "a\nb");
+    f.apply(Edit::Paste("c\r\nd \te\u{7}f".into()));
+    assert_eq!(f.text(), "a\nbc\nd ef");
+    assert!(f.is_multiline());
+}
+
+#[test]
+fn a_one_line_field_still_drops_line_breaks() {
+    let mut f = TextField::new(64);
+    ins(&mut f, "a\nb");
+    assert_eq!(f.text(), "ab");
+    assert!(!f.is_multiline());
+}

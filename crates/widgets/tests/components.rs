@@ -1,5 +1,5 @@
 use glass_bench_core::Color;
-use glass_bench_core::input::{Button, Event, Point};
+use glass_bench_core::input::{Button, Event, KeyName, Point};
 use glass_bench_core::nav::NavStack;
 use glass_bench_ui::parts::PartStyle;
 use glass_bench_widgets::components::{
@@ -7,7 +7,8 @@ use glass_bench_widgets::components::{
 };
 use glass_bench_widgets::effects::Cmd;
 use glass_bench_widgets::{
-    Align, DrawOp, FixedMeasure, Harness, Id, Look, Query, Responses, Run, Space, Tiles, Tree, Ui,
+    Align, DrawOp, FixedMeasure, Harness, Id, Look, Metrics, Query, Responses, Run, Space, Tiles,
+    Tree, Ui,
 };
 
 const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
@@ -520,6 +521,18 @@ fn anchored_menu(t: &mut Tree, anchor_y: Option<f32>, align: Align, open: bool) 
     }
 }
 
+fn text_field_screen(rows: Option<u32>) -> impl FnMut(&mut Tree, &Responses, &Query) {
+    let id = Id::new("bio");
+    move |t: &mut Tree, _: &Responses, _: &Query| {
+        t.col().align(Align::Start);
+        let f = t.field(id, "Bio").w(300.0);
+        if let Some(rows) = rows {
+            f.multiline(rows);
+        }
+        t.end();
+    }
+}
+
 fn open_menu(h: &mut Harness, anchor_y: Option<f32>, align: Align) {
     let mut build =
         move |t: &mut Tree, _: &Responses, _: &Query| anchored_menu(t, anchor_y, align, true);
@@ -695,4 +708,52 @@ fn a_click_on_the_second_line_of_a_link_run_reports_its_id() {
         clicked |= p.ui.responses.clicked(link);
     }
     assert!(clicked, "{:?}", p.ui.responses.iter().collect::<Vec<_>>());
+}
+
+fn enter(h: &mut Harness, build: &mut dyn FnMut(&mut Tree, &Responses, &Query)) {
+    h.key(KeyName::Enter);
+    h.step(1.0 / 60.0, build);
+}
+
+#[test]
+fn a_multiline_field_takes_enter_as_a_new_line() {
+    let id = Id::new("bio");
+    let mut h = Harness::new(look(), 500.0, 400.0);
+    let mut build = text_field_screen(Some(4));
+    h.settle(&mut build);
+    enter(&mut h, &mut build);
+    h.type_text("a");
+    h.step(1.0 / 60.0, &mut build);
+    enter(&mut h, &mut build);
+    h.type_text("b");
+    h.step(1.0 / 60.0, &mut build);
+    assert_eq!(h.ui.field_text(id), "a\nb");
+    assert!(!h.response(id).activated);
+}
+
+#[test]
+fn a_multiline_field_is_as_tall_as_its_rows() {
+    let look = look();
+    let m = Metrics::of(&look.theme);
+    let mut h = Harness::new(look, 500.0, 400.0);
+    let mut build = text_field_screen(Some(4));
+    h.settle(&mut build);
+    let line = m.text_body * m.line;
+    let want = 4.0 * line + m.md * 2.0;
+    let h4 = h.rect(Id::new("bio")).h;
+    assert!((h4 - want).abs() < 0.01, "{h4} {want}");
+}
+
+#[test]
+fn a_one_line_field_still_submits_on_enter() {
+    let id = Id::new("bio");
+    let mut h = Harness::new(look(), 500.0, 400.0);
+    let mut build = text_field_screen(None);
+    h.settle(&mut build);
+    enter(&mut h, &mut build);
+    h.type_text("a");
+    h.step(1.0 / 60.0, &mut build);
+    enter(&mut h, &mut build);
+    assert_eq!(h.ui.field_text(id), "a");
+    assert!(h.response(id).activated);
 }

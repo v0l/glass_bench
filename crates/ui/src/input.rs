@@ -1,3 +1,4 @@
+use alloc::vec::Vec;
 use glass_bench_core::text_field::{Display, TextField};
 use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{Painter, TextMeasurer, TextStyle};
@@ -63,6 +64,7 @@ pub struct TextInputState {
     period: f32,
     clock: f32,
     scroll: f32,
+    scroll_y: f32,
 }
 
 impl TextInputState {
@@ -72,11 +74,16 @@ impl TextInputState {
             period: theme.text_input.blink_period.max(0.1),
             clock: 0.0,
             scroll: 0.0,
+            scroll_y: 0.0,
         }
     }
 
     pub fn scroll(&self) -> f32 {
         self.scroll
+    }
+
+    pub fn scroll_y(&self) -> f32 {
+        self.scroll_y
     }
 
     pub fn step(&mut self, dt: f32) {
@@ -116,6 +123,151 @@ impl TextInputState {
         }
         let max = (total + reach - view).max(0.0);
         self.scroll = s.clamp(0.0, max);
+    }
+
+    pub fn fit_wrapped(
+        &mut self,
+        m: &mut dyn TextMeasure,
+        layout: &TextInputLayout,
+        display: &Display,
+        weight: u16,
+    ) {
+        let lines = text_input_lines(m, &display.text, layout.size, weight, layout.text.w);
+        let rows = text_input_rows(layout);
+        let caret = text_input_line_at(&lines, display.caret);
+        let mut s = self.scroll_y;
+        if (caret as f32) < s {
+            s = caret as f32;
+        }
+        if caret >= s as usize + rows {
+            s = (caret + 1 - rows) as f32;
+        }
+        let max = lines.len().saturating_sub(rows) as f32;
+        self.scroll_y = s.clamp(0.0, max);
+    }
+}
+
+pub fn text_input_lines(
+    m: &mut dyn TextMeasure,
+    text: &str,
+    size: f32,
+    weight: u16,
+    avail: f32,
+) -> Vec<core::ops::Range<usize>> {
+    let mut out = Vec::new();
+    let mut offset = 0;
+    for para in text.split('\n') {
+        let mut start = 0;
+        let mut last_space: Option<usize> = None;
+        let mut i = 0;
+        while i < para.len() {
+            let ch = para[i..].chars().next().unwrap_or(' ');
+            let next = i + ch.len_utf8();
+            if i > start && m.width(&para[start..next], size, weight) > avail {
+                let cut = match last_space {
+                    Some(s) if s > start && s <= i => s,
+                    _ => i,
+                };
+                out.push(offset + start..offset + cut);
+                start = cut;
+                last_space = None;
+                continue;
+            }
+            if ch == ' ' {
+                last_space = Some(next);
+            }
+            i = next;
+        }
+        out.push(offset + start..offset + para.len());
+        offset += para.len() + 1;
+    }
+    out
+}
+
+pub fn text_input_rows(layout: &TextInputLayout) -> usize {
+    ((layout.text.h / layout.line_h.max(f32::EPSILON)).round() as usize).max(1)
+}
+
+pub fn text_input_line_at(lines: &[core::ops::Range<usize>], at: usize) -> usize {
+    let mut k = 0;
+    for (i, l) in lines.iter().enumerate() {
+        if l.start <= at {
+            k = i;
+        }
+    }
+    k
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextInputWrap {
+    pub lines: Vec<core::ops::Range<usize>>,
+    pub top: f32,
+    pub left: f32,
+    pub caret: Rect,
+    pub selection: Vec<Rect>,
+    pub underline: Option<Rect>,
+}
+
+pub fn text_input_wrap(
+    m: &mut dyn TextMeasure,
+    theme: &Theme,
+    layout: &TextInputLayout,
+    display: &Display,
+    state: &TextInputState,
+) -> TextInputWrap {
+    let t = &theme.text_input;
+    let w = theme.type_scale.medium;
+    let lines = text_input_lines(m, &display.text, layout.size, w, layout.text.w);
+    let top = layout.text.y - state.scroll_y();
+    let left = layout.text.x;
+    let y_at = |k: usize| top + k as f32 * layout.line_h;
+    let x_at = |m: &mut dyn TextMeasure, k: usize, at: usize| -> f32 {
+        let l = &lines[k];
+        let upto = at.clamp(l.start, l.end);
+        left + m.width(&display.text[l.start..upto], layout.size, w)
+    };
+    let caret_line = text_input_line_at(&lines, display.caret);
+    let caret = Rect::new(
+        x_at(m, caret_line, display.caret),
+        y_at(caret_line),
+        t.caret_width,
+        layout.line_h,
+    );
+    let mut selection = Vec::new();
+    if let Some((a, b)) = display.selection {
+        for (k, l) in lines.iter().enumerate() {
+            let lo = a.max(l.start);
+            let hi = b.min(l.end);
+            if lo > hi || (lo == hi && lines.len() > 1) {
+                continue;
+            }
+            let x0 = x_at(m, k, lo);
+            let x1 = if hi == l.end && b > l.end {
+                left + m.width(&display.text[l.start..hi], layout.size, w)
+            } else {
+                x_at(m, k, hi)
+            };
+            selection.push(Rect::new(x0, y_at(k), (x1 - x0).max(0.0), layout.line_h));
+        }
+    }
+    let underline = display.preedit.map(|(a, b)| {
+        let k = text_input_line_at(&lines, a);
+        let x0 = x_at(m, k, a);
+        let x1 = x_at(m, k, b);
+        Rect::new(
+            x0,
+            y_at(k) + layout.line_h - t.underline_height,
+            (x1 - x0).max(0.0),
+            t.underline_height,
+        )
+    });
+    TextInputWrap {
+        lines,
+        top,
+        left,
+        caret,
+        selection,
+        underline,
     }
 }
 

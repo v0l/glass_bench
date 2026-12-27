@@ -75,6 +75,7 @@ pub struct TextField {
     preedit: Option<(String, Option<(usize, usize)>)>,
     max: usize,
     secret: bool,
+    multiline: bool,
     pub reveal: bool,
 }
 
@@ -85,8 +86,20 @@ pub fn floor_boundary(text: &str, at: usize) -> usize {
         .unwrap_or(0)
 }
 
-fn clean(s: &str) -> String {
-    s.chars().filter(|c| !c.is_control()).collect()
+fn clean(s: &str, multiline: bool) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if multiline && (c == '\n' || c == '\r') {
+            if c == '\r' && chars.peek() == Some(&'\n') {
+                chars.next();
+            }
+            out.push('\n');
+        } else if !c.is_control() {
+            out.push(c);
+        }
+    }
+    out
 }
 
 impl TextField {
@@ -100,6 +113,7 @@ impl TextField {
             keyboard: KeyboardHint::Text,
             marked: None,
             secret: false,
+            multiline: false,
             reveal: false,
         }
     }
@@ -107,6 +121,19 @@ impl TextField {
     pub fn secret(mut self) -> TextField {
         self.secret = true;
         self
+    }
+
+    pub fn multiline(mut self) -> TextField {
+        self.multiline = true;
+        self
+    }
+
+    pub fn set_multiline(&mut self, on: bool) {
+        self.multiline = on;
+    }
+
+    pub fn is_multiline(&self) -> bool {
+        self.multiline
     }
 
     pub fn set_keyboard(&mut self, hint: KeyboardHint) {
@@ -131,9 +158,10 @@ impl TextField {
     }
 
     fn replace(&mut self, state: TextState) {
+        let multiline = self.multiline;
         let kept = |end: usize| {
             let end = floor_boundary(&state.text, end);
-            clean(&state.text[..end])
+            clean(&state.text[..end], multiline)
                 .chars()
                 .take(self.max)
                 .collect::<String>()
@@ -161,7 +189,7 @@ impl TextField {
     }
 
     pub fn set_text(&mut self, text: &str) {
-        self.text = clean(text).chars().take(self.max).collect();
+        self.text = clean(text, self.multiline).chars().take(self.max).collect();
         self.caret = self.text.len();
         self.anchor = self.caret;
         self.preedit = None;
@@ -291,7 +319,7 @@ impl TextField {
     }
 
     fn insert(&mut self, s: &str) {
-        let s = clean(s);
+        let s = clean(s, self.multiline);
         self.preedit = None;
         self.delete_selection();
         let room = self.max.saturating_sub(self.text.chars().count());
@@ -352,8 +380,23 @@ impl TextField {
                 };
                 self.move_to(to, extend);
             }
-            Edit::Home { extend } => self.move_to(0, extend),
-            Edit::End { extend } => self.move_to(self.text.len(), extend),
+            Edit::Home { extend } => {
+                let to = if self.multiline {
+                    self.text[..self.caret].rfind('\n').map_or(0, |i| i + 1)
+                } else {
+                    0
+                };
+                self.move_to(to, extend)
+            }
+            Edit::End { extend } => {
+                let to = if self.multiline {
+                    let tail = &self.text[self.caret..];
+                    tail.find('\n').map_or(self.text.len(), |i| self.caret + i)
+                } else {
+                    self.text.len()
+                };
+                self.move_to(to, extend)
+            }
             Edit::SelectAll => {
                 self.anchor = 0;
                 self.caret = self.text.len();
