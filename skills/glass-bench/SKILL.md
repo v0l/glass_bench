@@ -73,6 +73,7 @@ Every public module of core, ui and widgets has a row. The scene is where the ga
 | `ui::image_card` | title and meta over an image on a scrim, plus `accent_button` | `gallery.rs image_card_scene` | hand drawn overlay text and accent buttons |
 | `ui::glyphs` | outline glyphs for source and settings kinds | `common/parts.rs levels_scene` | an icon font or per screen icon drawing |
 | `ui::levels` | signal bars and bar columns | `common/parts.rs levels_scene` | stacked rects for a level meter |
+| `ui::parts` | named part styles of a theme with selected, hover and focus variants | `common/widgets_scene.rs components_scene` | a per screen style struct |
 | `ui::scene_parts` | radial glow backdrop, dimmed blurred backdrop, ink fade, cover layers | `common/parts.rs levels_scene` | a full screen image under a black overlay |
 | `ui::key_hints` | a row of key caps with labels, dropped from the end when narrow | `common/parts.rs key_hints_scene` | a static string of key names |
 | `ui::qr` | QR modules painted as whole pixel cells | `gallery.rs gallery` | a QR image made in the app |
@@ -90,6 +91,10 @@ Every public module of core, ui and widgets has a row. The scene is where the ga
 | `ui::fps_overlay` | render fps plate drawn last in a corner | `gallery.rs chart_scene` | fps text drawn per screen |
 | `ui::effects` | effect stacks per surface state, with the quality ladder | `gallery.rs widgets_scene` | shadow or glow baked into a widget |
 | `ui::look` | `Look`: surface slots, cinema, flat and neon, glass rows | `gallery.rs widgets_scene` | per widget style structs |
+| `widgets::boxes` | box styles on tree nodes: padding, margin, aspect, inset, auto fill | `common/widgets_scene.rs components_scene` | sizing a node by hand after layout |
+| `widgets::components` | app bar, search box, nav list, tabs, media card, hero, stat panel, cover card | `common/widgets_scene.rs components_scene` | the same card or bar rebuilt per screen |
+| `widgets::hit` | grows small controls' hit areas without overlap | `common/widgets_scene.rs components_scene` | padding a control to make it tappable |
+| `widgets::parted` | theme parts on tree nodes, rich runs, windowed tiles | `common/widgets_scene.rs components_scene` | colours and sizes set per screen |
 | `widgets::drawer` | full height left column panel over `Tree::dialog` | `gallery.rs drawer_scene` | a hand placed side panel |
 | `widgets::harness` | `Harness`: scripted input and a fake clock | `gallery.rs widgets_scene` | sleeping in a test |
 | `widgets::id` | `Id` from a path and a key | `gallery.rs widgets_scene` | index based ids that change with the data |

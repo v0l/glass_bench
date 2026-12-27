@@ -1,6 +1,6 @@
 # Parts index
 
-Every public module of `glass_bench_core` and `glass_bench_ui`, one line each, with the gallery scene that shows it and the test files that cover it. `scripts/check-parts.sh` fails CI when a module is missing here, has no test, names an example or scene that does not exist, or when this table lists a module that is gone.
+Every public module of `glass_bench_core`, `glass_bench_ui` and `glass_bench_widgets`, one line each, with the gallery scene that shows it and the test files that cover it. `scripts/check-parts.sh` fails CI when a module is missing here, has no test, names an example or scene that does not exist, or when this table lists a module that is gone.
 
 A UI concern lives once in core or ui, with a test. An app screen composes these parts and does not copy them. See [app-guide.md](app-guide.md).
 
@@ -8,7 +8,7 @@ Columns: module, crate, what it is, example file and scene function, test files 
 
 ## Render parts
 
-These live in `glass_bench_render`, not in the core, ui or widgets tables above.
+These live in `glass_bench_render`, not in the core, ui or widgets table below.
 
 | part | what it is | shown in | tests |
 |---|---|---|---|
@@ -58,6 +58,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `room_tile` | ui | floor plan room tile: rect placed from plan units (`PlanPlacement::fit`, `place`), name, one hero value, status lines dropped from the bottom by what the tile height holds, focus ring and alarm ring with their own `theme.plan` tokens, radius, pad and gap from the `Framed::PlanTile` frame. The hit rect is never smaller than `Scale::min_touch` (`MIN_TOUCH_DP`, 44 dp: Android Material and Apple HIG minimum touch target guidance, WCAG 2.5.8 target size) | gallery.rs plan_scene | self |
 | `glyphs` | ui | outline glyphs for source and settings kinds (`Glyph`, `glyph`, `glyph_badge`, `skip_badge`) | common/parts.rs levels_scene | self |
 | `levels` | ui | signal bars, bar columns with a per column colour | common/parts.rs levels_scene | self |
+| `parts` | ui | named part styles of a theme (`Parts`, `PartStyle`, `PartState`): layered state variants, `[parts.name]` tables in theme toml | common/widgets_scene.rs components_scene | self |
 | `scene_parts` | ui | backdrop with radial glows, dimmed blurred backdrop, ink fade, cover image layers (`cover_layers`, one rounded `cover_image`), themed and coloured text lines, thumbnail inside a bubble | common/parts.rs levels_scene | self tests/scene_parts.rs |
 | `meter` | ui | spectrum bars: bar count from the width and a target bar width, bar rects from levels | gallery.rs meter_scene | tests/meter.rs |
 | `key_hints` | ui | a row of key caps with labels, dropped from the end when the area is narrow | common/parts.rs key_hints_scene | tests/key_hints.rs |
@@ -77,10 +78,14 @@ These live in `glass_bench_render`, not in the core, ui or widgets tables above.
 | `fps_overlay` | ui | render fps plate drawn last in a screen corner, from `FrameClock` times | gallery.rs chart_scene | tests/fps_overlay.rs |
 | `effects` | ui | effect stacks per surface state, blend, expand with the painter profile as the quality ladder | gallery.rs widgets_scene | tests/effects.rs tests/parity.rs tests/toml_themes.rs |
 | `look` | ui | surface slots, cinema flat and neon looks, glass rows (`glass_row_style`, `Look::with_glass_rows`: tinted ringed rest, paper fill for the active row, ink text on the focus fill through `focus.text_flip`), text and toml loaders | gallery.rs widgets_scene | tests/effects.rs tests/toml_themes.rs |
+| `boxes` | widgets | box styles a tree node carries over `core::flow`: padding, margin, gaps, aspect, inset, justify, shrinking, least share and auto fill columns | common/widgets_scene.rs components_scene | self |
+| `components` | widgets | app screen pieces built on `Tree` and styled by theme parts: app bar, icon and action buttons, search box, nav list, tab strip, person row, tag, section title, media card, hero, stat panel, cover card | common/widgets_scene.rs components_scene | tests/components.rs |
 | `drawer` | widgets | full height left column panel over `Tree::dialog`: title, sub line, header meter, scrolling body on the shared scroller with the end anchor, optional scrim, Back and scrim tap close, focus trap, glide in and out, width from `theme.panel.drawer_*` tokens | gallery.rs drawer_scene | tests/drawer.rs tests/alloc.rs |
 | `harness` | widgets | headless driver with scripted input and a fake clock | gallery.rs widgets_scene | tests/input.rs tests/text_field.rs tests/dialog.rs tests/toast.rs |
+| `hit` | widgets | grows small controls' hit areas to their least size without taking a neighbour's room, and the distance used to pick the nearer one | common/widgets_scene.rs components_scene | self |
 | `id` | widgets | u32 widget ids from a path and a key | gallery.rs widgets_scene | self |
 | `layout` | widgets | measure then place containers in dp, wrapped labels through break_lines | gallery.rs widgets_scene | tests/layout.rs |
+| `parted` | widgets | tree nodes styled by named theme parts (`part`, `text`, `rich`, `picture`, `svg`, `named`, with selected, hover and focus variants) and the windowed tile grid (`tiles`, `Tiles`) | common/widgets_scene.rs components_scene | self tests/components.rs |
 | `response` | widgets | per widget Response and the frame's Responses | gallery.rs widgets_scene | tests/input.rs |
 | `settings` | widgets | settings screen from widgets over the core settings model, two pane layout on wide windows (`set_columns`), tinted icon tiles (`Tree::tint`) with the app's drawn glyph (`set_glyphs`, `Tree::glyph_tile`), active row (`Tree::selected`) | gallery.rs widgets_scene | tests/settings_parity.rs tests/settings_columns.rs |
 | `tree` | widgets | per frame node arena builder, toasts, dialogs, lists, scroll indicator, app driven scroll offset (`scroll_offset`), pill badge (`badge`), scaled tile (`scaled`), label size override (`text_size`), label roles (body, hint, title, button, display, caption) with an optional tint, signal meter glyph (`meter`, `meter_lit`), busy dots and indeterminate bar (`busy`, `progress_busy`), read-only stepper with done cells (`stepper`) | gallery.rs widgets_scene | tests/layout.rs tests/alloc.rs tests/toast.rs tests/indicator.rs tests/label_roles.rs tests/stepper.rs |
