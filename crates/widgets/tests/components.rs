@@ -468,6 +468,29 @@ fn a_cover_card_without_a_badge_draws_no_cover_tags() {
 }
 
 #[test]
+fn a_tag_part_without_a_dot_style_paints_no_dot() {
+    let mut p = Page::new(400.0, 200.0);
+    p.frame(&[], &|t| {
+        for part in ["tag", "tag_ended"] {
+            t.tag(
+                part,
+                Tag {
+                    part,
+                    icon: None,
+                    text: "Ended",
+                },
+            );
+        }
+    });
+    let dot = |part: &str| {
+        let tag = p.rect(part);
+        p.rect(&format!("{part}.text")).x - tag.x
+    };
+    assert_eq!(dot("tag"), 7.0);
+    assert_eq!(dot("tag_ended"), 0.0);
+}
+
+#[test]
 fn a_tap_just_outside_a_small_control_still_reaches_it() {
     let mut p = Page::new(400.0, 200.0);
     let (field, go) = (Id::new("field"), Id::new("go"));
