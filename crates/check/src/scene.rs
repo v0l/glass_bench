@@ -455,6 +455,11 @@ pub(crate) fn color_of(c: [f32; 4]) -> Color {
     Color::new(c[0], c[1], c[2], c[3])
 }
 
+pub(crate) fn fill_of(q: &Instance, spot: (f32, f32)) -> Fill {
+    let (from, to) = q.fill_ends(spot.0, spot.1);
+    Fill::gradient(color_of(from), color_of(to))
+}
+
 fn fills_under(
     p: &Painter,
     profile: &QualityProfile,
@@ -472,11 +477,11 @@ fn fills_under(
             Item::Quad(q, tex)
                 if (q.misc[2] == KIND_FILL || q.misc[2] == KIND_RADIAL)
                     && *tex == TextureId::WHITE
-                    && q.c0[3] > 0.0
+                    && q.fill_ends(spot.0, spot.1).0[3] > 0.0
                     && instance_rect(q).contains(spot.0, spot.1)
                     && quad_clip(q).contains(spot.0, spot.1) =>
             {
-                Some(Fill::gradient(color_of(q.c0), color_of(q.c1)))
+                Some(fill_of(q, spot))
             }
             _ => None,
         })
