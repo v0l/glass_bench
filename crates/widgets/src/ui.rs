@@ -1340,8 +1340,13 @@ impl Ui {
                     .map(|e| e.sc.display_offset())
                     .unwrap_or(0.0);
                 let start = n.rect.y - a.rect.y + off;
-                self.scroller_mut(a.id).focus_item(start, n.rect.h, via);
-                return;
+                if a.kind == Kind::Scroll && a.count == 1 {
+                    let start = n.rect.x - a.rect.x + off;
+                    self.scroller_mut(a.id).focus_item(start, n.rect.w, via);
+                } else {
+                    self.scroller_mut(a.id).focus_item(start, n.rect.h, via);
+                    return;
+                }
             }
             p = a.parent;
         }
@@ -1401,7 +1406,7 @@ impl Ui {
             Command::Key(k, true) => self.key(*k),
             Command::Tab(fwd) => self.tab(*fwd),
             Command::Jump(j) => self.jump(*j),
-            Command::Scroll { at, dy, touch, .. } => self.scroll(*at, *dy, *touch),
+            Command::Scroll { at, dx, dy, touch } => self.scroll(*at, *dx, *dy, *touch),
             Command::Edit(e) => self.edit(e.clone()),
             Command::Submit => self.submit(),
             Command::Copy => {
@@ -1973,12 +1978,15 @@ impl Ui {
         }
     }
 
-    fn scroll(&mut self, at: Point, dy: f32, touch: bool) {
+    fn scroll(&mut self, at: Point, dx: f32, dy: f32, touch: bool) {
         let (x, y) = self.pt(at);
         let (lo, hi) = self.scope();
+        let across = dx.abs() > dy.abs();
         let found = (lo..hi).rev().find(|&i| {
             let n = &self.tree.nodes[i];
-            matches!(n.kind, Kind::Scroll | Kind::VList) && n.rect.contains(x, y)
+            matches!(n.kind, Kind::Scroll | Kind::VList)
+                && n.rect.contains(x, y)
+                && (n.kind == Kind::Scroll && n.count == 1) == across
         });
         if let Some(i) = found {
             let id = self.tree.nodes[i].id;
@@ -1987,7 +1995,8 @@ impl Ui {
             } else {
                 ScrollSource::Wheel
             };
-            self.scroller_mut(id).scroll_by(src, dy);
+            self.scroller_mut(id)
+                .scroll_by(src, if across { dx } else { dy });
         }
     }
 

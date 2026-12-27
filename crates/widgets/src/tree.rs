@@ -476,6 +476,12 @@ impl Tree {
         self.open_node(Kind::Wrap)
     }
 
+    pub fn scroll_x(&mut self, id: Id) -> B<'_> {
+        let mut b = self.scroll(id);
+        b.node().count = 1;
+        b
+    }
+
     pub fn scroll(&mut self, id: Id) -> B<'_> {
         self.open_node(Kind::Scroll).id(id)
     }

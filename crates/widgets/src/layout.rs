@@ -953,17 +953,27 @@ impl<'a> Layout<'a> {
             }
             Kind::Scroll => {
                 if n.first != NIL {
-                    let (cw, ch) = self.measure(n.first, inner.w, f32::INFINITY);
+                    let across = n.count == 1;
+                    let (cw, ch) = if across {
+                        self.measure(n.first, f32::INFINITY, inner.h)
+                    } else {
+                        self.measure(n.first, inner.w, f32::INFINITY)
+                    };
                     let off = if n.flags & crate::tree::OFFSET != 0 {
                         n.value
                     } else {
                         self.offsets.offset(n.id)
                     };
-                    self.tree.nodes[i as usize].aux = (ch, inner.h);
-                    self.place(
-                        n.first,
-                        Rect::new(inner.x, inner.y - off, inner.w.max(cw), ch),
-                    );
+                    let (aux, at) = if across {
+                        ((cw, inner.w), Rect::new(inner.x - off, inner.y, cw, inner.h))
+                    } else {
+                        (
+                            (ch, inner.h),
+                            Rect::new(inner.x, inner.y - off, inner.w.max(cw), ch),
+                        )
+                    };
+                    self.tree.nodes[i as usize].aux = aux;
+                    self.place(n.first, at);
                 }
             }
             Kind::VGrid => {
@@ -1074,6 +1084,32 @@ pub fn wrap_buttons(
 #[cfg(test)]
 mod at_tests {
     use super::*;
+
+    #[test]
+    fn a_sideways_scroll_keeps_its_content_width_and_moves_it_left() {
+        let mut t = Tree::new();
+        let (area, item) = (Id::new("area"), Id::new("item"));
+        t.begin(200.0, 100.0, [0.0; 4]);
+        t.col();
+        t.scroll_x(area).w(200.0).h(40.0).scroll_offset(30.0);
+        t.stack().w(500.0).h(40.0);
+        t.custom(item, 0.0, 0.0).at(100.0, 0.0).w(50.0).h(40.0);
+        t.end();
+        t.end();
+        t.end();
+        t.finish();
+        let theme = glass_bench_ui::Theme::cinema();
+        Layout {
+            tree: &mut t,
+            m: &Metrics::of(&theme),
+            meas: &mut FixedMeasure::default(),
+            offsets: &(),
+        }
+        .run();
+        let node = |id| t.nodes[t.find(id).unwrap() as usize];
+        assert_eq!(node(item).rect.x, 70.0);
+        assert_eq!(node(area).aux, (500.0, 200.0));
+    }
 
     #[test]
     fn a_stack_child_placed_at_a_point_gets_exactly_that_box() {
