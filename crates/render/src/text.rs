@@ -442,7 +442,7 @@ mod tests {
     }
 
     #[test]
-    fn css_wrap_breaks_after_a_hyphen_and_fills_the_last_line() {
+    fn css_wrap_breaks_after_a_hyphen_and_ellipsizes_only_the_words_that_fit() {
         let mut t = TextEngine::new(false);
         let text = "one two three extraordinarily long";
         let style = TextStyle::new(20.0, 400, Color::WHITE)
@@ -455,9 +455,9 @@ mod tests {
             )
             .lines(1);
         let words = t.wrap_lines(text, &style);
-        let filled = t.wrap_lines(text, &style.css_wrap());
+        let css = t.wrap_lines(text, &style.css_wrap());
         assert_eq!(words, ["one two three\u{2026}"]);
-        assert!(filled[0].starts_with("one two three ex"), "{filled:?}");
+        assert_eq!(css, words);
         let hyphen = TextStyle::new(20.0, 400, Color::WHITE);
         let width = t.measure("Self-Liberati", &hyphen).width;
         assert_eq!(

@@ -112,13 +112,12 @@ fn css_lines(
     };
     let mut out: Vec<String> = Vec::new();
     let mut line = String::new();
-    for (i, atom) in atoms.iter().enumerate() {
+    for atom in &atoms {
         let candidate = join(&line, *atom);
         if fs.line_width(&candidate, style) <= max_w {
             line = candidate;
         } else if out.len() + 1 >= limit {
-            let rest = atoms[i..].iter().fold(line, |l, a| join(&l, *a));
-            out.push(ellipsize(fs, &rest, style, max_w));
+            out.push(ellipsize(fs, &line, style, max_w));
             return out;
         } else {
             if !line.is_empty() {
