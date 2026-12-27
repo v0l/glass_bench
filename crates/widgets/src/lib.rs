@@ -3,10 +3,14 @@ extern crate alloc;
 #[cfg(feature = "std")]
 extern crate std;
 
+pub mod boxes;
+pub mod components;
 pub mod drawer;
 pub mod harness;
+pub mod hit;
 pub mod id;
 pub mod layout;
+pub mod parted;
 pub mod response;
 pub mod settings;
 pub mod tree;
@@ -22,7 +26,10 @@ pub use glass_bench_ui::{
 pub use harness::Harness;
 pub use id::Id;
 pub use layout::{FixedMeasure, Layout, Measurer, Metrics};
+pub use parted::Tiles;
 pub use response::{Response, Responses};
 pub use settings::{SettingsChange, SettingsScreen};
 pub use tree::{Align, Kind, Mark, Role, Space, Tree};
-pub use ui::{BackKind, DrawOp, FrameInfo, Query, Ui, replay_ops, row_window};
+pub use ui::{
+    BackKind, DrawOp, FrameInfo, Media, NoMedia, Query, Ui, replay_ops, replay_ops_with, row_window,
+};

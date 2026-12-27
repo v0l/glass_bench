@@ -89,6 +89,28 @@ struct Key {
     lines: usize,
     align: u8,
     keep_edge_spaces: bool,
+    family: Option<&'static str>,
+    letter_spacing: u32,
+    tabular: bool,
+    css_wrap: bool,
+}
+
+fn attrs_for(style: &TextStyle) -> Attrs<'static> {
+    let attrs = Attrs::new()
+        .family(style.family.map_or(Family::SansSerif, Family::Name))
+        .weight(Weight(style.weight));
+    let attrs = if style.tabular {
+        let mut features = glyphon::cosmic_text::FontFeatures::new();
+        features.enable(glyphon::cosmic_text::FeatureTag::new(b"tnum"));
+        attrs.font_features(features)
+    } else {
+        attrs
+    };
+    if style.letter_spacing == 0.0 || style.size <= 0.0 {
+        attrs
+    } else {
+        attrs.letter_spacing(style.letter_spacing / style.size)
+    }
 }
 
 fn key_for(s: &TextStyle) -> Key {
@@ -99,6 +121,10 @@ fn key_for(s: &TextStyle) -> Key {
         width: s.max_width.map(|w| (w * 64.0) as u32 + 1).unwrap_or(0),
         lines: s.max_lines,
         keep_edge_spaces: s.keep_edge_spaces,
+        family: s.family,
+        letter_spacing: s.letter_spacing.to_bits(),
+        tabular: s.tabular,
+        css_wrap: s.css_wrap,
         align: match s.align {
             TextAlign::Left => 0,
             TextAlign::Center => 1,
@@ -116,6 +142,7 @@ struct Entry {
 pub struct TextEngine {
     pub(crate) font_system: FontSystem,
     emoji_family: Option<String>,
+    optical: Vec<(&'static str, f32, &'static str)>,
     cache: HashMap<Key, HashMap<String, Entry>>,
     generation: u64,
 }
@@ -144,9 +171,72 @@ impl TextEngine {
         Self {
             font_system,
             emoji_family,
+            optical: Vec::new(),
             cache: HashMap::new(),
             generation: 0,
         }
+    }
+
+    pub fn add_family(&mut self, name: &str, bytes: impl Into<Vec<u8>>) -> bool {
+        let db = self.font_system.db_mut();
+        let source = fontdb::Source::Binary(std::sync::Arc::new(bytes.into()));
+        let mut added = false;
+        for id in db.load_font_source(source) {
+            let Some(mut face) = db.face(id).cloned() else {
+                continue;
+            };
+            face.families = vec![(name.to_string(), fontdb::Language::English_UnitedStates)];
+            db.remove_face(id);
+            db.push_face_info(face);
+            added = true;
+        }
+        self.cache.clear();
+        added
+    }
+
+    pub fn add_optical(
+        &mut self,
+        name: &'static str,
+        size: f32,
+        bytes: impl Into<Vec<u8>>,
+    ) -> bool {
+        let face: &'static str = Box::leak(format!("{name} {size}").into_boxed_str());
+        let added = self.add_family(face, bytes);
+        if added {
+            self.optical.push((name, size, face));
+        }
+        added
+    }
+
+    fn at_optical_size(&self, style: &TextStyle) -> TextStyle {
+        let nearest = self
+            .optical
+            .iter()
+            .filter(|o| Some(o.0) == style.family)
+            .min_by(|a, b| {
+                (a.1 - style.size)
+                    .abs()
+                    .total_cmp(&(b.1 - style.size).abs())
+            });
+        TextStyle {
+            family: nearest.map(|o| o.2).or(style.family),
+            ..*style
+        }
+    }
+
+    pub fn has_family(&self, name: &str) -> bool {
+        self.font_system
+            .db()
+            .faces()
+            .any(|f| f.families.iter().any(|(n, _)| n == name))
+    }
+
+    pub fn set_default_family(&mut self, name: &str) {
+        let db = self.font_system.db_mut();
+        db.set_sans_serif_family(name);
+        db.set_serif_family(name);
+        db.set_monospace_family(name);
+        self.cache.clear();
     }
 
     pub fn begin_frame(&mut self) {
@@ -161,6 +251,7 @@ impl TextEngine {
     }
 
     fn ensure(&mut self, text: &str, style: &TextStyle) -> Key {
+        let style = &self.at_optical_size(style);
         let key = key_for(style);
         if let Some(e) = self.cache.get_mut(&key).and_then(|m| m.get_mut(text)) {
             e.used = self.generation;
@@ -171,10 +262,8 @@ impl TextEngine {
         let wrap_on = style.max_width.is_some();
         buffer.set_wrap(Wrap::None);
         buffer.set_size(style.max_width, None);
-        let attrs = Attrs::new()
-            .family(Family::SansSerif)
-            .weight(Weight(style.weight))
-            .cache_key_flags(glyphon::cosmic_text::CacheKeyFlags::DISABLE_HINTING);
+        let attrs =
+            attrs_for(style).cache_key_flags(glyphon::cosmic_text::CacheKeyFlags::DISABLE_HINTING);
         let align = match style.align {
             TextAlign::Left => None,
             TextAlign::Center => Some(Align::Center),
@@ -224,7 +313,8 @@ impl TextEngine {
         if style.max_width.is_none() {
             return vec![text.to_string()];
         }
-        break_lines(&mut self.font_system, text, style)
+        let style = self.at_optical_size(style);
+        break_lines(&mut self.font_system, text, &style)
     }
 
     pub fn measure(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
@@ -311,9 +401,7 @@ fn natural_width(fs: &mut FontSystem, text: &str, style: &TextStyle) -> f32 {
     let mut b = Buffer::new(fs, Metrics::new(style.size, style.size * style.line_height));
     b.set_wrap(Wrap::None);
     b.set_size(None, None);
-    let attrs = Attrs::new()
-        .family(Family::SansSerif)
-        .weight(Weight(style.weight));
+    let attrs = attrs_for(style);
     b.set_text(text, &attrs, Shaping::Advanced, None);
     b.shape_until_scroll(fs, false);
     b.layout_runs().map(|r| r.line_w).fold(0.0, f32::max)
@@ -362,6 +450,66 @@ mod tests {
         let wrapped = t.wrap_lines(title, &style(300.0, 0));
         assert!(wrapped.len() >= 2, "{wrapped:?}");
         assert_eq!(wrapped.join(" "), title);
+    }
+
+    #[test]
+    fn a_named_family_and_tracking_change_the_measured_width() {
+        let mut t = TextEngine::new(false);
+        let face = glass_bench_fonts::all()[0].to_vec();
+        assert!(t.add_family("Second", face));
+        let base = TextStyle::new(20.0, 400, Color::WHITE);
+        let plain = t.measure("Twelve chars", &base).width;
+        let named = t.measure("Twelve chars", &base.family("Second")).width;
+        let tight = t.measure("Twelve chars", &base.tracking(-1.0)).width;
+        assert!((plain - named).abs() < 0.5, "{plain} {named}");
+        assert!((plain - tight - 12.0).abs() < 0.5, "{plain} {tight}");
+    }
+
+    #[test]
+    fn an_optical_family_uses_the_face_drawn_nearest_the_size() {
+        let mut t = TextEngine::new(false);
+        t.add_optical("Shown", 16.0, glass_bench_fonts::all()[0].to_vec());
+        t.add_optical("Shown", 40.0, glass_bench_fonts::all()[2].to_vec());
+        let style = |size| TextStyle::new(size, 400, Color::WHITE).family("Shown");
+        assert_eq!(t.at_optical_size(&style(20.0)).family, Some("Shown 16"));
+        assert_eq!(t.at_optical_size(&style(46.0)).family, Some("Shown 40"));
+        let other = TextStyle::new(46.0, 400, Color::WHITE);
+        assert_eq!(t.at_optical_size(&other).family, None);
+    }
+
+    #[test]
+    fn tabular_digits_are_all_one_width() {
+        let mut t = TextEngine::new(false);
+        let style = TextStyle::new(40.0, 400, Color::WHITE);
+        let ones = t.measure("1111", &style.tabular()).width;
+        let zeros = t.measure("0000", &style.tabular()).width;
+        assert!((ones - zeros).abs() < 0.5, "{ones} {zeros}");
+        assert!(t.measure("1111", &style).width < ones - 1.0);
+    }
+
+    #[test]
+    fn css_wrap_breaks_after_a_hyphen_and_ellipsizes_only_the_words_that_fit() {
+        let mut t = TextEngine::new(false);
+        let text = "one two three extraordinarily long";
+        let style = TextStyle::new(20.0, 400, Color::WHITE)
+            .width(
+                t.measure(
+                    "one two three extra",
+                    &TextStyle::new(20.0, 400, Color::WHITE),
+                )
+                .width,
+            )
+            .lines(1);
+        let words = t.wrap_lines(text, &style);
+        let css = t.wrap_lines(text, &style.css_wrap());
+        assert_eq!(words, ["one two three\u{2026}"]);
+        assert_eq!(css, words);
+        let hyphen = TextStyle::new(20.0, 400, Color::WHITE);
+        let width = t.measure("Self-Liberati", &hyphen).width;
+        assert_eq!(
+            t.wrap_lines("Self-Liberation", &hyphen.width(width).css_wrap()),
+            ["Self-", "Liberation"]
+        );
     }
 
     #[test]

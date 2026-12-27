@@ -1,9 +1,10 @@
 use glass_bench_core::Rect;
 use glass_bench_core::flow;
 use glass_bench_core::prelude::*;
-use glass_bench_paint::TextMeasurer;
+use glass_bench_paint::{TextMeasurer, TextMetrics, TextStyle};
 use glass_bench_ui::{HeaderBarMetrics, Theme};
 
+use crate::boxes::{BoxStyle, auto_fill_columns};
 use crate::id::Id;
 use crate::tree::{Align, Kind, NIL, Node, Role, Space, Tree, UNSET};
 
@@ -12,6 +13,24 @@ pub trait Measurer {
 
     fn measure_editing(&mut self, text: &str, size: f32, weight: u16) -> f32 {
         self.measure(text, size, weight, f32::INFINITY).0
+    }
+
+    fn lines_of(&mut self, text: &str, style: &TextStyle, height: f32) -> usize {
+        let one = self
+            .measure(text, style.size, style.weight, f32::INFINITY)
+            .1;
+        (height / one.max(1.0)).round().max(1.0) as usize
+    }
+
+    fn measure_styled(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
+        let max_w = style.max_width.unwrap_or(f32::INFINITY);
+        let (width, height) = self.measure(text, style.size, style.weight, max_w);
+        TextMetrics {
+            width,
+            height,
+            lines: self.lines_of(text, style, height),
+            truncated: false,
+        }
     }
 }
 
@@ -33,6 +52,10 @@ impl<T: TextMeasurer> Measurer for T {
 
     fn measure_editing(&mut self, text: &str, size: f32, weight: u16) -> f32 {
         glass_bench_ui::TextMeasure::width(self, text, size, weight)
+    }
+
+    fn measure_styled(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
+        self.measure_text(text, style)
     }
 }
 
@@ -201,9 +224,9 @@ impl Main {
 #[derive(Clone, Copy, PartialEq)]
 enum Shape {
     Flex(flow::FlexStyle),
-    Grid { cols: usize, gap: f32 },
+    Grid { cols: usize, gap: (f32, f32) },
     Stack,
-    Wrap { gap: f32 },
+    Wrap { gap: (f32, f32) },
 }
 
 impl Shape {
@@ -211,11 +234,11 @@ impl Shape {
         Shape::Stack
     }
 
-    fn grid(cols: usize, gap: f32) -> Self {
+    fn grid(cols: usize, gap: (f32, f32)) -> Self {
         Shape::Grid { cols, gap }
     }
 
-    fn wrap(gap: f32) -> Self {
+    fn wrap(gap: (f32, f32)) -> Self {
         Shape::Wrap { gap }
     }
 
@@ -226,7 +249,7 @@ impl Shape {
                 area,
                 &flow::FlexStyle::row()
                     .wrap()
-                    .gap(gap)
+                    .gaps(gap.0, gap.1)
                     .align_items(flow::Align::Start),
                 items,
             ),
@@ -241,7 +264,7 @@ impl Shape {
             }
             Shape::Grid { cols, gap } => {
                 let style = flow::GridStyle::new(flow::repeat(cols, flow::Track::MinFr(0.0, 1.0)))
-                    .gap(gap, gap);
+                    .gap(gap.0, gap.1);
                 let cells: Vec<_> = items
                     .iter()
                     .map(|it| flow::GridItem::new(*it, flow::Placement::auto()))
@@ -405,14 +428,33 @@ impl<'a> Layout<'a> {
         (self.tree.nodes[i as usize].first, i)
     }
 
-    fn pads(&self, n: &Node) -> (f32, f32) {
+    fn boxed(&self, n: &Node) -> Option<BoxStyle> {
+        (n.bx != NIL).then(|| self.tree.boxes[n.bx as usize])
+    }
+
+    fn pads(&self, n: &Node) -> flow::Edges {
         if n.flags & crate::tree::HEADER != 0 {
-            return (self.m.header.pad, 0.0);
+            return flow::Edges::xy(self.m.header.pad, 0.0);
         }
         if n.flags & crate::tree::FLOATING != 0 {
-            return (self.m.float_inset, self.m.float_inset);
+            return flow::Edges::all(self.m.float_inset);
         }
-        (self.m.space(n.pad_x), self.m.space(n.pad_y))
+        let own = flow::Edges::xy(self.m.space(n.pad_x), self.m.space(n.pad_y));
+        match self.boxed(n) {
+            Some(b) => flow::Edges {
+                left: own.left + b.pad.left,
+                top: own.top + b.pad.top,
+                right: own.right + b.pad.right,
+                bottom: own.bottom + b.pad.bottom,
+            },
+            None => own,
+        }
+    }
+
+    fn gaps(&self, n: &Node) -> (f32, f32) {
+        let own = self.m.space(n.gap);
+        self.boxed(n)
+            .map_or((own, own), |b| (own + b.gap.0, own + b.gap.1))
     }
 
     fn next(&self, c: u32) -> u32 {
@@ -427,7 +469,8 @@ impl<'a> Layout<'a> {
             }
         }
         let n = self.tree.nodes[i as usize];
-        let (px, py) = self.pads(&n);
+        let pad = self.pads(&n);
+        let (px, py) = (pad.left + pad.right, pad.top + pad.bottom);
         let cap_w = if set(n.w) { n.w } else { aw };
         let fixed_h = if n.flags & crate::tree::HEADER != 0 {
             self.m.header.height
@@ -437,11 +480,19 @@ impl<'a> Layout<'a> {
         let cap_h = if set(fixed_h) { fixed_h } else { ah };
         let cap_w = clamp_axis(cap_w, UNSET, n.max_w);
         let cap_h = clamp_axis(cap_h, UNSET, n.max_h);
-        let iw = (cap_w - px * 2.0).max(0.0);
-        let ih = (cap_h - py * 2.0).max(0.0);
+        let iw = (cap_w - px).max(0.0);
+        let ih = (cap_h - py).max(0.0);
         let (cw, ch) = self.content(i, &n, iw, ih);
-        let mut w = if set(n.w) { n.w } else { cw + px * 2.0 };
-        let mut h = if set(fixed_h) { fixed_h } else { ch + py * 2.0 };
+        let mut w = if set(n.w) { n.w } else { cw + px };
+        let mut h = if set(fixed_h) { fixed_h } else { ch + py };
+        if let Some(ratio) = self.boxed(&n).and_then(|b| b.aspect)
+            && !set(fixed_h)
+        {
+            if !set(n.w) && aw.is_finite() {
+                w = clamp_axis(aw, n.min_w, n.max_w);
+            }
+            h = w / ratio;
+        }
         w = clamp_axis(w, n.min_w, n.max_w);
         h = clamp_axis(h, n.min_h, n.max_h);
         let node = &mut self.tree.nodes[i as usize];
@@ -455,9 +506,22 @@ impl<'a> Layout<'a> {
         match n.kind {
             Kind::Col | Kind::Row => self.flow_axis(i, n, iw, ih, None),
             Kind::Stack | Kind::Dialog => self.stack(i, n, iw, ih, None),
-            Kind::Grid => self.grid(i, n, iw, ih, None),
+            Kind::Grid => self.grid(n, iw, ih, None),
             Kind::Wrap => self.wrap(i, n, iw, ih, None),
             Kind::Spacer => (0.0, 0.0),
+            Kind::Picture | Kind::Svg => (0.0, 0.0),
+            Kind::Label
+                if self
+                    .tree
+                    .part_text(n, glass_bench_core::Color::WHITE)
+                    .is_some() =>
+            {
+                let style = self
+                    .tree
+                    .part_text(n, glass_bench_core::Color::WHITE)
+                    .expect("checked");
+                crate::parted::label_size(self.tree, n, style, iw, self.meas)
+            }
             Kind::Label => {
                 let (role_size, weight) = self.m.text(n.role);
                 let size = if n.lo > 0.0 { n.lo } else { role_size };
@@ -623,6 +687,7 @@ impl<'a> Layout<'a> {
         size: (f32, f32),
         parent: &Node,
         mode: Main,
+        own_box: Option<BoxStyle>,
     ) -> flow::Item {
         let (cw, ch) = size;
         let nat_cross = if horizontal { ch } else { cw };
@@ -649,8 +714,12 @@ impl<'a> Layout<'a> {
             (cross, main_dim)
         };
         let mut item = flow::Item::auto(cw, ch);
-        if parent.flags & crate::tree::HEADER != 0 && set(cn.max_w) {
+        let boxed = parent.bx != NIL || own_box.is_some();
+        if (boxed || parent.flags & crate::tree::HEADER != 0) && set(cn.max_w) {
             item.max.0 = cn.max_w;
+        }
+        if let Some(b) = own_box {
+            item = item.margin(b.margin);
         }
         item.width(width)
             .height(height)
@@ -674,14 +743,17 @@ impl<'a> Layout<'a> {
         let gap = if n.flags & crate::tree::HEADER != 0 {
             self.m.header.gap
         } else {
-            self.m.space(n.gap)
+            let (x, y) = self.gaps(n);
+            if horizontal { x } else { y }
         };
+        let justify = self.boxed(n).map_or(flow::Justify::Start, |b| b.justify);
         let style = flow::FlexStyle::row()
             .direction(if horizontal {
                 flow::Direction::Row
             } else {
                 flow::Direction::Column
             })
+            .justify(justify)
             .gap(gap);
         let mut flex_total = 0.0f32;
         let mut c = n.first;
@@ -699,8 +771,8 @@ impl<'a> Layout<'a> {
             let cn = self.tree.nodes[c as usize];
             let shrinks = horizontal
                 && bounded
-                && cn.kind == Kind::Label
-                && cn.flags & crate::tree::WRAP != 0;
+                && (cn.kind == Kind::Label && cn.flags & crate::tree::WRAP != 0
+                    || self.boxed(&cn).is_some_and(|b| b.shrink));
             let share = if n.flags & crate::tree::HEADER != 0 {
                 cn.flex
             } else {
@@ -712,7 +784,8 @@ impl<'a> Layout<'a> {
                 let size = self.measure_axis(c, horizontal, amain, across);
                 (if shrinks { Main::Shrinks } else { Main::Fixed }, size)
             };
-            items.push(Self::flow_item(horizontal, &cn, size, n, mode));
+            let own = self.boxed(&cn);
+            items.push(Self::flow_item(horizontal, &cn, size, n, mode, own));
             modes.push(mode);
             c = cn.next;
         }
@@ -739,8 +812,11 @@ impl<'a> Layout<'a> {
                     let main = if horizontal { rect.w } else { rect.h };
                     let size = self.measure_axis(c, horizontal, main, across);
                     let cn = self.tree.nodes[c as usize];
+                    let own = self.boxed(&cn);
                     items[k] = match pass {
-                        Main::Shrinks => Self::flow_item(horizontal, &cn, size, n, Main::Fixed),
+                        Main::Shrinks => {
+                            Self::flow_item(horizontal, &cn, size, n, Main::Fixed, own)
+                        }
                         _ => Self::flow_item(
                             horizontal,
                             &cn,
@@ -751,6 +827,7 @@ impl<'a> Layout<'a> {
                             },
                             n,
                             modes[k],
+                            own,
                         ),
                     };
                     if matches!(pass, Main::Shrinks) {
@@ -761,7 +838,7 @@ impl<'a> Layout<'a> {
                 c = next;
             }
         }
-        let has_grow = flex_total > 0.0;
+        let has_grow = flex_total > 0.0 || (bounded && justify != flow::Justify::Start);
         let area = match place {
             Some(r) => flow::Area::from(r),
             None => main_area(has_grow.then_some(amain), None),
@@ -802,11 +879,25 @@ impl<'a> Layout<'a> {
         let mut c = n.first;
         while c != NIL {
             let cn = self.tree.nodes[c as usize];
-            let (cw, ch) = self.measure(c, iw, ih);
+            let own = self.boxed(&cn);
+            let inset = own.and_then(|b| b.inset);
+            let room = |avail: f32, a: Option<f32>, b: Option<f32>| {
+                (avail - a.unwrap_or(0.0) - b.unwrap_or(0.0)).max(0.0)
+            };
+            let (cw, ch) = match inset {
+                Some(i) => self.measure(c, room(iw, i.left, i.right), room(ih, i.top, i.bottom)),
+                None => self.measure(c, iw, ih),
+            };
             let pick = |own: Align| flow_align(if own == Align::Inherit { default } else { own });
+            let mut item = flow::Item::auto(cw, ch);
+            if let Some(i) = inset {
+                item = item.absolute(i);
+            }
+            if let Some(b) = own {
+                item = item.margin(b.margin);
+            }
             items.push(
-                flow::Item::auto(cw, ch)
-                    .width(fixed_dim(set(cn.w), cw))
+                item.width(fixed_dim(set(cn.w), cw))
                     .height(fixed_dim(set(cn.h), ch))
                     .shrink(0.0)
                     .justify_self(pick(cn.self_x))
@@ -845,13 +936,16 @@ impl<'a> Layout<'a> {
         }
     }
 
-    fn grid(&mut self, i: u32, n: &Node, iw: f32, ih: f32, place: Option<Rect>) -> (f32, f32) {
-        let cols = n.count.max(1);
-        let gap = self.m.space(n.gap);
+    fn grid(&mut self, n: &Node, iw: f32, ih: f32, place: Option<Rect>) -> (f32, f32) {
+        let gap = self.gaps(n);
+        let cols = match self.boxed(n).and_then(|b| b.least_column(iw)) {
+            Some(least) if iw.is_finite() => auto_fill_columns(iw, least, gap.0) as u32,
+            _ => n.count.max(1),
+        };
         let width = if iw.is_finite() {
             iw
         } else {
-            gap * (cols - 1) as f32
+            gap.0 * (cols - 1) as f32
         };
         let (x, y) = place.map_or((0.0, 0.0), |r| (r.x, r.y));
         let area = flow::Area::fit(x, y, Some(width), None);
@@ -869,18 +963,21 @@ impl<'a> Layout<'a> {
             let cell_w = self.tree.flow.rect(slot, k).w;
             let (cw, ch) = self.measure(c, cell_w, ih);
             items[k] = flow::Item::auto(cw, ch).shrink(0.0);
+            let own = self.tree.nodes[c as usize].self_y;
+            if own != Align::Inherit {
+                items[k] = items[k].align_self(flow_align(own));
+            }
             k += 1;
             c = self.next(c);
         }
         let slot = self.tree.flow.solve(area, shape, &items);
         self.tree.flow.give_items(items);
         self.place_slot(n, slot, place.is_some());
-        let _ = i;
         self.tree.flow.size(slot)
     }
 
     fn wrap(&mut self, i: u32, n: &Node, iw: f32, ih: f32, place: Option<Rect>) -> (f32, f32) {
-        let gap = self.m.space(n.gap);
+        let gap = self.gaps(n);
         let mut items = self.tree.flow.take_items();
         let mut c = n.first;
         while c != NIL {
@@ -907,12 +1004,12 @@ impl<'a> Layout<'a> {
         let rect = Rect::new(rect.x + dx, rect.y, rect.w, rect.h);
         self.tree.nodes[i as usize].rect = rect;
         let n = self.tree.nodes[i as usize];
-        let (px, py) = self.pads(&n);
+        let pad = self.pads(&n);
         let inner = Rect::new(
-            rect.x + px,
-            rect.y + py,
-            (rect.w - px * 2.0).max(0.0),
-            (rect.h - py * 2.0).max(0.0),
+            rect.x + pad.left,
+            rect.y + pad.top,
+            (rect.w - pad.left - pad.right).max(0.0),
+            (rect.h - pad.top - pad.bottom).max(0.0),
         );
         match n.kind {
             Kind::Col | Kind::Row => {
@@ -922,24 +1019,37 @@ impl<'a> Layout<'a> {
                 self.stack(i, &n, inner.w, inner.h, Some(inner));
             }
             Kind::Grid => {
-                self.grid(i, &n, inner.w, inner.h, Some(inner));
+                self.grid(&n, inner.w, inner.h, Some(inner));
             }
             Kind::Wrap => {
                 self.wrap(i, &n, inner.w, inner.h, Some(inner));
             }
             Kind::Scroll => {
                 if n.first != NIL {
-                    let (cw, ch) = self.measure(n.first, inner.w, f32::INFINITY);
+                    let across = n.count == 1;
+                    let (cw, ch) = if across {
+                        self.measure(n.first, f32::INFINITY, inner.h)
+                    } else {
+                        self.measure(n.first, inner.w, f32::INFINITY)
+                    };
                     let off = if n.flags & crate::tree::OFFSET != 0 {
                         n.value
                     } else {
                         self.offsets.offset(n.id)
                     };
-                    self.tree.nodes[i as usize].aux = (ch, inner.h);
-                    self.place(
-                        n.first,
-                        Rect::new(inner.x, inner.y - off, inner.w.max(cw), ch),
-                    );
+                    let (aux, at) = if across {
+                        (
+                            (cw, inner.w),
+                            Rect::new(inner.x - off, inner.y, cw, inner.h),
+                        )
+                    } else {
+                        (
+                            (ch, inner.h),
+                            Rect::new(inner.x, inner.y - off, inner.w.max(cw), ch),
+                        )
+                    };
+                    self.tree.nodes[i as usize].aux = aux;
+                    self.place(n.first, at);
                 }
             }
             Kind::VGrid => {
@@ -1045,4 +1155,40 @@ pub fn wrap_buttons(
     ids.iter()
         .map(|id| t.nodes[t.find(*id).unwrap() as usize].rect)
         .collect()
+}
+
+#[cfg(test)]
+mod at_tests {
+    use super::*;
+
+    #[test]
+    fn a_sideways_scroll_keeps_its_content_width_and_moves_it_left() {
+        let mut t = Tree::new();
+        let (area, item) = (Id::new("area"), Id::new("item"));
+        t.begin(200.0, 100.0, [0.0; 4]);
+        t.col();
+        t.scroll_x(area).w(200.0).h(40.0).scroll_offset(30.0);
+        t.stack().w(500.0).h(40.0);
+        t.custom(item, 50.0, 40.0).inset(flow::Inset {
+            left: Some(100.0),
+            top: Some(0.0),
+            right: None,
+            bottom: None,
+        });
+        t.end();
+        t.end();
+        t.end();
+        t.finish();
+        let theme = glass_bench_ui::Theme::cinema();
+        Layout {
+            tree: &mut t,
+            m: &Metrics::of(&theme),
+            meas: &mut FixedMeasure::default(),
+            offsets: &(),
+        }
+        .run();
+        let node = |id| t.nodes[t.find(id).unwrap() as usize];
+        assert_eq!(node(item).rect.x, 70.0);
+        assert_eq!(node(area).aux, (500.0, 200.0));
+    }
 }

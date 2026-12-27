@@ -673,6 +673,21 @@ impl Theme {
         }
     }
 
+    #[cfg(feature = "toml")]
+    fn part_color(&self, v: &toml::Value, at: &str) -> Result<Color, String> {
+        if let Some(text) = v.as_str() {
+            let (name, alpha) = text.split_once('/').unwrap_or((text, ""));
+            if let Some(c) = self.color(name) {
+                return match alpha.parse::<f32>() {
+                    Ok(a) => Ok(c.alpha(a)),
+                    Err(_) if alpha.is_empty() => Ok(c),
+                    Err(_) => Err(format!("{at}: {alpha} is not an alpha")),
+                };
+            }
+        }
+        Ok(toml_swatch(v, at)?.resolve(&self.colors()))
+    }
+
     pub fn color(&self, name: &str) -> Option<Color> {
         self.palette.swatch(name).map(|s| s.resolve(&self.colors()))
     }
@@ -710,6 +725,11 @@ impl Theme {
             }
             theme.palette.set_all(&add);
         }
+        if let Some(body) = doc.get("parts") {
+            let mut parts = theme.parts;
+            parts.read(toml_table(body, "parts")?, &|v, at| theme.part_color(v, at))?;
+            theme.parts = parts;
+        }
         if let Some(body) = doc.get("frame") {
             let table = body
                 .as_table()
@@ -724,7 +744,7 @@ impl Theme {
         for (name, body) in doc {
             if matches!(
                 name.as_str(),
-                "frame" | "colors" | "palette" | "look" | "style" | "tokens"
+                "frame" | "colors" | "palette" | "parts" | "look" | "style" | "tokens"
             ) {
                 continue;
             }
@@ -1751,6 +1771,7 @@ pub struct Theme {
     pub icons: IconTokens,
     pub text: TextTokens,
     pub palette: Palette,
+    pub parts: crate::parts::Parts,
     pub frame: FrameStyle,
     pub frames: FrameOverrides,
     pub radii: Radii,
@@ -2533,6 +2554,7 @@ impl Theme {
                 focus_move_seconds: 0.22,
             },
             palette: Palette::EMPTY,
+            parts: crate::parts::Parts::EMPTY,
             high_contrast: false,
             reduced_motion: false,
         }
@@ -2770,6 +2792,9 @@ impl Theme {
         }
         if !palette.is_empty() {
             doc.insert("palette".into(), palette.into());
+        }
+        if !self.parts.is_empty() {
+            doc.insert("parts".into(), self.parts.write().into());
         }
         doc.insert(
             "frame".into(),

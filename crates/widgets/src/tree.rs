@@ -14,6 +14,8 @@ pub const UNSET: f32 = -1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
+    Picture,
+    Svg,
     Col,
     Row,
     Stack,
@@ -161,6 +163,8 @@ pub struct Node {
     pub aux: (f32, f32),
     pub dx: f32,
     pub keyboard: Option<KeyboardHint>,
+    pub bx: u32,
+    pub part: u32,
 }
 
 impl Node {
@@ -206,6 +210,8 @@ impl Node {
             memo_ok: false,
             aux: (0.0, 0.0),
             dx: 0.0,
+            bx: NIL,
+            part: NIL,
             keyboard: None,
         }
     }
@@ -253,6 +259,11 @@ pub struct Tree {
     pub text: String,
     pub marks: Vec<Icon>,
     pub overrides: Vec<Override>,
+    pub boxes: Vec<crate::boxes::BoxStyle>,
+    pub parts: glass_bench_ui::parts::Parts,
+    pub part_names: Vec<&'static str>,
+    pub names: Vec<(u32, String)>,
+    pub inspect: bool,
     pub collisions: Vec<Collision>,
     pub strict: bool,
     pub width: f32,
@@ -269,8 +280,8 @@ pub struct Tree {
 }
 
 pub struct B<'t> {
-    t: &'t mut Tree,
-    n: u32,
+    pub(crate) t: &'t mut Tree,
+    pub(crate) n: u32,
 }
 
 impl Default for Tree {
@@ -286,6 +297,11 @@ impl Tree {
             text: String::new(),
             marks: Vec::new(),
             overrides: Vec::new(),
+            boxes: Vec::new(),
+            parts: glass_bench_ui::parts::Parts::EMPTY,
+            part_names: Vec::new(),
+            names: Vec::new(),
+            inspect: false,
             collisions: Vec::new(),
             strict: cfg!(debug_assertions),
             width: 0.0,
@@ -307,6 +323,9 @@ impl Tree {
         self.text.clear();
         self.marks.clear();
         self.overrides.clear();
+        self.boxes.clear();
+        self.part_names.clear();
+        self.names.clear();
         self.collisions.clear();
         self.open.clear();
         self.scope = NIL;
@@ -350,7 +369,7 @@ impl Tree {
         self.nodes.iter().position(|n| n.id == id).map(|i| i as u32)
     }
 
-    fn intern(&mut self, s: &str) -> (u32, u32) {
+    pub(crate) fn intern(&mut self, s: &str) -> (u32, u32) {
         let start = self.text.len() as u32;
         self.text.push_str(s);
         (start, s.len() as u32)
@@ -394,7 +413,7 @@ impl Tree {
         }
     }
 
-    fn push(&mut self, kind: Kind) -> B<'_> {
+    pub(crate) fn push(&mut self, kind: Kind) -> B<'_> {
         let parent = *self.open.last().unwrap_or(&0);
         let (pid, pkind, k, pcount) = {
             let p = &self.nodes[parent as usize];
@@ -472,6 +491,12 @@ impl Tree {
 
     pub fn wrap(&mut self) -> B<'_> {
         self.open_node(Kind::Wrap)
+    }
+
+    pub fn scroll_x(&mut self, id: Id) -> B<'_> {
+        let mut b = self.scroll(id);
+        b.node().count = 1;
+        b
     }
 
     pub fn scroll(&mut self, id: Id) -> B<'_> {
@@ -803,7 +828,7 @@ impl Tree {
 }
 
 impl<'t> B<'t> {
-    fn node(&mut self) -> &mut Node {
+    pub(crate) fn node(&mut self) -> &mut Node {
         &mut self.t.nodes[self.n as usize]
     }
 

@@ -56,12 +56,44 @@ impl SafeAreaSource for FixedInsets {
     }
 }
 
-pub struct WindowSafeArea<'a>(pub &'a Window);
+pub struct WindowSafeArea<'a> {
+    pub window: &'a Window,
+    #[cfg(target_os = "android")]
+    pub app: Option<&'a winit::platform::android::activity::AndroidApp>,
+}
+
+impl<'a> WindowSafeArea<'a> {
+    pub fn new(window: &'a Window) -> WindowSafeArea<'a> {
+        WindowSafeArea {
+            window,
+            #[cfg(target_os = "android")]
+            app: None,
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn with_app(mut self, app: &'a winit::platform::android::activity::AndroidApp) -> Self {
+        self.app = Some(app);
+        self
+    }
+
+    pub fn for_window(window: &'a Window, el: &'a ActiveEventLoop) -> WindowSafeArea<'a> {
+        let _ = el;
+        let area = WindowSafeArea::new(window);
+        #[cfg(target_os = "android")]
+        {
+            use winit::platform::android::ActiveEventLoopExtAndroid;
+            return area.with_app(el.android_app());
+        }
+        #[cfg(not(target_os = "android"))]
+        area
+    }
+}
 
 impl SafeAreaSource for WindowSafeArea<'_> {
     #[cfg(target_os = "ios")]
     fn insets(&self) -> PhysicalInsets {
-        let w = self.0;
+        let w = self.window;
         let (Ok(inner), Ok(outer)) = (w.inner_position(), w.outer_position()) else {
             return PhysicalInsets::default();
         };
@@ -78,9 +110,20 @@ impl SafeAreaSource for WindowSafeArea<'_> {
 
     #[cfg(target_os = "android")]
     fn insets(&self) -> PhysicalInsets {
+        use winit::platform::android::activity::InsetType;
+        if let Some(app) = self.app {
+            let rect = |kind| {
+                app.window_insets(kind)
+                    .map(|r| [r.left, r.top, r.right, r.bottom])
+            };
+            let got = system_insets(rect(InsetType::SystemBars), rect(InsetType::DisplayCutout));
+            if got != PhysicalInsets::default() {
+                return got;
+            }
+        }
         use winit::platform::android::WindowExtAndroid;
-        let size = self.0.inner_size();
-        let r = self.0.content_rect();
+        let size = self.window.inner_size();
+        let r = self.window.content_rect();
         content_insets(
             (size.width, size.height),
             [r.left, r.top, r.right, r.bottom],
@@ -91,6 +134,18 @@ impl SafeAreaSource for WindowSafeArea<'_> {
     fn insets(&self) -> PhysicalInsets {
         PhysicalInsets::default()
     }
+}
+
+#[cfg(any(target_os = "android", test))]
+fn system_insets(bars: Option<[i32; 4]>, cutout: Option<[i32; 4]>) -> PhysicalInsets {
+    let mut out = PhysicalInsets::default();
+    for [left, top, right, bottom] in [bars, cutout].into_iter().flatten() {
+        out.left = out.left.max(left.max(0) as f32);
+        out.top = out.top.max(top.max(0) as f32);
+        out.right = out.right.max(right.max(0) as f32);
+        out.bottom = out.bottom.max(bottom.max(0) as f32);
+    }
+    out
 }
 
 #[cfg(any(target_os = "android", test))]
@@ -261,7 +316,10 @@ impl<A: WindowApp> Runner<A> {
             format: config.format,
             width: config.width,
             height: config.height,
-            safe_dp: safe_dp(&WindowSafeArea(&window), window.scale_factor()),
+            safe_dp: safe_dp(
+                &WindowSafeArea::for_window(&window, el),
+                window.scale_factor(),
+            ),
         });
         let info = gpu.adapter.get_info();
         log::info!(
@@ -340,19 +398,25 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
                 l.surface.configure(&l.renderer.gpu.device, &l.config);
                 self.app
                     .resized(l.config.width, l.config.height, l.window.scale_factor());
-                let insets = safe_dp(&WindowSafeArea(&l.window), l.window.scale_factor());
+                let insets = safe_dp(
+                    &WindowSafeArea::for_window(&l.window, el),
+                    l.window.scale_factor(),
+                );
                 self.app.safe_area(insets);
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.app
                     .resized(l.config.width, l.config.height, *scale_factor);
                 l.pacer.dirty = true;
-                let insets = safe_dp(&WindowSafeArea(&l.window), *scale_factor);
+                let insets = safe_dp(&WindowSafeArea::for_window(&l.window, el), *scale_factor);
                 self.app.safe_area(insets);
             }
             WindowEvent::ModifiersChanged(m) => l.mods = m.state(),
             WindowEvent::RedrawRequested => {
-                let insets = safe_dp(&WindowSafeArea(&l.window), l.window.scale_factor());
+                let insets = safe_dp(
+                    &WindowSafeArea::for_window(&l.window, el),
+                    l.window.scale_factor(),
+                );
                 self.app.safe_area(insets);
                 let dt = l.last.elapsed().as_secs_f32().min(0.1);
                 l.last = Instant::now();
@@ -547,6 +611,30 @@ mod tests {
             assert!(dx < 0.0 && dy == 0.0, "left: {delta:?} gave {dx},{dy}");
         }
         assert_eq!(scrolled(pixels(0.0, -30.0), none), (0.0, 30.0));
+    }
+
+    #[test]
+    fn system_bar_and_cutout_insets_take_the_edge_maximum() {
+        let bars = system_insets(Some([0, 136, 0, 63]), None);
+        assert_eq!(bars.to_dp(2.625), [0.0, 136.0 / 2.625, 0.0, 24.0]);
+        let cutout = system_insets(Some([0, 136, 0, 63]), Some([0, 289, 0, 0]));
+        assert_eq!(cutout.top, 289.0);
+        assert_eq!(cutout.bottom, 63.0);
+        let landscape = system_insets(Some([136, 0, 0, 0]), Some([0, 0, 0, 63]));
+        assert_eq!(
+            landscape,
+            PhysicalInsets {
+                left: 136.0,
+                top: 0.0,
+                right: 0.0,
+                bottom: 63.0
+            }
+        );
+        assert_eq!(system_insets(None, None), PhysicalInsets::default());
+        assert_eq!(
+            system_insets(Some([0, 0, 0, 0]), Some([-4, 0, 0, 0])),
+            PhysicalInsets::default()
+        );
     }
 
     #[test]

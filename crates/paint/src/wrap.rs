@@ -16,6 +16,9 @@ pub fn break_lines(fs: &mut dyn LineWidth, text: &str, style: &TextStyle) -> Vec
         style.max_lines
     };
     let mut out: Vec<String> = Vec::new();
+    if style.css_wrap {
+        return css_lines(fs, text, style, max_w, limit);
+    }
     for para in text.split('\n') {
         let mut line = String::new();
         let words: Vec<&str> = para.split(' ').collect();
@@ -84,6 +87,54 @@ pub fn break_lines(fs: &mut dyn LineWidth, text: &str, style: &TextStyle) -> Vec
     for l in &mut out {
         *l = l.trim().to_string();
     }
+    out
+}
+
+fn css_lines(
+    fs: &mut dyn LineWidth,
+    text: &str,
+    style: &TextStyle,
+    max_w: f32,
+    limit: usize,
+) -> Vec<String> {
+    let atoms: Vec<(&str, bool)> = text
+        .split_whitespace()
+        .flat_map(|w| {
+            w.split_inclusive('-')
+                .enumerate()
+                .map(|(i, part)| (part, i == 0))
+        })
+        .collect();
+    let join = |line: &str, (atom, space): (&str, bool)| match (line.is_empty(), space) {
+        (true, _) => atom.to_string(),
+        (false, true) => format!("{line} {atom}"),
+        (false, false) => format!("{line}{atom}"),
+    };
+    let mut out: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for atom in &atoms {
+        let candidate = join(&line, *atom);
+        if fs.line_width(&candidate, style) <= max_w {
+            line = candidate;
+        } else if out.len() + 1 >= limit {
+            out.push(ellipsize(fs, &line, style, max_w));
+            return out;
+        } else {
+            if !line.is_empty() {
+                out.push(core::mem::take(&mut line));
+            }
+            line = atom.0.to_string();
+            while fs.line_width(&line, style) > max_w && out.len() + 1 < limit {
+                let (head, tail) = split_word(fs, &line, style, max_w);
+                out.push(head);
+                line = tail;
+            }
+        }
+    }
+    if fs.line_width(&line, style) > max_w {
+        line = ellipsize(fs, &line, style, max_w);
+    }
+    out.push(line);
     out
 }
 

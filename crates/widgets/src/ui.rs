@@ -11,7 +11,7 @@ use glass_bench_core::scroll::{
 use glass_bench_core::text_field::{Edit, TextField, TextState};
 use glass_bench_core::text_focus::{KeyboardHint, TextFocus};
 use glass_bench_core::{Color, Control, SafeArea, Scale};
-use glass_bench_paint::{Painter, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextAlign, TextMetrics, TextStyle};
 
 use crate::id::Id;
 use crate::layout::{Layout, Measurer, Metrics, Offsets};
@@ -83,6 +83,10 @@ struct Cached<'a> {
 }
 
 impl Measurer for Cached<'_> {
+    fn measure_styled(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
+        self.inner.measure_styled(text, style)
+    }
+
     fn measure_editing(&mut self, text: &str, size: f32, weight: u16) -> f32 {
         self.inner.measure_editing(text, size, weight)
     }
@@ -169,6 +173,24 @@ pub enum DrawOp {
         glyph: glass_bench_ui::Glyph,
         color: Color,
     },
+    Stops {
+        rect: Rect,
+        radius: f32,
+        stops: [Color; 3],
+        angle: f32,
+    },
+    Picture {
+        rect: Rect,
+        radius: f32,
+        back: Color,
+        s: (u32, u32),
+    },
+    Svg {
+        rect: Rect,
+        radius: f32,
+        color: Color,
+        s: (u32, u32),
+    },
     PushClip(Rect),
     PopClip,
     PushScale {
@@ -222,6 +244,10 @@ impl Query<'_> {
         self.ui.grid_window(grid, count, cols, row_dp)
     }
 
+    pub fn tile_window(&self, grid: Id, count: usize) -> crate::parted::Tiles {
+        self.ui.tile_window(grid, count)
+    }
+
     pub fn clock(&self) -> f32 {
         self.ui.clock
     }
@@ -250,6 +276,7 @@ pub struct Ui {
     hovered: Id,
     pressed: Id,
     pointer: bool,
+    pub(crate) keyed: bool,
     pointer_override: Option<bool>,
     anims: Vec<Anim>,
     cursor: usize,
@@ -267,6 +294,12 @@ pub struct Ui {
     field_bounds: Vec<usize>,
     row_ids: Vec<(Id, u32, Id)>,
     grids: Vec<GridEntry>,
+    tiles: Vec<crate::parted::TileRows>,
+    pub dialog_op: Option<usize>,
+    pub inspect: bool,
+    hits: Vec<(u32, Rect)>,
+    targets: Vec<crate::hit::Target>,
+    areas: Vec<Rect>,
     cmds: Vec<Cmd>,
     focus_moved_by_key: bool,
     pub cost: Cost,
@@ -347,6 +380,7 @@ impl Ui {
             hovered: Id::NONE,
             pressed: Id::NONE,
             pointer: false,
+            keyed: false,
             pointer_override: None,
             anims: Vec::new(),
             cursor: 0,
@@ -364,6 +398,12 @@ impl Ui {
             field_bounds: Vec::new(),
             row_ids: Vec::new(),
             grids: Vec::new(),
+            tiles: Vec::new(),
+            dialog_op: None,
+            inspect: false,
+            hits: Vec::new(),
+            targets: Vec::new(),
+            areas: Vec::new(),
             cmds: Vec::new(),
             focus_moved_by_key: false,
             cost: Cost::default(),
@@ -379,6 +419,10 @@ impl Ui {
 
     pub fn clock(&self) -> f32 {
         self.clock
+    }
+
+    pub fn hovered(&self) -> Id {
+        self.hovered
     }
 
     pub fn focus(&self) -> Option<Id> {
@@ -531,6 +575,85 @@ impl Ui {
         Offs(&self.scrolls).offset(id)
     }
 
+    pub fn hit_rect(&self, i: usize) -> Rect {
+        let grown = self.hits.binary_search_by_key(&(i as u32), |h| h.0);
+        grown.map_or(self.tree.nodes[i].rect, |k| self.hits[k].1)
+    }
+
+    fn least_hit(&self, n: &Node) -> f32 {
+        if !n.focusable() {
+            return 0.0;
+        }
+        let style = self.tree.part_of(n).and_then(|p| self.tree.parts.get(p));
+        style.and_then(|s| s.hit).unwrap_or(0.0)
+    }
+
+    fn record_hits(&mut self) {
+        self.hits.clear();
+        if self.tree.nodes.iter().all(|n| self.least_hit(n) <= 0.0) {
+            return;
+        }
+        let mut targets = core::mem::take(&mut self.targets);
+        targets.clear();
+        for (i, n) in self.tree.nodes.iter().enumerate() {
+            if !n.focusable() || n.rect.w <= 0.0 {
+                continue;
+            }
+            let mut layer = n.parent;
+            while layer != NIL && self.tree.nodes[layer as usize].kind != Kind::Dialog {
+                layer = self.tree.nodes[layer as usize].parent;
+            }
+            targets.push(crate::hit::Target {
+                rect: n.rect,
+                least: self.least_hit(n),
+                index: i,
+                end: n.end as usize,
+                layer: layer as usize,
+            });
+        }
+        crate::hit::hit_areas(&targets, &mut self.areas);
+        let grown = targets.iter().zip(&self.areas);
+        self.hits.extend(
+            grown
+                .filter(|(t, area)| **area != t.rect)
+                .map(|(t, area)| (t.index as u32, *area)),
+        );
+        self.targets = targets;
+    }
+
+    fn grown_at(&self, x: f32, y: f32, within: Option<u32>) -> Option<u32> {
+        let (lo, hi) = self.scope();
+        let inside = within.map(|v| (v + 1, self.tree.nodes[v as usize].end));
+        let away = |i: u32| crate::hit::distance(self.tree.nodes[i as usize].rect, x, y);
+        self.hits
+            .iter()
+            .filter(|(i, area)| {
+                (lo..hi).contains(&(*i as usize))
+                    && inside.is_none_or(|(from, to)| (from..to).contains(i))
+                    && area.contains(x, y)
+                    && self.reaches(*i, x, y)
+            })
+            .map(|h| h.0)
+            .min_by(|a, b| away(*a).total_cmp(&away(*b)))
+    }
+
+    fn reaches(&self, i: u32, x: f32, y: f32) -> bool {
+        let mut p = self.tree.nodes[i as usize].parent;
+        while p != NIL {
+            let a = &self.tree.nodes[p as usize];
+            p = a.parent;
+            let seen = match a.kind {
+                Kind::Scroll if a.count == 1 => x >= a.rect.x && x < a.rect.right(),
+                Kind::Scroll | Kind::VList => y >= a.rect.y && y < a.rect.bottom(),
+                _ => true,
+            };
+            if !seen {
+                return false;
+            }
+        }
+        true
+    }
+
     fn record_grids(&mut self) {
         let mut grids = core::mem::take(&mut self.grids);
         grids.clear();
@@ -561,6 +684,105 @@ impl Ui {
             });
         }
         self.grids = grids;
+        self.record_tiles();
+    }
+
+    fn record_tiles(&mut self) {
+        for i in 0..self.tree.nodes.len() {
+            let n = self.tree.nodes[i];
+            let Some(b) = (n.kind == Kind::Grid && n.bx != NIL)
+                .then(|| self.tree.boxes[n.bx as usize])
+                .filter(|b| b.min_column.is_some() && n.aux.1 > 0.0)
+            else {
+                continue;
+            };
+            let cols = crate::boxes::auto_fill_columns(
+                n.rect.w,
+                b.least_column(n.rect.w).unwrap_or(1.0),
+                b.gap.0,
+            );
+            let mut p = n.parent;
+            while p != NIL && self.tree.nodes[p as usize].kind != Kind::Scroll {
+                p = self.tree.nodes[p as usize].parent;
+            }
+            let (scroll, top, view) = if p == NIL {
+                (None, n.rect.y, self.scale.height_dp)
+            } else {
+                let s = &self.tree.nodes[p as usize];
+                (
+                    Some(s.id),
+                    n.rect.y - s.rect.y + self.shown_offset(s.id),
+                    s.rect.h,
+                )
+            };
+            let known = self.tiles.iter().position(|t| t.id == n.id);
+            let mut t = known.map(|k| self.tiles.swap_remove(k)).unwrap_or_default();
+            let count = n.hi as usize;
+            if t.cols != cols || t.count != count {
+                t.heights.clear();
+            }
+            let first = n.aux.0 as usize;
+            t.heights.resize(count.div_ceil(cols), None);
+            let mut row = vec![0.0f32; count.div_ceil(cols)];
+            let mut c = n.first;
+            let mut k = first;
+            while c != NIL {
+                let cn = &self.tree.nodes[c as usize];
+                let r = k / cols;
+                if let Some(h) = row.get_mut(r) {
+                    *h = h.max(cn.rect.h);
+                    t.heights[r] = Some(*h);
+                }
+                k += 1;
+                c = cn.next;
+            }
+            (t.id, t.cols, t.count, t.gap) = (n.id, cols, count, b.gap.1);
+            (t.top, t.view, t.scroll) = (top, view, scroll);
+            t.built = (first, n.aux.1 as usize);
+            self.tiles.push(t);
+        }
+    }
+
+    pub fn tile_window(&self, grid: Id, count: usize) -> crate::parted::Tiles {
+        if self.inspect {
+            return crate::parted::Tiles {
+                first: 0,
+                end: count,
+                before: 0.0,
+                after: 0.0,
+            };
+        }
+        let fallback = crate::parted::TileRows {
+            cols: 1,
+            view: self.scale.height_dp,
+            ..Default::default()
+        };
+        let mut t = self
+            .tiles
+            .iter()
+            .find(|t| t.id == grid)
+            .cloned()
+            .unwrap_or(fallback);
+        if t.count != count {
+            t.heights.clear();
+            t.count = count;
+        }
+        let (first, end, before, after) = t.window(t.scroll.map_or(0.0, |s| self.shown_offset(s)));
+        crate::parted::Tiles {
+            first: (first * t.cols).min(count),
+            end: (end * t.cols).min(count),
+            before,
+            after,
+        }
+    }
+
+    fn tiles_behind(&self) -> bool {
+        self.tiles.iter().any(|t| {
+            self.tree.find(t.id).is_some() && {
+                let w = self.tile_window(t.id, t.count);
+                w.first < t.built.0 || w.end > t.built.1
+            }
+        })
     }
 
     fn grids_behind(&self) -> bool {
@@ -826,12 +1048,21 @@ impl Ui {
         self.sync_state(true, meas);
         self.fill_responses();
 
+        for e in events {
+            match e {
+                Event::Key { .. } => self.keyed = true,
+                Event::PointerButton { .. } | Event::Touch { .. } => self.keyed = false,
+                _ => {}
+            }
+        }
         let cmds = self.collect_commands(events, dt);
         for c in &cmds {
             self.route(nav, c);
         }
 
-        if (self.responses.any_event() || self.grids_behind()) && self.info.builds <= MAX_REBUILDS {
+        if (self.responses.any_event() || self.grids_behind() || self.tiles_behind())
+            && self.info.builds <= MAX_REBUILDS
+        {
             self.responses.stash_events();
             self.build_pass(meas, build);
             self.info.builds += 1;
@@ -880,6 +1111,8 @@ impl Ui {
         let sp = &self.look.theme.spacing;
         tree.value_slider_w = [sp.value_slider_w, sp.value_slider_narrow_w];
         tree.metrics = Metrics::of(&self.look.theme);
+        tree.parts = self.look.theme.parts;
+        tree.inspect = self.inspect;
         tree.indicator_cross = self.indicator_cross();
         {
             let q = Query { ui: self };
@@ -904,6 +1137,7 @@ impl Ui {
         }
         self.tree = tree;
         self.record_grids();
+        self.record_hits();
     }
 
     fn sync_state(&mut self, first: bool, meas: &mut dyn Measurer) {
@@ -1044,14 +1278,16 @@ impl Ui {
             let Some(pos) = self.fields.iter().position(|f| f.id == n.id) else {
                 continue;
             };
-            let size = m.text_body;
-            let line_h = size * m.line;
+            let dressed = self.tree.part_text(&n, theme.paper);
+            let size = dressed.map_or(if n.lo > 0.0 { n.lo } else { m.text_body }, |d| d.size);
+            let line_h = size * dressed.map_or(m.line, |d| d.line_height);
+            let side = if dressed.is_some() { 0.0 } else { m.md };
             let layout = glass_bench_ui::TextInputLayout {
                 bounds: n.rect,
                 text: Rect::new(
-                    n.rect.x + m.md,
+                    n.rect.x + side,
                     n.rect.y + (n.rect.h - line_h) * 0.5,
-                    (n.rect.w - m.md * 2.0).max(1.0),
+                    (n.rect.w - side * 2.0).max(1.0),
                     line_h,
                 ),
                 size,
@@ -1269,12 +1505,20 @@ impl Ui {
             Some((a, b)) => (a as usize, b as usize),
             None => (0, self.tree.nodes.len()),
         };
-        (lo..hi).rev().map(|i| i as u32).find(|&i| {
+        let shown = (lo..hi).rev().map(|i| i as u32).find(|&i| {
             let n = &self.tree.nodes[i as usize];
             (!only_focusable || n.flags & crate::tree::FOCUSABLE != 0)
                 && (n.kind != Kind::ScrollIndicator || self.indicator_geometry(i).is_some())
                 && self.visible_at(i, x, y)
-        })
+        });
+        let control = shown.and_then(|i| {
+            let mut c = i;
+            while c != NIL && !self.tree.nodes[c as usize].focusable() {
+                c = self.tree.nodes[c as usize].parent;
+            }
+            (c != NIL).then_some(c)
+        });
+        self.grown_at(x, y, control).or(shown)
     }
 
     fn event(&mut self, id: Id) -> Option<&mut Response> {
@@ -1332,8 +1576,13 @@ impl Ui {
                     .map(|e| e.sc.display_offset())
                     .unwrap_or(0.0);
                 let start = n.rect.y - a.rect.y + off;
-                self.scroller_mut(a.id).focus_item(start, n.rect.h, via);
-                return;
+                if a.kind == Kind::Scroll && a.count == 1 {
+                    let start = n.rect.x - a.rect.x + off;
+                    self.scroller_mut(a.id).focus_item(start, n.rect.w, via);
+                } else {
+                    self.scroller_mut(a.id).focus_item(start, n.rect.h, via);
+                    return;
+                }
             }
             p = a.parent;
         }
@@ -1393,7 +1642,7 @@ impl Ui {
             Command::Key(k, true) => self.key(*k),
             Command::Tab(fwd) => self.tab(*fwd),
             Command::Jump(j) => self.jump(*j),
-            Command::Scroll { at, dy, touch, .. } => self.scroll(*at, *dy, *touch),
+            Command::Scroll { at, dx, dy, touch } => self.scroll(*at, *dx, *dy, *touch),
             Command::Edit(e) => self.edit(e.clone()),
             Command::Submit => self.submit(),
             Command::Copy => {
@@ -1965,12 +2214,15 @@ impl Ui {
         }
     }
 
-    fn scroll(&mut self, at: Point, dy: f32, touch: bool) {
+    fn scroll(&mut self, at: Point, dx: f32, dy: f32, touch: bool) {
         let (x, y) = self.pt(at);
         let (lo, hi) = self.scope();
+        let across = dx.abs() > dy.abs();
         let found = (lo..hi).rev().find(|&i| {
             let n = &self.tree.nodes[i];
-            matches!(n.kind, Kind::Scroll | Kind::VList) && n.rect.contains(x, y)
+            matches!(n.kind, Kind::Scroll | Kind::VList)
+                && n.rect.contains(x, y)
+                && (n.kind == Kind::Scroll && n.count == 1) == across
         });
         if let Some(i) = found {
             let id = self.tree.nodes[i].id;
@@ -1979,7 +2231,8 @@ impl Ui {
             } else {
                 ScrollSource::Wheel
             };
-            self.scroller_mut(id).scroll_by(src, dy);
+            self.scroller_mut(id)
+                .scroll_by(src, if across { dx } else { dy });
         }
     }
 
@@ -2269,7 +2522,7 @@ impl Ui {
         self.surface(&n, rect, w);
     }
 
-    fn tree_text_op(
+    pub(crate) fn tree_text_op(
         &mut self,
         x: f32,
         y: f32,
@@ -2318,6 +2571,7 @@ impl Ui {
     }
 
     pub fn paint_ops(&mut self) {
+        self.dialog_op = None;
         self.ops.clear();
         self.ops_text.clear();
         self.cost = Cost::default();
@@ -2367,6 +2621,7 @@ impl Ui {
             let paper = base.flipped(flip).paper;
             match n.kind {
                 Kind::Dialog => {
+                    self.dialog_op = Some(self.ops.len());
                     if n.value > 0.0 {
                         self.ops.push(DrawOp::Rect {
                             rect: Rect::new(0.0, 0.0, self.scale.width_dp, self.scale.height_dp),
@@ -2376,11 +2631,29 @@ impl Ui {
                     }
                 }
                 Kind::Scroll | Kind::VList => {
-                    self.ops
-                        .push(DrawOp::PushClip(self.look.theme.ring_room(r)));
+                    let exact = self
+                        .part_style(i as u32)
+                        .is_some_and(|s| s.clip == Some(true));
+                    let room = if exact {
+                        r
+                    } else {
+                        self.look.theme.ring_room(r)
+                    };
+                    self.ops.push(DrawOp::PushClip(room));
                     clip_end.push(n.end);
                 }
+                Kind::Picture | Kind::Svg => self.part_media(i as u32),
+                Kind::Label if self.part_label(i as u32) => {}
                 Kind::Col | Kind::Row | Kind::Stack | Kind::Grid | Kind::Wrap | Kind::VGrid => {
+                    self.part_box(i as u32);
+                    if n.part != NIL
+                        && self
+                            .part_style(i as u32)
+                            .is_some_and(|s| s.clip == Some(true))
+                    {
+                        self.ops.push(DrawOp::PushClip(r));
+                        clip_end.push(n.end);
+                    }
                     if n.surface.is_some() {
                         if n.surface == Some(Surface::Raised) && w.focus > 0.001 {
                             let (cx, cy) = r.center();
@@ -2578,15 +2851,29 @@ impl Ui {
                     }
                 }
                 Kind::Field => {
-                    self.surface(&n, r, &w);
-                    let (size, weight) = m.text(Role::Body);
-                    let pad = m.md;
+                    let dressed = self.tree.part_text(&n, paper);
+                    let dress = |st: TextStyle| match dressed {
+                        Some(d) => TextStyle {
+                            family: d.family,
+                            line_height: d.line_height,
+                            ..st
+                        },
+                        None => st,
+                    };
+                    if dressed.is_none() {
+                        self.surface(&n, r, &w);
+                    }
+                    let (role_size, weight) = m.text(Role::Body);
+                    let size =
+                        dressed.map_or(if n.lo > 0.0 { n.lo } else { role_size }, |d| d.size);
+                    let line = dressed.map_or(m.line, |d| d.line_height);
+                    let pad = if dressed.is_some() { 0.0 } else { m.md };
                     let typed = self
                         .fields
                         .iter()
                         .find(|f| f.id == n.id)
                         .map(|f| f.f.display());
-                    let y = r.y + (r.h - size * m.line) * 0.5;
+                    let y = r.y + (r.h - size * line) * 0.5;
                     let focused = self.text.is_focused(n.id.0 as u64);
                     let geo = self.field_geometry(n.id);
                     let clip = Rect::new(r.x + pad, r.y, (r.w - pad * 2.0).max(1.0), r.h);
@@ -2608,7 +2895,7 @@ impl Ui {
                             let st = TextStyle::new(size, weight, paper.alpha(0.95))
                                 .width(r.w * 20.0)
                                 .lines(1);
-                            self.text_op(tx, y, &d.text, st);
+                            self.text_op(tx, y, &d.text, dress(st));
                             if let Some(u) = geo.and_then(|g| g.preedit) {
                                 self.ops.push(DrawOp::Rect {
                                     rect: u,
@@ -2638,7 +2925,7 @@ impl Ui {
                             let st = TextStyle::new(size, weight, paper.alpha(faint))
                                 .width(r.w - pad * 2.0)
                                 .lines(1);
-                            self.tree_text_op(r.x + pad, y, n.text, None, st);
+                            self.tree_text_op(r.x + pad, y, n.text, None, dress(st));
                             if focused && let Some(g) = geo {
                                 self.ops.push(DrawOp::Rect {
                                     rect: g.caret,
@@ -3052,7 +3339,32 @@ fn star_rows(cx: f32, cy: f32, r: f32, mut row: impl FnMut(Rect)) {
     }
 }
 
+pub trait Media {
+    fn picture(&mut self, p: &mut Painter, source: &str, rect: Rect, radius: f32, back: Color);
+    fn svg(&mut self, p: &mut Painter, name: &str, rect: Rect, radius: f32, color: Color);
+}
+
+pub struct NoMedia;
+
+impl Media for NoMedia {
+    fn picture(&mut self, p: &mut Painter, _: &str, rect: Rect, radius: f32, back: Color) {
+        p.fill(rect, radius, back);
+    }
+
+    fn svg(&mut self, _: &mut Painter, _: &str, _: Rect, _: f32, _: Color) {}
+}
+
 pub fn replay_ops(ops: &[DrawOp], text: &str, p: &mut Painter, factor: f32) {
+    replay_ops_with(ops, text, p, factor, &mut NoMedia);
+}
+
+pub fn replay_ops_with(
+    ops: &[DrawOp],
+    text: &str,
+    p: &mut Painter,
+    factor: f32,
+    media: &mut dyn Media,
+) {
     p.push_scale_about(0.0, 0.0, factor);
     for op in ops {
         match *op {
@@ -3070,6 +3382,30 @@ pub fn replay_ops(ops: &[DrawOp], text: &str, p: &mut Painter, factor: f32) {
             }
             DrawOp::Icon { rect, icon, color } => {
                 glass_bench_ui::icon_fit(p, rect, icon, color);
+            }
+            DrawOp::Stops {
+                rect,
+                radius,
+                stops,
+                angle,
+            } => p.gradient_stops(rect, radius, stops, angle),
+            DrawOp::Picture {
+                rect,
+                radius,
+                back,
+                s,
+            } => {
+                let source = &text[s.0 as usize..(s.0 + s.1) as usize];
+                media.picture(p, source, rect, radius, back);
+            }
+            DrawOp::Svg {
+                rect,
+                radius,
+                color,
+                s,
+            } => {
+                let name = &text[s.0 as usize..(s.0 + s.1) as usize];
+                media.svg(p, name, rect, radius, color);
             }
             DrawOp::PushClip(r) => p.push_clip(r),
             DrawOp::PopClip => p.pop_clip(),

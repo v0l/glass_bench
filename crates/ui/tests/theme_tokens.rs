@@ -75,7 +75,8 @@ const STRUCTS: [(&str, &str); 34] = [
     ("motion", "MotionPreset"),
 ];
 
-const OTHER_FIELDS: [&str; 10] = [
+const OTHER_FIELDS: [&str; 11] = [
+    "parts",
     "name",
     "paper",
     "ink",
