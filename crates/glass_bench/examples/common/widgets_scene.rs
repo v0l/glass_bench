@@ -1,12 +1,16 @@
 use glass_bench::core::nav::NavStack;
 use glass_bench::core::settings::{Category, Row, SettingsModel};
 use glass_bench::render::{Painter, Renderer};
-use glass_bench::ui::backdrop_gradient;
+use glass_bench::ui::{Glyph, Theme, backdrop_gradient, glyph};
+use glass_bench::widgets::components::{
+    CoverCard, Hero, MediaCard, NavItem, StatPanel, StatRow, Tag,
+};
 use glass_bench::widgets::settings::PITCH_DP;
 use glass_bench::widgets::{
-    Align, Drawer, DrawerSpec, Id, Look, Query, Responses, Role, SettingsScreen, Space, Tree, Ui,
+    Align, Drawer, DrawerSpec, Id, Look, Media, NoMedia, Query, Responses, Role, Run,
+    SettingsScreen, Space, Tree, Ui, replay_ops_with,
 };
-use glass_bench::{Rect, Scale};
+use glass_bench::{Color, Rect, Scale};
 
 pub const WIDGET_SIZES: [(&str, f32, f32); 4] = [
     ("1280x720", 1280.0, 720.0),
@@ -99,6 +103,10 @@ fn overlays(t: &mut Tree, narrow: bool, with_dialog: bool) {
 }
 
 pub fn paint_over_backdrop(ui: &mut Ui, w: f32, h: f32) -> Painter {
+    paint_media_over_backdrop(ui, w, h, &mut NoMedia)
+}
+
+fn paint_media_over_backdrop(ui: &mut Ui, w: f32, h: f32, media: &mut dyn Media) -> Painter {
     let mut p = Painter::new(w, h);
     let th = ui.look.theme;
     backdrop_gradient(
@@ -110,8 +118,233 @@ pub fn paint_over_backdrop(ui: &mut Ui, w: f32, h: f32) -> Painter {
         100.0,
     );
     p.snapshot_backdrop();
-    ui.paint(&mut p);
+    ui.paint_ops();
+    replay_ops_with(&ui.ops, &ui.ops_text, &mut p, ui.scale.factor, media);
     p
+}
+
+const PARTS: &str = r##"
+[parts]
+app_bar = { pad = [8, 16], gap = 12, fill = "ink 0.7" }
+icon_button = { width = 28, height = 28, hit = 44 }
+icon_button_icon = { width = 20, height = 20 }
+search = { pad = [8, 12], gap = 8, line = "paper 0.4", line_width = 1, radius = 8 }
+"search:focus" = { line = "accent" }
+search_field = { size = 16 }
+search_icon = { width = 20, height = 20, hit = 44 }
+nav_list = { width = 200, pad = 8, gap = 4 }
+nav_item = { pad = [12, 12], gap = 12, radius = 8, hit = 44 }
+"nav_item:selected" = { fill = "paper 0.1", bar = "accent", bar_width = 3 }
+nav_icon = { width = 20, height = 20 }
+nav_text = { size = 16 }
+tab_strip = { height = 44 }
+tab_rule = { height = 1, fill = "paper 0.3" }
+tab_row = { gap = 8 }
+tab = { pad = [10, 12], hit = 44 }
+"tab:selected" = { line = "accent", line_edges = [0, 0, 2, 0] }
+tab_text = { size = 16 }
+hero = { radius = 12 }
+hero_picture = { fill = "ink 0.7", radius = 12 }
+hero_body = { pad = 24, gap = 16 }
+hero_body_small = { pad = 12, gap = 12 }
+hero_flag = { gap = 6 }
+hero_dot = { width = 8, height = 8, radius = 4, fill = "accent" }
+hero_flag_text = { size = 14 }
+hero_title = { size = 24, lines = 2, weight = 700 }
+hero_meta = { gap = 12 }
+hero_meta_text = { size = 14 }
+hero_button = { pad = [12, 16], radius = 8, fill = "accent", color = "ink", hit = 44 }
+hero_button_text = { size = 16 }
+section_title = { pad = [8, 0] }
+section_title_text = { size = 20, weight = 700 }
+card = { gap = 8, radius = 10 }
+card_picture = { fill = "paper 0.1", radius = 10 }
+card_placeholder = { width = 40 }
+card_tags = { pad = 8 }
+tag = { pad = [3, 8], gap = 6, radius = 6, fill = "ink" }
+tag_dot = { width = 8, height = 8, radius = 4, fill = "accent" }
+tag_icon = { width = 14, height = 14 }
+tag_text = { size = 13 }
+card_title = { size = 16, lines = 2 }
+card_by = { size = 13 }
+card_note = { size = 13, margin = [0, 0, 0, 8] }
+rich_body = { size = 16, lines = 4 }
+rich_link = { color = "accent", weight = 700 }
+person_row = { pad = 10, gap = 10, radius = 8, fill = "paper 0.1", hit = 44 }
+person_picture = { width = 32, height = 32, radius = 16, fill = "ink" }
+person_text = { size = 16 }
+person_dot = { width = 8, height = 8, radius = 4, fill = "accent" }
+stat_panel_short = { pad = 16, gap = 8, radius = 10, fill = "paper 0.1" }
+stat_total = { gap = 6 }
+stat_label = { size = 14 }
+stat_total_text = { size = 30, weight = 700 }
+stat_unit = { size = 14 }
+stat_row = { pad = [6, 0], line = "paper 0.3", line_edges = [0, 0, 1, 0] }
+stat_row_last = { pad = [6, 0] }
+stat_line = { gap = 12 }
+stat_who = { size = 15 }
+stat_value = { size = 15 }
+stat_note = { size = 13 }
+cover_card = { gap = 6, width = 150 }
+plain_cover = { fill = "paper 0.1", radius = 8 }
+cover_tags = { pad = 6 }
+cover_title = { size = 15 }
+cover_note = { size = 13 }
+"##;
+
+struct Icons;
+
+impl Media for Icons {
+    fn picture(&mut self, p: &mut Painter, source: &str, rect: Rect, radius: f32, back: Color) {
+        NoMedia.picture(p, source, rect, radius, back);
+    }
+
+    fn svg(&mut self, p: &mut Painter, name: &str, rect: Rect, _: f32, color: Color) {
+        let which = match name {
+            "search" => Glyph::Broadcast,
+            "settings" => Glyph::Gear,
+            _ => Glyph::Wedge,
+        };
+        let side = rect.w.min(rect.h);
+        let (x, y) = rect.center();
+        let square = Rect::new(x - side * 0.5, y - side * 0.5, side, side);
+        glyph(p, square, which, color);
+    }
+}
+
+pub fn components_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {
+    let sc = if w < 700.0 {
+        Scale::fit(w, h, h, w)
+    } else {
+        Scale::fit(w, h, 1080.0, 1500.0)
+    };
+    let mut look = look;
+    look.theme = Theme::from_toml(look.theme, PARTS).expect("gallery parts");
+    let mut ui = Ui::new(look, sc);
+    let mut nav = NavStack::new(0u32);
+    let narrow = sc.width_dp < 700.0;
+    let items: Vec<NavItem> = ["Home", "Library", "Settings"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, label)| NavItem {
+            id: Id::new("nav").index(i as u32),
+            label,
+            icon: "play",
+            selected: i == 0,
+        })
+        .collect();
+    let meta = ["An app".to_string(), "12 items".to_string()];
+    let rows = [("First", "40"), ("Second", "2")].map(|(label, value)| StatRow {
+        label: label.into(),
+        value: value.into(),
+        note: String::new(),
+    });
+    let tag = |text| Tag {
+        part: "tag",
+        icon: None,
+        text,
+    };
+    let grid = Id::new("cards");
+    let mut build = |t: &mut Tree, _: &Responses, q: &Query| {
+        t.col().align(Align::Stretch);
+        t.app_bar();
+        t.icon_button(
+            "icon_button",
+            Id::new("settings"),
+            "bar.settings",
+            "settings",
+        );
+        t.search_box(Id::new("search"), Id::new("go"), "Search", "search");
+        t.end();
+        if narrow {
+            t.tab_strip(Id::new("tabs"), &items);
+        }
+        t.row().flex(1.0).align(Align::Stretch);
+        if !narrow {
+            t.nav_list("side", &items);
+        }
+        t.scroll(Id::new("page")).flex(1.0);
+        t.col().gap(Space::Md).pad(Space::Md).align(Align::Stretch);
+        t.hero(&Hero {
+            id: Id::new("hero"),
+            action: Id::new("open"),
+            picture: None,
+            flag: "New",
+            title: "Components drawn from theme parts",
+            title_size: 24.0,
+            meta: &meta,
+            button: Some("Open"),
+            roomy: !narrow,
+            ratio: if narrow { 4.0 / 3.0 } else { 3.0 },
+            max_height: 320.0,
+            fill: false,
+        });
+        t.section_title("recent", "Recent");
+        let window = q.tile_window(grid, 6);
+        t.tiles(grid, "card_grid", 6, 160.0, window).gap(Space::Md);
+        for i in window.first..window.end {
+            t.media_card(&MediaCard {
+                id: Id::new("media").index(i as u32),
+                name: &format!("card.{i}"),
+                picture: None,
+                placeholder: "play",
+                left: Some(tag("HD")),
+                right: None,
+                title: "A card title",
+                by: "Someone",
+                note: Some("today"),
+            });
+        }
+        t.end();
+        t.rich(
+            "rich_body",
+            &[
+                Run {
+                    text: "One paragraph can hold ",
+                    part: None,
+                    id: None,
+                },
+                Run {
+                    text: "a link",
+                    part: Some("rich_link"),
+                    id: Some(Id::new("link")),
+                },
+                Run {
+                    text: " that wraps with the words around it.",
+                    part: None,
+                    id: None,
+                },
+            ],
+        );
+        t.person_row(Id::new("person"), "person", None, "Someone");
+        t.stat_panel(&StatPanel {
+            id: Id::new("stats"),
+            label: "Total",
+            total: "42",
+            unit: "items",
+            rows: &rows,
+            fill: false,
+        });
+        t.wrap().gap(Space::Md);
+        t.cover_card(&CoverCard {
+            id: Some(Id::new("cover")),
+            name: "cover",
+            cover: "plain_cover",
+            picture: None,
+            badge: tag("3"),
+            title: "A cover",
+            note: "Three parts",
+        });
+        t.end();
+        t.end();
+        t.end();
+        t.end();
+        t.end();
+    };
+    for _ in 0..3 {
+        ui.frame(&mut nav, &[], 1.0 / 60.0, r, &mut build);
+    }
+    paint_media_over_backdrop(&mut ui, w, h, &mut Icons)
 }
 
 pub fn browse_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {

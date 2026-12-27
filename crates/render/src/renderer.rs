@@ -340,6 +340,7 @@ pub struct Renderer {
     pub render_scale: f32,
     pub lean_pipelines: bool,
     pub direct_present: bool,
+    translucent: bool,
     swash: SwashCache,
     atlas: TextAtlas,
     viewport: Viewport,
@@ -480,7 +481,7 @@ fn lean_pipeline(inst: &Instance, texture_opaque: bool, screen: Rect, scale: f32
         kind == glass_bench_paint::KIND_FILL,
         kind == glass_bench_paint::KIND_IMAGE,
     );
-    if !(fill || image) || inst.rect[2] <= 0.0 || inst.rect[3] <= 0.0 {
+    if !(fill || image) || inst.mid_stop().is_some() || inst.rect[2] <= 0.0 || inst.rect[3] <= 0.0 {
         return None;
     }
     let square = inst.misc[0] == 0.0;
@@ -730,6 +731,7 @@ impl Renderer {
             render_scale: 1.0,
             lean_pipelines: true,
             direct_present: false,
+            translucent: false,
             swash: SwashCache::new(),
             atlas,
             viewport,
@@ -935,6 +937,17 @@ impl Renderer {
         &self.holes
     }
 
+    pub fn set_translucent(&mut self, translucent: bool) {
+        if self.translucent != translucent {
+            self.translucent = translucent;
+            self.glass_key = None;
+        }
+    }
+
+    pub fn translucent(&self) -> bool {
+        self.translucent
+    }
+
     fn layered(&self) -> bool {
         self.video_active() || !self.holes.is_empty()
     }
@@ -953,6 +966,7 @@ impl Renderer {
             painter.width.to_bits() as u64,
             painter.height.to_bits() as u64,
             self.render_scale.to_bits() as u64,
+            self.translucent as u64,
             self.texture_generation,
             self.hdr_peak
                 .map(|n| n.to_bits() as u64)
@@ -1319,7 +1333,7 @@ impl Renderer {
             &g.eighth_a,
             &g.eighth_b,
             region,
-            [0.0, 0.0, 2.0, 0.0],
+            [0.0, 0.0, if this.translucent { 3.0 } else { 2.0 }, 0.0],
             "blur_final",
         );
         self.stats.blur_passes += 3 + passes as usize * 2 + 1;
@@ -1644,7 +1658,7 @@ impl Renderer {
                 ));
             }
         }
-        let clear = if hdr_path {
+        let clear = if hdr_path || self.translucent {
             wgpu::Color::TRANSPARENT
         } else {
             wgpu::Color::BLACK

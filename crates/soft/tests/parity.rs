@@ -1,6 +1,8 @@
 mod common;
 
 use common::*;
+use glass_bench_core::{Color, Rect};
+use glass_bench_paint::Painter;
 use glass_bench_paint::Quality;
 use glass_bench_soft::Soft;
 
@@ -31,6 +33,106 @@ fn soft_shapes_match_wgpu_within_two_levels() {
     let s = soft_pixels(&mut soft, &p);
     assert!(max_abs(&a, &s) <= SHAPES_MAX_LEVELS, "{}", max_abs(&a, &s));
     assert!(mean_abs(&a, &s) <= SHAPES_MEAN, "{}", mean_abs(&a, &s));
+}
+
+const STOPS: [u32; 3] = [0xed4264, 0xf5928d, 0xffedbc];
+const SEAM_LEVELS: u8 = 3;
+
+fn stops_scene(rect: Rect, radius: f32, angle: f32, alpha: f32) -> Painter {
+    let mut p = Painter::new(W as f32, H as f32);
+    p.fill(
+        Rect::new(0.0, 0.0, W as f32, H as f32),
+        0.0,
+        Color::hex(0x101820),
+    );
+    p.push_alpha(alpha);
+    p.gradient_stops(rect, radius, STOPS.map(Color::hex), angle);
+    p.pop_alpha();
+    p
+}
+
+fn line_across(px: &[u8], rect: Rect, angle: f32) -> Vec<[u8; 3]> {
+    let across = angle % 180.0 != 0.0;
+    let (from, len) = if across {
+        (rect.x, rect.w)
+    } else {
+        (rect.y, rect.h)
+    };
+    let (first, last) = (from.ceil() as usize + 1, (from + len).floor() as usize - 1);
+    let mid_x = (rect.x + rect.w * 0.5) as usize;
+    let mid_y = (rect.y + rect.h * 0.5) as usize;
+    (first..last)
+        .map(|i| {
+            let (x, y) = if across { (i, mid_y) } else { (mid_x, i) };
+            let at = (y * W + x) * 4;
+            [px[at], px[at + 1], px[at + 2]]
+        })
+        .collect()
+}
+
+fn step(a: &[u8; 3], b: &[u8; 3]) -> u8 {
+    (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap()
+}
+
+#[test]
+fn a_three_stop_gradient_has_no_seam_at_the_middle_stop() {
+    let mut r = wgpu_renderer(Some(1));
+    let mut soft = Soft::new(W, H, Quality::Low, fonts());
+    let rects = [
+        Rect::new(20.0, 20.0, 200.0, 200.0),
+        Rect::new(20.0, 20.0, 201.0, 201.0),
+        Rect::new(20.25, 20.25, 200.5, 200.5),
+    ];
+    let mut seams = Vec::new();
+    for rect in rects {
+        for radius in [0.0, 12.0] {
+            for angle in [90.0, 180.0, 270.0, 0.0] {
+                for alpha in [1.0, 0.6] {
+                    let p = stops_scene(rect, radius, angle, alpha);
+                    let gpu = wgpu_pixels(&mut r, &p);
+                    let cpu = soft_pixels(&mut soft, &p);
+                    for (backend, px) in [("wgpu", &gpu), ("soft", &cpu)] {
+                        let line = line_across(px, rect, angle);
+                        let worst = line.windows(2).map(|w| step(&w[0], &w[1])).max().unwrap();
+                        if worst > SEAM_LEVELS {
+                            seams.push(format!(
+                                "{backend} {rect:?} r{radius} a{angle} x{alpha}: {worst}"
+                            ));
+                        }
+                    }
+                    assert!(
+                        max_abs(&gpu, &cpu) <= SHAPES_MAX_LEVELS,
+                        "{rect:?} r{radius} a{angle} x{alpha}: {}",
+                        max_abs(&gpu, &cpu)
+                    );
+                }
+            }
+        }
+    }
+    assert!(seams.is_empty(), "{}", seams.join("\n"));
+}
+
+#[test]
+fn a_three_stop_gradient_runs_first_to_last_along_its_angle() {
+    let mut r = wgpu_renderer(Some(1));
+    let mut soft = Soft::new(W, H, Quality::Low, fonts());
+    let rect = Rect::new(20.0, 20.0, 201.0, 201.0);
+    let want = STOPS.map(|c| [(c >> 16) as u8, (c >> 8) as u8, c as u8]);
+    for (angle, flip) in [(90.0, false), (180.0, false), (270.0, true), (0.0, true)] {
+        let p = stops_scene(rect, 0.0, angle, 1.0);
+        let gpu = wgpu_pixels(&mut r, &p);
+        let cpu = soft_pixels(&mut soft, &p);
+        for px in [&gpu, &cpu] {
+            let mut line = line_across(px, rect, angle);
+            if flip {
+                line.reverse();
+            }
+            let ends = [line[0], line[line.len() / 2], line[line.len() - 1]];
+            for (got, want) in ends.iter().zip(&want) {
+                assert!(step(got, want) <= SEAM_LEVELS, "{angle}: {got:?} {want:?}");
+            }
+        }
+    }
 }
 
 #[test]

@@ -42,7 +42,7 @@ use crate::layer_keys::{LatinKeys, button_of, mods_of, wheel_event};
 pub use crate::layer_plan::{
     Anchor, KeyboardInteractivity, Layer, LayerOptions, Margins, SurfaceScale, Target, Zone,
 };
-use crate::layer_plan::{choose_alpha_mode, choose_present_mode, keyboard_for};
+use crate::layer_plan::{choose_present_mode, keyboard_for, plan_alpha};
 pub use crate::window::{Flow, FrameTimes, Options, WindowApp};
 use crate::window::{Next, Pacer, draw, open_surface, surface_config, typed_text};
 
@@ -88,6 +88,7 @@ pub struct SurfaceReport {
     pub format: wgpu::TextureFormat,
     pub present_mode: wgpu::PresentMode,
     pub alpha_mode: wgpu::CompositeAlphaMode,
+    pub translucent: bool,
     pub adapter: String,
     pub keyboard: KeyboardInteractivity,
     pub exclusive_zone: i32,
@@ -414,18 +415,16 @@ impl<A: WindowApp + 'static> State<A> {
         let caps = surface.get_capabilities(&gpu.adapter);
         config.present_mode =
             choose_present_mode(&caps.present_modes).context("no present mode")?;
-        config.alpha_mode = choose_alpha_mode(&caps.alpha_modes).context("no alpha mode")?;
+        let alpha =
+            plan_alpha(&caps.alpha_modes, &caps.formats, config.format).context("no alpha mode")?;
+        config.alpha_mode = alpha.mode;
+        config.format = alpha.format;
+        rejected.extend(alpha.rejected);
         rejected.extend(
             caps.present_modes
                 .iter()
                 .filter(|m| **m != config.present_mode)
                 .map(|m| format!("present mode {m:?}: frame callbacks pace the loop")),
-        );
-        rejected.extend(
-            caps.alpha_modes
-                .iter()
-                .filter(|m| **m != config.alpha_mode)
-                .map(|m| format!("alpha mode {m:?}: the renderer draws opaque frames")),
         );
         if self.wins[i].viewport.is_none() {
             rejected.push(
@@ -439,12 +438,14 @@ impl<A: WindowApp + 'static> State<A> {
         let info = gpu.adapter.get_info();
         let adapter = format!("{} ({:?})", info.name, info.backend);
         log::info!(
-            "adapter {adapter}, format {:?}, present {:?}, alpha {:?}",
+            "adapter {adapter}, format {:?}, present {:?}, alpha {:?}, translucent {}",
             config.format,
             config.present_mode,
-            config.alpha_mode
+            config.alpha_mode,
+            alpha.translucent
         );
-        let renderer = Renderer::with_fonts(gpu, &self.fonts)?;
+        let mut renderer = Renderer::with_fonts(gpu, &self.fonts)?;
+        renderer.set_translucent(alpha.translucent);
         let output = self.wins[i]
             .output
             .as_ref()
@@ -471,6 +472,7 @@ impl<A: WindowApp + 'static> State<A> {
             format: config.format,
             present_mode: config.present_mode,
             alpha_mode: config.alpha_mode,
+            translucent: alpha.translucent,
             adapter,
             keyboard,
             exclusive_zone,

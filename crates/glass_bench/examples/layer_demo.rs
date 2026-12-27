@@ -8,6 +8,7 @@ mod demo {
     use glass_bench::core::input::{Event, KeyName};
     use glass_bench::core::nav::NavStack;
     use glass_bench::layer_run::{Flow, WindowApp};
+    use glass_bench::ui::theme::{Framed, corner};
     use glass_bench::widgets::{Align, Id, Look, Query, Responses, Role, Space, Tree, Ui};
     use glass_bench::{Painter, Rect, Renderer, Scale, SizeClass};
 
@@ -101,11 +102,14 @@ mod demo {
             self.presses += u32::from(self.ui.responses.get(Id::new("count")).clicked);
             self.close |= self.ui.responses.get(close()).clicked;
             let mut p = Painter::new(width, height);
-            p.fill(
-                Rect::new(0.0, 0.0, width, height),
-                0.0,
-                self.ui.look.theme.ink,
-            );
+            let theme = &self.ui.look.theme;
+            let (radius, back) = if overlay {
+                let radius = theme.frame_for(Framed::Panel).radius * self.ui.scale.factor;
+                (corner(radius, height * 0.5), theme.ink.alpha(0.75))
+            } else {
+                (0.0, theme.ink)
+            };
+            p.fill(Rect::new(0.0, 0.0, width, height), radius, back);
             p.snapshot_backdrop();
             self.ui.paint(&mut p);
             p

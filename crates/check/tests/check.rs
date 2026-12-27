@@ -205,6 +205,24 @@ fn a_truncated_label_gives_one_finding() {
 }
 
 #[test]
+fn contrast_over_a_three_stop_fill_uses_the_two_stops_around_the_label() {
+    let mut e = engine();
+    let mut p = Painter::new(1280.0, 720.0);
+    p.gradient_stops(
+        r(0.0, 0.0, 1280.0, 720.0),
+        0.0,
+        [Color::WHITE, Color::BLACK, Color::BLACK],
+        90.0,
+    );
+    let white = TextStyle::new(20.0, 400, Color::WHITE);
+    p.text(1000.0, 100.0, "Dark half", white);
+    p.text(40.0, 300.0, "Light half", white);
+    let rep = Scene::audit(&mut e, &p, &screen(&p));
+    assert_eq!(rep.findings.len(), 1, "{}", rep.message());
+    assert!(rep.message().contains("Light half"), "{}", rep.message());
+}
+
+#[test]
 fn a_low_contrast_label_gives_one_finding() {
     let mut e = engine();
     let mut p = Painter::new(1280.0, 720.0);
