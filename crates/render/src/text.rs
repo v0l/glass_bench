@@ -211,8 +211,8 @@ impl TextEngine {
         let wrap_on = style.max_width.is_some();
         buffer.set_wrap(Wrap::None);
         buffer.set_size(style.max_width, None);
-        let attrs = attrs_for(style)
-            .cache_key_flags(glyphon::cosmic_text::CacheKeyFlags::DISABLE_HINTING);
+        let attrs =
+            attrs_for(style).cache_key_flags(glyphon::cosmic_text::CacheKeyFlags::DISABLE_HINTING);
         let align = match style.align {
             TextAlign::Left => None,
             TextAlign::Center => Some(Align::Center),

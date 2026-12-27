@@ -1003,32 +1003,6 @@ impl<'a> Layout<'a> {
     }
 }
 
-#[cfg(test)]
-mod at_tests {
-    use super::*;
-
-    #[test]
-    fn a_stack_child_placed_at_a_point_gets_exactly_that_box() {
-        let mut t = Tree::new();
-        let id = Id::new("placed");
-        t.begin(400.0, 300.0, [0.0; 4]);
-        t.stack().w(400.0).h(300.0);
-        t.custom(id, 10.0, 10.0).at(37.5, 12.0).w(120.0).h(44.0);
-        t.end();
-        t.finish();
-        let theme = glass_bench_ui::Theme::cinema();
-        Layout {
-            tree: &mut t,
-            m: &Metrics::of(&theme),
-            meas: &mut FixedMeasure::default(),
-            offsets: &(),
-        }
-        .run();
-        let r = t.nodes[t.find(id).unwrap() as usize].rect;
-        assert_eq!((r.x, r.y, r.w, r.h), (37.5, 12.0, 120.0, 44.0));
-    }
-}
-
 fn flow_align(a: Align) -> flow::Align {
     match a {
         Align::Start => flow::Align::Start,
@@ -1095,4 +1069,30 @@ pub fn wrap_buttons(
     ids.iter()
         .map(|id| t.nodes[t.find(*id).unwrap() as usize].rect)
         .collect()
+}
+
+#[cfg(test)]
+mod at_tests {
+    use super::*;
+
+    #[test]
+    fn a_stack_child_placed_at_a_point_gets_exactly_that_box() {
+        let mut t = Tree::new();
+        let id = Id::new("placed");
+        t.begin(400.0, 300.0, [0.0; 4]);
+        t.stack().w(400.0).h(300.0);
+        t.custom(id, 10.0, 10.0).at(37.5, 12.0).w(120.0).h(44.0);
+        t.end();
+        t.finish();
+        let theme = glass_bench_ui::Theme::cinema();
+        Layout {
+            tree: &mut t,
+            m: &Metrics::of(&theme),
+            meas: &mut FixedMeasure::default(),
+            offsets: &(),
+        }
+        .run();
+        let r = t.nodes[t.find(id).unwrap() as usize].rect;
+        assert_eq!((r.x, r.y, r.w, r.h), (37.5, 12.0, 120.0, 44.0));
+    }
 }
