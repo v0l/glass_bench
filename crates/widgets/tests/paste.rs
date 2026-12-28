@@ -19,7 +19,7 @@ fn frame(ui: &mut Ui, nav: &mut NavStack<u32>, events: &[Event]) -> bool {
         &mut |t: &mut Tree, r: &Responses, _: &Query| {
             changed |= r.changed(field());
             t.col().align(Align::Start);
-            t.field(field(), "nsec1...")
+            t.field(field(), "Password")
                 .keyboard(KeyboardHint::Password)
                 .w(400.0);
             t.end();
