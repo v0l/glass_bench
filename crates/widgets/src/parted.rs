@@ -744,7 +744,7 @@ impl Ui {
                 (0..data.len())
                     .map(|i| {
                         chart_tip_width(data, i, &mut |s| {
-                            meas.measure_styled(s, &style.width(f32::MAX)).width
+                            meas.measure_styled(s, &style).width
                         })
                     })
                     .collect()
