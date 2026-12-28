@@ -42,12 +42,22 @@ pub mod lock_run;
     feature = "layer-shell",
     any(target_os = "linux", target_os = "freebsd")
 ))]
+mod wayland_input;
+#[cfg(all(
+    feature = "layer-shell",
+    any(target_os = "linux", target_os = "freebsd")
+))]
 pub mod wayland_plan;
 #[cfg(all(
     feature = "layer-shell",
     any(target_os = "linux", target_os = "freebsd")
 ))]
 mod wayland_run;
+#[cfg(all(
+    feature = "layer-shell",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+mod wayland_seat;
 #[cfg(any(
     feature = "winit",
     all(

@@ -45,6 +45,13 @@ pub trait WindowApp {
     fn text_input(&self) -> Option<(KeyboardHint, TextState)> {
         None
     }
+    fn copied(&mut self) -> Option<String> {
+        None
+    }
+    fn paste_requested(&mut self) -> bool {
+        false
+    }
+    fn paste(&mut self, _text: &str) {}
     fn frame(&mut self, r: &mut Renderer, dt: f32, width: f32, height: f32) -> Painter;
     fn after(&mut self, _r: &mut Renderer, _times: FrameTimes) {}
     fn needs_redraw(&self) -> bool {

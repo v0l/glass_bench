@@ -7,6 +7,8 @@ mod common {
 mod demo {
     use glass_bench::core::input::{Event, KeyName};
     use glass_bench::core::nav::NavStack;
+    use glass_bench::core::text_field::TextState;
+    use glass_bench::core::text_focus::{KeyboardHint, KeyboardRequest};
     use glass_bench::layer_run::{Flow, WindowApp};
     use glass_bench::ui::theme::{Framed, corner};
     use glass_bench::widgets::{Align, Id, Look, Query, Responses, Role, Space, Tree, Ui};
@@ -90,6 +92,26 @@ mod demo {
                 self.close |= key == KeyName::Escape;
             }
             self.events.push(event);
+        }
+
+        fn keyboard_requests(&mut self) -> Vec<KeyboardRequest> {
+            self.ui.text.drain_requests()
+        }
+
+        fn text_input(&self) -> Option<(KeyboardHint, TextState)> {
+            self.ui.text_input()
+        }
+
+        fn copied(&mut self) -> Option<String> {
+            self.ui.clipboard_out.take()
+        }
+
+        fn paste_requested(&mut self) -> bool {
+            std::mem::take(&mut self.ui.want_paste)
+        }
+
+        fn paste(&mut self, text: &str) {
+            self.ui.paste(text);
         }
 
         fn frame(&mut self, r: &mut Renderer, dt: f32, width: f32, height: f32) -> Painter {
