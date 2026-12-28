@@ -6,7 +6,9 @@ use alloc::string::String;
 use alloc::string::ToString;
 use alloc::vec::Vec;
 
-use glass_bench_core::Color;
+#[cfg(not(feature = "std"))]
+use glass_bench_core::prelude::*;
+use glass_bench_core::{Color, Rect};
 use glass_bench_paint::TextStyle;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -54,6 +56,7 @@ part_style! {
     line: Color,
     line_width: f32,
     line_edges: [f32; 4],
+    line_dash: [f32; 2],
     bar: Color,
     bar_width: f32,
     halo: Color,
@@ -105,6 +108,90 @@ impl PartStyle {
             style = style.css_wrap();
         }
         Some(style.lines(lines))
+    }
+}
+
+pub fn rounded_outline(rect: Rect, radius: f32, tolerance: f32) -> Vec<(f32, f32)> {
+    let r = radius.min(rect.w * 0.5).min(rect.h * 0.5).max(0.0);
+    let quarter = core::f32::consts::FRAC_PI_2;
+    let chord = (8.0 * r * tolerance).sqrt();
+    let steps = if chord > 0.0 {
+        (r * quarter / chord).ceil().max(1.0) as usize
+    } else {
+        1
+    };
+    let mut out = Vec::new();
+    out.push((rect.x + r, rect.y));
+    for (k, (cx, cy)) in [
+        (rect.right() - r, rect.y + r),
+        (rect.right() - r, rect.bottom() - r),
+        (rect.x + r, rect.bottom() - r),
+        (rect.x + r, rect.y + r),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let from = quarter * (k as f32 - 1.0);
+        for i in 0..=steps {
+            let a = from + quarter * i as f32 / steps as f32;
+            out.push((cx + r * a.cos(), cy + r * a.sin()));
+        }
+    }
+    out
+}
+
+pub fn dash_segments(
+    path: &[(f32, f32)],
+    closed: bool,
+    dash: [f32; 2],
+    width: f32,
+    mut emit: impl FnMut((f32, f32), (f32, f32)),
+) {
+    let [on, off] = dash.map(|v| v.max(0.0));
+    let count = if closed {
+        path.len()
+    } else {
+        path.len().saturating_sub(1)
+    };
+    let edge = |i: usize| (path[i], path[(i + 1) % path.len()]);
+    let long = |(a, b): ((f32, f32), (f32, f32))| {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        (dx * dx + dy * dy).sqrt()
+    };
+    let total: f32 = (0..count).map(|i| long(edge(i))).sum();
+    let period = on + off;
+    if total <= 0.0 || on <= 0.0 {
+        return;
+    }
+    let tail = if closed { 0.0 } else { off };
+    let dashes = ((total + tail) / period).round().max(1.0);
+    let fit = total / (dashes * period - tail);
+    let (mut edge_at, mut before) = (0, 0.0);
+    for k in 0..dashes as usize {
+        let start = k as f32 * period * fit;
+        let inset = (width * 0.5).min(on * fit * 0.5);
+        let (from, to) = (start + inset, start + on * fit - inset);
+        while edge_at + 1 < count && before + long(edge(edge_at)) <= from {
+            before += long(edge(edge_at));
+            edge_at += 1;
+        }
+        let (mut i, mut passed) = (edge_at, before);
+        loop {
+            let (a, b) = edge(i);
+            let len = long((a, b));
+            let at = |d: f32| {
+                let t = ((d - passed) / len.max(f32::EPSILON)).clamp(0.0, 1.0);
+                (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+            };
+            if len > 0.0 {
+                emit(at(from.max(passed)), at(to.min(passed + len)));
+            }
+            if to <= passed + len || i + 1 >= count {
+                break;
+            }
+            passed += len;
+            i += 1;
+        }
     }
 }
 
@@ -363,6 +450,31 @@ fill = "panel"
         let text = rest.text(None, panel).unwrap();
         assert_eq!((text.size, text.line_height), (20.0, 1.4));
         assert_eq!(text.letter_spacing, -0.5);
+    }
+
+    #[test]
+    fn an_open_dashed_edge_starts_and_ends_on_a_dash() {
+        let mut out = Vec::new();
+        dash_segments(
+            &[(0.0, 0.0), (46.0, 0.0)],
+            false,
+            [6.0, 4.0],
+            0.0,
+            |a, b| out.push((a.0, b.0)),
+        );
+        assert_eq!(out.len(), 5);
+        assert_eq!(out[0], (0.0, 6.0));
+        assert!((out[4].1 - 46.0).abs() < 0.001, "{out:?}");
+        dash_segments(&[(0.0, 0.0), (1.0, 0.0)], false, [0.0, 4.0], 0.0, |a, b| {
+            panic!("{a:?} {b:?}")
+        });
+    }
+
+    #[test]
+    fn a_dash_keeps_its_on_and_off_order_through_toml() {
+        let theme = Theme::from_toml(Theme::cinema(), "[parts.drop]\nline_dash = [6, 4]").unwrap();
+        let again = Theme::from_toml(Theme::cinema(), &theme.to_toml()).unwrap();
+        assert_eq!(again.parts.get("drop").unwrap().line_dash, Some([6.0, 4.0]));
     }
 
     #[test]

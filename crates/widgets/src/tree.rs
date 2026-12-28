@@ -16,6 +16,8 @@ pub const UNSET: f32 = -1.0;
 pub enum Kind {
     Picture,
     Svg,
+    Qr,
+    Chart,
     Col,
     Row,
     Stack,
@@ -288,9 +290,19 @@ pub struct Collision {
     pub second: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChartSlot {
+    pub values: (u32, u32),
+    pub labels: (u32, u32),
+    pub tight: bool,
+}
+
 pub struct Tree {
     pub nodes: Vec<Node>,
     pub text: String,
+    pub charts: Vec<ChartSlot>,
+    pub chart_values: Vec<f32>,
+    pub chart_labels: Vec<(u32, u32)>,
     pub marks: Vec<Icon>,
     pub overrides: Vec<Override>,
     pub boxes: Vec<crate::boxes::BoxStyle>,
@@ -331,6 +343,9 @@ impl Tree {
         Tree {
             nodes: Vec::new(),
             text: String::new(),
+            charts: Vec::new(),
+            chart_values: Vec::new(),
+            chart_labels: Vec::new(),
             marks: Vec::new(),
             overrides: Vec::new(),
             boxes: Vec::new(),
@@ -359,6 +374,9 @@ impl Tree {
     pub fn begin(&mut self, width: f32, height: f32, inset: [f32; 4]) {
         self.nodes.clear();
         self.text.clear();
+        self.charts.clear();
+        self.chart_values.clear();
+        self.chart_labels.clear();
         self.marks.clear();
         self.overrides.clear();
         self.boxes.clear();

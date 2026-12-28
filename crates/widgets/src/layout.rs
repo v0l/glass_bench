@@ -528,7 +528,8 @@ impl<'a> Layout<'a> {
             Kind::Grid => self.grid(n, iw, ih, None),
             Kind::Wrap => self.wrap(i, n, iw, ih, None),
             Kind::Spacer => (0.0, 0.0),
-            Kind::Picture | Kind::Svg => (0.0, 0.0),
+            Kind::Picture | Kind::Svg | Kind::Qr => (0.0, 0.0),
+            Kind::Chart => (if iw.is_finite() { iw } else { 0.0 }, 0.0),
             Kind::Label
                 if self
                     .tree
