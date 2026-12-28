@@ -1290,6 +1290,7 @@ impl Ui {
         }
         self.update_field_geometry(meas);
         self.measure_steps(meas);
+        self.measure_chart_tips(meas);
     }
 
     fn m_pad_y(&self, n: &Node) -> f32 {

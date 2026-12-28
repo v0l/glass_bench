@@ -41,6 +41,7 @@ pub struct ChartTipStyle {
     pub text: Color,
     pub cursor: Color,
     pub text_size: f32,
+    pub line_h: f32,
     pub radius: f32,
     pub pad: (f32, f32),
     pub gap: f32,
@@ -56,6 +57,7 @@ pub struct ChartData<'a> {
     pub axis: Option<ChartAxisStyle>,
     pub tip: Option<ChartTipStyle>,
     pub tip_order: &'a [usize],
+    pub tip_widths: &'a [f32],
 }
 
 impl<'a> ChartData<'a> {
@@ -68,6 +70,7 @@ impl<'a> ChartData<'a> {
             axis: None,
             tip: None,
             tip_order: &[],
+            tip_widths: &[],
         }
     }
 
@@ -650,6 +653,14 @@ fn tip_rows<'a>(data: &ChartData<'a>, i: usize) -> Vec<(&'a str, String)> {
         .collect()
 }
 
+pub fn chart_tip_width(data: &ChartData, i: usize, width: &mut dyn FnMut(&str) -> f32) -> f32 {
+    let gap = data.tip.map_or(0.0, |t| t.text_size);
+    let title = width(data.label(i));
+    tip_rows(data, i).iter().fold(title, |most, (name, value)| {
+        most.max(width(name) + width(value) + gap)
+    })
+}
+
 pub fn chart_tip_rect(
     theme: &Theme,
     layout: &ChartLayout,
@@ -659,12 +670,12 @@ pub fn chart_tip_rect(
 ) -> Option<Rect> {
     let tip = data.tip?;
     let rows = tip_rows(data, i);
-    let line_h = tip.text_size * theme.type_scale.line_height;
-    let w_of = |s: &str| text_w(s, tip.text_size, theme.chart.char_w);
-    let inner = rows
-        .iter()
-        .map(|(name, value)| w_of(name) + w_of(value) + tip.text_size)
-        .fold(w_of(data.label(i)), f32::max);
+    let line_h = tip.line_h;
+    let inner = data.tip_widths.get(i).copied().unwrap_or_else(|| {
+        chart_tip_width(data, i, &mut |s| {
+            text_w(s, tip.text_size, theme.chart.char_w)
+        })
+    });
     let title = usize::from(!data.label(i).is_empty());
     let lines = (rows.len() + title) as f32;
     let w = inner + tip.pad.0 * 2.0;
@@ -717,12 +728,14 @@ pub fn chart_tip(
     };
     p.fill(r, tip.radius, tip.border);
     p.fill(r.inflate(-1.0), tip.radius - 1.0, tip.fill);
-    let line_h = tip.text_size * th.type_scale.line_height;
+    let line_h = tip.line_h;
     let style = |align: TextAlign| {
-        TextStyle::new(tip.text_size, th.type_scale.regular, tip.text)
+        let mut style = TextStyle::new(tip.text_size, th.type_scale.regular, tip.text)
             .width(r.w - tip.pad.0 * 2.0)
             .lines(1)
-            .align(align)
+            .align(align);
+        style.line_height = line_h / tip.text_size;
+        style
     };
     let x = r.x + tip.pad.0;
     let mut y = r.y + tip.pad.1;

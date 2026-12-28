@@ -1041,6 +1041,7 @@ fn a_stacked_chart_part_shows_its_tip_under_a_pointer_or_finger_and_drops_it() {
         text: RED,
         cursor: GREY,
         text_size: 14.0,
+        line_h: 20.0,
         radius: 12.0,
         pad: (16.0, 8.0),
         gap: 4.0,
