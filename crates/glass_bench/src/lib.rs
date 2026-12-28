@@ -42,6 +42,11 @@ pub mod lock_run;
     feature = "layer-shell",
     any(target_os = "linux", target_os = "freebsd")
 ))]
+mod warm;
+#[cfg(all(
+    feature = "layer-shell",
+    any(target_os = "linux", target_os = "freebsd")
+))]
 pub mod wayland_plan;
 #[cfg(all(
     feature = "layer-shell",

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow};
 use glass_bench_core::input::{Event, Mods, Point};
-use glass_bench_render::{FontSet, Gpu, Painter, Renderer};
+use glass_bench_render::{FontSet, Painter, Renderer, timed};
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use smithay_client_toolkit::dispatch2::Dispatch2;
 use smithay_client_toolkit::output::{OutputHandler, OutputInfo, OutputState};
@@ -36,6 +36,7 @@ use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_han
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
 use crate::layer_keys::{LatinKeys, button_of, mods_of, wheel_event};
+use crate::warm::Warm;
 use crate::wayland_plan::{AlphaPlan, SurfaceScale, choose_present_mode};
 use crate::window::{Flow, Next, Options, Pacer, WindowApp, draw, open_surface};
 use crate::window::{surface_config, typed_text};
@@ -177,7 +178,7 @@ impl<A, S> Drop for Win<A, S> {
 pub(crate) struct State<R: Role> {
     pub(crate) wins: Vec<Win<R::App, R::Shell>>,
     pub(crate) role: R,
-    gpu: Option<Arc<Gpu>>,
+    warm: Warm,
     pub(crate) opts: Options,
     fonts: FontSet,
     make: Make<R::App>,
@@ -188,6 +189,7 @@ pub(crate) struct State<R: Role> {
     outputs_changed: bool,
     pub(crate) drawn: u32,
     asked: bool,
+    began: Instant,
 
     compositor: CompositorState,
     shm: Shm,
@@ -372,7 +374,9 @@ impl<R: Role> State<R> {
         }
         gfx.config.width = width;
         gfx.config.height = height;
-        gfx.surface.configure(&gfx.renderer.gpu.device, &gfx.config);
+        timed("configure", || {
+            gfx.surface.configure(&gfx.renderer.gpu.device, &gfx.config)
+        });
         w.pacer.dirty = true;
         let factor = w.scale.factor();
         if let Some(r) = &mut w.report {
@@ -413,10 +417,11 @@ impl<R: Role> State<R> {
         let started = Instant::now();
         let wl = R::wl_surface(&self.wins[i].shell).clone();
         let conn = self.conn.clone();
-        let (gpu, surface) = open_surface(self.opts.software, self.gpu.as_ref(), |instance| {
+        let kept = self.warm.gpu(self.opts.software);
+        let (gpu, surface) = open_surface(self.opts.software, kept.as_ref(), |instance| {
             create_surface(instance, &conn, &wl)
         })?;
-        self.gpu = Some(gpu.clone());
+        self.warm.keep(self.opts.software, gpu.clone());
         let (mut config, mut rejected) = surface_config(&surface, &gpu, 1, 1)?;
         let caps = surface.get_capabilities(&gpu.adapter);
         config.present_mode =
@@ -549,7 +554,11 @@ impl<R: Role> State<R> {
             if let Some(r) = &mut w.report {
                 r.frames += 1;
                 if r.frames == 1 {
-                    log::info!("first frame presented after {:.1} ms", times.total_ms);
+                    log::info!(
+                        "first frame presented after {:.1} ms, {:.1} ms after the runner started",
+                        times.total_ms,
+                        self.began.elapsed().as_secs_f64() * 1000.0
+                    );
                 }
             }
         } else if w.missed {
@@ -593,6 +602,7 @@ impl<R: Role> State<R> {
 pub(crate) fn drive<R: Role>(
     opts: Options,
     fonts: FontSet,
+    warm: Warm,
     make: Make<R::App>,
     role: impl FnOnce(&GlobalList, &QueueHandle<State<R>>, &[Global]) -> Result<R>,
 ) -> Result<(Finished<R::App>, R)> {
@@ -603,9 +613,10 @@ pub(crate) fn drive<R: Role>(
             R::NAME
         );
     }
-    let conn = Connection::connect_to_env().context("connect to the Wayland compositor")?;
-    let (globals, mut queue) =
-        registry_queue_init::<State<R>>(&conn).context("read the Wayland globals")?;
+    let conn = timed("connect", Connection::connect_to_env)
+        .context("connect to the Wayland compositor")?;
+    let (globals, mut queue) = timed("globals", || registry_queue_init::<State<R>>(&conn))
+        .context("read the Wayland globals")?;
     let qh = queue.handle();
     let found: Vec<Global> = globals
         .contents()
@@ -622,7 +633,7 @@ pub(crate) fn drive<R: Role>(
     let mut state = State {
         wins: Vec::new(),
         role,
-        gpu: None,
+        warm,
         opts,
         fonts,
         make,
@@ -636,6 +647,7 @@ pub(crate) fn drive<R: Role>(
         outputs_changed: false,
         drawn: 0,
         asked: false,
+        began: started,
         compositor: CompositorState::bind(&globals, &qh).context("bind wl_compositor")?,
         shm: Shm::bind(&globals, &qh).context("bind wl_shm")?,
         viewporter: globals.bind(&qh, 1..=1, Unused).ok(),

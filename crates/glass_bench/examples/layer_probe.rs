@@ -15,7 +15,16 @@ fn main() -> anyhow::Result<()> {
         std::process::exit(2);
     };
     let json = args.json;
-    let report: Report = layer_run::probe(args.layer(), args.options("glass_bench probe"))?;
+    let warm = layer_run::Warm::default();
+    if args.prepare {
+        let software = args.options("glass_bench probe").software;
+        warm.prepare(software, &glass_bench::FontSet::new(""))?;
+    }
+    let probe = || layer_run::probe_warm(args.layer(), args.options("glass_bench probe"), &warm);
+    for _ in 1..args.repeat.unwrap_or(1) {
+        probe()?;
+    }
+    let report: Report = probe()?;
     common::wayland_report::print(&report, json);
     if report.surfaces.iter().all(|s| s.frames == 0) {
         anyhow::bail!("no surface drew a frame");
