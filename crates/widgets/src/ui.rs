@@ -1,6 +1,6 @@
 use glass_bench_core::Rect;
 use glass_bench_core::focus::{Align as FocusAlign, FocusGrid, Jump, Key, RowSpec};
-use glass_bench_core::input::{Command, Context, Event, Input as CoreInput, Point};
+use glass_bench_core::input::{Command, Context, Event, Input as CoreInput, Point, TouchPhase};
 use glass_bench_core::motion::{Spring, SpringConfig};
 use glass_bench_core::nav::{BackOutcome, NavStack};
 use glass_bench_core::prelude::*;
@@ -333,6 +333,7 @@ pub struct Ui {
     scrolls: Vec<ScrollEntry>,
     fades: Vec<Fade>,
     indicator_drag: Option<IndicatorDrag>,
+    finger: Option<Point>,
     fields: Vec<FieldEntry>,
     step_widths: Vec<(Id, u32, f32)>,
     frame_no: u32,
@@ -440,6 +441,7 @@ impl Ui {
             scrolls: Vec::new(),
             fades: Vec::new(),
             indicator_drag: None,
+            finger: None,
             fields: Vec::new(),
             step_widths: Vec::new(),
             frame_no: 0,
@@ -1595,6 +1597,16 @@ impl Ui {
         for e in events {
             let mut e = e.clone();
             self.to_dp(&mut e);
+            match e {
+                Event::Touch {
+                    phase: TouchPhase::Cancelled,
+                    ..
+                }
+                | Event::PointerMoved(_)
+                | Event::PointerLeft => self.finger = None,
+                Event::Touch { at, .. } => self.finger = Some(at),
+                _ => {}
+            }
             out.extend(self.input.handle(e, ctx));
         }
         out
@@ -1634,6 +1646,19 @@ impl Ui {
             }
             None
         })
+    }
+
+    pub(crate) fn chart_hover(&self, i: u32) -> Option<(f32, f32)> {
+        if self
+            .modal
+            .is_some_and(|(start, end)| !(start..end).contains(&i))
+        {
+            return None;
+        }
+        let at = self
+            .finger
+            .or_else(|| self.input.pointer_present().then(|| self.input.pointer()))?;
+        self.visible_at(i, at.x, at.y).then_some((at.x, at.y))
     }
 
     pub fn keyboard_raised(&self) -> bool {
@@ -2844,12 +2869,23 @@ impl Ui {
         });
     }
 
+    fn painted_surface(&self, n: &Node) -> Option<Surface> {
+        let dressed = n.kind == Kind::Field
+            && self
+                .tree
+                .part_text(n, glass_bench_core::Color::WHITE)
+                .is_some();
+        n.surface.filter(|_| !dressed)
+    }
+
     fn flip_at(&self, from: u32) -> f32 {
         let mut flip = 0.0;
         let mut c = from;
         while c != NIL {
             let n = &self.tree.nodes[c as usize];
-            if let (Kind::Row | Kind::Button | Kind::Field, Some(s)) = (n.kind, n.surface) {
+            if let (Kind::Row | Kind::Button | Kind::Field, Some(s)) =
+                (n.kind, self.painted_surface(n))
+            {
                 let k = self.solidity(n.ov, s, &self.weights(n));
                 flip = flip * (1.0 - k) + (1.0 - flip) * k;
             }
@@ -3152,7 +3188,7 @@ impl Ui {
                         },
                         None => st,
                     };
-                    if dressed.is_none() {
+                    if self.painted_surface(&n).is_some() {
                         self.surface(&n, r, &w);
                     }
                     let (role_size, weight) = m.text(Role::Body);
@@ -3346,6 +3382,11 @@ impl Ui {
         }
         while alpha_end.pop().is_some() {
             self.ops.push(DrawOp::PopAlpha);
+        }
+        for i in 0..self.tree.nodes.len() {
+            if self.tree.nodes[i].kind == Kind::Chart {
+                self.part_chart_tip(i as u32);
+            }
         }
         #[cfg(feature = "qr")]
         self.qr_memo.retain(|m| m.used);

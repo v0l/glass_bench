@@ -1,7 +1,9 @@
 use glass_bench::core::nav::NavStack;
 use glass_bench::core::settings::{Category, Row, SettingsModel};
 use glass_bench::render::{Painter, Renderer};
-use glass_bench::ui::{ChartData, Glyph, Theme, backdrop_gradient, glyph};
+use glass_bench::ui::{
+    ChartAxisStyle, ChartData, ChartSeries, ChartTipStyle, Glyph, Theme, backdrop_gradient, glyph,
+};
 use glass_bench::widgets::components::{
     CoverCard, Hero, MediaCard, NavItem, StatPanel, StatRow, Tag,
 };
@@ -275,6 +277,48 @@ pub fn components_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter
             "plot",
             Id::new("plot"),
             &ChartData::new(&[12.0, 30.0, 22.0], &["One", "Two", "Three"]),
+        );
+        let theme = Theme::cinema();
+        let stack = [
+            ChartSeries {
+                name: "Read",
+                values: &[12.0, 30.0, 22.0],
+                color: theme.accent,
+            },
+            ChartSeries {
+                name: "Write",
+                values: &[5.0, 8.0, 0.0],
+                color: theme.paper,
+            },
+        ];
+        t.chart(
+            "plot",
+            Id::new("stack"),
+            &ChartData::stacked(&stack, &["One", "Two", "Three"])
+                .with_axis(ChartAxisStyle {
+                    line: theme.paper,
+                    base: theme.paper.alpha(0.2),
+                    text_size: 14.0,
+                    label_h: 20.0,
+                    width: 32.0,
+                    footer: 30.0,
+                    tick_len: 6.0,
+                    text_gap: 2.0,
+                    line_w: 1.0,
+                    bar_gap_ratio: 0.2,
+                    ticks: 5,
+                })
+                .with_tip(ChartTipStyle {
+                    fill: theme.ink,
+                    border: theme.paper.alpha(0.2),
+                    text: theme.paper,
+                    cursor: theme.paper.alpha(0.06),
+                    text_size: 14.0,
+                    radius: 12.0,
+                    pad: (16.0, 8.0),
+                    gap: 4.0,
+                    offset: 10.0,
+                }),
         );
         t.qr("code", "https://example.org/repo")
             .align_self(Align::Start, Align::Start);

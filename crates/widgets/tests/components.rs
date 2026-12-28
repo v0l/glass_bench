@@ -1,5 +1,5 @@
 use glass_bench_core::Color;
-use glass_bench_core::input::{Button, Event, KeyName, Point};
+use glass_bench_core::input::{Button, Event, KeyName, Point, TouchPhase};
 use glass_bench_core::nav::NavStack;
 use glass_bench_ui::parts::PartStyle;
 use glass_bench_ui::{ChartData, ChartKind, chart_layout};
@@ -1031,6 +1031,71 @@ fn a_qr_part_keeps_its_style_size_and_paints_whole_cell_modules() {
             .filter(|op| matches!(op, DrawOp::Rect { color, .. } if *color == Color::BLACK))
             .count();
     assert_eq!(dark, qr.runs().len());
+}
+
+#[test]
+fn a_stacked_chart_part_shows_its_tip_under_a_pointer_or_finger_and_drops_it() {
+    let style = glass_bench_ui::ChartTipStyle {
+        fill: GREY,
+        border: GREY,
+        text: RED,
+        cursor: GREY,
+        text_size: 14.0,
+        radius: 12.0,
+        pad: (16.0, 8.0),
+        gap: 4.0,
+        offset: 10.0,
+    };
+    let mut p = Page::new(1200.0, 400.0);
+    let series = [
+        glass_bench_ui::ChartSeries {
+            name: "Messages",
+            values: &[3.0],
+            color: RED,
+        },
+        glass_bench_ui::ChartSeries {
+            name: "Zaps",
+            values: &[1.0],
+            color: BLUE,
+        },
+    ];
+    let data = ChartData::stacked(&series, &["noon"]).with_tip(style);
+    let draw = |t: &mut Tree| {
+        t.col().w(1072.0).align(Align::Start);
+        t.chart("chart", Id::new("chart"), &data).named("chart");
+        t.end();
+    };
+    let filled = |p: &Page, wanted: Color| {
+        p.ui.ops
+            .iter()
+            .filter(|op| matches!(op, DrawOp::Rect { color, .. } if *color == wanted))
+            .count()
+    };
+    let tipped = |p: &Page| p.ui.ops_text.contains("Messages") && filled(p, GREY) > 0;
+    p.frame(&[], &draw);
+    assert_eq!((filled(&p, RED), filled(&p, BLUE)), (1, 1));
+    assert!(!tipped(&p));
+    let r = p.rect("chart");
+    let middle = Point {
+        x: r.center().0,
+        y: r.center().1,
+    };
+    p.frame(&[Event::PointerMoved(middle)], &draw);
+    assert!(tipped(&p));
+    p.frame(&[Event::PointerLeft], &draw);
+    assert!(!tipped(&p));
+    for phase in [TouchPhase::Started, TouchPhase::Ended] {
+        p.frame(
+            &[Event::Touch {
+                id: 1,
+                phase,
+                at: middle,
+            }],
+            &draw,
+        );
+    }
+    p.frame(&[], &draw);
+    assert!(tipped(&p));
 }
 
 #[test]

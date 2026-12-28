@@ -257,10 +257,17 @@ impl Palette {
         for (name, swatch) in add {
             match v.iter_mut().find(|(n, _)| n == name) {
                 Some(slot) => slot.1 = *swatch,
-                None => v.push((Box::leak(name.to_string().into_boxed_str()), *swatch)),
+                None => v.push((crate::intern::name(name), *swatch)),
             }
         }
-        self.entries = Box::leak(v.into_boxed_slice());
+        static TABLES: crate::intern::Slices<(&str, Swatch)> =
+            crate::intern::Slices::new(Vec::new());
+        self.entries = crate::intern::slice(&TABLES, v);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn same_table(&self, other: &Palette) -> bool {
+        core::ptr::eq(self.entries, other.entries)
     }
 }
 
@@ -2804,7 +2811,7 @@ impl Theme {
             match k.as_str() {
                 "name" => {
                     let s = v.as_str().ok_or_else(|| format!("{at} must be a string"))?;
-                    self.name = Box::leak(s.to_string().into_boxed_str());
+                    self.name = crate::intern::name(s);
                 }
                 "high_contrast" => {
                     self.high_contrast = v

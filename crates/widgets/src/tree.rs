@@ -4,11 +4,11 @@ use glass_bench_core::text_focus::KeyboardHint;
 
 use crate::id::Id;
 use crate::layout::Metrics;
-use glass_bench_ui::Icon;
 use glass_bench_ui::SurfaceStyle;
 use glass_bench_ui::effects::Tone;
 use glass_bench_ui::look::Surface;
 use glass_bench_ui::read_default_theme;
+use glass_bench_ui::{ChartAxisStyle, ChartTipStyle, Icon};
 
 pub const NIL: u32 = u32::MAX;
 pub const UNSET: f32 = -1.0;
@@ -358,6 +358,17 @@ pub struct ChartSlot {
     pub values: (u32, u32),
     pub labels: (u32, u32),
     pub tight: bool,
+    pub series: (u32, u32),
+    pub order: (u32, u32),
+    pub axis: Option<ChartAxisStyle>,
+    pub tip: Option<ChartTipStyle>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChartSeriesSlot {
+    pub name: (u32, u32),
+    pub values: (u32, u32),
+    pub color: glass_bench_core::Color,
 }
 
 pub struct Tree {
@@ -366,6 +377,8 @@ pub struct Tree {
     pub charts: Vec<ChartSlot>,
     pub chart_values: Vec<f32>,
     pub chart_labels: Vec<(u32, u32)>,
+    pub chart_series: Vec<ChartSeriesSlot>,
+    pub chart_order: Vec<usize>,
     pub marks: Vec<Icon>,
     pub samples: Vec<f32>,
     pub overrides: Vec<Override>,
@@ -410,6 +423,8 @@ impl Tree {
             charts: Vec::new(),
             chart_values: Vec::new(),
             chart_labels: Vec::new(),
+            chart_series: Vec::new(),
+            chart_order: Vec::new(),
             marks: Vec::new(),
             samples: Vec::new(),
             overrides: Vec::new(),
@@ -442,6 +457,8 @@ impl Tree {
         self.charts.clear();
         self.chart_values.clear();
         self.chart_labels.clear();
+        self.chart_series.clear();
+        self.chart_order.clear();
         self.marks.clear();
         self.samples.clear();
         self.overrides.clear();
@@ -699,15 +716,24 @@ impl Tree {
 
     pub fn label(&mut self, text: &str) -> B<'_> {
         let r = self.intern(text);
+        let in_row = self
+            .open
+            .iter()
+            .any(|&i| self.nodes[i as usize].surface == Some(Surface::Row));
         let mut b = self.push(Kind::Label);
-        b.node().text = r;
+        let n = b.node();
+        n.text = r;
+        if in_row {
+            n.flags |= WRAP;
+            n.count = 1;
+        }
         b
     }
 
     pub fn badge(&mut self, text: &str) -> B<'_> {
         let mut b = self.label(text);
         let n = b.node();
-        n.flags |= BADGE;
+        n.flags = n.flags & !WRAP | BADGE;
         n.role = Role::Button;
         b
     }
