@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 #[cfg(not(feature = "std"))]
 use glass_bench_core::prelude::*;
 use glass_bench_core::{Color, Rect};
-use glass_bench_paint::TextStyle;
+use glass_bench_paint::{TextAlign, TextStyle};
 
 use crate::intern::{self, Slices};
 
@@ -82,6 +82,7 @@ part_style! {
     tracking: f32,
     tabular: bool,
     lines: usize,
+    align: TextAlign,
     max_ch: f32,
     hit: f32,
 }
@@ -107,7 +108,7 @@ impl PartStyle {
         if lines > 1 {
             style = style.css_wrap();
         }
-        Some(style.lines(lines))
+        Some(style.lines(lines).align(self.align.unwrap_or_default()))
     }
 }
 
@@ -329,6 +330,25 @@ mod tokens {
         }
     }
 
+    impl PartToken for TextAlign {
+        fn read(v: &toml::Value, _: Colours, at: &str) -> Result<TextAlign, String> {
+            match v.as_str() {
+                Some("left") => Ok(TextAlign::Left),
+                Some("center") => Ok(TextAlign::Center),
+                Some("right") => Ok(TextAlign::Right),
+                _ => Err(format!("{at} must be left, center or right")),
+            }
+        }
+        fn write(&self) -> toml::Value {
+            match self {
+                TextAlign::Left => "left",
+                TextAlign::Center => "center",
+                TextAlign::Right => "right",
+            }
+            .into()
+        }
+    }
+
     impl PartToken for &'static str {
         fn read(v: &toml::Value, _: Colours, at: &str) -> Result<&'static str, String> {
             v.as_str()
@@ -420,6 +440,21 @@ impl Parts {
 mod tests {
     use super::*;
     use crate::Theme;
+
+    #[test]
+    fn a_part_aligns_its_text_as_the_theme_says() {
+        let text =
+            "[parts.mid]\nsize = 15\nlines = 4\nalign = \"center\"\n[parts.plain]\nsize = 15\n";
+        let parts = Theme::from_toml(Theme::cinema(), text).unwrap().parts;
+        let align = |name| {
+            let part = parts.get(name).unwrap();
+            part.text(None, Color::WHITE).unwrap().align
+        };
+        assert_eq!(align("mid"), TextAlign::Center);
+        assert_eq!(align("plain"), TextAlign::Left);
+        let bad = "[parts.mid]\nalign = \"middle\"\n";
+        assert!(Theme::from_toml(Theme::cinema(), bad).is_err());
+    }
 
     #[test]
     fn reading_a_theme_again_keeps_no_new_part_table() {
