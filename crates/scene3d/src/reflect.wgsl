@@ -1,4 +1,5 @@
-const STEPS: u32 = 48u;
+const PIXELS_PER_STEP: f32 = 3.0;
+const FEWEST_STEPS: f32 = 16.0;
 const REFINEMENTS: u32 = 5u;
 const ROUGHEST: f32 = 0.75;
 const FADE_FROM: f32 = 0.5;
@@ -71,12 +72,12 @@ fn reflect_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> 
     let to_edge = (limit - start.px) / select(span, vec2<f32>(1.0e-6), abs(span) < vec2<f32>(1.0e-6));
     let shorten = clamp(min(select(1.0, to_edge.x, abs(span.x) > 1.0e-3), select(1.0, to_edge.y, abs(span.y) > 1.0e-3)), 0.0, 1.0);
     end = between(start, end, shorten);
+    let steps = u32(clamp(distance(end.px, start.px) / PIXELS_PER_STEP, FEWEST_STEPS, max(view.size.x, view.size.y) / PIXELS_PER_STEP));
     let jitter = gradient_noise(at.xy);
     var before = 0.0;
     var hit = -1.0;
-    for (var i = 0u; i < STEPS; i++) {
-        let even = (f32(i) + 0.25 + 0.75 * jitter) / f32(STEPS);
-        let t = even * even;
+    for (var i = 0u; i < steps; i++) {
+        let t = (f32(i) + 0.25 + 0.75 * jitter) / f32(steps);
         let now = between(start, end, t);
         let gap = behind(now);
         let thickness = abs(now.away - between(start, end, before).away) + now.away * 0.01;
