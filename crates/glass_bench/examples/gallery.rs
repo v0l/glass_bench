@@ -1,4 +1,6 @@
 mod common;
+#[path = "../../ui/tests/themes/fixtures.rs"]
+mod fixtures;
 #[path = "common/menu_scene.rs"]
 mod menu_scene;
 #[path = "common/parts.rs"]
@@ -594,12 +596,7 @@ fn main() {
     }
     let out = PathBuf::from(args.first().cloned().unwrap_or("out/gallery".into()));
     let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
-    let scaled = Theme::from_toml(
-        Theme::cinema(),
-        include_str!("../../ui/tests/themes/scaled.toml"),
-    )
-    .unwrap();
-    for theme in [Theme::cinema(), Theme::daylight(), scaled] {
+    for theme in [Theme::cinema(), Theme::daylight(), fixtures::scaled()] {
         let p = gallery(&mut r, &Skin::new(theme), 960.0, 540.0);
         r.render(&p).unwrap();
         let (w, h, rgba) = r.read_rgba().unwrap();
@@ -844,15 +841,11 @@ fn main() {
             println!("{}", path.display());
         }
     }
-    for (name, text) in [
-        ("flat", include_str!("../../ui/tests/themes/flat.toml")),
-        (
-            "rounded",
-            include_str!("../../ui/tests/themes/rounded.toml"),
-        ),
-        ("cinema", ""),
+    for (name, mut theme) in [
+        ("flat", fixtures::flat(Theme::cinema())),
+        ("rounded", fixtures::rounded(Theme::cinema())),
+        ("cinema", Theme::cinema()),
     ] {
-        let mut theme = Theme::from_toml(Theme::cinema(), text).unwrap();
         theme.name = name;
         let skin = Skin::new(theme);
         for (size, w, h) in [("1280x720", 1280.0, 720.0), ("412x900", 412.0, 900.0)] {
