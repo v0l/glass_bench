@@ -2,7 +2,7 @@ use glass_bench_core::Rect;
 use glass_bench_core::dialog::Dialog;
 use glass_bench_core::prelude::*;
 use glass_bench_core::router::Hits;
-use glass_bench_paint::{Painter, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextAlign};
 
 use crate::components::{glass, pill_focus};
 use crate::input::TextMeasure;
@@ -75,7 +75,8 @@ pub fn panel(p: &mut Painter, s: &Skin, f: &PanelFrame, title: Option<&str>) {
             f.title.x,
             f.title.y + (f.title.h - size * th.type_scale.line_height) * 0.5,
             t,
-            TextStyle::new(size, th.type_scale.bold, s.paper(th.panel.title_alpha))
+            th.type_scale
+                .style(size, th.type_scale.bold, s.paper(th.panel.title_alpha))
                 .width(f.title.w)
                 .lines(1),
         );
@@ -91,6 +92,7 @@ pub struct DialogLayout {
 }
 
 pub fn dialog_layout(m: &mut dyn TextMeasure, s: &Skin, d: &Dialog, area: Rect) -> DialogLayout {
+    let m = &mut s.theme.type_scale.measure(m);
     let th = &s.theme;
     let btn_h = th.spacing.button_height.max(th.spacing.min_target);
     let size = th.type_scale.button;
@@ -155,12 +157,13 @@ pub fn dialog(p: &mut Painter, s: &Skin, d: &Dialog, l: &DialogLayout, focus: f3
         l.body.x,
         l.body.y,
         &d.body,
-        TextStyle::new(
-            th.type_scale.hint,
-            th.type_scale.regular,
-            s.paper(th.panel.body_alpha),
-        )
-        .width(l.body.w),
+        th.type_scale
+            .style(
+                th.type_scale.hint,
+                th.type_scale.regular,
+                s.paper(th.panel.body_alpha),
+            )
+            .width(l.body.w),
     );
     for (i, r) in l.buttons.iter().enumerate() {
         let f = if i == d.focus() { focus } else { 0.0 };
@@ -181,7 +184,8 @@ pub fn dialog(p: &mut Painter, s: &Skin, d: &Dialog, l: &DialogLayout, focus: f3
             r.x,
             r.y + (r.h - size * th.type_scale.line_height) * 0.5,
             &d.buttons[i],
-            TextStyle::new(size, th.type_scale.bold, ink)
+            th.type_scale
+                .style(size, th.type_scale.bold, ink)
                 .width(r.w)
                 .lines(1)
                 .align(TextAlign::Center),

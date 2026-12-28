@@ -1,6 +1,6 @@
 use glass_bench_core::Rect;
 use glass_bench_core::prelude::*;
-use glass_bench_paint::{Painter, TextStyle};
+use glass_bench_paint::Painter;
 
 use crate::components::glass;
 use crate::input::TextMeasure;
@@ -33,6 +33,7 @@ pub fn hint_bar_layout(
     area: Rect,
     top: f32,
 ) -> HintBarLayout {
+    let m = &mut s.theme.type_scale.measure(m);
     let k = &s.theme.key_hints;
     let bold = s.theme.type_scale.bold;
     let medium = s.theme.type_scale.medium;
@@ -86,13 +87,14 @@ pub fn hint_bar(p: &mut Painter, s: &Skin, hints: &[Hint], layout: &HintBarLayou
             cell.key.x + k.cap_pad * 0.5,
             cell.key.y + k.cap_text_dy,
             hint.key,
-            TextStyle::new(k.cap_size, t.bold, s.theme.ink).width(cell.key.w),
+            t.style(k.cap_size, t.bold, s.theme.ink).width(cell.key.w),
         );
         p.text(
             cell.label_x,
             layout.bar.y + k.label_dy,
             hint.label,
-            TextStyle::new(k.label_size, t.medium, s.txt(k.label_alpha)).width(cell.label_w),
+            t.style(k.label_size, t.medium, s.txt(k.label_alpha))
+                .width(cell.label_w),
         );
     }
     p.pop_alpha();

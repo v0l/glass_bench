@@ -1,7 +1,7 @@
 use glass_bench_core::Rect;
 use glass_bench_core::Scale;
 use glass_bench_core::nav::NavStack;
-use glass_bench_paint::{Painter, TextStyle};
+use glass_bench_paint::Painter;
 
 use crate::components::pill_focus;
 use crate::input::TextMeasure;
@@ -25,6 +25,7 @@ pub fn back_pill_layout(
     x: f32,
     y: f32,
 ) -> BackPillLayout {
+    let m = &mut s.theme.type_scale.measure(m);
     let th = &s.theme;
     let size = th.type_scale.button;
     let min = th.spacing.min_target;
@@ -90,7 +91,8 @@ pub fn back_pill(p: &mut Painter, s: &Skin, l: &BackPillLayout, focus: f32) {
         l.text_x,
         l.text_y,
         BACK_LABEL,
-        TextStyle::new(l.size, th.type_scale.bold, ink)
+        th.type_scale
+            .style(l.size, th.type_scale.bold, ink)
             .width(l.visual.w)
             .lines(1),
     );

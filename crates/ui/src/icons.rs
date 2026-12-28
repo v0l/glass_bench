@@ -2,7 +2,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use glass_bench_core::prelude::F32Math;
 use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, Path, Polyline, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, Path, Polyline, TextAlign};
 
 use crate::theme::{IconTokens, read_default_theme};
 
@@ -212,7 +212,8 @@ fn glyph(p: &mut Painter, rect: Rect, text: &str, size: f32, weight: u16, color:
         rect.x,
         rect.y + (rect.h - size * 1.25) * 0.5,
         text,
-        TextStyle::new(size, weight, color)
+        read_default_theme(|t| t.type_scale)
+            .style(size, weight, color)
             .width(rect.w)
             .align(TextAlign::Center)
             .lines(1),

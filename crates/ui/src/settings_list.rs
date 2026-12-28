@@ -8,7 +8,7 @@ use glass_bench_core::settings::{
     Category, Hit, Layout, Outcome, Row, RowKind, SettingsModel, Value, layout_for_size,
 };
 use glass_bench_core::text_focus::TextFocus;
-use glass_bench_paint::{Painter, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextAlign};
 
 use crate::components::{pill_focus, selected_fill};
 use crate::scroll_view::{ScrollController, ScrollOffset, ScrollViewStyle, scroll_view};
@@ -399,13 +399,14 @@ impl SettingsView {
                 area.x,
                 area.y + (frame.row_h - size * th.type_scale.line_height) * 0.5,
                 &self.title(),
-                TextStyle::new(
-                    size * th.settings.title_grow,
-                    th.type_scale.bold,
-                    s.paper(th.settings.title_alpha),
-                )
-                .width(area.w)
-                .lines(1),
+                th.type_scale
+                    .style(
+                        size * th.settings.title_grow,
+                        th.type_scale.bold,
+                        s.paper(th.settings.title_alpha),
+                    )
+                    .width(area.w)
+                    .lines(1),
             );
         }
         let content = entries.len() as f32 * pitch;
@@ -459,17 +460,18 @@ fn paint_category(p: &mut Painter, s: &Skin, r: Rect, c: &Category, size: f32, s
         r.x + th.list.cell_pad,
         r.y + (r.h - size * th.type_scale.line_height) * 0.5,
         &c.label,
-        TextStyle::new(
-            size,
-            th.type_scale.medium,
-            s.paper(if selected {
-                th.settings.label_selected_alpha
-            } else {
-                th.settings.label_alpha
-            }),
-        )
-        .width(r.w - th.list.cell_pad * 2.0)
-        .lines(1),
+        th.type_scale
+            .style(
+                size,
+                th.type_scale.medium,
+                s.paper(if selected {
+                    th.settings.label_selected_alpha
+                } else {
+                    th.settings.label_alpha
+                }),
+            )
+            .width(r.w - th.list.cell_pad * 2.0)
+            .lines(1),
     );
 }
 
@@ -530,7 +532,8 @@ fn paint_entry(
         r.x + pad,
         r.y + (r.h - size * th.type_scale.line_height) * 0.5,
         &label,
-        TextStyle::new(size, th.type_scale.medium, ink)
+        th.type_scale
+            .style(size, th.type_scale.medium, ink)
             .width(label_w.max(0.0))
             .lines(1),
     );
@@ -567,7 +570,8 @@ fn paint_entry(
             right - size,
             r.y + (r.h - size * th.type_scale.line_height) * 0.5,
             ">",
-            TextStyle::new(size, th.type_scale.bold, dim)
+            th.type_scale
+                .style(size, th.type_scale.bold, dim)
                 .width(size)
                 .lines(1)
                 .align(TextAlign::Right),
@@ -577,7 +581,8 @@ fn paint_entry(
             value_x,
             r.y + (r.h - size * th.type_scale.line_height) * 0.5,
             &value,
-            TextStyle::new(size, th.type_scale.regular, dim)
+            th.type_scale
+                .style(size, th.type_scale.regular, dim)
                 .width(r.w * 0.5 - pad)
                 .lines(1)
                 .align(TextAlign::Right),

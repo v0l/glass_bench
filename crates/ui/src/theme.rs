@@ -4,6 +4,9 @@ use std::sync::Mutex;
 
 use crate::sync::{Lazy, Shared};
 use glass_bench_core::Color;
+use glass_bench_paint::TextStyle;
+
+use crate::input::{TabularMeasure, TextMeasure};
 
 use crate::effects::{Colors, Tone};
 use crate::look::Look;
@@ -2995,6 +2998,21 @@ impl Theme {
 pub struct Skin {
     pub theme: Theme,
     pub pointer: bool,
+}
+
+impl TypeScale {
+    pub fn style(&self, size: f32, weight: u16, color: Color) -> TextStyle {
+        let mut style = TextStyle::new(size, weight, color);
+        style.tabular = self.tabular;
+        style
+    }
+
+    pub fn measure<'a>(&self, inner: &'a mut dyn TextMeasure) -> TabularMeasure<'a> {
+        TabularMeasure {
+            inner,
+            tabular: self.tabular,
+        }
+    }
 }
 
 impl Skin {

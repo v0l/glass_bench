@@ -11,7 +11,7 @@ const MATHS: [(&str, &str); 4] = [
 const BASELINE: &[(&str, usize)] = &[
     ("card.rs", 10),
     ("chart.rs", 7),
-    ("components.rs", 46),
+    ("components.rs", 45),
     ("dialog.rs", 1),
     ("effects.rs", 1),
     ("fps_overlay.rs", 8),

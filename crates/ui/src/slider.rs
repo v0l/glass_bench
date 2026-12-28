@@ -7,7 +7,7 @@ use glass_bench_core::motion::{Spring, SpringConfig, time};
 #[cfg(not(feature = "std"))]
 #[allow(unused_imports)]
 use glass_bench_core::prelude::{F32Math, F64Math};
-use glass_bench_paint::{Painter, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextAlign};
 
 use crate::theme::{Skin, SliderTokens, Theme, corner};
 
@@ -561,7 +561,9 @@ pub fn slider(
         layout.label.x,
         layout.label.y + (layout.label.h - size * s.theme.type_scale.line_height) * 0.5,
         label,
-        TextStyle::new(size, s.theme.type_scale.medium, s.txt(t.label_alpha))
+        s.theme
+            .type_scale
+            .style(size, s.theme.type_scale.medium, s.txt(t.label_alpha))
             .width(layout.label.w)
             .lines(1)
             .align(TextAlign::Right),
@@ -619,7 +621,8 @@ pub fn stepper(
         v.x,
         v.y + (v.h - size * th.type_scale.line_height) * 0.5,
         label,
-        TextStyle::new(size, th.type_scale.bold, ink)
+        th.type_scale
+            .style(size, th.type_scale.bold, ink)
             .width(v.w)
             .lines(1)
             .align(TextAlign::Center),

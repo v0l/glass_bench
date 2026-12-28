@@ -27,6 +27,53 @@ fn key(k: KeyName) -> Event {
     }
 }
 
+fn carets_after_typing(tabular: bool, rows: u32, typed: &str) -> f32 {
+    let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();
+    let mut look = Look::cinema();
+    look.theme.type_scale.tabular = tabular;
+    let mut ui = Ui::new(
+        look,
+        Scale {
+            factor: 1.0,
+            width_dp: 900.0,
+            height_dp: 700.0,
+        },
+    );
+    let mut nav = NavStack::new(0u32);
+    let id = Id::new("name");
+    let mut go = |ui: &mut Ui, events: &[Event]| {
+        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+            t.col().align(Align::Start);
+            t.button(Id::new("before"), "Before");
+            let field = t.field(id, "Name").w(400.0);
+            if rows > 0 {
+                field.multiline(rows);
+            }
+            t.end();
+        };
+        ui.frame(&mut nav, events, 1.0 / 60.0, &mut r, &mut build);
+    };
+    for _ in 0..4 {
+        go(&mut ui, &[]);
+    }
+    go(&mut ui, &[key(KeyName::Down)]);
+    go(&mut ui, &[key(KeyName::Enter)]);
+    go(&mut ui, &[Event::Text(typed.into())]);
+    ui.field_geometry(id).unwrap().caret.x
+}
+
+#[test]
+fn the_caret_after_digits_follows_the_tabular_token() {
+    for rows in [0, 3] {
+        let ones = carets_after_typing(true, rows, "11111111");
+        let zeros = carets_after_typing(true, rows, "00000000");
+        assert!((ones - zeros).abs() < 0.05, "{rows} {ones} {zeros}");
+        let ones = carets_after_typing(false, rows, "11111111");
+        let zeros = carets_after_typing(false, rows, "00000000");
+        assert!(zeros - ones > 1.0, "{rows} {ones} {zeros}");
+    }
+}
+
 #[test]
 fn a_space_typed_in_a_widgets_field_moves_the_caret_with_the_real_text_engine() {
     let mut r = Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap();

@@ -10,17 +10,43 @@ use crate::theme::{Skin, TextInputTokens, Theme};
 
 pub trait TextMeasure {
     fn width(&mut self, text: &str, size: f32, weight: u16) -> f32;
+
+    fn width_digits(&mut self, text: &str, size: f32, weight: u16, tabular: bool) -> f32 {
+        let _ = tabular;
+        self.width(text, size, weight)
+    }
+}
+
+pub struct TabularMeasure<'a> {
+    pub inner: &'a mut dyn TextMeasure,
+    pub tabular: bool,
+}
+
+impl TextMeasure for TabularMeasure<'_> {
+    fn width(&mut self, text: &str, size: f32, weight: u16) -> f32 {
+        self.inner.width_digits(text, size, weight, self.tabular)
+    }
+
+    fn width_digits(&mut self, text: &str, size: f32, weight: u16, tabular: bool) -> f32 {
+        self.inner
+            .width_digits(text, size, weight, self.tabular || tabular)
+    }
 }
 
 impl<T: TextMeasurer + ?Sized> TextMeasure for T {
     fn width(&mut self, text: &str, size: f32, weight: u16) -> f32 {
+        self.width_digits(text, size, weight, false)
+    }
+
+    fn width_digits(&mut self, text: &str, size: f32, weight: u16, tabular: bool) -> f32 {
         if text.is_empty() {
             return 0.0;
         }
-        let style = TextStyle::new(size, weight, glass_bench_core::Color::WHITE)
+        let mut style = TextStyle::new(size, weight, glass_bench_core::Color::WHITE)
             .width(100000.0)
             .lines(1)
             .keep_edge_spaces();
+        style.tabular = tabular;
         self.measure_text(text, &style).width
     }
 }
@@ -67,6 +93,7 @@ pub struct TextInputState {
     clock: f32,
     scroll: f32,
     scroll_y: f32,
+    tabular: bool,
 }
 
 impl TextInputState {
@@ -77,7 +104,12 @@ impl TextInputState {
             clock: 0.0,
             scroll: 0.0,
             scroll_y: 0.0,
+            tabular: theme.type_scale.tabular,
         }
+    }
+
+    pub fn set_tabular(&mut self, tabular: bool) {
+        self.tabular = tabular;
     }
 
     pub fn scroll(&self) -> f32 {
@@ -112,6 +144,10 @@ impl TextInputState {
         display: &Display,
         weight: u16,
     ) {
+        let m = &mut TabularMeasure {
+            inner: m,
+            tabular: self.tabular,
+        };
         let total = m.width(&display.text, layout.size, weight);
         let caret = m.width(&display.text[..display.caret], layout.size, weight);
         let view = layout.text.w;
@@ -134,6 +170,10 @@ impl TextInputState {
         display: &Display,
         weight: u16,
     ) {
+        let m = &mut TabularMeasure {
+            inner: m,
+            tabular: self.tabular,
+        };
         let lines = text_input_lines(m, &display.text, layout.size, weight, layout.text.w);
         let rows = text_input_rows(layout);
         let caret = text_input_line_at(&lines, display.caret);
@@ -217,6 +257,7 @@ pub fn text_input_wrap(
     display: &Display,
     state: &TextInputState,
 ) -> TextInputWrap {
+    let m = &mut theme.type_scale.measure(m);
     let t = &theme.text_input;
     let w = theme.type_scale.medium;
     let lines = text_input_lines(m, &display.text, layout.size, w, layout.text.w);
@@ -280,6 +321,7 @@ pub fn text_input_geometry(
     display: &Display,
     state: &TextInputState,
 ) -> TextInputGeometry {
+    let m: &mut dyn TextMeasure = &mut theme.type_scale.measure(m);
     let t = &theme.text_input;
     let w = theme.type_scale.medium;
     let x_at = |m: &mut dyn TextMeasure, i: usize| {
@@ -330,6 +372,7 @@ pub fn text_input_index_at(
     state: &TextInputState,
     x: f32,
 ) -> usize {
+    let m = &mut theme.type_scale.measure(m);
     let display = field.display();
     let w = theme.type_scale.medium;
     let local = x - layout.text.x + state.scroll;
@@ -436,6 +479,7 @@ pub fn text_input_with(
     placeholder: &str,
     options: TextInputOptions,
 ) {
+    let m = &mut s.theme.type_scale.measure(m);
     let th = &s.theme;
     let t = &th.text_input;
     let f = focus.clamp(0.0, 1.0);
@@ -452,20 +496,21 @@ pub fn text_input_with(
     }
     let lift = if s.pointer || !options.fill { 0.0 } else { f };
     let ink = s.txt(t.text_alpha).mix(th.ink, lift);
-    let style = TextStyle::new(layout.size, th.type_scale.medium, ink);
+    let style = th.type_scale.style(layout.size, th.type_scale.medium, ink);
     if display.text.is_empty() {
         p.text(
             layout.text.x,
             layout.text.y,
             placeholder,
-            TextStyle::new(
-                layout.size,
-                th.type_scale.medium,
-                s.txt(t.placeholder_alpha)
-                    .mix(th.ink.alpha(t.placeholder_alpha), lift),
-            )
-            .width(layout.text.w)
-            .lines(1),
+            th.type_scale
+                .style(
+                    layout.size,
+                    th.type_scale.medium,
+                    s.txt(t.placeholder_alpha)
+                        .mix(th.ink.alpha(t.placeholder_alpha), lift),
+                )
+                .width(layout.text.w)
+                .lines(1),
         );
     } else {
         let (a, z) = text_input_visible_range(

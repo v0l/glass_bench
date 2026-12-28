@@ -5,7 +5,7 @@ use glass_bench_core::Color;
 use glass_bench_core::Rect;
 use glass_bench_core::focus::{Focus, FocusGrid};
 use glass_bench_core::motion::{Spring, SpringConfig, curve, spring_cfg, time};
-use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
+use glass_bench_paint::{Painter, TextAlign, TextMeasurer};
 
 use crate::theme::{ChipShape, SelectedLook, Skin, Theme, corner};
 
@@ -184,7 +184,9 @@ pub fn tab_bar(
     let mut cx = x;
     let mut rects = Vec::new();
     for (i, name) in tabs.iter().enumerate() {
-        let style = TextStyle::new(size, th.type_scale.bold, s.txt(th.tab.measure_ink));
+        let style = th
+            .type_scale
+            .style(size, th.type_scale.bold, s.txt(th.tab.measure_ink));
         let tw = r.measure_text(name, &style).width;
         let w = tw + pad * 2.0;
         let rect = Rect::new(cx, y, w, pill_h);
@@ -205,7 +207,9 @@ pub fn tab_bar(
                 rect.x + pad,
                 ty,
                 name,
-                TextStyle::new(size, th.type_scale.bold, s.txt(1.0)).width(tw + gap),
+                th.type_scale
+                    .style(size, th.type_scale.bold, s.txt(1.0))
+                    .width(tw + gap),
             );
             cx += w + th.spacing.tab_gap;
             continue;
@@ -227,7 +231,9 @@ pub fn tab_bar(
                 rect.x + pad,
                 ty,
                 name,
-                TextStyle::new(size, th.type_scale.bold, s.ink(f)).width(tw + gap),
+                th.type_scale
+                    .style(size, th.type_scale.bold, s.ink(f))
+                    .width(tw + gap),
             );
             p.pop_transform();
         }
@@ -249,16 +255,18 @@ pub fn tab_bar(
                 rect.x + pad,
                 ty,
                 name,
-                TextStyle::new(
-                    size,
-                    if sel {
-                        th.type_scale.bold
-                    } else {
-                        th.type_scale.medium
-                    },
-                    c,
-                )
-                .width(tw + gap),
+                s.theme
+                    .type_scale
+                    .style(
+                        size,
+                        if sel {
+                            th.type_scale.bold
+                        } else {
+                            th.type_scale.medium
+                        },
+                        c,
+                    )
+                    .width(tw + gap),
             );
         }
         cx += w + th.spacing.tab_gap;
@@ -281,7 +289,7 @@ pub fn button(
 ) -> f32 {
     let th = &s.theme;
     let size = th.type_scale.button;
-    let style = TextStyle::new(size, th.type_scale.bold, th.ink);
+    let style = th.type_scale.style(size, th.type_scale.bold, th.ink);
     let tw = r.measure_text(label, &style).width;
     let w = tw + th.spacing.button_pad * 2.0;
     let hgt = th.spacing.button_height;
@@ -365,7 +373,9 @@ pub fn button(
         x + th.spacing.button_pad,
         y + (hgt - size * th.type_scale.line_height) * 0.5,
         label,
-        TextStyle::new(size, th.type_scale.bold, c).width(tw + bt.text_gap),
+        th.type_scale
+            .style(size, th.type_scale.bold, c)
+            .width(tw + bt.text_gap),
     );
     if let Some(sh) = shine {
         p.shine(rect, radius, sh, s.paper(bt.shine_alpha));
@@ -376,7 +386,9 @@ pub fn button(
 
 pub fn accent_button_width(r: &mut dyn TextMeasurer, s: &Skin, label: &str) -> f32 {
     let th = &s.theme;
-    let style = TextStyle::new(th.type_scale.button, th.type_scale.bold, th.on_accent);
+    let style = th
+        .type_scale
+        .style(th.type_scale.button, th.type_scale.bold, th.on_accent);
     r.measure_text(label, &style).width + th.spacing.button_pad * 2.0
 }
 
@@ -416,7 +428,8 @@ pub fn accent_button(
         x + th.spacing.button_pad,
         y + (rect.h - size * th.type_scale.line_height) * 0.5,
         label,
-        TextStyle::new(size, th.type_scale.bold, th.on_accent)
+        th.type_scale
+            .style(size, th.type_scale.bold, th.on_accent)
             .width(w - th.spacing.button_pad * 2.0 + th.button.text_gap),
     );
     rect
@@ -430,7 +443,10 @@ pub fn chip_radius(th: &Theme, h: f32) -> f32 {
 }
 
 pub fn pill_width(r: &mut dyn TextMeasurer, s: &Skin, text: &str, size: f32) -> f32 {
-    let style = TextStyle::new(size, s.theme.type_scale.bold, s.theme.paper)
+    let style = s
+        .theme
+        .type_scale
+        .style(size, s.theme.type_scale.bold, s.theme.paper)
         .width(2000.0)
         .lines(1);
     r.measure_text(text, &style).width.ceil() + size * s.theme.chip.pad_ratio
@@ -476,7 +492,11 @@ pub fn pill(
         p.ring(rect, radius, rw, ring);
     }
     let inset = size * s.theme.chip.inset_ratio;
-    let style = TextStyle::new(size, s.theme.type_scale.bold, ink).width(w);
+    let style = s
+        .theme
+        .type_scale
+        .style(size, s.theme.type_scale.bold, ink)
+        .width(w);
     p.text(
         x + inset,
         y + (h - size * s.theme.type_scale.line_height) * 0.5,
@@ -499,18 +519,14 @@ pub fn message_fit(
 ) {
     let t = &s.theme.type_scale;
     let w = max_w.clamp(240.0, 1400.0);
-    let title_style = TextStyle::new(t.title, t.bold, s.txt(0.9))
-        .width(w)
-        .lines(2);
+    let title_style = t.style(t.title, t.bold, s.txt(0.9)).width(w).lines(2);
     let h = r.measure_text(title, &title_style).height;
     p.text(x, y, title, title_style);
     p.text(
         x,
         y + h + s.theme.spacing.message_gap,
         hint,
-        TextStyle::new(t.hint, t.regular, s.txt(0.62))
-            .width(w)
-            .lines(2),
+        t.style(t.hint, t.regular, s.txt(0.62)).width(w).lines(2),
     );
 }
 
@@ -545,7 +561,7 @@ pub fn message_in(
         block.x,
         block.y,
         title,
-        TextStyle::new(t.title, t.bold, s.txt(0.9))
+        t.style(t.title, t.bold, s.txt(0.9))
             .width(block.w)
             .lines(1)
             .align(align),
@@ -555,7 +571,7 @@ pub fn message_in(
             block.x,
             block.y + title_h + s.theme.spacing.message_gap,
             hint,
-            TextStyle::new(t.hint, t.regular, s.txt(0.62))
+            t.style(t.hint, t.regular, s.txt(0.62))
                 .width(block.w)
                 .lines(2)
                 .align(align),
@@ -598,15 +614,13 @@ pub fn message(p: &mut Painter, s: &Skin, x: f32, y: f32, title: &str, hint: &st
         x,
         y,
         title,
-        TextStyle::new(t.title, t.bold, s.txt(0.9))
-            .width(1400.0)
-            .lines(2),
+        t.style(t.title, t.bold, s.txt(0.9)).width(1400.0).lines(2),
     );
     p.text(
         x,
         y + 56.0,
         hint,
-        TextStyle::new(t.hint, t.regular, s.txt(0.62))
+        t.style(t.hint, t.regular, s.txt(0.62))
             .width(1400.0)
             .lines(2),
     );
@@ -644,7 +658,7 @@ pub fn toast(
     alpha: f32,
 ) -> Rect {
     let t = &s.theme.type_scale;
-    let style = TextStyle::new(t.hint, t.medium, s.txt(0.95)).lines(1);
+    let style = t.style(t.hint, t.medium, s.txt(0.95)).lines(1);
     let tw = r.measure_text(text, &style.width(bounds.w * 0.8)).width;
     let pad = s.theme.toast.pad;
     let h = t.hint * t.line_height + pad;
