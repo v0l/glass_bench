@@ -1,4 +1,6 @@
 use alloc::vec::Vec;
+#[cfg(not(feature = "std"))]
+use glass_bench_core::prelude::F32Math;
 use glass_bench_core::text_field::{Display, TextField};
 use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{Painter, TextMeasurer, TextStyle};
