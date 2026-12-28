@@ -58,6 +58,7 @@ fn tip_style() -> ChartTipStyle {
         text: PINK,
         cursor: GREEN,
         text_size: 14.0,
+        line_h: 20.0,
         radius: 12.0,
         pad: (16.0, 8.0),
         gap: 4.0,
@@ -144,6 +145,12 @@ fn the_tip_names_every_series_in_the_given_order_and_stays_inside() {
         let tip = chart_tip_rect(&theme, &l, &data, 0, at).unwrap();
         assert!(inside(&tip, &area), "{tip:?}");
     }
+    let measured = ChartData {
+        tip_widths: &[110.0],
+        ..data
+    };
+    let tip = chart_tip_rect(&theme, &l, &measured, 0, (40.0, 10.0)).unwrap();
+    assert_eq!((tip.w, tip.h), (142.0, 84.0));
     let mut p = Painter::new(390.0, 200.0);
     chart_tip(&mut p, &Skin::new(theme), &l, &data, 0, (40.0, 10.0));
     let drawn = format!("{:?}", p.items);

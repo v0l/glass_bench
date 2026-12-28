@@ -6,7 +6,7 @@ use glass_bench_ui::effects::Cmd;
 use glass_bench_ui::parts::{PartState, PartStyle, dash_segments, rounded_outline};
 use glass_bench_ui::{
     ChartData, ChartKind, ChartLayout, ChartSeries, Skin, bar_chart, chart_cursor, chart_layout,
-    chart_slot_at, chart_tip,
+    chart_slot_at, chart_tip, chart_tip_width,
 };
 #[cfg(feature = "qr")]
 use glass_bench_ui::{QrModules, paint_qr, qr_size};
@@ -217,6 +217,7 @@ impl Tree {
             order,
             axis: data.axis,
             tip: data.tip,
+            tip_widths: (0, 0),
         });
         let mut b = self.push(Kind::Chart);
         b.node().sel = slot;
@@ -463,6 +464,7 @@ fn with_chart<R>(tree: &Tree, sel: u32, f: impl FnOnce(&ChartData) -> R) -> R {
         axis: slot.axis,
         tip: slot.tip,
         tip_order: &tree.chart_order[range(slot.order)],
+        tip_widths: &tree.chart_values[range(slot.tip_widths)],
     })
 }
 
@@ -657,7 +659,7 @@ impl Ui {
             n.rect.y + pad.top,
             n.text,
             None,
-            style.width(width),
+            style.lines(style.max_lines.max(1)).width(width),
         );
         true
     }
@@ -727,6 +729,28 @@ impl Ui {
             bar_chart(&mut p, &skin, &layout, data, None, 0.0);
         });
         self.lift(p);
+    }
+
+    pub(crate) fn measure_chart_tips(&mut self, meas: &mut dyn Measurer) {
+        for sel in 0..self.tree.charts.len() {
+            let Some(tip) = self.tree.charts[sel].tip else {
+                continue;
+            };
+            let mut style =
+                TextStyle::new(tip.text_size, self.look.theme.type_scale.regular, tip.text)
+                    .lines(1);
+            style.line_height = tip.line_h / tip.text_size;
+            let widths: Vec<f32> = with_chart(&self.tree, sel as u32, |data| {
+                (0..data.len())
+                    .map(|i| {
+                        chart_tip_width(data, i, &mut |s| meas.measure_styled(s, &style).width)
+                    })
+                    .collect()
+            });
+            let start = self.tree.chart_values.len() as u32;
+            self.tree.charts[sel].tip_widths = (start, widths.len() as u32);
+            self.tree.chart_values.extend(widths);
+        }
     }
 
     pub(crate) fn part_chart_tip(&mut self, i: u32) {

@@ -175,7 +175,7 @@ impl Tree {
             .focusable()
             .named(name);
         self.picture("person_picture", picture);
-        self.text("person_text", label).flex(1.0);
+        self.text("person_text", label).flex(1.0).wrap_lines(1);
         self.stack().part("person_dot");
         self.end();
         self.end();
