@@ -2869,12 +2869,23 @@ impl Ui {
         });
     }
 
+    fn painted_surface(&self, n: &Node) -> Option<Surface> {
+        let dressed = n.kind == Kind::Field
+            && self
+                .tree
+                .part_text(n, glass_bench_core::Color::WHITE)
+                .is_some();
+        n.surface.filter(|_| !dressed)
+    }
+
     fn flip_at(&self, from: u32) -> f32 {
         let mut flip = 0.0;
         let mut c = from;
         while c != NIL {
             let n = &self.tree.nodes[c as usize];
-            if let (Kind::Row | Kind::Button | Kind::Field, Some(s)) = (n.kind, n.surface) {
+            if let (Kind::Row | Kind::Button | Kind::Field, Some(s)) =
+                (n.kind, self.painted_surface(n))
+            {
                 let k = self.solidity(n.ov, s, &self.weights(n));
                 flip = flip * (1.0 - k) + (1.0 - flip) * k;
             }
@@ -3177,7 +3188,7 @@ impl Ui {
                         },
                         None => st,
                     };
-                    if dressed.is_none() {
+                    if self.painted_surface(&n).is_some() {
                         self.surface(&n, r, &w);
                     }
                     let (role_size, weight) = m.text(Role::Body);
