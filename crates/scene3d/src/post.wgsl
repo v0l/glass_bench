@@ -124,15 +124,22 @@ fn spread_fragment(in: Wide) -> @location(0) vec4<f32> {
 }
 
 @fragment
-fn tone_fragment(in: Wide) -> @location(0) vec4<f32> {
+fn combine_fragment(in: Wide) -> @location(0) vec4<f32> {
     let scene = textureLoad(image, vec2<i32>(in.clip.xy), 0);
-    let c = scene.rgb;
-    if untouched() {
-        return vec4<f32>(c, 1.0);
-    }
     let glow = textureSampleLevel(glow_map, image_sampler, in.uv, 0.0).rgb * post.glow.x;
-    let noise = (gradient_noise(in.clip.xy) - 0.5) * DITHER / 255.0;
+    return vec4<f32>(scene.rgb + glow, scene.a);
+}
+
+@fragment
+fn copy_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+    return vec4<f32>(textureLoad(image, vec2<i32>(at.xy), 0).rgb, 1.0);
+}
+
+@fragment
+fn tone_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+    let scene = textureLoad(image, vec2<i32>(at.xy), 0);
+    let noise = (gradient_noise(at.xy) - 0.5) * DITHER / 255.0;
     let unreachable = post.background.rgb - to_srgb(neutral(scene_background()));
-    let shown = to_srgb(neutral(c + glow)) + unreachable * (1.0 - scene.a);
+    let shown = to_srgb(neutral(scene.rgb)) + unreachable * (1.0 - scene.a);
     return vec4<f32>(shown + noise, 1.0);
 }

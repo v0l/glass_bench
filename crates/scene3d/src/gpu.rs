@@ -1,7 +1,8 @@
 use super::maps::tangents;
 use super::ibl::{Ibl, SMOOTHEST_LEVEL};
 use super::pass::{COMMON, HDR, Shape, attachment, bind, module};
-use super::post::{Chain, Finish, Post, scene_colour};
+use super::post::{Finish, Post, Targets, scene_colour};
+use super::stage::{StageView, Stages};
 use super::shade::{Occlusion, OcclusionTargets, light_view};
 use super::trace::{self, Frame, Piece, Shot, Target, Traced, Tracer};
 use super::{
@@ -16,8 +17,8 @@ use std::sync::{Arc, Weak};
 
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 pub(super) const COLOUR: wgpu::TextureFormat = FORMAT;
-pub(super) const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-pub(super) const SAMPLES: u32 = 4;
+pub const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+pub const SAMPLES: u32 = 4;
 const STRIDE: u64 = 512;
 const _: () = assert!(std::mem::size_of::<DrawUniform>() <= STRIDE as usize);
 const SETTLE: u32 = 16;
@@ -124,7 +125,7 @@ struct Canvas {
     size: [u32; 2],
     multisampled: wgpu::TextureView,
     depth: wgpu::TextureView,
-    chain: Chain,
+    post: Targets,
     shadow: Option<(u32, wgpu::TextureView)>,
     occlusion: Option<OcclusionTargets>,
     frame: wgpu::Buffer,
@@ -178,6 +179,7 @@ struct State {
 }
 
 pub struct Renderer3d {
+    stages: Stages,
     state: State,
     canvas: Option<Canvas>,
 }
@@ -213,12 +215,13 @@ impl Renderer3d {
         let no_shadow = attachment(device, "scene3d no shadow", Shape::flat([1, 1], DEPTH))
             .create_view(&Default::default());
         Renderer3d {
+            stages: Stages::standard(device),
             state: State {
                 device: device.clone(),
                 queue: queue.clone(),
                 pipelines,
                 ibl: Ibl::new(device, queue),
-                post: Post::new(device, FORMAT),
+                post: Post::new(device),
                 occlusion: Occlusion::new(device),
                 shadow_sampler,
                 no_shadow,
@@ -232,6 +235,10 @@ impl Renderer3d {
             },
             canvas: None,
         }
+    }
+
+    pub fn stages_mut(&mut self) -> &mut Stages {
+        &mut self.stages
     }
 
     pub fn traces(&self) -> bool {
@@ -303,7 +310,7 @@ impl Renderer3d {
             self.canvas = Some(self.state.canvas(size));
         }
         let canvas = self.canvas.as_mut().expect("made above");
-        Ok(draw(&mut self.state, canvas, viewer, target, mode))
+        Ok(draw(&mut self.state, canvas, &mut self.stages, viewer, target, mode))
     }
 }
 
@@ -1012,7 +1019,7 @@ impl State {
         let (draws, draw_group) = self.draw_buffer(16);
         Canvas {
             size,
-            chain: self.post.chain(&self.device, size, &multisampled),
+            post: self.post.targets(&self.device, size, &multisampled),
             multisampled,
             depth: view("scene3d depth", DEPTH),
             shadow: None,
@@ -1145,6 +1152,7 @@ fn tracing(state: &State, viewer: &Viewer<impl Material>, mode: &Mode) -> Option
 fn draw<M: Material>(
     state: &mut State,
     canvas: &mut Canvas,
+    stages: &mut Stages,
     viewer: &Viewer<M>,
     output: &wgpu::TextureView,
     mode: Mode,
@@ -1243,6 +1251,9 @@ fn draw<M: Material>(
         });
         corners.push(box_);
     }
+    corners.extend(stages.scene.iter().filter_map(|s| s.bounds()).map(|(lo, hi)| {
+        std::array::from_fn(|i| std::array::from_fn(|k| if i >> k & 1 == 0 { lo[k] } else { hi[k] }))
+    }));
     let (near, far) = depth_range(&corners, &vw, viewer.camera.ortho);
     let clip = viewer.cut.map(|c| [c.normal[0], c.normal[1], c.normal[2], c.offset]);
     let lighting = &style.lighting;
@@ -1297,6 +1308,8 @@ fn draw<M: Material>(
             .as_ref()
             .map_or([0.0; 4], |e| [e.turn, e.strength, if e.backdrop { 1.0 } else { 0.0 }, 1.0]),
     };
+    let stage_view = StageView::new(&vw, frame.view_proj, viewer.camera.ortho, (near, far), size);
+    let wants_depth = !untouched && stages.need_depth(&effects);
     let bias = ((widest * 0.5 + 1.0) * 100.0).round() as i32;
     if canvas.capacity < draws.len() as u64 {
         let capacity = (draws.len() as u64).next_power_of_two();
@@ -1445,14 +1458,15 @@ fn draw<M: Material>(
         let map = attachment(&device, "scene3d shadow", Shape::flat([texels, texels], DEPTH));
         canvas.shadow = Some((texels, map.create_view(&Default::default())));
     }
-    if occluded && canvas.occlusion.is_none() {
+    if (occluded || wants_depth) && canvas.occlusion.is_none() {
         canvas.occlusion = Some(state.occlusion.targets(&device, size, DEPTH, &canvas.frame));
     }
     let shadow = canvas.shadow.as_ref().filter(|_| shadow_size.is_some()).map(|(_, view)| view);
     let occlusion = canvas.occlusion.as_ref().filter(|_| occluded);
+    let surface_depth = canvas.occlusion.as_ref().filter(|_| occluded || wants_depth).map(|t| &t.depth);
     let depth_only = [
         shadow.map(|view| (&state.pipelines.shadow_depth, view)),
-        occlusion.map(|targets| (&state.pipelines.surface_depth, &targets.depth)),
+        surface_depth.map(|depth| (&state.pipelines.surface_depth, depth)),
     ];
     for (pipeline, view) in depth_only.into_iter().flatten() {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -1503,6 +1517,11 @@ fn draw<M: Material>(
         ],
     );
     {
+        if !untouched {
+            for stage in &mut stages.scene {
+                stage.prepare(&device, &queue, &stage_view);
+            }
+        }
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("scene3d"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -1540,7 +1559,9 @@ fn draw<M: Material>(
             pass.set_bind_group(1, &sky.group, &[]);
             pass.draw(0..3, 0..1);
         }
-        for i in order {
+        let solid_count = order.iter().filter(|i| !items[**i].see_through).count();
+        let (front, behind) = order.split_at(solid_count);
+        let paint = |pass: &mut wgpu::RenderPass, i: usize| {
             let item = &items[i];
             let offset = (i as u64 * STRIDE) as u32;
             pass.set_bind_group(1, &canvas.draw_group, &[offset]);
@@ -1561,10 +1582,28 @@ fn draw<M: Material>(
                     pass.draw(0..6, 0..stroke.count);
                 }
             }
+        };
+        for i in front {
+            paint(&mut pass, *i);
+        }
+        if !untouched {
+            for stage in &stages.scene {
+                stage.draw(&mut pass);
+            }
+            pass.set_bind_group(0, &canvas.frame_group, &[]);
+        }
+        for i in behind {
+            paint(&mut pass, *i);
         }
     }
-    let finish = Finish { background: rgb(style.background), untouched, bloom: effects.bloom.max(0.0) };
-    state.post.finish(&queue, &mut encoder, &canvas.chain, &finish, output);
+    let finish = Finish {
+        background: rgb(style.background),
+        untouched,
+        effects,
+        view: &stage_view,
+        depth: surface_depth.filter(|_| wants_depth),
+    };
+    state.post.finish((&device, &queue), &mut encoder, &mut canvas.post, stages, &finish, output);
     queue.submit([encoder.finish()]);
     painted
 }

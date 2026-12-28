@@ -1,4 +1,4 @@
-pub(super) const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+pub const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub(super) const COMMON: &str = include_str!("common.wgsl");
 
 pub(super) fn module(device: &wgpu::Device, label: &str, parts: &[&str]) -> wgpu::ShaderModule {
@@ -24,21 +24,32 @@ pub(super) const ADD: wgpu::BlendState = wgpu::BlendState {
 pub(super) fn fullscreen(
     device: &wgpu::Device,
     module: &wgpu::ShaderModule,
+    entries: (&str, &str),
+    format: wgpu::TextureFormat,
+    blend: Option<wgpu::BlendState>,
+) -> wgpu::RenderPipeline {
+    fullscreen_with(device, None, (module, module), entries, format, blend)
+}
+
+pub(super) fn fullscreen_with(
+    device: &wgpu::Device,
+    layout: Option<&wgpu::PipelineLayout>,
+    (vertex_module, fragment_module): (&wgpu::ShaderModule, &wgpu::ShaderModule),
     (vertex, fragment): (&str, &str),
     format: wgpu::TextureFormat,
     blend: Option<wgpu::BlendState>,
 ) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(fragment),
-        layout: None,
+        layout,
         vertex: wgpu::VertexState {
-            module,
+            module: vertex_module,
             entry_point: Some(vertex),
             compilation_options: Default::default(),
             buffers: &[],
         },
         fragment: Some(wgpu::FragmentState {
-            module,
+            module: fragment_module,
             entry_point: Some(fragment),
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: wgpu::ColorWrites::ALL })],

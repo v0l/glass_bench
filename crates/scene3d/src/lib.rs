@@ -15,6 +15,7 @@ mod post;
 #[cfg(test)]
 mod quality_tests;
 mod shade;
+mod stage;
 mod trace;
 
 use glass_bench_core::geom::{Color, Rect};
@@ -24,7 +25,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use environment::{Environment, EnvironmentLight};
-pub use gpu::{FORMAT, Renderer3d};
+pub use gpu::{DEPTH as DEPTH_FORMAT, FORMAT, Renderer3d, SAMPLES as SCENE_SAMPLES};
+pub use pass::HDR as SCENE_FORMAT;
+pub use post::{Bloom, NeutralToneMap};
+pub use stage::{SceneStage, ShaderStage, Stage, StageContext, StageView, Stages};
 
 pub type V3 = [f32; 3];
 pub type Placement = [f32; 16];
