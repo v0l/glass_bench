@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New `glass_bench_3d` crate: a wgpu 3D renderer (PBR surfaces, lines, environment light, camera, path tracer) that draws straight into a caller's texture view. It does not go through the 2D painter.
 - `layer-shell` feature: `layer_run` runs a `WindowApp` on Wayland layer shell surfaces, with `layer_demo` and `layer_probe` examples.
 - `session-lock` feature: `lock_run` runs a `WindowApp` on an `ext-session-lock-v1` lock surface per output and unlocks only when the app asks, with a `lock_probe` example.
 - `Painter::gradient_stops` draws one quad, so a three stop gradient no longer shows a line at the middle stop and runs the same way as `gradient` at every angle. `Instance::mid_stop`, `ramp_at` and `fill_ends` read the middle stop.

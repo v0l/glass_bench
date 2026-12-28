@@ -171,7 +171,7 @@ impl Color {
         )
     }
 
-    pub fn from_rgba8(r: u8, g: u8, b: u8, a: u8) -> Self {
+    pub const fn from_rgba8(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self::new(
             r as f32 / 255.0,
             g as f32 / 255.0,
