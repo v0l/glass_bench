@@ -1387,10 +1387,12 @@ impl Renderer {
                 _ => {}
             }
         }
+        let mut sampled = false;
         for (idx, it) in items.iter().enumerate() {
+            sampled |= profile.blur && matches!(it, Item::Snapshot);
             match it {
                 Item::Quad(inst, tex) => {
-                    if !inst.drawn_by(&profile) || (*tex == TextureId::GLASS && !profile.blur) {
+                    if !inst.drawn_by(&profile) || (*tex == TextureId::GLASS && !sampled) {
                         continue;
                     }
                     if hidden[idx] {
