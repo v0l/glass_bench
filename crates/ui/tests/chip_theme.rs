@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_render::{Gpu, Painter, Renderer};
@@ -33,13 +31,19 @@ fn draw_chip(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> ((u32, Vec<u8>),
     (render(r, &p), width)
 }
 
-const ROUNDED: &str = "[tokens.chip]\nshape = \"rounded\"\nradius = 6.0\npad_ratio = 2.2\n";
+fn rounded(base: &Theme) -> Theme {
+    let mut t = *base;
+    t.chip.shape = ChipShape::Rounded;
+    t.chip.radius = 6.0;
+    t.chip.pad_ratio = 2.2;
+    t
+}
 
 #[test]
-fn a_toml_chip_is_rounded_and_wider_at_two_sizes() {
+fn a_themed_chip_is_rounded_and_wider_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, ROUNDED).unwrap();
+        let styled = rounded(&base);
         for (w, h) in SIZES {
             let bg = render(&mut r, &Painter::new(w, h));
             let (px, sw) = draw_chip(&mut r, styled, w, h);

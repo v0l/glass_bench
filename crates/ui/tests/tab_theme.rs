@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_render::{Gpu, Painter, Renderer};
@@ -53,16 +51,19 @@ fn draw_tabs(
     (render(r, &p), rects)
 }
 
-fn derived(base: &Theme) -> String {
-    let pad = base.spacing.tab_pad * 0.5;
-    format!("[tokens.spacing]\ntab_pad = {pad}\n[tokens.tab]\nradius = 8.0\nselected_fill = 1.0\n")
+fn derived(base: &Theme) -> Theme {
+    let mut t = *base;
+    t.spacing.tab_pad *= 0.5;
+    t.tab.radius = 8.0;
+    t.tab.selected_fill = 1.0;
+    t
 }
 
 #[test]
-fn a_toml_tab_sets_pad_radius_and_selected_fill_at_two_sizes() {
+fn a_themed_tab_sets_pad_radius_and_selected_fill_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, &derived(&base)).unwrap();
+        let styled = derived(&base);
         let paper = [
             (base.paper.r * 255.0).round() as u8,
             (base.paper.g * 255.0).round() as u8,
