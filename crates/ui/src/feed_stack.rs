@@ -5,7 +5,7 @@ use glass_bench_core::Rect;
 use glass_bench_core::motion::{Spring, spring_cfg};
 #[cfg(not(feature = "std"))]
 use glass_bench_core::prelude::F32Math;
-use glass_bench_paint::{Painter, TextAlign, TextStyle, TextureId};
+use glass_bench_paint::{Painter, TextAlign, TextureId};
 
 use crate::components::glass;
 use crate::input::TextMeasure;
@@ -323,6 +323,7 @@ pub fn feed_stack(
     views: &[FeedRowView],
     layout: &FeedLayout,
 ) {
+    let m = &mut skin.theme.type_scale.measure(m);
     let t = &skin.theme.type_scale;
     let f = &skin.theme.feed_stack;
     for v in views {
@@ -369,7 +370,7 @@ pub fn feed_stack(
                         r.x,
                         r.y + (r.h - layout.line_h) * 0.5,
                         &initial,
-                        TextStyle::new(layout.size, t.bold, skin.txt(f.text_alpha))
+                        t.style(layout.size, t.bold, skin.txt(f.text_alpha))
                             .width(r.w)
                             .lines(1)
                             .align(TextAlign::Center),
@@ -381,7 +382,10 @@ pub fn feed_stack(
         let tw = layout.text_width(has_image);
         let title = ellipsize_to_width(m, &v.spec.title, layout.size, t.bold, tw);
         let style = |weight: u16, color| {
-            let mut st = TextStyle::new(layout.size, weight, color)
+            let mut st = skin
+                .theme
+                .type_scale
+                .style(layout.size, weight, color)
                 .width(tw + f.title_slack)
                 .lines(1)
                 .align(TextAlign::Left);

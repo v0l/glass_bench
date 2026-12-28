@@ -1180,3 +1180,44 @@ fn a_dashed_part_strokes_dashes_that_fit_round_its_box() {
     near(lines[0].1.0, inner.x + period * 0.6 - 1.0);
     near(lines[1].0.0, inner.x + period + 1.0);
 }
+
+#[test]
+fn a_linked_name_takes_its_own_click_on_a_card() {
+    let mut p = Page::new(700.0, 900.0);
+    let (card, card_by) = (Id::new("card"), Id::new("card-by"));
+    let build = |t: &mut Tree| {
+        t.col().w(600.0);
+        t.media_card_linked(
+            &MediaCard {
+                id: card,
+                name: "card.0",
+                picture: None,
+                placeholder: "mark",
+                left: None,
+                right: None,
+                title: "Title",
+                by: "Someone",
+                note: None,
+            },
+            card_by,
+        );
+        t.end();
+    };
+    p.frame(&[], &build);
+    let (x, y) = p.rect("card.0.by.text").center();
+    p.frame(&[Event::PointerMoved(Point { x, y })], &build);
+    let mut clicked = (false, false);
+    for down in [true, false] {
+        p.frame(
+            &[Event::PointerButton {
+                button: Button::Left,
+                down,
+            }],
+            &build,
+        );
+        clicked.0 |= p.ui.responses.clicked(card_by);
+        clicked.1 |= p.ui.responses.clicked(card);
+    }
+    assert!(clicked.0, "the name is not a link");
+    assert!(!clicked.1, "the name also opened its card");
+}

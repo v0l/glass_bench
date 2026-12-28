@@ -37,7 +37,10 @@ use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
 use smithay_client_toolkit::shell::wlr_layer::KeyboardInteractivity;
 use smithay_client_toolkit::shm::{Shm, ShmHandler};
 use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
-use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
+use wgpu::rwh::{
+    DisplayHandle, HandleError, HasDisplayHandle, RawDisplayHandle, RawWindowHandle,
+    WaylandDisplayHandle, WaylandWindowHandle,
+};
 
 use crate::layer_keys::{LatinKeys, button_of, mods_of, wheel_event};
 use crate::warm::Warm;
@@ -259,6 +262,19 @@ fn open_clipboard(conn: &Connection) -> Option<smithay_clipboard::Clipboard> {
     Some(unsafe { smithay_clipboard::Clipboard::new(display.as_ptr().cast()) })
 }
 
+#[derive(Debug)]
+struct WaylandDisplay(Connection);
+
+impl HasDisplayHandle for WaylandDisplay {
+    #[allow(unsafe_code)]
+    fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+        let display =
+            NonNull::new(self.0.backend().display_ptr().cast()).ok_or(HandleError::Unavailable)?;
+        let raw = RawDisplayHandle::Wayland(WaylandDisplayHandle::new(display));
+        Ok(unsafe { DisplayHandle::borrow_raw(raw) })
+    }
+}
+
 #[allow(unsafe_code)]
 fn create_surface(
     instance: &wgpu::Instance,
@@ -477,9 +493,12 @@ impl<R: Role> State<R> {
         let wl = R::wl_surface(&self.wins[i].shell).clone();
         let conn = self.conn.clone();
         let kept = self.warm.gpu(self.opts.software);
-        let (gpu, surface) = open_surface(self.opts.software, kept.as_ref(), |instance| {
-            create_surface(instance, &conn, &wl)
-        })?;
+        let (gpu, surface) = open_surface(
+            self.opts.software,
+            kept.as_ref(),
+            Box::new(WaylandDisplay(conn.clone())),
+            |instance| create_surface(instance, &conn, &wl),
+        )?;
         self.warm.keep(self.opts.software, gpu.clone());
         let (mut config, mut rejected) = surface_config(&surface, &gpu, 1, 1)?;
         let caps = surface.get_capabilities(&gpu.adapter);

@@ -18,6 +18,14 @@ pub use glass_bench_ui::{FocusAnim, Skin, Theme};
 pub mod android_input;
 #[cfg(all(feature = "winit", any(target_os = "android", test)))]
 mod android_text;
+#[cfg(any(
+    feature = "winit",
+    all(
+        feature = "layer-shell",
+        any(target_os = "linux", target_os = "freebsd")
+    )
+))]
+pub mod clipboard;
 #[cfg(all(
     feature = "layer-shell",
     any(target_os = "linux", target_os = "freebsd")

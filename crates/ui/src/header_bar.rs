@@ -1,6 +1,6 @@
 use glass_bench_core::flow::{Align, Dim, Edges, FlexStyle, Item, flex};
 use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
+use glass_bench_paint::{Painter, TextAlign, TextMeasurer};
 
 use crate::theme::{HeaderBarMetrics, Skin};
 
@@ -65,7 +65,9 @@ pub fn header_bar(
     for (rect, color) in header_bar_fills(&m, s, layout.bar).into_iter().flatten() {
         p.fill(rect, 0.0, color);
     }
-    let style = TextStyle::new(m.title_size, th.type_scale.bold, s.txt(m.title_alpha))
+    let style = th
+        .type_scale
+        .style(m.title_size, th.type_scale.bold, s.txt(m.title_alpha))
         .width(layout.centre.w)
         .align(TextAlign::Center)
         .lines(1);

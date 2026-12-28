@@ -36,7 +36,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets table below.
 | `frame_clock` | core | frame interval window giving fps, average and worst frame ms | gallery.rs chart_scene | self |
 | `repaint` | core | repaint requests, now or after a delay, and how long a loop may sleep | gallery.rs chart_scene | self |
 | `prelude` | core | alloc types and libm float maths for no_std builds | gallery.rs gallery | self |
-| `scroll` | core | scroller, anchor rule, leading and trailing insets so the last row reaches the anchor line, overscroll, inertia, snapshot | gallery.rs scroll_scene | self tests/scroll_insets.rs |
+| `scroll` | core | scroller, anchor rule, leading and trailing insets so the last row reaches the anchor line, overscroll, inertia, snapshot, one page per swipe, flick or wheel turn (`set_page`, `page_by`), a start offset set before the content is known (`start_at`) | gallery.rs scroll_scene | self tests/scroll_insets.rs |
 | `settings` | core | settings rows, search, deep link paths | gallery.rs settings_scene | self |
 | `text_field` | core | text, caret, selection, IME, clipboard hooks | gallery.rs input_scene | src/text_field_tests.rs |
 | `text_focus` | core | one keyboard owner, keyboard requests | gallery.rs keyboard_scene | self |
@@ -89,7 +89,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets table below.
 | `response` | widgets | per widget Response and the frame's Responses | gallery.rs widgets_scene | tests/input.rs |
 | `settings` | widgets | settings screen from widgets over the core settings model, two pane layout on wide windows (`set_columns`), tinted icon tiles (`Tree::tint`) with the app's drawn glyph (`set_glyphs`, `Tree::glyph_tile`), active row (`Tree::selected`) | gallery.rs widgets_scene | tests/settings_parity.rs tests/settings_columns.rs |
 | `tree` | widgets | per frame node arena builder, toasts, dialogs, lists, scroll indicator, app driven scroll offset (`scroll_offset`), pill badge (`badge`), scaled tile (`scaled`), label size override (`text_size`), label roles (body, hint, title, button, display, caption) with an optional tint, signal meter glyph (`meter`, `meter_lit`), busy dots and indeterminate bar (`busy`, `progress_busy`), read-only stepper with done cells (`stepper`), menu rows with a mark column, accelerator and submenu arrow (`menu_row`, `menu_title`, `separator`), meters of N cells (`cells`), square topped popups (`square_top`); compact density is theme data, see common/menu_scene.rs | gallery.rs widgets_scene | tests/layout.rs tests/alloc.rs tests/toast.rs tests/indicator.rs tests/label_roles.rs tests/stepper.rs |
-| `ui` | widgets | Ui frame: input routing over core parts, anims, draw ops, field geometry | gallery.rs widgets_scene | tests/input.rs tests/text_field.rs tests/dialog.rs tests/styling.rs |
+| `ui` | widgets | Ui frame: input routing over core parts, anims, draw ops, field geometry, paged scrolls (`paged`, `Ui::page`, `Ui::page_by`), scroll restore (`Ui::start_scroll`), a slider drawn as a flat track when its part has a `_done` fill | gallery.rs widgets_scene | tests/paged.rs tests/input.rs tests/text_field.rs tests/dialog.rs tests/styling.rs |
 
 ## Checking a screen
 

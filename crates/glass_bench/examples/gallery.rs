@@ -921,6 +921,12 @@ fn main() {
             let path = out.join(format!("widgets-components-{name}-{size}.png"));
             write_png(&path, pw, ph, &rgba).unwrap();
             println!("{}", path.display());
+            let p = widgets_scene::paged_scene(&mut r, look, w, h);
+            r.render(&p).unwrap();
+            let (pw, ph, rgba) = r.read_rgba().unwrap();
+            let path = out.join(format!("widgets-paged-{name}-{size}.png"));
+            write_png(&path, pw, ph, &rgba).unwrap();
+            println!("{}", path.display());
             let p = widgets_scene::browse_scene(&mut r, look, w, h);
             r.render(&p).unwrap();
             let (pw, ph, rgba) = r.read_rgba().unwrap();

@@ -230,6 +230,14 @@ impl Tree {
     }
 
     pub fn media_card(&mut self, c: &MediaCard) {
+        self.media_card_with(c, None);
+    }
+
+    pub fn media_card_linked(&mut self, c: &MediaCard, by: Id) {
+        self.media_card_with(c, Some(by));
+    }
+
+    fn media_card_with(&mut self, c: &MediaCard, by: Option<Id>) {
         let name = c.name;
         self.col()
             .part("card")
@@ -270,9 +278,13 @@ impl Tree {
         self.text("card_title", c.title)
             .named(&format!("{name}.title"));
         self.row().named(&format!("{name}.by"));
-        self.text("card_by", c.by)
+        let text = self
+            .text("card_by", c.by)
             .shrinks()
             .named(&format!("{name}.by.text"));
+        if let Some(id) = by {
+            text.id(id).focusable();
+        }
         if let Some(note) = c.note {
             self.text("card_note", note).shrinks();
         }

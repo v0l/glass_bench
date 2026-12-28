@@ -27,6 +27,8 @@ VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json __EGL_VENDOR_LIBRARY_FILEN
 
 ## Gates
 
+Run `cargo hack check --workspace --each-feature --keep-going` before committing.
+
 ```
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings

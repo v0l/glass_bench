@@ -1,5 +1,5 @@
 use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
+use glass_bench_paint::{Painter, TextAlign, TextMeasurer};
 
 use crate::components::focus_ring;
 use crate::theme::{Skin, TransportTokens, read_default_theme};
@@ -92,7 +92,8 @@ pub fn seek_times(
         track.x - side_w - gap,
         y,
         left,
-        TextStyle::new(size, th.type_scale.medium, s.txt(t.time_alpha))
+        th.type_scale
+            .style(size, th.type_scale.medium, s.txt(t.time_alpha))
             .width(side_w)
             .lines(1),
     );
@@ -100,7 +101,8 @@ pub fn seek_times(
         track.right() + gap,
         y,
         right,
-        TextStyle::new(size, th.type_scale.medium, s.txt(t.remain_alpha))
+        th.type_scale
+            .style(size, th.type_scale.medium, s.txt(t.remain_alpha))
             .width(side_w)
             .align(TextAlign::Right)
             .lines(1),
@@ -153,7 +155,8 @@ pub fn chip_label(p: &mut Painter, s: &Skin, rect: Rect, label: &str, size: f32,
         rect.x,
         rect.y + (rect.h - size * th.type_scale.line_height) * 0.5,
         label,
-        TextStyle::new(size, th.type_scale.bold, chip_ink(s, state))
+        th.type_scale
+            .style(size, th.type_scale.bold, chip_ink(s, state))
             .width(rect.w)
             .lines(1)
             .align(TextAlign::Center),
@@ -192,7 +195,8 @@ pub fn bubble(p: &mut Painter, s: &Skin, rect: Rect, label: &str, label_h: f32, 
         rect.x,
         y,
         label,
-        TextStyle::new(size, th.type_scale.bold, s.theme.ink)
+        th.type_scale
+            .style(size, th.type_scale.bold, s.theme.ink)
             .width(rect.w)
             .lines(1)
             .align(TextAlign::Center),
@@ -244,7 +248,10 @@ pub fn caption(
         return None;
     }
     let t = &s.theme.transport;
-    let style = TextStyle::new(spec.size, spec.weight, spec.color)
+    let style = s
+        .theme
+        .type_scale
+        .style(spec.size, spec.weight, spec.color)
         .width(spec.w)
         .lines(spec.lines)
         .align(TextAlign::Center);

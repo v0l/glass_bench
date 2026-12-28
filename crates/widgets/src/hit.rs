@@ -86,13 +86,13 @@ pub fn hit_areas(targets: &[Target], hits: &mut Vec<Rect>) {
             let mut low = (need * 0.5).min(before);
             let high = (need - low).min(after);
             low = (need - high).min(before);
-            let rest = (need - low - high).max(0.0) * 0.5;
-            let (low, high) = (low + rest, high + rest);
+            low += (need - low - high).max(0.0) * 0.5;
+            let grown = a.least.max(end - start);
             let r = &mut hits[i];
             if across {
-                (r.x, r.w) = (a.rect.x - low, a.rect.w + low + high);
+                (r.x, r.w) = (a.rect.x - low, grown);
             } else {
-                (r.y, r.h) = (a.rect.y - low, a.rect.h + low + high);
+                (r.y, r.h) = (a.rect.y - low, grown);
             }
         }
     }
@@ -107,6 +107,16 @@ pub fn distance(r: Rect, x: f32, y: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_grown_area_is_never_a_rounding_step_short_of_its_least_size() {
+        for i in 1..4000 {
+            let w = i as f32 * 0.011;
+            let left = Rect::new(155.87877, 636.0, 66.2, 44.0);
+            let own = Rect::new(222.07877, 636.0, w, 44.0);
+            assert!(areas(&[left, own])[1].w >= 44.0, "{w}");
+        }
+    }
 
     fn areas(rects: &[Rect]) -> Vec<Rect> {
         let targets: Vec<Target> = rects

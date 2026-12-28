@@ -1,7 +1,7 @@
 use glass_bench_core::flow::{Align, Dim, Edges, FlexStyle, Item, Justify, flex};
 use glass_bench_core::prelude::*;
 use glass_bench_core::{Rect, Scale};
-use glass_bench_paint::{Painter, QualityProfile, TextStyle};
+use glass_bench_paint::{Painter, QualityProfile};
 
 use crate::lit_glow::lit_glow;
 use crate::theme::Skin;
@@ -163,7 +163,7 @@ pub fn room_tile(
         layout.name.x,
         layout.name.y,
         spec.name,
-        TextStyle::new(ts.hint * t.name_scale, ts.medium, s.txt(rt.name_alpha))
+        ts.style(ts.hint * t.name_scale, ts.medium, s.txt(rt.name_alpha))
             .width(layout.name.w)
             .lines(1),
     );
@@ -172,7 +172,7 @@ pub fn room_tile(
             h.x,
             h.y,
             spec.hero,
-            TextStyle::new(ts.display * t.hero_scale, ts.bold, s.txt(1.0))
+            ts.style(ts.display * t.hero_scale, ts.bold, s.txt(1.0))
                 .width(h.w)
                 .lines(1),
         );
@@ -182,7 +182,7 @@ pub fn room_tile(
             rect.x,
             rect.y,
             line,
-            TextStyle::new(ts.hint * t.line_scale, ts.regular, s.txt(rt.line_alpha))
+            ts.style(ts.hint * t.line_scale, ts.regular, s.txt(rt.line_alpha))
                 .width(rect.w)
                 .lines(1),
         );

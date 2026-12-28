@@ -15,6 +15,11 @@ pub trait Measurer {
         self.measure(text, size, weight, f32::INFINITY).0
     }
 
+    fn measure_editing_digits(&mut self, text: &str, size: f32, weight: u16, tabular: bool) -> f32 {
+        let _ = tabular;
+        self.measure_editing(text, size, weight)
+    }
+
     fn lines_of(&mut self, text: &str, style: &TextStyle, height: f32) -> usize {
         let one = self
             .measure(text, style.size, style.weight, f32::INFINITY)
@@ -56,6 +61,10 @@ impl<T: TextMeasurer> Measurer for T {
         glass_bench_ui::TextMeasure::width(self, text, size, weight)
     }
 
+    fn measure_editing_digits(&mut self, text: &str, size: f32, weight: u16, tabular: bool) -> f32 {
+        glass_bench_ui::TextMeasure::width_digits(self, text, size, weight, tabular)
+    }
+
     fn measure_styled(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
         self.measure_text(text, style)
     }
@@ -94,6 +103,10 @@ pub struct MeasureAdapter<'a>(pub &'a mut dyn Measurer);
 impl glass_bench_ui::TextMeasure for MeasureAdapter<'_> {
     fn width(&mut self, text: &str, size: f32, weight: u16) -> f32 {
         self.0.measure_editing(text, size, weight)
+    }
+
+    fn width_digits(&mut self, text: &str, size: f32, weight: u16, tabular: bool) -> f32 {
+        self.0.measure_editing_digits(text, size, weight, tabular)
     }
 }
 

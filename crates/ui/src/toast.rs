@@ -2,7 +2,7 @@ use glass_bench_core::Rect;
 use glass_bench_core::input::Command;
 use glass_bench_core::motion::{Spring, SpringConfig};
 use glass_bench_core::prelude::*;
-use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
+use glass_bench_paint::{Painter, TextAlign, TextMeasurer};
 
 use crate::components::glass;
 use crate::theme::{Skin, Theme, corner};
@@ -291,6 +291,8 @@ pub fn measure_toasts_with(
     s: &Skin,
     views: &[ToastView],
 ) -> Vec<(f32, f32)> {
+    use crate::input::TextMeasure;
+    let m = &mut s.theme.type_scale.measure(m);
     let t = &s.theme.type_scale;
     views
         .iter()
@@ -308,8 +310,10 @@ pub fn measure_toasts_with(
 
 pub fn measure_toasts(r: &mut dyn TextMeasurer, s: &Skin, views: &[ToastView]) -> Vec<(f32, f32)> {
     let t = &s.theme.type_scale;
-    let style = TextStyle::new(t.hint, t.medium, s.txt(s.theme.toast.text_alpha)).lines(1);
-    let bold = TextStyle::new(t.hint, t.bold, s.accent_text()).lines(1);
+    let style = t
+        .style(t.hint, t.medium, s.txt(s.theme.toast.text_alpha))
+        .lines(1);
+    let bold = t.style(t.hint, t.bold, s.accent_text()).lines(1);
     views
         .iter()
         .map(|v| {
@@ -421,7 +425,14 @@ fn layout_inner(
         let (lines, broken) = match breaker.as_deref_mut() {
             Some(m) if *tw > avail => {
                 let t = &theme.type_scale;
-                let b = break_lines(m, &v.text, t.hint, t.medium, avail, max_lines);
+                let b = break_lines(
+                    &mut t.measure(m),
+                    &v.text,
+                    t.hint,
+                    t.medium,
+                    avail,
+                    max_lines,
+                );
                 (b.len(), b)
             }
             Some(_) => (1, Vec::new()),
@@ -493,7 +504,7 @@ pub fn toast_stack(p: &mut Painter, s: &Skin, views: &[ToastView], layout: &Toas
                 rect.x + pad,
                 ty,
                 &v.text,
-                TextStyle::new(t.hint, t.medium, s.txt(s.theme.toast.text_alpha))
+                t.style(t.hint, t.medium, s.txt(s.theme.toast.text_alpha))
                     .width(text_w.max(0.0) + if lines == 1 { 4.0 } else { 0.0 })
                     .lines(lines)
                     .align(TextAlign::Left),
@@ -505,7 +516,7 @@ pub fn toast_stack(p: &mut Painter, s: &Skin, views: &[ToastView], layout: &Toas
                     rect.x + pad,
                     ty + k as f32 * line_h,
                     line,
-                    TextStyle::new(t.hint, t.medium, s.txt(s.theme.toast.text_alpha))
+                    t.style(t.hint, t.medium, s.txt(s.theme.toast.text_alpha))
                         .width(text_w.max(0.0) + s.theme.toast.text_slack)
                         .lines(1)
                         .align(TextAlign::Left),
@@ -517,7 +528,7 @@ pub fn toast_stack(p: &mut Painter, s: &Skin, views: &[ToastView], layout: &Toas
                 a.x + pad * 0.5,
                 rect.y + (rect.h - line_h) * 0.5,
                 label,
-                TextStyle::new(t.hint, t.bold, s.accent_text())
+                t.style(t.hint, t.bold, s.accent_text())
                     .width(a.w)
                     .lines(1)
                     .align(TextAlign::Left),
