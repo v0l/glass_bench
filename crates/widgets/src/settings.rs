@@ -492,7 +492,7 @@ impl SettingsScreen {
         let count = self.model.categories().len().max(1) as f32;
         let fit = (t.height - 2.0 * COLUMN_PAD_DP) / count - ROW_GAP_DP;
         let full = self.category_pitch() - ROW_GAP_DP;
-        let rh = fit.clamp(glass_bench_core::scale::MIN_TOUCH_DP, full);
+        let rh = fit.min(full).max(t.min_target());
         let two = rh >= full - 0.5;
         t.scroll(self.category_list_id())
             .max_w(max_width)

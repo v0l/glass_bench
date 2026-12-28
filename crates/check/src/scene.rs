@@ -595,7 +595,8 @@ pub fn audit(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
     let panels: Vec<Panel> = p
         .panel_instances(KIND_FILL)
         .map(|q| {
-            let r = instance_rect(q);
+            let full = instance_rect(q);
+            let r = full.intersect(&quad_clip(q)).unwrap_or(full);
             Panel {
                 label: format!("panel {}", at(&r)),
                 rect: r,

@@ -34,19 +34,21 @@ pub trait Measurer {
     }
 }
 
+pub(crate) fn plain_style(size: f32, weight: u16, max_w: f32) -> TextStyle {
+    let style = TextStyle::new(size, weight, glass_bench_core::Color::WHITE);
+    if max_w.is_finite() {
+        style.width(max_w)
+    } else {
+        style.width(100000.0).lines(1)
+    }
+}
+
 impl<T: TextMeasurer> Measurer for T {
     fn measure(&mut self, text: &str, size: f32, weight: u16, max_w: f32) -> (f32, f32) {
         if text.is_empty() {
             return (0.0, 0.0);
         }
-        let mut style =
-            glass_bench_paint::TextStyle::new(size, weight, glass_bench_core::Color::WHITE);
-        if max_w.is_finite() {
-            style = style.width(max_w);
-        } else {
-            style = style.width(100000.0).lines(1);
-        }
-        let m = self.measure_text(text, &style);
+        let m = self.measure_text(text, &plain_style(size, weight, max_w));
         (m.width, m.height)
     }
 
@@ -130,11 +132,17 @@ pub struct Metrics {
     pub header: HeaderBarMetrics,
     pub mark_stack: f32,
     pub float_inset: f32,
+    pub min_target: f32,
+    pub menu_row_h: f32,
+    pub menu_column_w: f32,
+    pub menu_dim: f32,
+    pub mark_size: f32,
+    pub separator_h: f32,
 }
 
 impl Metrics {
     pub fn of(t: &Theme) -> Metrics {
-        let min_touch = glass_bench_core::scale::MIN_TOUCH_DP;
+        let min_touch = t.spacing.min_target;
         Metrics {
             xs: t.spacing.pill_gap * 0.5,
             sm: t.spacing.pill_gap,
@@ -169,6 +177,12 @@ impl Metrics {
             header: t.header_bar_metrics(),
             mark_stack: t.segmented.mark_size + t.segmented.mark_gap,
             float_inset: t.segmented.float_inset,
+            min_target: min_touch,
+            menu_row_h: t.menu.row_h.max(min_touch),
+            menu_column_w: t.menu.column_w,
+            menu_dim: t.text.dim,
+            mark_size: t.menu.mark_size,
+            separator_h: t.menu.separator_h,
         }
     }
 
@@ -617,6 +631,11 @@ impl<'a> Layout<'a> {
             ),
             Kind::Custom | Kind::ScrollIndicator => (0.0, 0.0),
             Kind::Glyph => match n.sel {
+                crate::tree::GLYPH_SPARK => (self.m.control_h * 4.0, self.m.control_h * 0.5),
+                crate::tree::GLYPH_RULE => (0.0, self.m.separator_h),
+                crate::tree::GLYPH_CHECK
+                | crate::tree::GLYPH_RADIO
+                | crate::tree::GLYPH_ICON => (self.m.menu_column_w, self.m.mark_size),
                 crate::tree::GLYPH_CHEVRON => (self.m.thumb * 0.4, self.m.thumb * 0.7),
                 crate::tree::GLYPH_DOT => (self.m.thumb * 0.5, self.m.thumb * 0.5),
                 crate::tree::GLYPH_METER => (self.m.thumb * 2.0, self.m.thumb),
@@ -953,7 +972,11 @@ impl<'a> Layout<'a> {
             return;
         }
         let (cw, ch) = self.measure(n.first, win.w, win.h);
-        let gap = self.m.xs;
+        let gap = if self.tree.nodes[n.first as usize].square_top {
+            0.0
+        } else {
+            self.m.xs
+        };
         let anchor = self
             .tree
             .nodes

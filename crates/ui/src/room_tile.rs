@@ -45,7 +45,10 @@ impl PlanPlacement {
 }
 
 pub fn touch_target(rect: Rect, scale: &Scale) -> Rect {
-    let min = scale.dp(scale.min_touch());
+    grown_to(rect, scale.dp(scale.min_touch()))
+}
+
+fn grown_to(rect: Rect, min: f32) -> Rect {
     flex(
         rect,
         &FlexStyle::column()
@@ -92,13 +95,13 @@ impl RoomTileLook {
 
 pub fn room_tile_layout(
     s: &Skin,
-    scale: &Scale,
+    _scale: &Scale,
     placed: Rect,
     spec: &RoomTileSpec,
 ) -> RoomTileLayout {
     let th = &s.theme;
     let t = &th.plan;
-    let hit = touch_target(placed, scale);
+    let hit = grown_to(placed, th.spacing.min_target);
     let lh = th.type_scale.line_height;
     let name_h = th.type_scale.hint * t.name_scale * lh;
     let hero_h = th.type_scale.display * t.hero_scale * lh;

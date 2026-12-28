@@ -1,6 +1,8 @@
 mod common;
 #[path = "common/parts.rs"]
 mod parts;
+#[path = "common/menu_scene.rs"]
+mod menu_scene;
 #[path = "common/rich_scene.rs"]
 mod rich_scene;
 #[path = "common/widgets_scene.rs"]
@@ -893,6 +895,14 @@ fn main() {
             let path = out.join(format!("settings-{}-daylight-{size}.png", view.name()));
             write_png(&path, pw, ph, &rgba).unwrap();
         }
+    }
+    for (size, w, h) in widgets_scene::WIDGET_SIZES {
+        let (p, _) = menu_scene::scene(&mut r, w, h);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("menu-{size}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
     }
     for (size, w, h) in widgets_scene::WIDGET_SIZES {
         for (name, look) in widgets_scene::looks() {

@@ -69,6 +69,56 @@ impl LayerOptions {
         Ok(())
     }
 
+    pub fn with_bleed(mut self, bleed: Margins) -> LayerOptions {
+        let px = |v: i32| v.max(0).unsigned_abs();
+        let edges = [
+            (Anchor::TOP, Anchor::BOTTOM, bleed.top, bleed.bottom),
+            (Anchor::LEFT, Anchor::RIGHT, bleed.left, bleed.right),
+        ];
+        if self.zone == Zone::Own {
+            let size = self.exclusive_zone(self.size);
+            let side = edges
+                .iter()
+                .find_map(|(a, b, near, far)| {
+                    match (self.anchor.contains(*a), self.anchor.contains(*b)) {
+                        (true, false) => Some(*near),
+                        (false, true) => Some(*far),
+                        _ => None,
+                    }
+                })
+                .unwrap_or(0);
+            if size > 0 {
+                self.zone = Zone::Fixed(size.unsigned_abs() + px(side));
+            }
+        }
+        let grown = |anchor: Anchor, a: Anchor, b: Anchor, size: u32, near: i32, far: i32| {
+            if size == 0 {
+                0
+            } else if anchor.intersects(a | b) {
+                size + px(near) + px(far)
+            } else {
+                size + px(near).max(px(far)) * 2
+            }
+        };
+        let a = self.anchor;
+        self.size = (
+            grown(a, Anchor::LEFT, Anchor::RIGHT, self.size.0, bleed.left, bleed.right),
+            grown(a, Anchor::TOP, Anchor::BOTTOM, self.size.1, bleed.top, bleed.bottom),
+        );
+        let m = &mut self.margins;
+        for (edge, margin, by) in [
+            (Anchor::TOP, &mut m.top, bleed.top),
+            (Anchor::RIGHT, &mut m.right, bleed.right),
+            (Anchor::BOTTOM, &mut m.bottom, bleed.bottom),
+            (Anchor::LEFT, &mut m.left, bleed.left),
+        ] {
+            if a.contains(edge) {
+                *margin = margin.saturating_sub(by.max(0));
+            }
+        }
+        self
+    }
+
     pub fn request_size(&self, output: Option<(u32, u32)>) -> (u32, u32) {
         let Some((ow, oh)) = output else {
             return self.size;
@@ -184,6 +234,54 @@ mod tests {
         assert_eq!(o.request_size(Some((10, 10))), (1, 10));
         let spanning = LayerOptions { size: (0, 40), ..o };
         assert_eq!(spanning.request_size(Some((390, 844))), (0, 40));
+    }
+
+    #[test]
+    fn bleed_grows_the_surface_and_keeps_the_panel_where_it_was() {
+        let bleed = Margins {
+            top: 0,
+            right: 12,
+            bottom: 20,
+            left: 8,
+        };
+        let o = LayerOptions {
+            anchor: Anchor::TOP | Anchor::RIGHT,
+            size: (300, 200),
+            margins: Margins {
+                top: 24,
+                right: 4,
+                ..Margins::default()
+            },
+            ..LayerOptions::default()
+        }
+        .with_bleed(bleed);
+        assert_eq!(o.size, (320, 220));
+        assert_eq!((o.margins.top, o.margins.right), (24, -8));
+        assert_eq!((o.margins.left, o.margins.bottom), (0, 0));
+        let centred = LayerOptions {
+            size: (100, 100),
+            ..LayerOptions::default()
+        }
+        .with_bleed(bleed);
+        assert_eq!(centred.size, (124, 140));
+    }
+
+    #[test]
+    fn bleed_leaves_the_reserved_space_as_it_was() {
+        let bar = LayerOptions {
+            anchor: Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
+            size: (0, 24),
+            zone: Zone::Own,
+            ..LayerOptions::default()
+        }
+        .with_bleed(Margins {
+            top: 6,
+            bottom: 16,
+            ..Margins::default()
+        });
+        assert_eq!(bar.size, (0, 46));
+        assert_eq!(bar.margins.top, -6);
+        assert_eq!(bar.exclusive_zone(bar.size) + bar.margins.top, 24);
     }
 
     #[test]

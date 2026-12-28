@@ -21,13 +21,13 @@ pub struct BackPillLayout {
 pub fn back_pill_layout(
     m: &mut dyn TextMeasure,
     s: &Skin,
-    scale: &Scale,
+    _scale: &Scale,
     x: f32,
     y: f32,
 ) -> BackPillLayout {
     let th = &s.theme;
     let size = th.type_scale.button;
-    let min = scale.dp(scale.min_touch());
+    let min = th.spacing.min_target;
     let h = min.max(size * th.type_scale.line_height + th.spacing.button_pad * 0.5);
     let tw = m.width(BACK_LABEL, size, th.type_scale.bold);
     let chevron = size;

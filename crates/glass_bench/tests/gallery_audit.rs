@@ -1,6 +1,8 @@
 #[path = "../examples/common/parts.rs"]
 #[allow(dead_code)]
 mod parts;
+#[path = "../examples/common/menu_scene.rs"]
+mod menu_scene;
 #[path = "../examples/common/rich_scene.rs"]
 mod rich_scene;
 #[path = "../examples/common/widgets_scene.rs"]
@@ -37,6 +39,24 @@ fn audit(r: &mut Renderer, p: &Painter, w: f32, h: f32, scene: &str) -> Report {
         }
     }
     report
+}
+
+#[test]
+fn menu_gallery_audit() {
+    let mut r = Renderer::new(Arc::new(Gpu::noop().unwrap())).unwrap();
+    let mut dirty = Vec::new();
+    for (size, w, h) in widgets_scene::WIDGET_SIZES {
+        let (p, controls) = menu_scene::scene(&mut r, w, h);
+        let mut screen = Screen::new(&p, Scale::fit(w, h, h, w))
+            .min_touch_dp(menu_scene::theme().spacing.min_target)
+            .controls(controls);
+        screen = screen.base(menu_scene::theme().ink);
+        let report = glass_bench::check::audit(&mut r, &p, &screen);
+        if !report.is_clean() {
+            dirty.push(format!("{size}: {}", report.message()));
+        }
+    }
+    assert!(dirty.is_empty(), "{}", dirty.join("\n"));
 }
 
 #[test]

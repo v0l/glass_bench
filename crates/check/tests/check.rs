@@ -289,6 +289,19 @@ fn text_over_its_own_panel_is_fine_and_over_a_foreign_panel_is_an_overlap() {
 }
 
 #[test]
+fn a_panel_is_only_as_big_as_its_clip() {
+    let mut e = engine();
+    let mut p = Painter::new(1280.0, 720.0);
+    p.fill(r(0.0, 0.0, 1280.0, 720.0), 0.0, Color::WHITE);
+    p.text(100.0, 70.0, "Above", style(ink()));
+    p.push_clip(r(0.0, 140.0, 1280.0, 580.0));
+    p.fill(r(80.0, 80.0, 400.0, 200.0), 12.0, Color::hex(0xe0e0e0));
+    p.pop_clip();
+    let report = Scene::audit(&mut e, &p, &screen(&p));
+    assert!(report.is_clean(), "{}", report.message());
+}
+
+#[test]
 fn contrast_is_judged_over_the_fill_under_the_text() {
     let mut e = engine();
     let mut p = Painter::new(1280.0, 720.0);

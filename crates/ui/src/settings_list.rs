@@ -28,8 +28,12 @@ pub fn settings_frame(area: Rect) -> SettingsFrame {
 }
 
 pub fn settings_frame_with(t: &SettingsTokens, area: Rect) -> SettingsFrame {
+    settings_frame_floored(t, glass_bench_core::scale::MIN_TOUCH_DP, area)
+}
+
+pub fn settings_frame_floored(t: &SettingsTokens, min_target: f32, area: Rect) -> SettingsFrame {
     let layout = layout_for_size(area.w, area.h);
-    let row_h = t.row_h.max(glass_bench_core::scale::MIN_TOUCH_DP);
+    let row_h = t.row_h.max(min_target);
     let gap = t.gap;
     match layout {
         Layout::Columns => {
@@ -357,7 +361,7 @@ impl SettingsView {
     }
 
     pub fn paint(&mut self, p: &mut Painter, s: &Skin, area: Rect) {
-        let frame = settings_frame_with(&s.theme.settings, area);
+        let frame = settings_frame_floored(&s.theme.settings, s.theme.spacing.min_target, area);
         self.frame = Some(frame);
         if frame.layout == Layout::Columns && matches!(self.nav.current(), Screen::Categories) {
             self.open_category(0);

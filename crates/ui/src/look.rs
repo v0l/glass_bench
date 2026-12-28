@@ -3,7 +3,7 @@ use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{Painter, Quality};
 
 use crate::effects::{Colors, Fx, Stack, SurfaceStyle, Tone};
-use crate::theme::{SelectedLook, Theme};
+use crate::theme::{Palette, SelectedLook, Theme};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Surface {
@@ -392,11 +392,7 @@ impl Look {
     }
 
     pub fn colors(&self) -> Colors {
-        Colors {
-            paper: self.theme.paper,
-            ink: self.theme.ink,
-            accent: self.theme.accent,
-        }
+        self.theme.colors()
     }
 
     pub fn paint_fx(&self, p: &mut Painter, rect: Rect, radius: f32, fx: &[Fx]) {
@@ -622,7 +618,10 @@ impl Look {
                     let s = item
                         .as_str()
                         .ok_or_else(|| format!("{surface}.{state} fx entries are strings"))?;
-                    stack.push(parse_fx(s).map_err(|e| format!("{surface}.{state}: {e}"))?);
+                    stack.push(
+                        parse_fx(s, &look.theme.palette)
+                            .map_err(|e| format!("{surface}.{state}: {e}"))?,
+                    );
                 }
                 match state.as_str() {
                     "rest" => style.rest = stack,
@@ -683,7 +682,10 @@ impl Look {
                 other => return Err(format!("line {}: unknown state {other}", n + 1)),
             };
             for item in val.split('"').skip(1).step_by(2) {
-                slot.push(parse_fx(item).map_err(|e| format!("line {}: {e}", n + 1))?);
+                slot.push(
+                    parse_fx(item, &look.theme.palette)
+                        .map_err(|e| format!("line {}: {e}", n + 1))?,
+                );
             }
         }
         for (s, st) in styles {
@@ -700,51 +702,53 @@ fn num(w: &mut core::str::SplitWhitespace) -> Result<f32, String> {
         .map_err(|e| e.to_string())
 }
 
-fn tone(w: &mut core::str::SplitWhitespace) -> Result<Tone, String> {
+fn tone(w: &mut core::str::SplitWhitespace, palette: &Palette) -> Result<Tone, String> {
     let t = w.next().ok_or_else(|| "missing tone".to_string())?;
-    Tone::parse(t).ok_or_else(|| format!("unknown tone {t}"))
+    Tone::parse(t)
+        .or_else(|| palette.names().find(|n| *n == t).map(Tone::Named))
+        .ok_or_else(|| format!("unknown tone {t}"))
 }
 
-fn parse_fx(s: &str) -> Result<Fx, String> {
+fn parse_fx(s: &str, palette: &Palette) -> Result<Fx, String> {
     let mut w = s.split_whitespace();
     let kind = w.next().ok_or_else(|| "empty effect".to_string())?;
     Ok(match kind {
         "fill" => Fx::Fill {
-            tone: tone(&mut w)?,
+            tone: tone(&mut w, palette)?,
             a: num(&mut w)?,
         },
         "gradient" => Fx::Gradient {
-            from: tone(&mut w)?,
-            to: tone(&mut w)?,
+            from: tone(&mut w, palette)?,
+            to: tone(&mut w, palette)?,
             a: num(&mut w)?,
             angle: num(&mut w)?,
         },
         "border" => Fx::Border {
-            tone: tone(&mut w)?,
+            tone: tone(&mut w, palette)?,
             w: num(&mut w)?,
             a: num(&mut w)?,
             grow: num(&mut w)?,
         },
         "blur" => Fx::Blur {
             amount: num(&mut w)?,
-            tone: tone(&mut w)?,
+            tone: tone(&mut w, palette)?,
             tint: num(&mut w)?,
         },
         "shadow" => Fx::Shadow {
-            tone: tone(&mut w)?,
+            tone: tone(&mut w, palette)?,
             a: num(&mut w)?,
             blur: num(&mut w)?,
             dx: num(&mut w)?,
             dy: num(&mut w)?,
         },
         "glow" => Fx::Glow {
-            tone: tone(&mut w)?,
+            tone: tone(&mut w, palette)?,
             a: num(&mut w)?,
             blur: num(&mut w)?,
             grow: num(&mut w)?,
         },
         "halo" => Fx::Halo {
-            tone: tone(&mut w)?,
+            tone: tone(&mut w, palette)?,
             a: num(&mut w)?,
             blur: num(&mut w)?,
             grow: num(&mut w)?,

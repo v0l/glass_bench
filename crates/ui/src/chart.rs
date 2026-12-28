@@ -1,8 +1,8 @@
-use glass_bench_core::Rect;
 use glass_bench_core::focus::{Jump, Key};
 use glass_bench_core::input::Command;
 use glass_bench_core::prelude::*;
-use glass_bench_paint::{Painter, TextAlign, TextStyle};
+use glass_bench_core::{Color, Rect};
+use glass_bench_paint::{Painter, Polyline, TextAlign, TextStyle};
 
 use crate::theme::{ChartTokens, Skin, Theme};
 
@@ -351,6 +351,58 @@ impl ChartState {
             _ => None,
         }
     }
+}
+
+pub fn sparkline(p: &mut Painter, rect: Rect, values: &[f32], look: &Sparkline) {
+    let points: Vec<(f32, f32)> = sparkline_points(rect, values, look.range).collect();
+    sparkline_area(p, points, rect.bottom(), look);
+}
+
+pub fn sparkline_points<'a>(
+    rect: Rect,
+    values: &'a [f32],
+    range: Option<(f32, f32)>,
+) -> impl Iterator<Item = (f32, f32)> + 'a {
+    let axis = range.map_or_else(
+        || ChartAxis::fit_tight(values, 1),
+        |(lo, hi)| ChartAxis { lo, hi, step: 0.0 },
+    );
+    let last = values.len().saturating_sub(1).max(1) as f32;
+    values.iter().enumerate().map(move |(i, v)| {
+        let f = if axis.hi > axis.lo {
+            axis.fraction(*v)
+        } else {
+            0.0
+        };
+        (
+            rect.x + rect.w * i as f32 / last,
+            rect.bottom() - rect.h * f,
+        )
+    })
+}
+
+pub fn sparkline_area(p: &mut Painter, points: Vec<(f32, f32)>, bottom: f32, look: &Sparkline) {
+    let (Some(first), Some(last)) = (points.first().copied(), points.last().copied()) else {
+        return;
+    };
+    let line = Polyline {
+        points,
+        closed: false,
+    };
+    let mut area = line.clone();
+    area.points.push((last.0, bottom));
+    area.points.push((first.0, bottom));
+    area.closed = true;
+    p.fill_path(&[area], look.color.alpha(look.fill_alpha));
+    p.stroke_path(&[line], look.line_w, look.color);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sparkline {
+    pub color: Color,
+    pub fill_alpha: f32,
+    pub line_w: f32,
+    pub range: Option<(f32, f32)>,
 }
 
 fn grid(p: &mut Painter, s: &Skin, layout: &ChartLayout, data: &ChartData) {

@@ -387,7 +387,7 @@ const TEXT_BLEED: f32 = 0.5;
 
 fn quad_pad(inst: &Instance) -> f32 {
     if inst.misc[2] == glass_bench_paint::KIND_SHADOW {
-        inst.misc[1] * 3.0 + 2.0
+        inst.misc[1] * glass_bench_paint::SHADOW_REACH_SIGMAS + 2.0
     } else {
         1.5
     }

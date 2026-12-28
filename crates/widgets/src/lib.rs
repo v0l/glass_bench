@@ -29,7 +29,7 @@ pub use layout::{FixedMeasure, Layout, Measurer, Metrics};
 pub use parted::{Piece, Run, Tiles};
 pub use response::{Response, Responses};
 pub use settings::{SettingsChange, SettingsScreen};
-pub use tree::{Align, Kind, Mark, Role, Space, Tree};
+pub use tree::{Align, Kind, Mark, MenuMark, MenuRow, Role, Space, Tree};
 pub use ui::{
     BackKind, DrawOp, FrameInfo, Media, NoMedia, Query, Ui, replay_ops, replay_ops_with, row_window,
 };
