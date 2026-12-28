@@ -33,6 +33,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets table below.
 | `router` | core | hit registry and routing of commands to the top layer | gallery.rs keyboard_scene | self |
 | `scale` | core | dp scale, touch slop, minimum touch target | gallery.rs gallery | self |
 | `samples` | core | ring buffer of samples for live charts | gallery.rs chart_scene | self |
+| `crawl` | core | endless line of items moving left: `step(view, distance, next)` drops what left the view and asks `next` for items until the view is full, items on screen keep their place when the feed changes | gallery.rs crawl_scene | self |
 | `frame_clock` | core | frame interval window giving fps, average and worst frame ms | gallery.rs chart_scene | self |
 | `repaint` | core | repaint requests, now or after a delay, and how long a loop may sleep | gallery.rs chart_scene | self |
 | `prelude` | core | alloc types and libm float maths for no_std builds | gallery.rs gallery | self |
