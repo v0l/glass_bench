@@ -19,6 +19,7 @@ pub mod header_bar;
 pub mod icons;
 pub mod image_card;
 pub mod input;
+mod intern;
 pub mod key_hints;
 pub mod keyboard;
 pub mod levels;
