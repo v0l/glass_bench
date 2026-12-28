@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use glass_bench::core::input::{Button, Event, Point, TouchPhase};
 use glass_bench::{Gpu, Rect, Renderer};
+use glass_bench_3d::{Effects, Stage, StageContext};
 use showcase::{Showcase, Switch, scale_for};
 
 const W: u32 = 1280;
@@ -262,6 +263,58 @@ fn the_camera_stays_above_the_floor_at_every_size_and_angle() {
             }
         }
     }
+}
+
+struct FullAbove(u32);
+
+impl Stage for FullAbove {
+    fn active(&self, _effects: &Effects) -> bool {
+        true
+    }
+
+    fn render(&mut self, context: &mut StageContext) {
+        let limits = context.device.limits();
+        let layers = match context.size()[0] > self.0 {
+            true => limits.max_texture_array_layers,
+            false => 1,
+        };
+        let side = match layers {
+            1 => 1,
+            _ => limits.max_texture_dimension_2d,
+        };
+        let _ = context.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("a GPU that fills up"),
+            size: wgpu::Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: layers,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba32Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+    }
+}
+
+#[test]
+fn a_window_too_big_for_the_gpu_draws_a_smaller_scene_and_recovers() {
+    let mut r = renderer();
+    let mut demo = demo(640, 400);
+    let mut show = |demo: &mut Showcase, w: f32, h: f32| {
+        let p = demo.frame(&mut r, &[], 1.0 / 60.0, w, h);
+        r.render(&p).unwrap();
+    };
+    show(&mut demo, 640.0, 400.0);
+    demo.add_stage(Box::new(FullAbove(800)));
+    show(&mut demo, 1280.0, 800.0);
+    assert!(demo.detail < 1.0 && demo.detail > 0.5, "{}", demo.detail);
+    assert_eq!(demo.refusal, None);
+    assert!(demo.status().contains("GPU memory is short"));
+    show(&mut demo, 640.0, 400.0);
+    assert_eq!(demo.detail, 1.0);
 }
 
 #[test]

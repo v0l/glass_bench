@@ -10,7 +10,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-const USAGE: &str = "usage: showcase_3d [--stills DIR | --check] [--software] [--seconds N]
+const USAGE: &str =
+    "usage: showcase_3d [--stills DIR | --check | --memory] [--software] [--seconds N]
 
 Opens a window with six 3D scenes and a panel that switches each effect.
 Drag to turn, wheel or pinch to zoom, right drag to move.
@@ -18,6 +19,7 @@ Keys: 1 to 6 scene, t path tracing, m motion, v view mode, r reset camera, h hid
 
   --stills DIR   write every scene to PNG without a window
   --check        time every scene and effect without a window
+  --memory       print the GPU memory each window size takes, without a window
   --software     use the CPU renderer
   --seconds N    close the window after N seconds";
 
@@ -35,6 +37,7 @@ struct App {
 impl WindowApp for App {
     fn resized(&mut self, width: u32, height: u32, scale_factor: f64) {
         self.demo.scale = scale_for(width as f32, height as f32, scale_factor as f32);
+        self.demo.release();
     }
 
     fn input(&mut self, event: Event) {
@@ -147,9 +150,61 @@ fn check(r: &mut Renderer) -> Result<()> {
     Ok(())
 }
 
+fn memory(r: &mut Renderer) -> Result<()> {
+    println!("adapter: {}", r.gpu.adapter_name());
+    let mut demo = Showcase::new(scale_for(1280.0, 800.0, 1.0));
+    let detail = std::cell::Cell::new(1.0);
+    let state = || format!("3D at {:.0}% size", detail.get() * 100.0);
+    let mut frame = |r: &mut Renderer, w: u32, h: u32| -> Result<(u64, u64)> {
+        demo.scale = scale_for(w as f32, h as f32, 1.0);
+        let p = demo.frame(r, &[], 1.0 / 60.0, w as f32, h as f32);
+        r.render(&p)?;
+        detail.set(demo.detail);
+        let report = r
+            .gpu
+            .device
+            .generate_allocator_report()
+            .context("this backend reports no memory use")?;
+        Ok((report.total_allocated_bytes, report.total_reserved_bytes))
+    };
+    let mb = |bytes: u64| bytes / (1 << 20);
+    for (w, h) in [
+        (1280, 800),
+        (1920, 1080),
+        (2560, 1440),
+        (3840, 2160),
+        (5120, 1440),
+    ] {
+        for _ in 0..4 {
+            frame(r, w, h)?;
+            r.wait_idle();
+        }
+        let (used, held) = frame(r, w, h)?;
+        println!(
+            "{w}x{h}: {} MB used, {} MB held, {}",
+            mb(used),
+            mb(held),
+            state()
+        );
+    }
+    let mut most = (0, 0);
+    for step in 0..60 {
+        let (used, held) = frame(r, 5120 - 32 * (60 - step), 1440)?;
+        most = (most.0.max(used), most.1.max(held));
+    }
+    println!(
+        "dragging out to 5120x1440: at most {} MB used, {} MB held, {}",
+        mb(most.0),
+        mb(most.1),
+        state()
+    );
+    Ok(())
+}
+
 fn main() -> Result<()> {
     env_logger::init();
     let (mut out, mut checking, mut software, mut seconds) = (None, false, false, None);
+    let mut measuring = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -159,6 +214,7 @@ fn main() -> Result<()> {
                 ))
             }
             "--check" => checking = true,
+            "--memory" => measuring = true,
             "--software" => software = true,
             "--seconds" => {
                 seconds = Some(args.next().context("--seconds needs a number")?.parse()?)
@@ -170,7 +226,7 @@ fn main() -> Result<()> {
             other => bail!("unknown argument {other}\n{USAGE}"),
         }
     }
-    if out.is_some() || checking {
+    if out.is_some() || checking || measuring {
         let gpu = if software {
             Gpu::software()?
         } else {
@@ -179,6 +235,7 @@ fn main() -> Result<()> {
         let mut r = Renderer::new(Arc::new(gpu))?;
         return match out {
             Some(out) => stills(&mut r, &out),
+            None if measuring => memory(&mut r),
             None => check(&mut r),
         };
     }

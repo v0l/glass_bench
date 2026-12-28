@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `glass_bench_3d`: running out of GPU memory is an error from `render`, not a crash, and `Renderer3d::release` frees everything sized to the window. A new `Stage::release` does the same for custom stages.
+- `Gpu` asks wgpu for small memory blocks, so less GPU memory sits unused.
+
 - `showcase_3d` example: six 3D scenes in a window, with a panel that switches each effect.
 - `Gpu` asks for the storage buffer limits the adapter offers, so `glass_bench_3d` can path trace on a device it opened.
 - `glass_bench_3d`: a live trace starts again when the environment or the render mode changes, and bright lines no longer bloom.

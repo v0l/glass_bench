@@ -1,5 +1,8 @@
 use glass_bench::render::{SCENE_FORMAT, VideoLayer};
+use glass_bench_3d::guarded;
 use std::sync::Arc;
+
+const LAYERS_IN_2D: u32 = 2;
 
 pub struct Screen {
     pipeline: wgpu::RenderPipeline,
@@ -73,14 +76,33 @@ impl Screen {
         }
     }
 
+    pub fn leaves_room(device: &wgpu::Device, window: [u32; 2]) -> bool {
+        let spare = wgpu::TextureDescriptor {
+            label: Some("room for the 2D layer"),
+            size: wgpu::Extent3d {
+                width: window[0],
+                height: window[1],
+                depth_or_array_layers: LAYERS_IN_2D,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: SCENE_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        };
+        guarded(device, || device.create_texture(&spare).destroy()).is_ok()
+    }
+
+    pub fn fits(&self, size: [u32; 2]) -> bool {
+        self.size == size && self.target.is_some()
+    }
+
     pub fn resize(
         &mut self,
         device: &wgpu::Device,
         size: [u32; 2],
-    ) -> Option<Arc<dyn VideoLayer + Send + Sync>> {
-        if self.size == size && self.target.is_some() {
-            return None;
-        }
+    ) -> Arc<dyn VideoLayer + Send + Sync> {
         let target = device
             .create_texture(&wgpu::TextureDescriptor {
                 label: Some("showcase"),
@@ -114,9 +136,9 @@ impl Screen {
         });
         self.size = size;
         self.target = Some(target);
-        Some(Arc::new(Under {
+        Arc::new(Under {
             pipeline: self.pipeline.clone(),
             group,
-        }))
+        })
     }
 }

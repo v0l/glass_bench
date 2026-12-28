@@ -181,6 +181,7 @@ impl Gpu {
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                 label: Some("glass_bench"),
                 required_limits: limits.clone(),
+                memory_hints: wgpu::MemoryHints::MemoryUsage,
                 required_features: if GPU_TIMESTAMPS.load(std::sync::atomic::Ordering::Relaxed) {
                     adapter.features() & wgpu::Features::TIMESTAMP_QUERY
                 } else {

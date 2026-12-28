@@ -1,5 +1,5 @@
 use super::*;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 struct Device {
     adapter: wgpu::Adapter,
@@ -50,6 +50,47 @@ impl<M: Material> Offscreen for Viewer<M> {
             pixels: image.as_chunks::<4>().0.to_vec(),
         })
     }
+}
+
+struct Greedy {
+    on: bool,
+}
+
+impl Stage for Greedy {
+    fn active(&self, _effects: &Effects) -> bool {
+        self.on
+    }
+
+    fn render(&mut self, context: &mut StageContext) {
+        let limits = context.device.limits();
+        let _ = context.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("more than any GPU has"),
+            size: wgpu::Extent3d {
+                width: limits.max_texture_dimension_2d,
+                height: limits.max_texture_dimension_2d,
+                depth_or_array_layers: limits.max_texture_array_layers,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba32Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+    }
+}
+
+#[test]
+fn running_out_of_gpu_memory_is_an_error_and_the_next_frame_draws() {
+    let mut r = renderer();
+    let greedy = Arc::new(Mutex::new(Greedy { on: false }));
+    r.stages_mut().hdr.push(Box::new(greedy.clone()));
+    let viewer = Viewer::new(triangle(), Camera::default());
+    let before = r.render_rgba(&viewer, 64, 64).unwrap();
+    greedy.lock().unwrap().on = true;
+    assert_eq!(r.render_rgba(&viewer, 64, 64).err(), Some(OUT_OF_MEMORY));
+    greedy.lock().unwrap().on = false;
+    assert_eq!(r.render_rgba(&viewer, 64, 64).unwrap(), before);
 }
 
 fn triangle() -> Arc<Scene> {

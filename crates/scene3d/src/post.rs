@@ -347,6 +347,10 @@ impl Stage for Bloom {
         effects.bloom > 0.0
     }
 
+    fn release(&mut self) {
+        self.glow = None;
+    }
+
     fn render(&mut self, context: &mut StageContext) {
         let size = context.size();
         if self

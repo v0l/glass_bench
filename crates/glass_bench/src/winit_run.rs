@@ -396,9 +396,9 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
             WindowEvent::Resized(s) => {
                 l.config.width = s.width.max(1);
                 l.config.height = s.height.max(1);
-                l.surface.configure(&l.renderer.gpu.device, &l.config);
                 self.app
                     .resized(l.config.width, l.config.height, l.window.scale_factor());
+                l.surface.configure(&l.renderer.gpu.device, &l.config);
                 let insets = safe_dp(
                     &WindowSafeArea::for_window(&l.window, el),
                     l.window.scale_factor(),

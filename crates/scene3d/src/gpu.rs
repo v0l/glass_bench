@@ -21,6 +21,29 @@ pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 pub(super) const COLOUR: wgpu::TextureFormat = FORMAT;
 pub const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 pub const SAMPLES: u32 = 4;
+pub const OUT_OF_MEMORY: &str = "the GPU is out of memory";
+
+pub fn guarded<T>(device: &wgpu::Device, work: impl FnOnce() -> T) -> Result<T, &'static str> {
+    let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let memory = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+    let made = work();
+    let (full, invalid) = (popped(memory), popped(validation));
+    match (full, invalid) {
+        (Some(_), _) => Err(OUT_OF_MEMORY),
+        (None, Some(error)) => panic!("wgpu error: {error}"),
+        (None, None) => Ok(made),
+    }
+}
+
+fn popped(scope: wgpu::ErrorScopeGuard) -> Option<wgpu::Error> {
+    let mut answer = std::pin::pin!(scope.pop());
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    loop {
+        if let std::task::Poll::Ready(error) = answer.as_mut().poll(&mut context) {
+            return error;
+        }
+    }
+}
 const STRIDE: u64 = 512;
 const _: () = assert!(std::mem::size_of::<DrawUniform>() <= STRIDE as usize);
 const SETTLE: u32 = 16;
@@ -382,7 +405,7 @@ impl Renderer3d {
             return Err("this device cannot trace");
         }
         let size = [width.max(1), height.max(1)];
-        let target = self.state.device.create_texture(&wgpu::TextureDescriptor {
+        let descriptor = wgpu::TextureDescriptor {
             label: Some("scene3d offscreen"),
             size: wgpu::Extent3d {
                 width: size[0],
@@ -395,7 +418,9 @@ impl Renderer3d {
             format: FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
-        });
+        };
+        let device = &self.state.device;
+        let target = guarded(device, || device.create_texture(&descriptor))?;
         let mode = trace.map_or(Mode::Raster, Mode::Offline);
         self.run(viewer, &target.create_view(&Default::default()), size, mode)?;
         Ok(read_back(&self.state, &target, size))
@@ -414,18 +439,33 @@ impl Renderer3d {
         let size = size.map(|v| v.max(1));
         self.state.scenes.retain(|_, u| u.owner.strong_count() > 0);
         self.state.skies.retain(|_, s| s.owner.strong_count() > 0);
-        if self.canvas.as_ref().is_none_or(|c| c.size != size) {
-            self.canvas = Some(self.state.canvas(size));
+        if self.canvas.as_ref().is_some_and(|c| c.size != size) {
+            self.release();
         }
-        let canvas = self.canvas.as_mut().expect("made above");
-        Ok(draw(
-            &mut self.state,
-            canvas,
-            &mut self.stages,
-            viewer,
-            target,
-            mode,
-        ))
+        let device = self.state.device.clone();
+        let painted = guarded(&device, || {
+            let canvas = self.canvas.get_or_insert_with(|| self.state.canvas(size));
+            draw(
+                &mut self.state,
+                canvas,
+                &mut self.stages,
+                viewer,
+                target,
+                mode,
+            )
+        });
+        if painted.is_err() {
+            self.state.scenes.clear();
+            self.state.skies.clear();
+            self.release();
+        }
+        painted
+    }
+
+    pub fn release(&mut self) {
+        self.canvas = None;
+        self.stages.release();
+        let _ = self.state.device.poll(wgpu::PollType::wait_indefinitely());
     }
 }
 

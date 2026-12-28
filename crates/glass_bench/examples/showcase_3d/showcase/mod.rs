@@ -6,9 +6,9 @@ use glass_bench::core::nav::NavStack;
 use glass_bench::widgets::{Align, Id, Look as UiLook, Query, Responses, Role, Space, Tree, Ui};
 use glass_bench::{Painter, Rect, Renderer, Scale};
 use glass_bench_3d::{
-    Camera, Cut, Effects, Environment, EnvironmentLight, Light, Lighting, Painted, RenderMode,
-    Renderer3d, ShaderStage, Stage, StageContext, Style, Trace, Viewer, dot, rgb, sun_direction,
-    to_linear, view,
+    Camera, Cut, Effects, Environment, EnvironmentLight, Light, Lighting, OUT_OF_MEMORY, Painted,
+    RenderMode, Renderer3d, ShaderStage, Stage, StageContext, Style, Trace, Viewer, dot, guarded,
+    rgb, sun_direction, to_linear, view,
 };
 pub use scenes::{Dial, Exhibit};
 use scenes::{Finish, Sky};
@@ -28,6 +28,8 @@ const TRACE: Trace = Trace {
 };
 const CUT_NORMAL: [f32; 3] = [0.565, -0.825, 0.0];
 const CUT_REACH: f32 = 1.75;
+const DETAIL_STEP: f32 = 0.75;
+const LEAST_DETAIL: f32 = 0.1;
 const LOWEST_EYE: f32 = 0.12;
 const STEEPEST: f32 = 1.5;
 
@@ -190,6 +192,8 @@ pub struct Showcase {
     pub time: f32,
     pub painted: Painted,
     pub refusal: Option<&'static str>,
+    pub detail: f32,
+    drawn_size: [f32; 2],
     frame_ms: f32,
 }
 
@@ -238,6 +242,8 @@ impl Showcase {
             time: 0.0,
             painted: Painted::default(),
             refusal: None,
+            detail: 1.0,
+            drawn_size: [1.0; 2],
             frame_ms: 0.0,
         };
         made.set(Switch::PathTracing, false);
@@ -251,6 +257,7 @@ impl Showcase {
         self.dial = exhibit.dial_start;
         let fog = exhibit.fog;
         self.current = index;
+        self.detail = 1.0;
         self.set(Switch::Fog, fog);
         self.set(Switch::PathTracing, false);
     }
@@ -362,7 +369,7 @@ impl Showcase {
             .looks((exhibit.motion)(self.time))
             .cut((exhibit.dial == Dial::CutDepth).then_some(cut))
             .globals([[self.time, night, 0.0, 0.0], [0.0; 4], [0.0; 4], [0.0; 4]])
-            .line_scale((self.scale.factor / DP).max(1.0))
+            .line_scale((self.scale.factor / DP * self.detail).max(1.0))
             .trace(self.is_on(Switch::PathTracing).then_some(TRACE))
     }
 
@@ -537,6 +544,10 @@ impl Showcase {
             );
         }
         let triangles = self.exhibit().scene.triangles();
+        if self.detail < 1.0 {
+            let percent = self.detail * 100.0;
+            return format!("GPU memory is short: 3D drawn at {percent:.0}% size");
+        }
         match self.frame_ms {
             ms if ms > 0.0 => format!("{triangles} triangles, {:.0} fps", 1000.0 / ms),
             _ => format!("{triangles} triangles"),
@@ -616,6 +627,17 @@ impl Showcase {
     }
 
     fn paint_world(&mut self, r: &mut Renderer) {
+        let area = |s: [f32; 2]| s[0] * s[1];
+        if area(self.size) < area(self.drawn_size) {
+            self.detail = 1.0;
+        }
+        self.drawn_size = self.size;
+        while !self.world_fits(r) && self.detail * DETAIL_STEP >= LEAST_DETAIL {
+            self.detail *= DETAIL_STEP;
+        }
+    }
+
+    fn world_fits(&mut self, r: &mut Renderer) -> bool {
         let viewer = self.viewer();
         let lighting = self.lighting();
         let sky = rgb(lighting.sky).map(|c| to_linear(c) * lighting.exposure);
@@ -643,12 +665,25 @@ impl Showcase {
             ],
         );
         set(&world.lens, lens_on, &[[grain, 0.0, 0.0, 0.0]]);
-        let size = self.size.map(|v| v.max(1.0) as u32);
-        if let Some(layer) = world.screen.resize(&r.gpu.device, size) {
-            r.set_video(Some(layer));
+        let size = self.size.map(|v| (v * self.detail).max(1.0) as u32);
+        let resized = !world.screen.fits(size);
+        if resized {
+            r.set_video(None);
+            world.screen.target = None;
+            world.renderer.release();
+            let device = &r.gpu.device;
+            match guarded(device, || world.screen.resize(device, size)) {
+                Ok(layer) => r.set_video(Some(layer)),
+                Err(e) => {
+                    world.screen.target = None;
+                    self.painted = Painted::default();
+                    self.refusal = Some(e);
+                    return false;
+                }
+            }
         }
         let Some(target) = &world.screen.target else {
-            return;
+            return false;
         };
         self.refusal = viewer
             .unsupported()
@@ -663,6 +698,22 @@ impl Showcase {
                 self.painted = Painted::default();
                 self.refusal = Some(e);
             }
+        }
+        let window = self.size.map(|v| v.max(1.0) as u32);
+        self.refusal != Some(OUT_OF_MEMORY)
+            && (!resized || Screen::leaves_room(&r.gpu.device, window))
+    }
+
+    pub fn release(&mut self) {
+        if let Some(world) = &mut self.world {
+            world.renderer.release();
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn add_stage(&mut self, stage: Box<dyn Stage>) {
+        if let Some(world) = &mut self.world {
+            world.renderer.stages_mut().display.push(stage);
         }
     }
 
