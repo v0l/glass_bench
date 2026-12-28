@@ -52,6 +52,7 @@ fn the_caret_reaches_three_to_one_against_the_focused_fill_in_every_theme() {
     }
 }
 
+#[cfg(feature = "toml")]
 #[test]
 fn paper_and_ink_are_opaque_in_every_shipped_theme() {
     let flat = include_str!("themes/flat.toml");
