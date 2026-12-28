@@ -134,6 +134,63 @@ fn the_target_size_can_change_between_frames() {
 }
 
 #[test]
+fn a_live_trace_starts_again_when_the_environment_or_the_view_mode_changes() {
+    let mut r = renderer();
+    if !r.traces() {
+        return;
+    }
+    let d = device();
+    let target = d
+        .device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: 32,
+                height: 32,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: crate::FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        })
+        .create_view(&Default::default());
+    let trace = Trace {
+        samples: 16,
+        bounces: 2,
+        per_frame: 16,
+    };
+    let plain = Viewer::new(triangle(), top()).trace(Some(trace));
+    let studio = std::sync::Arc::new(crate::Environment::studio());
+    let lit = plain
+        .clone()
+        .environment(Some(crate::EnvironmentLight::new(studio)));
+    let short = lit.clone().trace(Some(Trace {
+        samples: 4,
+        bounces: 1,
+        per_frame: 4,
+    }));
+    let heat = short.clone().mode(crate::RenderMode::Traversal);
+    let mut stamps = Vec::new();
+    for (name, viewer) in [
+        ("plain", &plain),
+        ("environment", &lit),
+        ("length", &short),
+        ("mode", &heat),
+        ("mode back", &short),
+    ] {
+        for _ in 0..3 {
+            r.render(viewer, &target, [32, 32]).unwrap();
+        }
+        stamps.push((name, r.trace_restarts()));
+    }
+    let restarts: Vec<u32> = stamps.iter().map(|(_, n)| *n).collect();
+    assert_eq!(restarts, [1, 2, 3, 4, 5], "{stamps:?}");
+}
+
+#[test]
 fn a_traced_frame_settles_on_devices_that_can_trace_and_is_refused_on_others() {
     let mut r = renderer();
     let viewer = Viewer::new(triangle(), top()).trace(Some(Trace {

@@ -437,6 +437,32 @@ fn a_glowing_ball_blooms_past_its_edge_and_a_dull_one_does_not() {
 }
 
 #[test]
+fn a_bright_line_does_not_glow_when_bloom_is_on() {
+    let line = Lines {
+        segments: vec![[[-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]]],
+        colour: [0.75, 0.88, 1.0],
+        width: 3.0,
+        ..Default::default()
+    };
+    let world = Arc::new(Scene::<Finish> {
+        lines: vec![line],
+        radius: 1.0,
+        ..Default::default()
+    });
+    let take = |bloom| {
+        let effects = Effects {
+            bloom,
+            ..Effects::NONE
+        };
+        shot(&Viewer::new(world.clone(), above()).effects(effects))
+    };
+    let (with, without) = (take(1.0), take(0.0));
+    let beside = |image: &[[u8; 4]]| brightness(at(image, 48, 40));
+    assert!((beside(&with) - beside(&without)).abs() < 2.0);
+    assert!(brightness(at(&with, 48, 48)) > beside(&with) + 60.0);
+}
+
+#[test]
 fn debug_modes_are_not_tone_mapped_or_lit() {
     let plate = scene(vec![floor(4.0, 0.0, finish(1.0, 0.0, 0.0, 9.0))], 1.5);
     let viewer = Viewer::new(plate, above());

@@ -126,6 +126,8 @@ struct Snapshot {
     cut: Option<Cut>,
     style: Style,
     trace: Trace,
+    mode: RenderMode,
+    environment: Option<super::EnvironmentLight>,
 }
 
 struct Canvas {
@@ -343,6 +345,12 @@ impl Renderer3d {
 
     pub fn hardware_tracing(&self) -> bool {
         self.state.tracer.as_ref().is_some_and(|t| t.hardware)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn trace_restarts(&self) -> u32 {
+        let target = self.canvas.as_ref().and_then(|c| c.target.as_ref());
+        target.map_or(0, |t| t.stamp)
     }
 
     pub fn uploads(&self) -> u64 {
@@ -1580,7 +1588,7 @@ fn draw<M: Material>(
         effects: [
             if occluded { 1.0 } else { 0.0 },
             if untouched { 1.0 } else { 0.0 },
-            0.0,
+            if effects.bloom > 0.0 { 1.0 } else { 0.0 },
             0.0,
         ],
         irradiance: viewer
@@ -1639,6 +1647,8 @@ fn draw<M: Material>(
             cut: viewer.cut,
             style,
             trace,
+            mode: viewer.mode,
+            environment: viewer.environment.clone(),
         };
         if canvas.target.as_ref().is_none_or(|t| t.size() != size) {
             canvas.target = Some(Target::new(&device, size));

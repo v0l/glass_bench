@@ -170,11 +170,17 @@ impl Gpu {
     }
 
     fn with_adapter(adapter: wgpu::Adapter, instance: wgpu::Instance) -> Result<Gpu> {
+        let offered = adapter.limits();
+        let limits = wgpu::Limits {
+            max_storage_buffers_per_shader_stage: offered.max_storage_buffers_per_shader_stage,
+            max_storage_buffer_binding_size: offered.max_storage_buffer_binding_size,
+            max_buffer_size: offered.max_buffer_size,
+            ..wgpu::Limits::downlevel_defaults().using_resolution(offered)
+        };
         let (device, queue) = crate::timed("device", || {
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                 label: Some("glass_bench"),
-                required_limits:
-                    wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+                required_limits: limits.clone(),
                 required_features: if GPU_TIMESTAMPS.load(std::sync::atomic::Ordering::Relaxed) {
                     adapter.features() & wgpu::Features::TIMESTAMP_QUERY
                 } else {

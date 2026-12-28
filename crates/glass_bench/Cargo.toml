@@ -47,6 +47,7 @@ xkbcommon = { version = "0.8", optional = true }
 env_logger = "0.11"
 serde_json = "1"
 glass_bench_svg = { path = "../svg" }
+glass_bench_3d = { path = "../scene3d" }
 glass_bench = { path = ".", features = ["bundled-fonts", "kit", "winit", "noop", "toml", "check"] }
 winit = "0.30"
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
@@ -64,6 +65,10 @@ winit = { version = "0.30", features = ["android-native-activity"] }
 
 [[example]]
 name = "styling_table"
+
+[[example]]
+name = "showcase_3d"
+required-features = ["bundled-fonts", "kit", "winit"]
 
 [[example]]
 name = "gallery"

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `showcase_3d` example: six 3D scenes in a window, with a panel that switches each effect.
+- `Gpu` asks for the storage buffer limits the adapter offers, so `glass_bench_3d` can path trace on a device it opened.
+- `glass_bench_3d`: a live trace starts again when the environment or the render mode changes, and bright lines no longer bloom.
 - `theme.panel.scrim_color` and `theme.panel.scrim_blur` set the colour behind dialogs and blur the page under them. `DrawOp` gains `Snapshot`.
 - New `glass_bench_3d` crate: a wgpu 3D renderer that draws straight into a caller's texture view, without the 2D painter. HDR with neutral tone mapping, GGX shading, prefiltered environment reflections, cascaded key light shadows, screen-space occlusion and reflections, bloom and a path tracer. `Effects` on `Viewer` turns each one off. `Material::shader` adds a WGSL surface function to a material, lit like any other. `Renderer3d::stages_mut` adds, removes, reorders or replaces render stages: `SceneStage` for custom geometry that can cast shadows, `Stage` or `ShaderStage` before and after tone mapping.
 - Glass drawn with no `snapshot_backdrop` in the frame shows what is under it instead of a light bar.

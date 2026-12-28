@@ -908,6 +908,7 @@ dependencies = [
  "anyhow",
  "env_logger",
  "glass_bench",
+ "glass_bench_3d",
  "glass_bench_check",
  "glass_bench_core",
  "glass_bench_render",

@@ -792,7 +792,7 @@ pub fn rgb(c: Color) -> V3 {
     [c.r, c.g, c.b]
 }
 
-fn to_linear(c: f32) -> f32 {
+pub fn to_linear(c: f32) -> f32 {
     if c <= 0.04045 {
         c / 12.92
     } else {
