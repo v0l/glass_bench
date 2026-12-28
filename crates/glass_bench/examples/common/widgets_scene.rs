@@ -314,6 +314,7 @@ pub fn components_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter
                     text: theme.paper,
                     cursor: theme.paper.alpha(0.06),
                     text_size: 14.0,
+                    line_h: 20.0,
                     radius: 12.0,
                     pad: (16.0, 8.0),
                     gap: 4.0,

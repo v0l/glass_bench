@@ -118,7 +118,10 @@ fn key_for(s: &TextStyle) -> Key {
         size: (s.size * 64.0) as u32,
         weight: s.weight,
         leading: (s.line_height * 1000.0) as u32,
-        width: s.max_width.map(|w| (w * 64.0) as u32 + 1).unwrap_or(0),
+        width: s
+            .max_width
+            .map(|w| ((w * 64.0) as u32).saturating_add(1))
+            .unwrap_or(0),
         lines: s.max_lines,
         keep_edge_spaces: s.keep_edge_spaces,
         family: s.family,
@@ -425,6 +428,12 @@ fn break_lines(fs: &mut FontSystem, text: &str, style: &TextStyle) -> Vec<String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_boundless_width_has_a_cache_key() {
+        let style = TextStyle::new(14.0, 400, glass_bench_core::geom::Color::WHITE);
+        assert_eq!(key_for(&style.width(f32::MAX)).width, u32::MAX);
+    }
     use glass_bench_core::geom::Color;
 
     #[test]

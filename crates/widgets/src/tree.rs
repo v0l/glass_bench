@@ -362,6 +362,7 @@ pub struct ChartSlot {
     pub order: (u32, u32),
     pub axis: Option<ChartAxisStyle>,
     pub tip: Option<ChartTipStyle>,
+    pub tip_widths: (u32, u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
