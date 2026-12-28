@@ -162,6 +162,13 @@ fn look() -> Look {
             },
         ),
         (
+            "flow_padded",
+            PartStyle {
+                pad: Some([8.0, 16.0, 4.0, 16.0]),
+                ..text(16.0)
+            },
+        ),
+        (
             "flow_face",
             PartStyle {
                 margin: Some([0.0, 8.0, 0.0, 0.0]),
@@ -904,6 +911,23 @@ fn a_scroll_from_the_end_sits_at_the_bottom_and_stays_there_as_it_grows() {
     assert_eq!(y(&p, 4) + 40.0, bottom);
     p.frame(&[], &build);
     assert_eq!(y(&p, 4) + 40.0, bottom);
+}
+
+#[test]
+fn a_padded_part_draws_its_words_inside_the_padding() {
+    let mut p = Page::new(300.0, 300.0);
+    let build = |t: &mut Tree| {
+        t.col().w(200.0).align(Align::Start);
+        t.text("flow_padded", "title").named("plain");
+        t.inline("flow_padded", &[text_run("title")]).named("flow");
+        t.end();
+    };
+    p.frame(&[], &build);
+    for name in ["plain", "flow"] {
+        let r = p.rect(name);
+        assert_eq!((r.w, r.h), (72.0, 36.0), "{name}");
+        assert_eq!(texts_in(&p, r), vec![(16.0, 8.0)], "{name}");
+    }
 }
 
 fn enter(h: &mut Harness, build: &mut dyn FnMut(&mut Tree, &Responses, &Query)) {

@@ -171,6 +171,12 @@ impl Tree {
         (n.part != NIL).then(|| self.part_names[n.part as usize])
     }
 
+    pub(crate) fn pad_of(&self, n: &Node) -> Edges {
+        self.boxes
+            .get(n.bx as usize)
+            .map_or_else(|| edges([0.0; 4]), |b| b.pad)
+    }
+
     pub(crate) fn part_text(&self, n: &Node, color: Color) -> Option<TextStyle> {
         let style = self.parts.get(self.part_of(n)?)?;
         style.text((n.lo > 0.0).then_some(n.lo), color)
@@ -366,7 +372,13 @@ fn inline_layout(
         } else {
             tree.rich_segs.len() as u32
         };
-    tree.rich_segs.extend(placed.segs);
+    let pad = tree.pad_of(&n);
+    let mut segs = placed.segs;
+    for s in &mut segs {
+        s.x += pad.left;
+        s.y += pad.top;
+    }
+    tree.rich_segs.extend(segs);
     tree.nodes[i as usize].rich.segs = (first, tree.rich_segs.len() as u32 - first);
     (across, rows as f32 * line)
 }
@@ -489,6 +501,7 @@ impl Ui {
             return false;
         };
         self.part_box(i);
+        let pad = self.tree.pad_of(&n);
         if n.rich.segs.1 > 0 {
             let segs = n.rich.segs.0 as usize;
             for k in segs..segs + n.rich.segs.1 as usize {
@@ -510,12 +523,19 @@ impl Ui {
             }
             return true;
         }
+        let inner = (n.rect.w - pad.left - pad.right).max(0.0);
         let width = if style.max_lines > 1 {
-            n.rect.w
+            inner
         } else {
-            n.rect.w + 1.0
+            inner + 1.0
         };
-        self.tree_text_op(n.rect.x, n.rect.y, n.text, None, style.width(width));
+        self.tree_text_op(
+            n.rect.x + pad.left,
+            n.rect.y + pad.top,
+            n.text,
+            None,
+            style.width(width),
+        );
         true
     }
 
