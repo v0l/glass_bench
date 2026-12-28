@@ -927,6 +927,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "glass_bench_3d"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glass_bench_core",
+ "glass_bench_render",
+ "pollster",
+ "wgpu",
+]
+
+[[package]]
 name = "glass_bench_check"
 version = "0.1.0"
 dependencies = [

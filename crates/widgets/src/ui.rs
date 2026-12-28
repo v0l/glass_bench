@@ -185,6 +185,7 @@ fn at_end(sc: &Scroller) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DrawOp {
+    Snapshot,
     Fx(Cmd),
     Text {
         x: f32,
@@ -2952,11 +2953,25 @@ impl Ui {
                 Kind::Dialog => {
                     self.dialog_op = Some(self.ops.len());
                     if n.value > 0.0 {
+                        let rect = Rect::new(0.0, 0.0, self.scale.width_dp, self.scale.height_dp);
+                        let amount = self.look.theme.panel.scrim_blur * n.value;
+                        let blur = amount > 0.0 && self.look.quality.profile().blur;
+                        if blur {
+                            self.ops.push(DrawOp::Snapshot);
+                            self.ops.push(DrawOp::Fx(Cmd::Blur {
+                                rect,
+                                radius: 0.0,
+                                amount,
+                            }));
+                        }
                         self.ops.push(DrawOp::Rect {
-                            rect: Rect::new(0.0, 0.0, self.scale.width_dp, self.scale.height_dp),
+                            rect,
                             radius: 0.0,
-                            color: self.look.theme.ink.alpha(0.55 * n.value),
+                            color: glass_bench_ui::dialog::scrim_colour(&self.look.theme, n.value),
                         });
+                        if blur {
+                            self.ops.push(DrawOp::Snapshot);
+                        }
                     }
                 }
                 Kind::Scroll | Kind::VList => {
@@ -3886,6 +3901,7 @@ pub fn replay_ops_with(
                 let name = &text[s.0 as usize..(s.0 + s.1) as usize];
                 media.svg(p, name, rect, radius, color);
             }
+            DrawOp::Snapshot => p.snapshot_backdrop(),
             DrawOp::Line { a, b, width, color } => p.line(a, b, width, color),
             DrawOp::PushClip(r) => p.push_clip(r),
             DrawOp::PopClip => p.pop_clip(),
