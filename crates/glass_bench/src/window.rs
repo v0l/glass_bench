@@ -124,6 +124,7 @@ pub(crate) fn typed_text(text: Option<&str>, down: bool, mods: Mods, logo: bool)
 pub(crate) fn open_surface(
     software: bool,
     existing: Option<&Arc<Gpu>>,
+    display: Box<dyn wgpu::wgt::WgpuHasDisplayHandle>,
     create: impl Fn(&wgpu::Instance) -> Result<wgpu::Surface<'static>>,
 ) -> Result<(Arc<Gpu>, wgpu::Surface<'static>)> {
     if let Some(gpu) = existing {
@@ -143,13 +144,30 @@ pub(crate) fn open_surface(
         let surface = timed("surface", || create(&gpu.instance))?;
         Ok((Arc::new(gpu), surface))
     } else {
-        let instance = timed("instance", || {
-            wgpu::Instance::new(Gpu::instance_descriptor())
-        });
-        let surface = timed("surface", || create(&instance))?;
-        let gpu = Gpu::with_instance(instance, Some(&surface))?;
-        Ok((Arc::new(gpu), surface))
+        open_on(Gpu::instance_descriptor(), &create).or_else(|e| {
+            log::info!("rejected an instance without the display handle: {e:#}");
+            open_on(
+                Gpu::instance_descriptor().with_display_handle(display),
+                &create,
+            )
+            .with_context(|| {
+                format!(
+                    "no graphics backend can present here (built with {:?}), install a Vulkan or EGL driver",
+                    wgpu::Instance::enabled_backend_features()
+                )
+            })
+        })
     }
+}
+
+fn open_on(
+    descriptor: wgpu::InstanceDescriptor,
+    create: &impl Fn(&wgpu::Instance) -> Result<wgpu::Surface<'static>>,
+) -> Result<(Arc<Gpu>, wgpu::Surface<'static>)> {
+    let instance = timed("instance", || wgpu::Instance::new(descriptor));
+    let surface = timed("surface", || create(&instance))?;
+    let gpu = Gpu::with_instance(instance, Some(&surface))?;
+    Ok((Arc::new(gpu), surface))
 }
 
 pub(crate) fn choose_format(

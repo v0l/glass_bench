@@ -171,7 +171,7 @@ card_title = { size = 16, lines = 2 }
 card_by = { size = 13 }
 card_note = { size = 13, margin = [0, 0, 0, 8] }
 rich_body = { size = 16, lines = 4 }
-rich_link = { color = "paper", weight = 700 }
+rich_link = { color = "accent_text", weight = 700 }
 person_row = { pad = 10, gap = 10, radius = 8, fill = "paper 0.1", hit = 44 }
 person_picture = { width = 32, height = 32, radius = 16, fill = "ink" }
 person_text = { size = 16 }

@@ -1,7 +1,7 @@
 #[cfg(not(feature = "std"))]
 use glass_bench_core::prelude::F32Math;
 use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, TextAlign, TextStyle, TextureId, cover_uv};
+use glass_bench_paint::{Painter, TextAlign, TextureId, cover_uv};
 
 use crate::components::pill_focus;
 use crate::input::TextMeasure;
@@ -75,18 +75,14 @@ pub fn epg_block(p: &mut Painter, s: &Skin, rect: Rect, spec: &EpgBlockSpec) {
         rect.x + pad,
         rect.y + t.title_dy,
         spec.title,
-        TextStyle::new(t.title_size, ty.bold, ink)
-            .width(tw)
-            .lines(1),
+        ty.style(t.title_size, ty.bold, ink).width(tw).lines(1),
     );
     if !spec.time.is_empty() && rect.w >= t.min_time_w {
         p.text(
             rect.x + pad,
             rect.y + t.time_dy,
             spec.time,
-            TextStyle::new(t.time_size, ty.regular, sub)
-                .width(tw)
-                .lines(1),
+            ty.style(t.time_size, ty.regular, sub).width(tw).lines(1),
         );
     }
 }
@@ -102,12 +98,14 @@ pub fn epg_time_tick(p: &mut Painter, s: &Skin, x: f32, y: f32, label: &str, lab
             x + tick_inset(s),
             y + t.tick_label_dy,
             label,
-            TextStyle::new(
-                t.tick_label_size,
-                s.theme.type_scale.medium,
-                s.txt(t.tick_label_alpha),
-            )
-            .lines(1),
+            s.theme
+                .type_scale
+                .style(
+                    t.tick_label_size,
+                    s.theme.type_scale.medium,
+                    s.txt(t.tick_label_alpha),
+                )
+                .lines(1),
         );
     }
     p.fill(
@@ -126,6 +124,7 @@ pub fn epg_time_tick_within(
     label: &str,
     right_limit: f32,
 ) {
+    let m = &mut s.theme.type_scale.measure(m);
     let t = &s.theme.epg;
     let inset = tick_inset(s);
     let w = m
@@ -141,14 +140,16 @@ pub fn epg_time_tick_within(
         lx,
         y + t.tick_label_dy,
         label,
-        TextStyle::new(
-            t.tick_label_size,
-            s.theme.type_scale.medium,
-            s.txt(t.tick_label_alpha),
-        )
-        .width(w)
-        .lines(1)
-        .align(align),
+        s.theme
+            .type_scale
+            .style(
+                t.tick_label_size,
+                s.theme.type_scale.medium,
+                s.txt(t.tick_label_alpha),
+            )
+            .width(w)
+            .lines(1)
+            .align(align),
     );
     p.fill(
         Rect::new(x, y + t.tick_top, t.tick_w, t.tick_h),

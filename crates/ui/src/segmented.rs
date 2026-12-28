@@ -4,7 +4,7 @@ use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
 use glass_bench_core::input::Command;
 use glass_bench_core::motion::{Spring, SpringConfig};
 use glass_bench_core::prelude::*;
-use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
+use glass_bench_paint::{Painter, TextAlign, TextMeasurer};
 
 use crate::components::{pill_focus, selected_fill};
 use crate::icons::{Icon, icon_fit};
@@ -113,7 +113,10 @@ fn digits(n: u32) -> usize {
 }
 
 fn measure_text(r: &mut dyn TextMeasurer, s: &Skin, text: &str, size: f32) -> f32 {
-    let style = TextStyle::new(size, s.theme.type_scale.bold, s.theme.paper)
+    let style = s
+        .theme
+        .type_scale
+        .style(size, s.theme.type_scale.bold, s.theme.paper)
         .width(4000.0)
         .lines(1);
     r.measure_text(text, &style).width.ceil()
@@ -629,13 +632,19 @@ pub fn segmented_control(
                 x,
                 ty(text_size),
                 icon,
-                TextStyle::new(text_size, weight, label_c)
+                s.theme
+                    .type_scale
+                    .style(text_size, weight, label_c)
                     .width(m.icon + t.text_slack)
                     .lines(1),
             );
             x += m.icon + t.icon_gap;
         }
-        let style = TextStyle::new(text_size, weight, label_c).lines(1);
+        let style = s
+            .theme
+            .type_scale
+            .style(text_size, weight, label_c)
+            .lines(1);
         let style = if cut {
             style.width(label_w).align(TextAlign::Center)
         } else {
@@ -648,7 +657,8 @@ pub fn segmented_control(
                 x,
                 ty(count_size),
                 &c.to_string(),
-                TextStyle::new(count_size, th.type_scale.medium, count_c)
+                th.type_scale
+                    .style(count_size, th.type_scale.medium, count_c)
                     .width(m.count + t.text_slack)
                     .lines(1),
             );

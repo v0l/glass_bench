@@ -53,7 +53,9 @@ fn mark_side(m: &BadgeMetrics, mark: BadgeMark) -> f32 {
 }
 
 fn text_style(s: &Skin, m: &BadgeMetrics, b: &Badge, max_w: f32) -> TextStyle {
-    TextStyle::new(m.text, s.theme.type_scale.bold, b.ink)
+    s.theme
+        .type_scale
+        .style(m.text, s.theme.type_scale.bold, b.ink)
         .width(max_w)
         .lines(1)
 }

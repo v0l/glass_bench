@@ -1,6 +1,6 @@
 use glass_bench_core::flow::{Dim, FlexStyle, Item, Justify, flex};
 use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, TextMeasurer, TextStyle};
+use glass_bench_paint::{Painter, TextMeasurer};
 
 use crate::card::CardImage;
 use crate::theme::Skin;
@@ -38,7 +38,9 @@ pub fn image_card_layout(
     let t = &th.image_card;
     let inner = card.inflate(-t.inset);
     let title_size = image_card_title_size(s, card.w);
-    let title_style = TextStyle::new(title_size, th.type_scale.bold, s.txt(1.0))
+    let title_style = th
+        .type_scale
+        .style(title_size, th.type_scale.bold, s.txt(1.0))
         .width(inner.w)
         .lines(t.title_lines);
     let title_h = r.measure_text(spec.title, &title_style).height;
@@ -96,7 +98,7 @@ pub fn image_card(p: &mut Painter, s: &Skin, layout: &ImageCardLayout, spec: &Im
         layout.title.x,
         layout.title.y,
         spec.title,
-        TextStyle::new(layout.title_size, ts.bold, s.txt(1.0))
+        ts.style(layout.title_size, ts.bold, s.txt(1.0))
             .width(layout.title.w)
             .lines(t.title_lines),
     );
@@ -105,7 +107,7 @@ pub fn image_card(p: &mut Painter, s: &Skin, layout: &ImageCardLayout, spec: &Im
             layout.meta.x,
             layout.meta.y,
             spec.meta,
-            TextStyle::new(th.image_card_meta_size(), ts.medium, s.txt(t.meta_alpha))
+            ts.style(th.image_card_meta_size(), ts.medium, s.txt(t.meta_alpha))
                 .width(layout.meta.w)
                 .lines(1),
         );

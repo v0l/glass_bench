@@ -1,5 +1,5 @@
 use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, TextAlign, TextStyle, TextureId, cover_uv};
+use glass_bench_paint::{Painter, TextAlign, TextureId, cover_uv};
 
 use crate::components::backdrop_gradient;
 use crate::theme::Skin;
@@ -72,7 +72,9 @@ pub fn themed_text(p: &mut Painter, s: &Skin, at: (f32, f32), text: &str, t: The
         at.0,
         at.1,
         text,
-        TextStyle::new(t.size, t.weight, s.txt(t.alpha))
+        s.theme
+            .type_scale
+            .style(t.size, t.weight, s.txt(t.alpha))
             .width(t.width)
             .lines(t.lines)
             .align(t.align),
@@ -105,7 +107,9 @@ impl ColoredText {
 }
 
 pub fn colored_text(p: &mut Painter, at: (f32, f32), text: &str, t: ColoredText) {
-    let mut style = TextStyle::new(t.size, t.weight, t.color).align(t.align);
+    let mut style = crate::theme::read_default_theme(|theme| theme.type_scale)
+        .style(t.size, t.weight, t.color)
+        .align(t.align);
     if let Some(w) = t.width {
         style = style.width(w);
     }

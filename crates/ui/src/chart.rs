@@ -2,7 +2,7 @@ use glass_bench_core::focus::{Jump, Key};
 use glass_bench_core::input::Command;
 use glass_bench_core::prelude::*;
 use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, Polyline, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, Polyline, TextAlign};
 
 use crate::theme::{ChartTokens, Skin, Theme};
 
@@ -578,7 +578,8 @@ fn grid(p: &mut Painter, s: &Skin, layout: &ChartLayout, data: &ChartData) {
             r.x,
             r.y,
             &format_value(*v),
-            TextStyle::new(axis_size, th.type_scale.regular, s.txt(t.axis_text_alpha))
+            th.type_scale
+                .style(axis_size, th.type_scale.regular, s.txt(t.axis_text_alpha))
                 .width(r.w)
                 .lines(1)
                 .align(TextAlign::Right),
@@ -589,7 +590,8 @@ fn grid(p: &mut Painter, s: &Skin, layout: &ChartLayout, data: &ChartData) {
             r.x,
             r.y,
             data.label(*i),
-            TextStyle::new(axis_size, th.type_scale.regular, s.txt(t.axis_text_alpha))
+            th.type_scale
+                .style(axis_size, th.type_scale.regular, s.txt(t.axis_text_alpha))
                 .width(r.w)
                 .lines(1)
                 .align(TextAlign::Center),
@@ -621,7 +623,9 @@ fn styled_axis(p: &mut Painter, s: &Skin, layout: &ChartLayout, a: &ChartAxisSty
             r.x,
             r.y,
             &format_value(*v),
-            TextStyle::new(a.text_size, s.theme.type_scale.regular, a.line)
+            s.theme
+                .type_scale
+                .style(a.text_size, s.theme.type_scale.regular, a.line)
                 .width(r.w)
                 .lines(1)
                 .align(TextAlign::Right),
@@ -730,7 +734,9 @@ pub fn chart_tip(
     p.fill(r.inflate(-1.0), tip.radius - 1.0, tip.fill);
     let line_h = tip.line_h;
     let style = |align: TextAlign| {
-        let mut style = TextStyle::new(tip.text_size, th.type_scale.regular, tip.text)
+        let mut style = th
+            .type_scale
+            .style(tip.text_size, th.type_scale.regular, tip.text)
             .width(r.w - tip.pad.0 * 2.0)
             .lines(1)
             .align(align);
@@ -781,7 +787,8 @@ fn readout(
         layout.readout.x,
         layout.readout.y,
         &text,
-        TextStyle::new(size, th.type_scale.bold, s.txt(t.readout_alpha))
+        th.type_scale
+            .style(size, th.type_scale.bold, s.txt(t.readout_alpha))
             .width(layout.readout.w)
             .lines(1)
             .align(TextAlign::Right),

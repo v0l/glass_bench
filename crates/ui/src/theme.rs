@@ -4,6 +4,9 @@ use std::sync::Mutex;
 
 use crate::sync::{Lazy, Shared};
 use glass_bench_core::Color;
+use glass_bench_paint::TextStyle;
+
+use crate::input::{TabularMeasure, TextMeasure};
 
 use crate::effects::{Colors, Tone};
 use crate::look::Look;
@@ -709,7 +712,25 @@ impl Theme {
     }
 
     pub fn color(&self, name: &str) -> Option<Color> {
-        self.palette.swatch(name).map(|s| s.resolve(&self.colors()))
+        self.palette
+            .swatch(name)
+            .map(|s| s.resolve(&self.colors()))
+            .or_else(|| (name == "accent_text").then(|| self.accent_text()))
+    }
+
+    pub fn accent_text(&self) -> Color {
+        let panel = self
+            .ink
+            .mix(self.accent, ACCENT_BACKDROP_ALPHA)
+            .mix(self.paper, ACCENT_PANEL_ALPHA);
+        let lift = self.text.accent_lift;
+        (0..=100u8)
+            .map(|i| {
+                self.accent
+                    .mix(self.paper, lift + (1.0 - lift) * f32::from(i) / 100.0)
+            })
+            .find(|c| crate::contrast_ratio(*c, panel) >= READABLE_TEXT)
+            .unwrap_or(self.paper)
     }
 
     #[cfg(feature = "toml")]
@@ -940,6 +961,9 @@ pub struct GlassTokens {
 }
 
 pub const READABLE_LARGE: f32 = 3.0;
+const READABLE_TEXT: f32 = 4.5;
+const ACCENT_BACKDROP_ALPHA: f32 = 0.35;
+const ACCENT_PANEL_ALPHA: f32 = 0.1;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SelectedLook {
@@ -3001,6 +3025,21 @@ pub struct Skin {
     pub pointer: bool,
 }
 
+impl TypeScale {
+    pub fn style(&self, size: f32, weight: u16, color: Color) -> TextStyle {
+        let mut style = TextStyle::new(size, weight, color);
+        style.tabular = self.tabular;
+        style
+    }
+
+    pub fn measure<'a>(&self, inner: &'a mut dyn TextMeasure) -> TabularMeasure<'a> {
+        TabularMeasure {
+            inner,
+            tabular: self.tabular,
+        }
+    }
+}
+
 impl Skin {
     pub fn new(theme: Theme) -> Skin {
         Skin {
@@ -3041,9 +3080,7 @@ impl Skin {
     }
 
     pub fn accent_text(&self) -> Color {
-        self.theme
-            .accent
-            .mix(self.theme.paper, self.theme.text.accent_lift)
+        self.theme.accent_text()
     }
 
     pub fn flipped(&self, k: f32) -> Skin {

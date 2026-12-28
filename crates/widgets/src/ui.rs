@@ -100,7 +100,13 @@ impl Measurer for Cached<'_> {
     }
 
     fn measure_editing(&mut self, text: &str, size: f32, weight: u16) -> f32 {
-        self.inner.measure_editing(text, size, weight)
+        self.inner
+            .measure_editing_digits(text, size, weight, self.tabular)
+    }
+
+    fn measure_editing_digits(&mut self, text: &str, size: f32, weight: u16, tabular: bool) -> f32 {
+        self.inner
+            .measure_editing_digits(text, size, weight, self.tabular || tabular)
     }
 
     fn measure(&mut self, text: &str, size: f32, weight: u16, max_w: f32) -> (f32, f32) {
@@ -1387,8 +1393,10 @@ impl Ui {
                 line_h,
             };
             let display = self.fields[pos].f.display();
-            let mut adapter = crate::layout::MeasureAdapter(meas);
+            let mut measure = crate::layout::MeasureAdapter(meas);
+            let mut adapter = theme.type_scale.measure(&mut measure);
             let mut state = self.fields[pos].state;
+            state.set_tabular(theme.type_scale.tabular);
             if lines > 0 {
                 state.fit_wrapped(&mut adapter, &layout, &display, weight);
             } else {
@@ -2885,6 +2893,8 @@ impl Ui {
     }
 
     pub(crate) fn text_op(&mut self, x: f32, y: f32, s: &str, style: TextStyle) {
+        let mut style = style;
+        style.tabular |= self.look.theme.type_scale.tabular;
         let start = self.ops_text.len() as u32;
         self.ops_text.push_str(s);
         self.ops.push(DrawOp::Text {

@@ -1,7 +1,7 @@
 use glass_bench_core::Rect;
 use glass_bench_core::frame_clock::FrameTimes;
 use glass_bench_core::prelude::*;
-use glass_bench_paint::{Painter, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextAlign};
 
 use crate::theme::{Skin, corner};
 
@@ -34,7 +34,9 @@ pub fn fps_overlay(p: &mut Painter, s: &Skin, screen: Rect, stats: Option<FrameT
     };
     let lead = size * LINE;
     let style = |weight: u16, alpha: f32| {
-        TextStyle::new(size, weight, s.txt(alpha))
+        s.theme
+            .type_scale
+            .style(size, weight, s.txt(alpha))
             .width(r.w - pad * 2.0)
             .lines(1)
             .align(TextAlign::Right)

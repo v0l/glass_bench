@@ -339,7 +339,8 @@ impl<A: WindowApp> Runner<A> {
             attrs = attrs.with_inner_size(winit::dpi::PhysicalSize::new(w, h));
         }
         let window = Arc::new(el.create_window(attrs).context("create the window")?);
-        let (gpu, surface) = open_surface(self.opts.software, None, |instance| {
+        let display = Box::new(el.owned_display_handle());
+        let (gpu, surface) = open_surface(self.opts.software, None, display, |instance| {
             instance
                 .create_surface(window.clone())
                 .context("create the surface")

@@ -2,7 +2,7 @@ use glass_bench_core::Rect;
 use glass_bench_core::keyboard::{Cell, Keyboard};
 use glass_bench_core::prelude::*;
 use glass_bench_core::router::Hits;
-use glass_bench_paint::{Painter, TextAlign, TextStyle};
+use glass_bench_paint::{Painter, TextAlign};
 
 use crate::components::{pill_focus, selected_fill};
 use crate::input::TextMeasure;
@@ -124,6 +124,7 @@ pub fn key(
 }
 
 pub fn key_label_size(m: &mut dyn TextMeasure, s: &Skin, rect: Rect, label: &str) -> f32 {
+    let m = &mut s.theme.type_scale.measure(m);
     let base = (rect.h * s.theme.keyboard.label_ratio).round();
     let inner = rect.w - s.theme.spacing.control_inset * 2.0;
     let natural = m.width(label, base, s.theme.type_scale.medium);
@@ -183,7 +184,8 @@ fn paint_key(
         rect.x,
         rect.y + (rect.h - size * th.type_scale.line_height) * 0.5,
         label,
-        TextStyle::new(size, th.type_scale.medium, ink)
+        th.type_scale
+            .style(size, th.type_scale.medium, ink)
             .width(rect.w)
             .lines(1)
             .align(TextAlign::Center),

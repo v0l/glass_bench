@@ -385,7 +385,7 @@ fn inline_layout(
             continue;
         }
         let weight = part.weight.unwrap_or(style.weight);
-        let mut width = |s: &str| meas.measure_editing(s, style.size, weight);
+        let mut width = |s: &str| meas.measure_editing_digits(s, style.size, weight, style.tabular);
         let start = run.text.0 as usize;
         for (at, word) in words(&text[start..start + run.text.1 as usize]) {
             let mut at = start + at;

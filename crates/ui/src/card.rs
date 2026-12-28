@@ -1,6 +1,6 @@
 use glass_bench_core::prelude::*;
 use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Halo, Painter, TextAlign, TextMeasurer, TextStyle, TextureId};
+use glass_bench_paint::{Halo, Painter, TextAlign, TextMeasurer, TextureId};
 
 use crate::components::pill;
 use crate::theme::Skin;
@@ -154,7 +154,7 @@ pub fn card(
             rect.x,
             rect.y + rect.h * c.initial_top,
             &initial,
-            TextStyle::new(
+            ts.style(
                 rect.h * c.initial_size,
                 ts.bold,
                 s.on_accent(shown).alpha(letter_a),
@@ -224,7 +224,7 @@ pub fn card(
         );
     }
     if let Some(tag) = art.tag {
-        let style = TextStyle::new(c.chip_size, ts.bold, s.txt(0.95));
+        let style = ts.style(c.chip_size, ts.bold, s.txt(0.95));
         let tw = r.measure_text(tag, &style).width;
         let chip = Rect::new(
             rect.x + c.chip_inset,
@@ -298,7 +298,7 @@ pub fn card(
             rect.x + c.chip_inset + c.hero_inset_extra,
             rect.bottom() - c.chip_inset - size * ts.line_height,
             art.title,
-            TextStyle::new(size, ts.bold, s.txt(0.98))
+            ts.style(size, ts.bold, s.txt(0.98))
                 .width(rect.w - (c.chip_inset + c.hero_inset_extra) * 2.0)
                 .lines(1),
         );
@@ -310,7 +310,7 @@ pub fn card(
             rect.x + 2.0,
             rect.bottom() + c.title_gap + c.title_focus_lift * fc,
             note,
-            TextStyle::new(
+            ts.style(
                 c.chip_size + 2.0,
                 ts.medium,
                 s.txt(c.title_rest_alpha + (1.0 - c.title_rest_alpha) * fc),
@@ -321,13 +321,16 @@ pub fn card(
     }
     if look.title_below {
         let a = c.title_rest_alpha + (1.0 - c.title_rest_alpha) * fc;
-        let style = TextStyle::new(
-            c.title_size,
-            if fc > 0.5 { ts.bold } else { ts.medium },
-            s.txt(a),
-        )
-        .width(rect.w)
-        .lines(1);
+        let style = s
+            .theme
+            .type_scale
+            .style(
+                c.title_size,
+                if fc > 0.5 { ts.bold } else { ts.medium },
+                s.txt(a),
+            )
+            .width(rect.w)
+            .lines(1);
         p.text(
             rect.x + 2.0,
             rect.bottom() + c.title_gap + c.title_focus_lift * fc,
@@ -399,7 +402,8 @@ pub fn hero_text(
     let ts = &s.theme.type_scale;
     let mut y = a.y;
     p.push_alpha(a.alpha);
-    let mut title = TextStyle::new(a.title_size, ts.bold, s.theme.paper)
+    let mut title = ts
+        .style(a.title_size, ts.bold, s.theme.paper)
         .width(a.width)
         .lines(2)
         .leading(h.title_leading);
@@ -413,7 +417,7 @@ pub fn hero_text(
         a.x,
         y,
         &a.meta,
-        TextStyle::new(h.meta_size, ts.medium, s.txt(h.meta_alpha))
+        ts.style(h.meta_size, ts.medium, s.txt(h.meta_alpha))
             .width(a.width)
             .lines(1),
     );
@@ -424,7 +428,8 @@ pub fn hero_text(
         let fit = ((a.bottom - y) / line_h).floor().max(0.0) as usize;
         let lines = a.overview_lines.min(fit);
         if lines > 0 {
-            let style = TextStyle::new(h.body_size, ts.regular, s.txt(h.body_alpha))
+            let style = ts
+                .style(h.body_size, ts.regular, s.txt(h.body_alpha))
                 .width(a.width.min(h.body_max_width))
                 .lines(lines)
                 .leading(h.body_leading);
