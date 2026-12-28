@@ -4,11 +4,11 @@ use glass_bench_core::text_focus::KeyboardHint;
 
 use crate::id::Id;
 use crate::layout::Metrics;
-use glass_bench_ui::Icon;
 use glass_bench_ui::SurfaceStyle;
 use glass_bench_ui::effects::Tone;
 use glass_bench_ui::look::Surface;
 use glass_bench_ui::read_default_theme;
+use glass_bench_ui::{ChartAxisStyle, ChartTipStyle, Icon};
 
 pub const NIL: u32 = u32::MAX;
 pub const UNSET: f32 = -1.0;
@@ -358,6 +358,17 @@ pub struct ChartSlot {
     pub values: (u32, u32),
     pub labels: (u32, u32),
     pub tight: bool,
+    pub series: (u32, u32),
+    pub order: (u32, u32),
+    pub axis: Option<ChartAxisStyle>,
+    pub tip: Option<ChartTipStyle>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChartSeriesSlot {
+    pub name: (u32, u32),
+    pub values: (u32, u32),
+    pub color: glass_bench_core::Color,
 }
 
 pub struct Tree {
@@ -366,6 +377,8 @@ pub struct Tree {
     pub charts: Vec<ChartSlot>,
     pub chart_values: Vec<f32>,
     pub chart_labels: Vec<(u32, u32)>,
+    pub chart_series: Vec<ChartSeriesSlot>,
+    pub chart_order: Vec<usize>,
     pub marks: Vec<Icon>,
     pub samples: Vec<f32>,
     pub overrides: Vec<Override>,
@@ -410,6 +423,8 @@ impl Tree {
             charts: Vec::new(),
             chart_values: Vec::new(),
             chart_labels: Vec::new(),
+            chart_series: Vec::new(),
+            chart_order: Vec::new(),
             marks: Vec::new(),
             samples: Vec::new(),
             overrides: Vec::new(),
@@ -442,6 +457,8 @@ impl Tree {
         self.charts.clear();
         self.chart_values.clear();
         self.chart_labels.clear();
+        self.chart_series.clear();
+        self.chart_order.clear();
         self.marks.clear();
         self.samples.clear();
         self.overrides.clear();
