@@ -195,6 +195,22 @@ pub const COMPONENTS: &[Component] = &[
     ),
     c(
         "chart",
+        "sparkline",
+        &[
+            (Rest, "chart.spark_fill_alpha"),
+            (Border, "chart.spark_line_w"),
+        ],
+    ),
+    c(
+        "chart",
+        "sparkline_area",
+        &[
+            (Rest, "chart.spark_fill_alpha"),
+            (Border, "chart.spark_line_w"),
+        ],
+    ),
+    c(
+        "chart",
         "line_chart",
         &[
             (Border, "chart.line_w"),
@@ -216,6 +232,8 @@ pub const COMPONENTS: &[Component] = &[
             (Text, "chart.char_w"),
         ],
     ),
+    c("chart", "chart_cursor", &[]),
+    c("chart", "chart_tip", &[(Text, "chart.char_w")]),
     c(
         "chart",
         "bar_chart",

@@ -1,6 +1,8 @@
 use glass_bench_core::Color;
 use glass_bench_core::prelude::*;
-use glass_bench_paint::{Painter, Quality};
+use glass_bench_paint::{Painter, Quality, SHADOW_REACH_SIGMAS, shadow_sigma};
+
+use crate::theme::{Insets, Palette};
 
 pub const STACK_MAX: usize = 6;
 const MIN_ALPHA: f32 = 0.001;
@@ -12,6 +14,7 @@ pub enum Tone {
     Accent,
     Black,
     White,
+    Named(&'static str),
 }
 
 impl Tone {
@@ -22,6 +25,7 @@ impl Tone {
             Tone::Accent => "accent",
             Tone::Black => "black",
             Tone::White => "white",
+            Tone::Named(name) => name,
         }
     }
 
@@ -42,6 +46,7 @@ pub struct Colors {
     pub paper: Color,
     pub ink: Color,
     pub accent: Color,
+    pub palette: Palette,
 }
 
 impl Colors {
@@ -50,6 +55,7 @@ impl Colors {
             paper: self.paper.mix(self.ink, k),
             ink: self.ink.mix(self.paper, k),
             accent: self.accent,
+            palette: self.palette,
         }
     }
 
@@ -60,6 +66,12 @@ impl Colors {
             Tone::Accent => self.accent,
             Tone::Black => Color::BLACK,
             Tone::White => Color::WHITE,
+            Tone::Named(name) => self.palette.swatch(name).map_or(self.accent, |s| {
+                s.resolve(&Colors {
+                    palette: Palette::EMPTY,
+                    ..*self
+                })
+            }),
         }
     }
 }
@@ -107,6 +119,28 @@ pub enum Fx {
         grow: f32,
         ring: f32,
     },
+}
+
+impl Stack {
+    pub fn outsets(&self, unit: f32) -> Insets {
+        let mut out = Insets::all(0.0);
+        let spread = |blur: f32| shadow_sigma(blur) * SHADOW_REACH_SIGMAS;
+        for fx in &self.fx[..usize::from(self.len)] {
+            let (reach, dx, dy) = match *fx {
+                Fx::Shadow { blur, dx, dy, .. } => (spread(blur), dx, dy),
+                Fx::Glow { blur, grow, .. } | Fx::Halo { blur, grow, .. } => {
+                    (grow + spread(blur), 0.0, 0.0)
+                }
+                Fx::Border { grow, .. } => (grow, 0.0, 0.0),
+                Fx::Fill { .. } | Fx::Gradient { .. } | Fx::Blur { .. } => continue,
+            };
+            out.top = out.top.max((reach - dy) * unit);
+            out.right = out.right.max((reach + dx) * unit);
+            out.bottom = out.bottom.max((reach + dy) * unit);
+            out.left = out.left.max((reach - dx) * unit);
+        }
+        out
+    }
 }
 
 fn lerp(a: f32, b: f32, t: f32) -> f32 {

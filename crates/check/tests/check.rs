@@ -176,6 +176,21 @@ fn two_overlapping_labels_give_one_overlap_naming_both() {
 }
 
 #[test]
+fn text_a_scroll_has_moved_out_of_view_is_not_clipped() {
+    let mut e = engine();
+    let mut p = Painter::new(400.0, 300.0);
+    p.fill(r(0.0, 0.0, 400.0, 300.0), 0.0, Color::WHITE);
+    p.push_clip(r(-6.0, 0.0, 412.0, 306.0));
+    p.text(20.0, 800.0, "Below the fold", style(ink()));
+    p.text(20.0, 280.0, "Cut by the fold", style(ink()));
+    p.fill(r(20.0, 700.0, 200.0, 60.0), 0.0, Color::WHITE);
+    p.text(30.0, 710.0, "Tag", style(ink()));
+    p.pop_clip();
+    let rep = Scene::audit(&mut e, &p, &screen(&p));
+    assert!(rep.is_clean(), "{}", rep.message());
+}
+
+#[test]
 fn a_clipped_label_gives_one_finding() {
     let mut e = engine();
     let mut p = Painter::new(400.0, 300.0);
@@ -286,6 +301,19 @@ fn text_over_its_own_panel_is_fine_and_over_a_foreign_panel_is_an_overlap() {
         "{}",
         dirty.message()
     );
+}
+
+#[test]
+fn a_panel_is_only_as_big_as_its_clip() {
+    let mut e = engine();
+    let mut p = Painter::new(1280.0, 720.0);
+    p.fill(r(0.0, 0.0, 1280.0, 720.0), 0.0, Color::WHITE);
+    p.text(100.0, 70.0, "Above", style(ink()));
+    p.push_clip(r(0.0, 140.0, 1280.0, 580.0));
+    p.fill(r(80.0, 80.0, 400.0, 200.0), 12.0, Color::hex(0xe0e0e0));
+    p.pop_clip();
+    let report = Scene::audit(&mut e, &p, &screen(&p));
+    assert!(report.is_clean(), "{}", report.message());
 }
 
 #[test]

@@ -3,7 +3,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use ab_glyph::{Font, FontRef, GlyphId, PxScale, ScaleFont};
-use glass_bench_paint::{LineWidth, TextAlign, TextMetrics, TextStyle, break_lines};
+use glass_bench_paint::{LineWidth, TextAlign, TextMetrics, TextStyle, break_lines, is_truncated};
 
 use crate::fmath::{floor, round};
 use crate::raster::Canvas;
@@ -103,10 +103,7 @@ pub fn measure(fonts: &Fonts, text: &str, style: &TextStyle) -> TextMetrics {
     }
     let leading = style.size * style.line_height;
     let n = lines.len();
-    let truncated = style.max_lines > 0
-        && n >= style.max_lines
-        && fonts.advance(text, style.size, style.weight)
-            > style.max_width.unwrap_or(f32::MAX) * style.max_lines as f32 * 0.98;
+    let truncated = is_truncated(text, &lines, width, style.max_width);
     TextMetrics {
         width,
         height: n as f32 * leading,

@@ -92,10 +92,7 @@ pub struct DialogLayout {
 
 pub fn dialog_layout(m: &mut dyn TextMeasure, s: &Skin, d: &Dialog, area: Rect) -> DialogLayout {
     let th = &s.theme;
-    let btn_h = th
-        .spacing
-        .button_height
-        .max(glass_bench_core::scale::MIN_TOUCH_DP);
+    let btn_h = th.spacing.button_height.max(th.spacing.min_target);
     let size = th.type_scale.button;
     let gap = th.panel.gap;
     let widths: Vec<f32> = d

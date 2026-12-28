@@ -27,7 +27,7 @@ pub fn glass(p: &mut Painter, s: &Skin, rect: Rect, radius: f32, dark: f32) {
         rect,
         radius,
         1.0,
-        &theme_colors(s),
+        &s.theme.colors(),
         glass_bench_paint::Quality::High,
     );
 }
@@ -57,18 +57,10 @@ pub fn selected_fill(
         rect,
         radius,
         1.0,
-        &theme_colors(s),
+        &s.theme.colors(),
         glass_bench_paint::Quality::High,
     );
     p.pop_alpha();
-}
-
-fn theme_colors(s: &Skin) -> crate::effects::Colors {
-    crate::effects::Colors {
-        paper: s.theme.paper,
-        ink: s.theme.ink,
-        accent: s.theme.accent,
-    }
 }
 
 pub fn wash(

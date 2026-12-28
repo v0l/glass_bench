@@ -1,13 +1,15 @@
-use alloc::boxed::Box;
 #[cfg(feature = "toml")]
 use alloc::format;
 #[cfg(feature = "toml")]
 use alloc::string::String;
-use alloc::string::ToString;
 use alloc::vec::Vec;
 
-use glass_bench_core::Color;
+#[cfg(not(feature = "std"))]
+use glass_bench_core::prelude::*;
+use glass_bench_core::{Color, Rect};
 use glass_bench_paint::TextStyle;
+
+use crate::intern::{self, Slices};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PartState {
@@ -54,6 +56,7 @@ part_style! {
     line: Color,
     line_width: f32,
     line_edges: [f32; 4],
+    line_dash: [f32; 2],
     bar: Color,
     bar_width: f32,
     halo: Color,
@@ -108,6 +111,90 @@ impl PartStyle {
     }
 }
 
+pub fn rounded_outline(rect: Rect, radius: f32, tolerance: f32) -> Vec<(f32, f32)> {
+    let r = radius.min(rect.w * 0.5).min(rect.h * 0.5).max(0.0);
+    let quarter = core::f32::consts::FRAC_PI_2;
+    let chord = (8.0 * r * tolerance).sqrt();
+    let steps = if chord > 0.0 {
+        (r * quarter / chord).ceil().max(1.0) as usize
+    } else {
+        1
+    };
+    let mut out = Vec::new();
+    out.push((rect.x + r, rect.y));
+    for (k, (cx, cy)) in [
+        (rect.right() - r, rect.y + r),
+        (rect.right() - r, rect.bottom() - r),
+        (rect.x + r, rect.bottom() - r),
+        (rect.x + r, rect.y + r),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let from = quarter * (k as f32 - 1.0);
+        for i in 0..=steps {
+            let a = from + quarter * i as f32 / steps as f32;
+            out.push((cx + r * a.cos(), cy + r * a.sin()));
+        }
+    }
+    out
+}
+
+pub fn dash_segments(
+    path: &[(f32, f32)],
+    closed: bool,
+    dash: [f32; 2],
+    width: f32,
+    mut emit: impl FnMut((f32, f32), (f32, f32)),
+) {
+    let [on, off] = dash.map(|v| v.max(0.0));
+    let count = if closed {
+        path.len()
+    } else {
+        path.len().saturating_sub(1)
+    };
+    let edge = |i: usize| (path[i], path[(i + 1) % path.len()]);
+    let long = |(a, b): ((f32, f32), (f32, f32))| {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        (dx * dx + dy * dy).sqrt()
+    };
+    let total: f32 = (0..count).map(|i| long(edge(i))).sum();
+    let period = on + off;
+    if total <= 0.0 || on <= 0.0 {
+        return;
+    }
+    let tail = if closed { 0.0 } else { off };
+    let dashes = ((total + tail) / period).round().max(1.0);
+    let fit = total / (dashes * period - tail);
+    let (mut edge_at, mut before) = (0, 0.0);
+    for k in 0..dashes as usize {
+        let start = k as f32 * period * fit;
+        let inset = (width * 0.5).min(on * fit * 0.5);
+        let (from, to) = (start + inset, start + on * fit - inset);
+        while edge_at + 1 < count && before + long(edge(edge_at)) <= from {
+            before += long(edge(edge_at));
+            edge_at += 1;
+        }
+        let (mut i, mut passed) = (edge_at, before);
+        loop {
+            let (a, b) = edge(i);
+            let len = long((a, b));
+            let at = |d: f32| {
+                let t = ((d - passed) / len.max(f32::EPSILON)).clamp(0.0, 1.0);
+                (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+            };
+            if len > 0.0 {
+                emit(at(from.max(passed)), at(to.min(passed + len)));
+            }
+            if to <= passed + len || i + 1 >= count {
+                break;
+            }
+            passed += len;
+            i += 1;
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Parts {
     entries: &'static [(&'static str, PartStyle)],
@@ -155,16 +242,20 @@ impl Parts {
 
     pub fn set(&mut self, name: &str, style: PartStyle) {
         let mut all: Vec<_> = self.entries.to_vec();
-        match all.iter_mut().find(|e| e.0 == name) {
-            Some(e) => e.1 = e.1.over(style),
-            None => all.push((leak(name), style)),
-        }
-        self.entries = Box::leak(all.into_boxed_slice());
+        put(&mut all, name, style);
+        self.entries = intern::slice(&TABLES, all);
     }
 }
 
-fn leak(s: &str) -> &'static str {
-    Box::leak(s.to_string().into_boxed_str())
+type Entry = (&'static str, PartStyle);
+
+static TABLES: Slices<Entry> = Slices::new(Vec::new());
+
+fn put(all: &mut Vec<Entry>, name: &str, style: PartStyle) {
+    match all.iter_mut().find(|e| e.0 == name) {
+        Some(e) => e.1 = e.1.over(style),
+        None => all.push((intern::name(name), style)),
+    }
 }
 
 #[cfg(feature = "toml")]
@@ -241,7 +332,7 @@ mod tokens {
     impl PartToken for &'static str {
         fn read(v: &toml::Value, _: Colours, at: &str) -> Result<&'static str, String> {
             v.as_str()
-                .map(leak)
+                .map(intern::name)
                 .ok_or_else(|| format!("{at} must be a name"))
         }
         fn write(&self) -> toml::Value {
@@ -301,6 +392,7 @@ mod tokens {
 #[cfg(feature = "toml")]
 impl Parts {
     pub(crate) fn read(&mut self, body: &toml::Table, colour: Colours) -> Result<(), String> {
+        let mut all = self.entries.to_vec();
         for (name, table) in body {
             let table = table
                 .as_table()
@@ -309,8 +401,9 @@ impl Parts {
             for (key, v) in table {
                 style.set(key, v, colour, &format!("parts.{name}.{key}"))?;
             }
-            self.set(name, style);
+            put(&mut all, name, style);
         }
+        self.entries = intern::slice(&TABLES, all);
         Ok(())
     }
 
@@ -327,6 +420,30 @@ impl Parts {
 mod tests {
     use super::*;
     use crate::Theme;
+
+    #[test]
+    fn reading_a_theme_again_keeps_no_new_part_table() {
+        let text = "[parts.once_a]\nsize = 1\n[parts.once_b]\nsize = 2\n[parts.once_c]\nsize = 3\n";
+        let first = Theme::from_toml(Theme::cinema(), text).unwrap().parts;
+        let again = Theme::from_toml(Theme::cinema(), text).unwrap().parts;
+        assert!(core::ptr::eq(first.entries, again.entries));
+        let kept = TABLES.read();
+        assert!(core::ptr::eq(
+            intern::name("once_a"),
+            intern::name("once_a")
+        ));
+        let palette = "[palette]\nonce_p = \"#102030\"\n[tokens]\nname = \"once\"\n";
+        let one = Theme::from_toml(Theme::cinema(), palette).unwrap();
+        let two = Theme::from_toml(Theme::cinema(), palette).unwrap();
+        assert!(core::ptr::eq(one.name, two.name));
+        let names = |t: &Theme| t.palette.names().collect::<Vec<_>>();
+        assert!(core::ptr::eq(names(&one)[0], names(&two)[0]));
+        assert!(one.palette.same_table(&two.palette));
+        let partial = kept
+            .iter()
+            .filter(|t| t.iter().any(|e| e.0 == "once_a") && t.len() < first.entries.len());
+        assert_eq!(partial.count(), 0);
+    }
 
     const TOML: &str = r##"
 [palette]
@@ -363,6 +480,31 @@ fill = "panel"
         let text = rest.text(None, panel).unwrap();
         assert_eq!((text.size, text.line_height), (20.0, 1.4));
         assert_eq!(text.letter_spacing, -0.5);
+    }
+
+    #[test]
+    fn an_open_dashed_edge_starts_and_ends_on_a_dash() {
+        let mut out = Vec::new();
+        dash_segments(
+            &[(0.0, 0.0), (46.0, 0.0)],
+            false,
+            [6.0, 4.0],
+            0.0,
+            |a, b| out.push((a.0, b.0)),
+        );
+        assert_eq!(out.len(), 5);
+        assert_eq!(out[0], (0.0, 6.0));
+        assert!((out[4].1 - 46.0).abs() < 0.001, "{out:?}");
+        dash_segments(&[(0.0, 0.0), (1.0, 0.0)], false, [0.0, 4.0], 0.0, |a, b| {
+            panic!("{a:?} {b:?}")
+        });
+    }
+
+    #[test]
+    fn a_dash_keeps_its_on_and_off_order_through_toml() {
+        let theme = Theme::from_toml(Theme::cinema(), "[parts.drop]\nline_dash = [6, 4]").unwrap();
+        let again = Theme::from_toml(Theme::cinema(), &theme.to_toml()).unwrap();
+        assert_eq!(again.parts.get("drop").unwrap().line_dash, Some([6.0, 4.0]));
     }
 
     #[test]

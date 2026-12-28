@@ -4,11 +4,34 @@ use common::*;
 use glass_bench_core::{Color, Rect};
 use glass_bench_paint::Painter;
 use glass_bench_paint::Quality;
+use glass_bench_paint::TextMeasurer;
+use glass_bench_paint::TextStyle;
 use glass_bench_soft::Soft;
 
 const SHAPES_MAX_LEVELS: u32 = 2;
 const SHAPES_MEAN: f64 = 0.05;
 const WIDGETS_MEAN: f64 = 0.75;
+
+#[test]
+fn a_label_that_fits_its_box_is_not_truncated() {
+    let mut soft = Soft::new(W, H, Quality::Low, fonts());
+    for text in [
+        "Library",
+        "Settings",
+        "Someone",
+        "12 items",
+        "Two words here",
+    ] {
+        let style = TextStyle::new(16.0, 400, Color::WHITE);
+        let natural = soft.measure_text(text, &style).width;
+        for spare in [0.0, 1.0] {
+            let m = soft.measure_text(text, &style.width(natural + spare).lines(1));
+            assert!(!m.truncated, "{text:?} spare {spare}");
+        }
+        let narrow = style.width(natural * 0.7).lines(1);
+        assert!(soft.measure_text(text, &narrow).truncated);
+    }
+}
 
 #[test]
 fn two_wgpu_runs_and_msaa_settings_bound_the_noise() {

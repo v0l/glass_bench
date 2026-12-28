@@ -56,6 +56,17 @@ impl TomlToken for f32 {
 }
 
 #[cfg(feature = "toml")]
+impl TomlToken for bool {
+    fn from_toml(v: &toml::Value, at: &str) -> Result<bool, String> {
+        v.as_bool()
+            .ok_or_else(|| format!("{at} must be true or false"))
+    }
+    fn to_toml(&self) -> toml::Value {
+        toml::Value::Boolean(*self)
+    }
+}
+
+#[cfg(feature = "toml")]
 impl TomlToken for u16 {
     fn from_toml(v: &toml::Value, at: &str) -> Result<u16, String> {
         v.as_integer()
@@ -97,6 +108,7 @@ impl TomlToken for Color {
             paper: Color::WHITE,
             ink: Color::BLACK,
             accent: Color::WHITE,
+            palette: Palette::EMPTY,
         }))
     }
     fn to_toml(&self) -> toml::Value {
@@ -245,10 +257,17 @@ impl Palette {
         for (name, swatch) in add {
             match v.iter_mut().find(|(n, _)| n == name) {
                 Some(slot) => slot.1 = *swatch,
-                None => v.push((Box::leak(name.to_string().into_boxed_str()), *swatch)),
+                None => v.push((crate::intern::name(name), *swatch)),
             }
         }
-        self.entries = Box::leak(v.into_boxed_slice());
+        static TABLES: crate::intern::Slices<(&str, Swatch)> =
+            crate::intern::Slices::new(Vec::new());
+        self.entries = crate::intern::slice(&TABLES, v);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn same_table(&self, other: &Palette) -> bool {
+        core::ptr::eq(self.entries, other.entries)
     }
 }
 
@@ -670,6 +689,7 @@ impl Theme {
             paper: self.paper,
             ink: self.ink,
             accent: self.accent,
+            palette: self.palette,
         }
     }
 
@@ -963,6 +983,22 @@ pub struct Radii {
     pub panel: f32,
     pub card: f32,
     pub skeleton: f32,
+    pub pill: f32,
+    pub track: f32,
+    pub thumb: f32,
+}
+}
+
+token_struct! {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MenuTokens {
+    pub row_h: f32,
+    pub column_w: f32,
+    pub mark_size: f32,
+    pub mark_stroke: f32,
+    pub separator_h: f32,
+    pub separator_w: f32,
+    pub separator_alpha: f32,
 }
 }
 
@@ -979,6 +1015,7 @@ pub struct TypeScale {
     pub medium: u16,
     pub regular: u16,
     pub line_height: f32,
+    pub tabular: bool,
 }
 }
 
@@ -998,6 +1035,7 @@ pub struct Spacing {
     pub value_slider_narrow_w: f32,
     pub small_radius: f32,
     pub scroll_anchor: f32,
+    pub min_target: f32,
 }
 }
 
@@ -1170,6 +1208,7 @@ pub struct SegmentedTokens {
     pub mark_size: f32,
     pub mark_gap: f32,
     pub float_inset: f32,
+    pub min_cell_w: f32,
     pub float_shadow_blur: f32,
     pub float_shadow_alpha: f32,
     pub float_shadow_dy: f32,
@@ -1380,6 +1419,9 @@ pub struct PlanTokens {
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChartTokens {
+    pub spark_fill_alpha: f32,
+    pub spark_line_w: f32,
+    pub cell_gap: f32,
     pub axis_scale: f32,
     pub value_scale: f32,
     pub axis_text_alpha: f32,
@@ -1775,6 +1817,7 @@ pub struct Theme {
     pub frame: FrameStyle,
     pub frames: FrameOverrides,
     pub radii: Radii,
+    pub menu: MenuTokens,
     pub type_scale: TypeScale,
     pub spacing: Spacing,
     pub motion: MotionPreset,
@@ -2054,6 +2097,7 @@ impl Theme {
                 mark_size: 28.0,
                 mark_gap: 6.0,
                 float_inset: 16.0,
+                min_cell_w: glass_bench_core::scale::MIN_TOUCH_DP,
                 float_shadow_blur: 24.0,
                 float_shadow_alpha: 0.35,
                 float_shadow_dy: 8.0,
@@ -2113,9 +2157,12 @@ impl Theme {
                 caret_min_fade: 0.6,
             },
             chart: ChartTokens {
+                spark_fill_alpha: 0.25,
+                spark_line_w: 2.0,
+                cell_gap: 3.0,
                 axis_scale: 0.8,
                 value_scale: 1.0,
-                axis_text_alpha: 0.6,
+                axis_text_alpha: 0.75,
                 gap: 10.0,
                 target_ticks: 4,
                 min_plot_h: 40.0,
@@ -2519,6 +2566,18 @@ impl Theme {
                 panel: 44.0,
                 card: 20.0,
                 skeleton: 20.0,
+                pill: PILL,
+                track: PILL,
+                thumb: PILL,
+            },
+            menu: MenuTokens {
+                row_h: 56.0,
+                column_w: 40.0,
+                mark_size: 20.0,
+                mark_stroke: 2.0,
+                separator_h: 13.0,
+                separator_w: 1.0,
+                separator_alpha: 0.18,
             },
             type_scale: TypeScale {
                 tab: 30.0,
@@ -2531,6 +2590,7 @@ impl Theme {
                 medium: 500,
                 regular: 400,
                 line_height: 1.25,
+                tabular: false,
             },
             spacing: Spacing {
                 tab_height: 80.0,
@@ -2546,6 +2606,7 @@ impl Theme {
                 value_slider_narrow_w: 140.0,
                 small_radius: 3.0,
                 scroll_anchor: 0.35,
+                min_target: glass_bench_core::scale::MIN_TOUCH_DP,
             },
             motion: MotionPreset {
                 focus_stiffness: 380.0,
@@ -2622,7 +2683,8 @@ impl Theme {
         self.frame.override_with(*self.frames.get(part))
     }
 
-    pub const SECTIONS: [&'static str; 34] = [
+    pub const SECTIONS: [&'static str; 35] = [
+        "menu",
         "glass",
         "focus",
         "card",
@@ -2661,6 +2723,7 @@ impl Theme {
 
     pub fn section(&self, name: &str) -> Option<&dyn TokenSection> {
         Some(match name {
+            "menu" => &self.menu,
             "glass" => &self.glass,
             "focus" => &self.focus,
             "card" => &self.card,
@@ -2702,6 +2765,7 @@ impl Theme {
     #[cfg(feature = "toml")]
     fn section_mut(&mut self, name: &str) -> Option<&mut dyn TokenSection> {
         Some(match name {
+            "menu" => &mut self.menu,
             "glass" => &mut self.glass,
             "focus" => &mut self.focus,
             "card" => &mut self.card,
@@ -2747,7 +2811,7 @@ impl Theme {
             match k.as_str() {
                 "name" => {
                     let s = v.as_str().ok_or_else(|| format!("{at} must be a string"))?;
-                    self.name = Box::leak(s.to_string().into_boxed_str());
+                    self.name = crate::intern::name(s);
                 }
                 "high_contrast" => {
                     self.high_contrast = v

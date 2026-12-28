@@ -4,7 +4,6 @@ use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
 use glass_bench_core::input::Command;
 use glass_bench_core::motion::{Spring, SpringConfig};
 use glass_bench_core::prelude::*;
-use glass_bench_core::scale::MIN_TOUCH_DP;
 use glass_bench_paint::{Painter, TextAlign, TextMeasurer, TextStyle};
 
 use crate::components::{pill_focus, selected_fill};
@@ -250,7 +249,7 @@ pub fn layout_segments(
             .map(|m| m.inner(t) - m.label.max(m.mark))
             .reduce(f32::max)
             .unwrap_or_default();
-        let least = (beside + t.mark_size + t.track_pad * 2.0).max(MIN_TOUCH_DP);
+        let least = (beside + t.mark_size + t.track_pad * 2.0).max(t.min_cell_w);
         let shared = cfg.floating && needed > inner_w && share >= least;
         match cfg.overflow {
             _ if shared => widths = vec![share; n],

@@ -118,7 +118,10 @@ fn key_for(s: &TextStyle) -> Key {
         size: (s.size * 64.0) as u32,
         weight: s.weight,
         leading: (s.line_height * 1000.0) as u32,
-        width: s.max_width.map(|w| (w * 64.0) as u32 + 1).unwrap_or(0),
+        width: s
+            .max_width
+            .map(|w| ((w * 64.0) as u32).saturating_add(1))
+            .unwrap_or(0),
         lines: s.max_lines,
         keep_edge_spaces: s.keep_edge_spaces,
         family: s.family,
@@ -289,10 +292,7 @@ impl TextEngine {
             lines += 1;
         }
         let shown_height = lines as f32 * leading;
-        let truncated = style.max_lines > 0 && lines >= style.max_lines && {
-            let natural = natural_width(&mut self.font_system, text, style);
-            natural > style.max_width.unwrap_or(f32::MAX) * style.max_lines as f32 * 0.98
-        };
+        let truncated = glass_bench_paint::is_truncated(text, &lines_vec, width, style.max_width);
         self.cache.entry(key).or_default().insert(
             text.to_string(),
             Entry {
@@ -428,7 +428,34 @@ fn break_lines(fs: &mut FontSystem, text: &str, style: &TextStyle) -> Vec<String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_boundless_width_has_a_cache_key() {
+        let style = TextStyle::new(14.0, 400, glass_bench_core::geom::Color::WHITE);
+        assert_eq!(key_for(&style.width(f32::MAX)).width, u32::MAX);
+    }
     use glass_bench_core::geom::Color;
+
+    #[test]
+    fn a_label_that_fits_its_box_is_not_truncated() {
+        let mut t = TextEngine::new(false);
+        for text in [
+            "Library",
+            "Settings",
+            "Someone",
+            "12 items",
+            "Two words here",
+        ] {
+            let style = TextStyle::new(16.0, 400, Color::WHITE);
+            let natural = t.measure(text, &style).width;
+            for spare in [0.0, 1.0] {
+                let m = t.measure(text, &style.width(natural + spare).lines(1));
+                assert!(!m.truncated, "{text:?} spare {spare}");
+            }
+            let narrow = style.width(natural * 0.7).lines(1);
+            assert!(t.measure(text, &narrow).truncated);
+        }
+    }
 
     fn style(width: f32, lines: usize) -> TextStyle {
         TextStyle::new(40.0, 700, Color::WHITE)

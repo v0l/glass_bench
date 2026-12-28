@@ -1,7 +1,9 @@
 use glass_bench::core::nav::NavStack;
 use glass_bench::core::settings::{Category, Row, SettingsModel};
 use glass_bench::render::{Painter, Renderer};
-use glass_bench::ui::{Glyph, Theme, backdrop_gradient, glyph};
+use glass_bench::ui::{
+    ChartAxisStyle, ChartData, ChartSeries, ChartTipStyle, Glyph, Theme, backdrop_gradient, glyph,
+};
 use glass_bench::widgets::components::{
     CoverCard, Hero, MediaCard, NavItem, StatPanel, StatRow, Tag,
 };
@@ -169,7 +171,7 @@ card_title = { size = 16, lines = 2 }
 card_by = { size = 13 }
 card_note = { size = 13, margin = [0, 0, 0, 8] }
 rich_body = { size = 16, lines = 4 }
-rich_link = { color = "accent", weight = 700 }
+rich_link = { color = "paper", weight = 700 }
 person_row = { pad = 10, gap = 10, radius = 8, fill = "paper 0.1", hit = 44 }
 person_picture = { width = 32, height = 32, radius = 16, fill = "ink" }
 person_text = { size = 16 }
@@ -190,6 +192,9 @@ plain_cover = { fill = "paper 0.1", radius = 8 }
 cover_tags = { pad = 6 }
 cover_title = { size = 15 }
 cover_note = { size = 13 }
+code = { width = 200, height = 200 }
+plot = { height = 200 }
+drop = { height = 120, pad = 16, radius = 12, line = "paper 0.5", line_width = 2, line_dash = [6, 4] }
 "##;
 
 struct Icons;
@@ -265,6 +270,59 @@ pub fn components_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter
         }
         t.scroll(Id::new("page")).flex(1.0);
         t.col().gap(Space::Md).pad(Space::Md).align(Align::Stretch);
+        t.col().part("drop").align(Align::Center);
+        t.label("Drop a file here");
+        t.end();
+        t.chart(
+            "plot",
+            Id::new("plot"),
+            &ChartData::new(&[12.0, 30.0, 22.0], &["One", "Two", "Three"]),
+        );
+        let theme = look.theme;
+        let stack = [
+            ChartSeries {
+                name: "Read",
+                values: &[12.0, 30.0, 22.0],
+                color: theme.accent,
+            },
+            ChartSeries {
+                name: "Write",
+                values: &[5.0, 8.0, 0.0],
+                color: theme.paper,
+            },
+        ];
+        t.chart(
+            "plot",
+            Id::new("stack"),
+            &ChartData::stacked(&stack, &["One", "Two", "Three"])
+                .with_axis(ChartAxisStyle {
+                    line: theme.paper,
+                    base: theme.paper.alpha(0.2),
+                    text_size: 14.0,
+                    label_h: 20.0,
+                    width: 32.0,
+                    footer: 30.0,
+                    tick_len: 6.0,
+                    text_gap: 2.0,
+                    line_w: 1.0,
+                    bar_gap_ratio: 0.2,
+                    ticks: 5,
+                })
+                .with_tip(ChartTipStyle {
+                    fill: theme.ink,
+                    border: theme.paper.alpha(0.2),
+                    text: theme.paper,
+                    cursor: theme.paper.alpha(0.06),
+                    text_size: 14.0,
+                    line_h: 20.0,
+                    radius: 12.0,
+                    pad: (16.0, 8.0),
+                    gap: 4.0,
+                    offset: 10.0,
+                }),
+        );
+        t.qr("code", "https://example.org/repo")
+            .align_self(Align::Start, Align::Start);
         t.hero(&Hero {
             id: Id::new("hero"),
             action: Id::new("open"),

@@ -63,7 +63,7 @@ impl common::Demo for Hello {
                 &self.skin,
                 Rect::new(rect.x, rect.bottom() - 80.0, rect.w, 80.0),
                 20.0,
-                0.2,
+                self.skin.theme.key_hints.bar_dark,
             );
             let label = format!("Card {}", i + 1);
             p.text(

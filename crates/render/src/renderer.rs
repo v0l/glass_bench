@@ -115,7 +115,9 @@ impl Gpu {
     }
 
     pub fn headless() -> Result<Gpu> {
-        let instance = wgpu::Instance::new(Self::instance_descriptor());
+        let instance = crate::timed("instance", || {
+            wgpu::Instance::new(Self::instance_descriptor())
+        });
         Self::with_instance(instance, None)
     }
 
@@ -155,27 +157,32 @@ impl Gpu {
         instance: wgpu::Instance,
         surface: Option<&wgpu::Surface<'_>>,
     ) -> Result<Gpu> {
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::LowPower,
-            force_fallback_adapter: false,
-            compatible_surface: surface,
-            apply_limit_buckets: false,
-        }))
+        let adapter = crate::timed("adapter", || {
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::LowPower,
+                force_fallback_adapter: false,
+                compatible_surface: surface,
+                apply_limit_buckets: false,
+            }))
+        })
         .context("no adapter")?;
         Self::with_adapter(adapter, instance)
     }
 
     fn with_adapter(adapter: wgpu::Adapter, instance: wgpu::Instance) -> Result<Gpu> {
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("glass_bench"),
-            required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
-            required_features: if GPU_TIMESTAMPS.load(std::sync::atomic::Ordering::Relaxed) {
-                adapter.features() & wgpu::Features::TIMESTAMP_QUERY
-            } else {
-                wgpu::Features::empty()
-            },
-            ..Default::default()
-        }))
+        let (device, queue) = crate::timed("device", || {
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                label: Some("glass_bench"),
+                required_limits:
+                    wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+                required_features: if GPU_TIMESTAMPS.load(std::sync::atomic::Ordering::Relaxed) {
+                    adapter.features() & wgpu::Features::TIMESTAMP_QUERY
+                } else {
+                    wgpu::Features::empty()
+                },
+                ..Default::default()
+            }))
+        })
         .context("no device")?;
         Ok(Gpu {
             instance,
@@ -345,7 +352,7 @@ pub struct Renderer {
     atlas: TextAtlas,
     viewport: Viewport,
     text_renderers: Vec<TextRenderer>,
-    ui_pipelines: HashMap<u32, Vec<wgpu::RenderPipeline>>,
+    ui_pipelines: HashMap<u32, UiPipelines>,
     ui_shader: wgpu::ShaderModule,
     ui_layout: wgpu::PipelineLayout,
     text_samples: u32,
@@ -387,7 +394,7 @@ const TEXT_BLEED: f32 = 0.5;
 
 fn quad_pad(inst: &Instance) -> f32 {
     if inst.misc[2] == glass_bench_paint::KIND_SHADOW {
-        inst.misc[1] * 3.0 + 2.0
+        inst.misc[1] * glass_bench_paint::SHADOW_REACH_SIGMAS + 2.0
     } else {
         1.5
     }
@@ -502,17 +509,7 @@ fn lean_pipeline(inst: &Instance, texture_opaque: bool, screen: Rect, scale: f32
     })
 }
 
-fn make_ui_pipelines(
-    device: &wgpu::Device,
-    shader: &wgpu::ShaderModule,
-    layout: &wgpu::PipelineLayout,
-    samples: u32,
-) -> Vec<wgpu::RenderPipeline> {
-    UI_PIPES
-        .iter()
-        .map(|pipe| make_ui_pipeline(device, shader, layout, samples, *pipe))
-        .collect()
-}
+type UiPipelines = [std::cell::OnceCell<wgpu::RenderPipeline>; UI_PIPES.len()];
 
 fn make_ui_pipeline(
     device: &wgpu::Device,
@@ -556,6 +553,18 @@ fn make_ui_pipeline(
 }
 
 impl Renderer {
+    fn ui_pipeline(&self, samples: u32, kind: usize) -> &wgpu::RenderPipeline {
+        self.ui_pipelines[&samples][kind].get_or_init(|| {
+            make_ui_pipeline(
+                &self.gpu.device,
+                &self.ui_shader,
+                &self.ui_layout,
+                samples,
+                UI_PIPES[kind],
+            )
+        })
+    }
+
     pub fn profile(&self) -> QualityProfile {
         self.profile_override
             .unwrap_or_else(|| self.quality.profile())
@@ -567,6 +576,11 @@ impl Renderer {
     }
 
     pub fn with_fonts(gpu: std::sync::Arc<Gpu>, fonts: &crate::text::FontSet) -> Result<Renderer> {
+        let text = crate::timed("fonts", || TextEngine::with_fonts(false, fonts));
+        crate::timed("pipelines", || Self::build(gpu, text))
+    }
+
+    fn build(gpu: std::sync::Arc<Gpu>, text: TextEngine) -> Result<Renderer> {
         let device = &gpu.device;
         let queue = &gpu.queue;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -613,7 +627,7 @@ impl Renderer {
             immediate_size: 0,
         });
         let mut ui_pipelines = HashMap::new();
-        ui_pipelines.insert(1, make_ui_pipelines(device, &shader, &layout, 1));
+        ui_pipelines.insert(1, UiPipelines::default());
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("linear"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -723,7 +737,7 @@ impl Renderer {
 
         let mut r = Renderer {
             gpu: gpu.clone(),
-            text: TextEngine::with_fonts(false, fonts),
+            text,
             quality: Quality::High,
             profile_override: None,
             mipmaps: true,
@@ -1057,9 +1071,8 @@ impl Renderer {
     }
 
     fn ensure_msaa(&mut self, w: u32, h: u32, samples: u32) {
-        if samples > 1 && !self.ui_pipelines.contains_key(&samples) {
-            let p = make_ui_pipelines(&self.gpu.device, &self.ui_shader, &self.ui_layout, samples);
-            self.ui_pipelines.insert(samples, p);
+        if samples > 1 {
+            self.ui_pipelines.entry(samples).or_default();
         }
         if samples != self.text_samples {
             self.text_renderers.clear();
@@ -1374,10 +1387,12 @@ impl Renderer {
                 _ => {}
             }
         }
+        let mut sampled = false;
         for (idx, it) in items.iter().enumerate() {
+            sampled |= profile.blur && matches!(it, Item::Snapshot);
             match it {
                 Item::Quad(inst, tex) => {
-                    if !inst.drawn_by(&profile) || (*tex == TextureId::GLASS && !profile.blur) {
+                    if !inst.drawn_by(&profile) || (*tex == TextureId::GLASS && !sampled) {
                         continue;
                     }
                     if hidden[idx] {
@@ -1784,7 +1799,7 @@ impl Renderer {
             let pass = open.as_mut().unwrap();
             match b {
                 Batch::Quads { tex, range, kind } => {
-                    pass.set_pipeline(&self.ui_pipelines[&samples][*kind]);
+                    pass.set_pipeline(self.ui_pipeline(samples, *kind));
                     pass.set_bind_group(0, &self.globals_bind, &[]);
                     let bind = if *tex == TextureId::GLASS {
                         self.glass.as_ref().map(|g| &g.result_bind)
@@ -2056,6 +2071,35 @@ impl glass_bench_paint::TextureUpload for Renderer {
             crate::mips::mip_bytes(w, h)
         } else {
             w as usize * h as usize * 4
+        }
+    }
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::*;
+
+    #[test]
+    fn a_new_renderer_builds_no_ui_pipeline_until_one_is_drawn() {
+        let gpu = std::sync::Arc::new(Gpu::software().unwrap());
+        let r = Renderer::with_fonts(gpu, &crate::text::FontSet::new("")).unwrap();
+        let built = |r: &Renderer| {
+            r.ui_pipelines[&1]
+                .iter()
+                .filter(|p| p.get().is_some())
+                .count()
+        };
+        assert_eq!(built(&r), 0);
+        r.ui_pipeline(1, FLAT_FILL);
+        assert_eq!(built(&r), 1);
+    }
+
+    #[test]
+    fn every_ui_pipeline_still_builds_when_asked_for() {
+        let gpu = std::sync::Arc::new(Gpu::software().unwrap());
+        let r = Renderer::with_fonts(gpu, &crate::text::FontSet::new("")).unwrap();
+        for kind in 0..UI_PIPES.len() {
+            r.ui_pipeline(1, kind);
         }
     }
 }

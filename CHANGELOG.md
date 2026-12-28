@@ -3,7 +3,11 @@
 ## Unreleased
 
 - New `glass_bench_3d` crate: a wgpu 3D renderer that draws straight into a caller's texture view, without the 2D painter. HDR with neutral tone mapping, GGX shading, prefiltered environment reflections, cascaded key light shadows, screen-space occlusion and reflections, bloom and a path tracer. `Effects` on `Viewer` turns each one off. `Material::shader` adds a WGSL surface function to a material, lit like any other. `Renderer3d::stages_mut` adds, removes, reorders or replaces render stages: `SceneStage` for custom geometry that can cast shadows, `Stage` or `ShaderStage` before and after tone mapping.
+- Glass drawn with no `snapshot_backdrop` in the frame shows what is under it instead of a light bar.
+- `ChartData::stacked` draws several coloured `ChartSeries` in one bar. `with_axis` draws a counting y axis with tick marks and `with_tip` a hover or tap tip on the `Tree::chart` part. `ChartData` and `ChartLayout` gain fields, so build `ChartData` with its constructors.
+- A field styled by a part paints no surface, so focus no longer turns its typed text and placeholder dark.
 - `layer-shell` feature: `layer_run` runs a `WindowApp` on Wayland layer shell surfaces, with `layer_demo` and `layer_probe` examples.
+- `layer_run` takes touch, composed text through `text-input-v3` and the clipboard. `WindowApp` gains `ime_caret`, `copied`, `paste_requested` and `paste`; `Ui::ime_caret` reports the caret of the typed field. Lock surfaces get touch and composed text but no clipboard.
 - `session-lock` feature: `lock_run` runs a `WindowApp` on an `ext-session-lock-v1` lock surface per output and unlocks only when the app asks, with a `lock_probe` example.
 - `Painter::gradient_stops` draws one quad, so a three stop gradient no longer shows a line at the middle stop and runs the same way as `gradient` at every angle. `Instance::mid_stop`, `ramp_at` and `fill_ends` read the middle stop.
 - `Renderer::set_translucent` draws premultiplied frames. `layer_run` uses it when the surface offers premultiplied alpha, so unpainted areas show the desktop, and stays opaque otherwise.

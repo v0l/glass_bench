@@ -150,6 +150,11 @@ pub struct Instance {
 
 pub const KIND_FILL: f32 = 0.0;
 pub const KIND_SHADOW: f32 = 1.0;
+pub const SHADOW_REACH_SIGMAS: f32 = 3.0;
+
+pub fn shadow_sigma(blur: f32) -> f32 {
+    (blur * 0.5).max(0.01)
+}
 pub const KIND_RING: f32 = 2.0;
 pub const KIND_IMAGE: f32 = 3.0;
 pub const KIND_SHINE: f32 = 4.0;
@@ -595,7 +600,7 @@ impl Painter {
         offset: (f32, f32),
         mark: f32,
     ) {
-        let sigma = (blur * 0.5).max(0.01);
+        let sigma = shadow_sigma(blur);
         self.quad(
             rect.translate(offset.0, offset.1),
             color,

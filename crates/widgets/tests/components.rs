@@ -1,7 +1,10 @@
 use glass_bench_core::Color;
-use glass_bench_core::input::{Button, Event, KeyName, Point};
+use glass_bench_core::input::{Button, Event, KeyName, Point, TouchPhase};
 use glass_bench_core::nav::NavStack;
 use glass_bench_ui::parts::PartStyle;
+use glass_bench_ui::{ChartData, ChartKind, chart_layout};
+#[cfg(feature = "qr")]
+use glass_bench_ui::{QrModules, qr_size};
 use glass_bench_widgets::components::{
     CoverCard, Hero, MediaCard, NavItem, StatPanel, StatRow, Tag,
 };
@@ -178,6 +181,25 @@ fn look() -> Look {
         ("cover_title", text(16.0)),
         ("cover_note", text(14.0)),
         ("section_title_text", text(22.0)),
+        ("qr", sized(200.0, 200.0)),
+        (
+            "chart",
+            PartStyle {
+                height: Some(200.0),
+                ..PartStyle::default()
+            },
+        ),
+        (
+            "drop",
+            PartStyle {
+                width: Some(200.0),
+                height: Some(100.0),
+                line: Some(GREY),
+                line_width: Some(2.0),
+                line_dash: Some([6.0, 4.0]),
+                ..PartStyle::default()
+            },
+        ),
     ] {
         theme.parts.set(name, style);
     }
@@ -976,4 +998,185 @@ fn a_one_line_field_still_submits_on_enter() {
     enter(&mut h, &mut build);
     assert_eq!(h.ui.field_text(id), "a");
     assert!(h.response(id).activated);
+}
+
+#[cfg(feature = "qr")]
+#[test]
+fn a_qr_part_keeps_its_style_size_and_paints_whole_cell_modules() {
+    let mut p = Page::new(400.0, 400.0);
+    let text = "https://example.org/repo";
+    p.frame(&[], &|t| {
+        t.col().align(Align::Start);
+        t.qr("qr", text).named("qr");
+        t.end();
+    });
+    let r = p.rect("qr");
+    assert_eq!((r.w, r.h), (200.0, 200.0));
+    let qr = QrModules::new(text).unwrap();
+    let side = qr_size(&qr, 200.0, 1.0);
+    let back =
+        p.ui.ops
+            .iter()
+            .find_map(|op| match op {
+                DrawOp::Rect { rect, color, .. } if *color == Color::WHITE => Some(*rect),
+                _ => None,
+            })
+            .expect("white quiet zone");
+    assert_eq!((back.w, back.h), (side, side));
+    assert_eq!(back.x, r.x + (200.0 - side) * 0.5);
+    assert_eq!(back.y, r.y + (200.0 - side) * 0.5);
+    let dark =
+        p.ui.ops
+            .iter()
+            .filter(|op| matches!(op, DrawOp::Rect { color, .. } if *color == Color::BLACK))
+            .count();
+    assert_eq!(dark, qr.runs().len());
+}
+
+#[test]
+fn a_stacked_chart_part_shows_its_tip_under_a_pointer_or_finger_and_drops_it() {
+    let style = glass_bench_ui::ChartTipStyle {
+        fill: GREY,
+        border: GREY,
+        text: RED,
+        cursor: GREY,
+        text_size: 14.0,
+        line_h: 20.0,
+        radius: 12.0,
+        pad: (16.0, 8.0),
+        gap: 4.0,
+        offset: 10.0,
+    };
+    let mut p = Page::new(1200.0, 400.0);
+    let series = [
+        glass_bench_ui::ChartSeries {
+            name: "Messages",
+            values: &[3.0],
+            color: RED,
+        },
+        glass_bench_ui::ChartSeries {
+            name: "Zaps",
+            values: &[1.0],
+            color: BLUE,
+        },
+    ];
+    let data = ChartData::stacked(&series, &["noon"]).with_tip(style);
+    let draw = |t: &mut Tree| {
+        t.col().w(1072.0).align(Align::Start);
+        t.chart("chart", Id::new("chart"), &data).named("chart");
+        t.end();
+    };
+    let filled = |p: &Page, wanted: Color| {
+        p.ui.ops
+            .iter()
+            .filter(|op| matches!(op, DrawOp::Rect { color, .. } if *color == wanted))
+            .count()
+    };
+    let tipped = |p: &Page| p.ui.ops_text.contains("Messages") && filled(p, GREY) > 0;
+    p.frame(&[], &draw);
+    assert_eq!((filled(&p, RED), filled(&p, BLUE)), (1, 1));
+    assert!(!tipped(&p));
+    let r = p.rect("chart");
+    let middle = Point {
+        x: r.center().0,
+        y: r.center().1,
+    };
+    p.frame(&[Event::PointerMoved(middle)], &draw);
+    assert!(tipped(&p));
+    p.frame(&[Event::PointerLeft], &draw);
+    assert!(!tipped(&p));
+    for phase in [TouchPhase::Started, TouchPhase::Ended] {
+        p.frame(
+            &[Event::Touch {
+                id: 1,
+                phase,
+                at: middle,
+            }],
+            &draw,
+        );
+    }
+    p.frame(&[], &draw);
+    assert!(tipped(&p));
+}
+
+#[test]
+fn a_chart_part_keeps_its_style_height_and_paints_the_bar_chart() {
+    let mut p = Page::new(1200.0, 400.0);
+    let values = [12.0, 30.0, 22.0];
+    let labels = ["One", "Two", "Three"];
+    let data = ChartData::new(&values, &labels);
+    p.frame(&[], &|t| {
+        t.col().w(1072.0).align(Align::Start);
+        t.chart("chart", Id::new("chart"), &data).named("chart");
+        t.end();
+    });
+    let r = p.rect("chart");
+    assert_eq!((r.w, r.h), (1072.0, 200.0));
+    let theme = p.ui.look.theme;
+    let layout = chart_layout(&theme, ChartKind::Bar, &data, r);
+    assert_eq!(layout.bars.len(), 3);
+    for bar in layout.bars {
+        assert!(
+            p.ui.ops
+                .iter()
+                .any(|op| matches!(op, DrawOp::Rect { rect, .. } if *rect == bar)),
+            "{bar:?}"
+        );
+    }
+    let written: Vec<&str> =
+        p.ui.ops
+            .iter()
+            .filter_map(|op| match op {
+                DrawOp::Text { s, .. } => Some(&p.ui.ops_text[s.0 as usize..(s.0 + s.1) as usize]),
+                _ => None,
+            })
+            .collect();
+    for label in labels {
+        assert!(written.contains(&label), "{label} {written:?}");
+    }
+}
+
+#[test]
+fn a_dashed_part_strokes_dashes_that_fit_round_its_box() {
+    let mut p = Page::new(400.0, 300.0);
+    p.frame(&[], &|t| {
+        t.col().part("drop").named("drop");
+        t.end();
+    });
+    let r = p.rect("drop");
+    assert_eq!((r.w, r.h), (200.0, 100.0));
+    assert!(
+        !p.ui
+            .ops
+            .iter()
+            .any(|op| matches!(op, DrawOp::Fx(Cmd::Ring { .. })))
+    );
+    let lines: Vec<((f32, f32), (f32, f32))> =
+        p.ui.ops
+            .iter()
+            .filter_map(|op| match op {
+                DrawOp::Line { a, b, width, color } => {
+                    assert_eq!((*width, *color), (2.0, GREY));
+                    Some((*a, *b))
+                }
+                _ => None,
+            })
+            .collect();
+    let inner = r.inflate(-1.0);
+    let on_edge = |q: (f32, f32)| {
+        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+        near(q.0, inner.x)
+            || near(q.0, inner.right())
+            || near(q.1, inner.y)
+            || near(q.1, inner.bottom())
+    };
+    assert!(lines.iter().all(|(a, b)| on_edge(*a) && on_edge(*b)));
+    let perimeter = 2.0 * (inner.w + inner.h);
+    let dashes = (perimeter / 10.0).round();
+    let period = perimeter / dashes;
+    assert!(lines.len() >= dashes as usize);
+    let near = |a: f32, b: f32| assert!((a - b).abs() < 0.01, "{a} {b}");
+    near(lines[0].0.0, inner.x + 1.0);
+    near(lines[0].1.0, inner.x + period * 0.6 - 1.0);
+    near(lines[1].0.0, inner.x + period + 1.0);
 }

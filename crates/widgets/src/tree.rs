@@ -4,10 +4,11 @@ use glass_bench_core::text_focus::KeyboardHint;
 
 use crate::id::Id;
 use crate::layout::Metrics;
-use glass_bench_ui::Icon;
 use glass_bench_ui::SurfaceStyle;
+use glass_bench_ui::effects::Tone;
 use glass_bench_ui::look::Surface;
 use glass_bench_ui::read_default_theme;
+use glass_bench_ui::{ChartAxisStyle, ChartTipStyle, Icon};
 
 pub const NIL: u32 = u32::MAX;
 pub const UNSET: f32 = -1.0;
@@ -16,6 +17,8 @@ pub const UNSET: f32 = -1.0;
 pub enum Kind {
     Picture,
     Svg,
+    Qr,
+    Chart,
     Col,
     Row,
     Stack,
@@ -45,6 +48,58 @@ pub const GLYPH_TILE: u32 = 2;
 pub const GLYPH_METER: u32 = 3;
 pub const GLYPH_BUSY: u32 = 4;
 pub const GLYPH_MARK: u32 = 5;
+pub const GLYPH_SPARK: u32 = 6;
+pub const GLYPH_RULE: u32 = 7;
+pub const GLYPH_CHECK: u32 = 8;
+pub const GLYPH_RADIO: u32 = 9;
+pub const GLYPH_ICON: u32 = 10;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MenuMark {
+    #[default]
+    None,
+    Check(bool),
+    Radio(bool),
+    Icon(Icon),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MenuRow<'a> {
+    pub text: &'a str,
+    pub mark: MenuMark,
+    pub accel: &'a str,
+    pub submenu: bool,
+    pub disabled: bool,
+}
+
+impl<'a> MenuRow<'a> {
+    pub fn new(text: &'a str) -> Self {
+        MenuRow {
+            text,
+            ..MenuRow::default()
+        }
+    }
+
+    pub fn mark(mut self, mark: MenuMark) -> Self {
+        self.mark = mark;
+        self
+    }
+
+    pub fn accel(mut self, accel: &'a str) -> Self {
+        self.accel = accel;
+        self
+    }
+
+    pub fn submenu(mut self) -> Self {
+        self.submenu = true;
+        self
+    }
+
+    pub fn disabled(mut self, on: bool) -> Self {
+        self.disabled = on;
+        self
+    }
+}
 pub const BUSY: f32 = -1.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
@@ -69,10 +124,14 @@ impl Mark {
 pub const METER_BARS: usize = 4;
 
 pub fn meter_lit(level: f32) -> usize {
+    cells_lit(level, METER_BARS)
+}
+
+pub fn cells_lit(level: f32, cells: usize) -> usize {
     if level <= 0.0 {
         0
     } else {
-        ((level.min(1.0) * METER_BARS as f32).ceil() as usize).clamp(1, METER_BARS)
+        ((level.min(1.0) * cells as f32).ceil() as usize).clamp(1, cells)
     }
 }
 
@@ -164,6 +223,9 @@ pub struct Node {
     pub aux: (f32, f32),
     pub dx: f32,
     pub keyboard: Option<KeyboardHint>,
+    pub tone: Option<Tone>,
+    pub fill_alpha: Option<f32>,
+    pub square_top: bool,
     pub bx: u32,
     pub part: u32,
     pub anchor: u32,
@@ -242,6 +304,9 @@ impl Node {
             anchor: NIL,
             rich: Rich::default(),
             keyboard: None,
+            tone: None,
+            fill_alpha: None,
+            square_top: false,
         }
     }
 
@@ -288,10 +353,35 @@ pub struct Collision {
     pub second: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChartSlot {
+    pub values: (u32, u32),
+    pub labels: (u32, u32),
+    pub tight: bool,
+    pub series: (u32, u32),
+    pub order: (u32, u32),
+    pub axis: Option<ChartAxisStyle>,
+    pub tip: Option<ChartTipStyle>,
+    pub tip_widths: (u32, u32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChartSeriesSlot {
+    pub name: (u32, u32),
+    pub values: (u32, u32),
+    pub color: glass_bench_core::Color,
+}
+
 pub struct Tree {
     pub nodes: Vec<Node>,
     pub text: String,
+    pub charts: Vec<ChartSlot>,
+    pub chart_values: Vec<f32>,
+    pub chart_labels: Vec<(u32, u32)>,
+    pub chart_series: Vec<ChartSeriesSlot>,
+    pub chart_order: Vec<usize>,
     pub marks: Vec<Icon>,
+    pub samples: Vec<f32>,
     pub overrides: Vec<Override>,
     pub boxes: Vec<crate::boxes::BoxStyle>,
     pub parts: glass_bench_ui::parts::Parts,
@@ -331,7 +421,13 @@ impl Tree {
         Tree {
             nodes: Vec::new(),
             text: String::new(),
+            charts: Vec::new(),
+            chart_values: Vec::new(),
+            chart_labels: Vec::new(),
+            chart_series: Vec::new(),
+            chart_order: Vec::new(),
             marks: Vec::new(),
+            samples: Vec::new(),
             overrides: Vec::new(),
             boxes: Vec::new(),
             parts: glass_bench_ui::parts::Parts::EMPTY,
@@ -359,7 +455,13 @@ impl Tree {
     pub fn begin(&mut self, width: f32, height: f32, inset: [f32; 4]) {
         self.nodes.clear();
         self.text.clear();
+        self.charts.clear();
+        self.chart_values.clear();
+        self.chart_labels.clear();
+        self.chart_series.clear();
+        self.chart_order.clear();
         self.marks.clear();
+        self.samples.clear();
         self.overrides.clear();
         self.boxes.clear();
         self.part_names.clear();
@@ -615,15 +717,24 @@ impl Tree {
 
     pub fn label(&mut self, text: &str) -> B<'_> {
         let r = self.intern(text);
+        let in_row = self
+            .open
+            .iter()
+            .any(|&i| self.nodes[i as usize].surface == Some(Surface::Row));
         let mut b = self.push(Kind::Label);
-        b.node().text = r;
+        let n = b.node();
+        n.text = r;
+        if in_row {
+            n.flags |= WRAP;
+            n.count = 1;
+        }
         b
     }
 
     pub fn badge(&mut self, text: &str) -> B<'_> {
         let mut b = self.label(text);
         let n = b.node();
-        n.flags |= BADGE;
+        n.flags = n.flags & !WRAP | BADGE;
         n.role = Role::Button;
         b
     }
@@ -771,6 +882,86 @@ impl Tree {
 
     pub fn custom(&mut self, id: Id, w_dp: f32, h_dp: f32) -> B<'_> {
         self.push(Kind::Custom).id(id).size(w_dp, h_dp)
+    }
+
+    pub fn min_target(&self) -> f32 {
+        self.metrics.min_target
+    }
+
+    pub fn sparkline(&mut self, values: &[f32], range: Option<(f32, f32)>) -> B<'_> {
+        let start = self.samples.len();
+        self.samples.extend_from_slice(values);
+        let mut b = self.push(Kind::Glyph);
+        let n = b.node();
+        n.sel = GLYPH_SPARK;
+        n.aux = (start as f32, values.len() as f32);
+        if let Some((lo, hi)) = range {
+            n.lo = lo;
+            n.hi = hi;
+            n.step = 1.0;
+        }
+        b
+    }
+
+    pub fn separator(&mut self) -> B<'_> {
+        let mut b = self.push(Kind::Glyph);
+        b.node().sel = GLYPH_RULE;
+        b
+    }
+
+    pub fn menu_column(&mut self, mark: MenuMark) {
+        let w = self.metrics.menu_column_w;
+        let (sel, on, icon) = match mark {
+            MenuMark::None => {
+                self.push(Kind::Spacer).w(w);
+                return;
+            }
+            MenuMark::Check(on) => (GLYPH_CHECK, on, None),
+            MenuMark::Radio(on) => (GLYPH_RADIO, on, None),
+            MenuMark::Icon(icon) => (GLYPH_ICON, true, Some(icon)),
+        };
+        let at = self.marks.len();
+        self.marks.extend(icon);
+        let mut b = self.push(Kind::Glyph).w(w);
+        let n = b.node();
+        n.sel = sel;
+        n.value = if on { 1.0 } else { 0.0 };
+        n.aux = (at as f32, 0.0);
+    }
+
+    pub fn menu_title(&mut self, text: &str) {
+        let row_h = self.metrics.menu_row_h;
+        self.row()
+            .h(row_h)
+            .pad_xy(Space::Sm, Space::None)
+            .gap(Space::Sm)
+            .align(Align::Center);
+        self.menu_column(MenuMark::None);
+        self.label(text).role(Role::Title).flex(1.0);
+        self.end();
+    }
+
+    pub fn menu_row(&mut self, id: Id, row: MenuRow) -> B<'_> {
+        let h = self.metrics.menu_row_h;
+        let dim = self.metrics.menu_dim;
+        let b = self
+            .list_row(id)
+            .h(h)
+            .pad_xy(Space::Sm, Space::None)
+            .gap(Space::Sm)
+            .disabled(row.disabled)
+            .alpha(if row.disabled { dim } else { 1.0 });
+        let at = b.index();
+        self.menu_column(row.mark);
+        self.label(row.text).flex(1.0);
+        if !row.accel.is_empty() {
+            self.label(row.accel).dim();
+        }
+        if row.submenu {
+            self.chevron();
+        }
+        self.end();
+        B { t: self, n: at }
     }
 
     pub fn chevron(&mut self) -> B<'_> {
@@ -939,6 +1130,26 @@ impl<'t> B<'t> {
         let n = self.node();
         n.pad_x = x;
         n.pad_y = y;
+        self
+    }
+
+    pub fn tone(mut self, tone: Tone) -> Self {
+        self.node().tone = Some(tone);
+        self
+    }
+
+    pub fn fill_alpha(mut self, a: f32) -> Self {
+        self.node().fill_alpha = Some(a);
+        self
+    }
+
+    pub fn cells(mut self, cells: u32) -> Self {
+        self.node().count = cells;
+        self
+    }
+
+    pub fn square_top(mut self) -> Self {
+        self.node().square_top = true;
         self
     }
 

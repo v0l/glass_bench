@@ -1,10 +1,10 @@
 use glass_bench_core::Rect;
 use glass_bench_core::focus::{Align as FocusAlign, FocusGrid, Jump, Key, RowSpec};
-use glass_bench_core::input::{Command, Context, Event, Input as CoreInput, Point};
+use glass_bench_core::input::{Command, Context, Event, Input as CoreInput, Point, TouchPhase};
 use glass_bench_core::motion::{Spring, SpringConfig};
 use glass_bench_core::nav::{BackOutcome, NavStack};
 use glass_bench_core::prelude::*;
-use glass_bench_core::scale::{COMPACT_WIDTH_DP, MIN_TOUCH_DP};
+use glass_bench_core::scale::COMPACT_WIDTH_DP;
 use glass_bench_core::scroll::{
     FocusVia, ScrollConfig, ScrollKey, ScrollSource, ScrollTarget, Scroller,
 };
@@ -17,9 +17,9 @@ use crate::id::Id;
 use crate::layout::{Layout, Measurer, Metrics, Offsets};
 use crate::response::{Response, Responses};
 use crate::tree::{Kind, NIL, Node, Tree};
-use glass_bench_ui::effects::{Cmd, Colors, Cost, SurfaceStyle, Weights, expand_stack};
+use glass_bench_ui::effects::{Cmd, Colors, Cost, SurfaceStyle, Tone, Weights, expand_stack};
 use glass_bench_ui::look::{Look, Surface};
-use glass_bench_ui::{Icon, Skin, header_bar_fills};
+use glass_bench_ui::{Icon, Skin, Sparkline, header_bar_fills, sparkline_area, sparkline_points};
 
 #[derive(Clone, Copy, Debug)]
 struct Anim {
@@ -89,11 +89,14 @@ struct Cached<'a> {
     inner: &'a mut dyn Measurer,
     table: &'a mut Vec<Memo>,
     used: &'a mut usize,
+    tabular: bool,
 }
 
 impl Measurer for Cached<'_> {
     fn measure_styled(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
-        self.inner.measure_styled(text, style)
+        let mut style = *style;
+        style.tabular |= self.tabular;
+        self.inner.measure_styled(text, &style)
     }
 
     fn measure_editing(&mut self, text: &str, size: f32, weight: u16) -> f32 {
@@ -105,7 +108,12 @@ impl Measurer for Cached<'_> {
         for b in text.as_bytes() {
             h = (h ^ *b as u32).wrapping_mul(0x0100_0193);
         }
-        for v in [size.to_bits(), weight as u32, max_w.to_bits()] {
+        for v in [
+            size.to_bits(),
+            weight as u32,
+            max_w.to_bits(),
+            u32::from(self.tabular),
+        ] {
             h = (h ^ v).wrapping_mul(0x0100_0193);
             h ^= h >> 15;
         }
@@ -122,7 +130,13 @@ impl Measurer for Cached<'_> {
             }
             slot = (slot + 1) & mask;
         }
-        let out = self.inner.measure(text, size, weight, max_w);
+        let out = if self.tabular && !text.is_empty() {
+            let style = crate::layout::plain_style(size, weight, max_w).tabular();
+            let m = self.inner.measure_styled(text, &style);
+            (m.width, m.height)
+        } else {
+            self.inner.measure(text, size, weight, max_w)
+        };
         if *self.used > MEMO_SLOTS * 3 / 4 {
             for e in self.table.iter_mut() {
                 *e = Memo::default();
@@ -211,6 +225,12 @@ pub enum DrawOp {
         color: Color,
         s: (u32, u32),
     },
+    Line {
+        a: (f32, f32),
+        b: (f32, f32),
+        width: f32,
+        color: Color,
+    },
     PushClip(Rect),
     PopClip,
     PushScale {
@@ -221,6 +241,14 @@ pub enum DrawOp {
     PopScale,
     PushAlpha(f32),
     PopAlpha,
+    Point {
+        x: f32,
+        y: f32,
+    },
+    Area {
+        bottom: f32,
+        look: Sparkline,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -289,6 +317,8 @@ pub struct Ui {
     pub ops: Vec<DrawOp>,
     pub ops_text: String,
     pub info: FrameInfo,
+    #[cfg(feature = "qr")]
+    pub(crate) qr_memo: Vec<crate::parted::QrMemo>,
     input: CoreInput,
     focus: Option<Id>,
     focus_row: Option<(Id, u32)>,
@@ -303,6 +333,7 @@ pub struct Ui {
     scrolls: Vec<ScrollEntry>,
     fades: Vec<Fade>,
     indicator_drag: Option<IndicatorDrag>,
+    finger: Option<Point>,
     fields: Vec<FieldEntry>,
     step_widths: Vec<(Id, u32, f32)>,
     frame_no: u32,
@@ -394,6 +425,8 @@ impl Ui {
             ops: Vec::new(),
             ops_text: String::new(),
             info: FrameInfo::default(),
+            #[cfg(feature = "qr")]
+            qr_memo: Vec::new(),
             input: CoreInput::new(false),
             focus: None,
             focus_row: None,
@@ -408,6 +441,7 @@ impl Ui {
             scrolls: Vec::new(),
             fades: Vec::new(),
             indicator_drag: None,
+            finger: None,
             fields: Vec::new(),
             step_widths: Vec::new(),
             frame_no: 0,
@@ -840,7 +874,7 @@ impl Ui {
     fn indicator_cross(&self) -> f32 {
         let wide = self.indicator_bar() + self.look.theme.list.bar_inset * 2.0;
         if self.compact() {
-            wide.max(MIN_TOUCH_DP)
+            wide.max(self.look.theme.spacing.min_target)
         } else {
             wide
         }
@@ -1148,6 +1182,7 @@ impl Ui {
                 inner: meas,
                 table: &mut self.memo,
                 used: &mut self.memo_used,
+                tabular: self.look.theme.type_scale.tabular,
             };
             let mut l = Layout {
                 tree: &mut tree,
@@ -1255,6 +1290,7 @@ impl Ui {
         }
         self.update_field_geometry(meas);
         self.measure_steps(meas);
+        self.measure_chart_tips(meas);
     }
 
     fn m_pad_y(&self, n: &Node) -> f32 {
@@ -1277,6 +1313,12 @@ impl Ui {
             .iter()
             .find(|(i, _)| *i == id)
             .map(|(_, g)| g.clone())
+    }
+
+    pub fn ime_caret(&self) -> Option<Rect> {
+        let owner = self.text.owner().filter(|_| self.text.keyboard_visible())?;
+        let (_, g) = self.field_geo.iter().find(|(i, _)| i.0 as u64 == owner)?;
+        Some(g.caret)
     }
 
     fn measure_steps(&mut self, meas: &mut dyn Measurer) {
@@ -1556,6 +1598,16 @@ impl Ui {
         for e in events {
             let mut e = e.clone();
             self.to_dp(&mut e);
+            match e {
+                Event::Touch {
+                    phase: TouchPhase::Cancelled,
+                    ..
+                }
+                | Event::PointerMoved(_)
+                | Event::PointerLeft => self.finger = None,
+                Event::Touch { at, .. } => self.finger = Some(at),
+                _ => {}
+            }
             out.extend(self.input.handle(e, ctx));
         }
         out
@@ -1595,6 +1647,19 @@ impl Ui {
             }
             None
         })
+    }
+
+    pub(crate) fn chart_hover(&self, i: u32) -> Option<(f32, f32)> {
+        if self
+            .modal
+            .is_some_and(|(start, end)| !(start..end).contains(&i))
+        {
+            return None;
+        }
+        let at = self
+            .finger
+            .or_else(|| self.input.pointer_present().then(|| self.input.pointer()))?;
+        self.visible_at(i, at.x, at.y).then_some((at.x, at.y))
     }
 
     pub fn keyboard_raised(&self) -> bool {
@@ -2628,7 +2693,9 @@ impl Ui {
             Surface::Raised => t.radii.card.min(half),
             Surface::Field => t.text_input.radius.min(half),
             Surface::Row => t.list.row_radius.min(half),
-            Surface::Pill | Surface::Track | Surface::Thumb => half,
+            Surface::Pill => t.radii.pill.min(half),
+            Surface::Track => t.radii.track.min(half),
+            Surface::Thumb => t.radii.thumb.min(half),
         }
     }
 
@@ -2709,10 +2776,11 @@ impl Ui {
             return;
         }
         let ring = self.look.theme.pointer_ring();
+        let radius = self.radius_for(Surface::Track, rect) + ring.grow;
         let grown = rect.inflate(ring.grow);
         self.ops.push(DrawOp::Fx(Cmd::Ring {
             rect: grown,
-            radius: grown.h.min(grown.w) * 0.5,
+            radius,
             width: ring.width,
             color: self.tones.paper.alpha(alpha),
         }));
@@ -2725,9 +2793,21 @@ impl Ui {
         let stack = self.style_of(n.ov, s).resolve(w);
         self.cmds.clear();
         let radius = self.radius_for(s, rect);
+        let mut face = rect;
+        if n.square_top {
+            let out = stack.outsets(1.0);
+            self.ops.push(DrawOp::PushClip(Rect::new(
+                rect.x - out.left,
+                rect.y,
+                rect.w + out.left + out.right,
+                rect.h + out.bottom,
+            )));
+            face.y -= radius;
+            face.h += radius;
+        }
         expand_stack(
             &stack,
-            rect,
+            face,
             radius,
             1.0,
             &self.tones,
@@ -2736,6 +2816,9 @@ impl Ui {
         );
         for c in &self.cmds {
             self.ops.push(DrawOp::Fx(*c));
+        }
+        if n.square_top {
+            self.ops.push(DrawOp::PopClip);
         }
         let c = Cost::of(&self.cmds);
         self.cost.blur += c.blur;
@@ -2763,6 +2846,8 @@ impl Ui {
             Some((o, l)) => (range.0 + o, l),
             None => range,
         };
+        let mut style = style;
+        style.tabular |= self.look.theme.type_scale.tabular;
         let start = self.ops_text.len() as u32;
         self.ops_text
             .push_str(&self.tree.text[a as usize..(a + b) as usize]);
@@ -2774,7 +2859,7 @@ impl Ui {
         });
     }
 
-    fn text_op(&mut self, x: f32, y: f32, s: &str, style: TextStyle) {
+    pub(crate) fn text_op(&mut self, x: f32, y: f32, s: &str, style: TextStyle) {
         let start = self.ops_text.len() as u32;
         self.ops_text.push_str(s);
         self.ops.push(DrawOp::Text {
@@ -2785,12 +2870,23 @@ impl Ui {
         });
     }
 
+    fn painted_surface(&self, n: &Node) -> Option<Surface> {
+        let dressed = n.kind == Kind::Field
+            && self
+                .tree
+                .part_text(n, glass_bench_core::Color::WHITE)
+                .is_some();
+        n.surface.filter(|_| !dressed)
+    }
+
     fn flip_at(&self, from: u32) -> f32 {
         let mut flip = 0.0;
         let mut c = from;
         while c != NIL {
             let n = &self.tree.nodes[c as usize];
-            if let (Kind::Row | Kind::Button | Kind::Field, Some(s)) = (n.kind, n.surface) {
+            if let (Kind::Row | Kind::Button | Kind::Field, Some(s)) =
+                (n.kind, self.painted_surface(n))
+            {
                 let k = self.solidity(n.ov, s, &self.weights(n));
                 flip = flip * (1.0 - k) + (1.0 - flip) * k;
             }
@@ -2803,6 +2899,10 @@ impl Ui {
         self.dialog_op = None;
         self.ops.clear();
         self.ops_text.clear();
+        #[cfg(feature = "qr")]
+        for m in &mut self.qr_memo {
+            m.used = false;
+        }
         self.cost = Cost::default();
         let m = Metrics::of(&self.look.theme);
         let n_nodes = self.tree.nodes.len();
@@ -2919,7 +3019,7 @@ impl Ui {
                         };
                         self.ops.push(DrawOp::Rect {
                             rect: r,
-                            radius: r.h * 0.5,
+                            radius: self.look.theme.radii.pill.min(r.h * 0.5),
                             color: fill.alpha(n.alpha),
                         });
                         let st = TextStyle::new(size, weight, self.look.theme.ink.alpha(n.alpha))
@@ -3089,7 +3189,7 @@ impl Ui {
                         },
                         None => st,
                     };
-                    if dressed.is_none() {
+                    if self.painted_surface(&n).is_some() {
                         self.surface(&n, r, &w);
                     }
                     let (role_size, weight) = m.text(Role::Body);
@@ -3210,10 +3310,16 @@ impl Ui {
                 }
                 Kind::Progress => {
                     let rest = Weights::rest();
-                    self.surface(&n, r, &rest);
                     let mut aw = rest;
                     aw.active = 1.0;
+                    let cells = n.count;
+                    let gap = self.look.theme.chart.cell_gap;
+                    let cell = |k: u32| {
+                        let w = (r.w - gap * (cells - 1) as f32).max(0.0) / cells as f32;
+                        Rect::new(r.x + (w + gap) * k as f32, r.y, w, r.h)
+                    };
                     if n.value == crate::tree::BUSY {
+                        self.surface(&n, r, &rest);
                         let bar = if self.reduced {
                             Rect::new(r.x, r.y, r.w * 0.4, r.h)
                         } else {
@@ -3225,11 +3331,21 @@ impl Ui {
                             Rect::new(left, r.y, (right - left).max(0.0), r.h)
                         };
                         if bar.w > 0.0 {
-                            self.surface(&n, bar, &aw);
+                            self.progress_fill(&n, bar, &aw);
+                        }
+                    } else if cells > 0 {
+                        let lit = crate::tree::cells_lit(n.value, cells as usize) as u32;
+                        for k in 0..cells {
+                            if k < lit {
+                                self.progress_fill(&n, cell(k), &aw);
+                            } else {
+                                self.surface(&n, cell(k), &rest);
+                            }
                         }
                     } else {
+                        self.surface(&n, r, &rest);
                         let fill = Rect::new(r.x, r.y, r.w * n.value.clamp(0.0, 1.0), r.h);
-                        self.surface(&n, fill, &aw);
+                        self.progress_fill(&n, fill, &aw);
                     }
                 }
                 Kind::ScrollIndicator => {
@@ -3250,6 +3366,11 @@ impl Ui {
                     }
                 }
                 Kind::Menu => {}
+                #[cfg(feature = "qr")]
+                Kind::Qr => self.part_qr(i as u32),
+                #[cfg(not(feature = "qr"))]
+                Kind::Qr => {}
+                Kind::Chart => self.part_chart(i as u32),
                 Kind::Glyph => self.glyph(&n, r, paper, flip, &m),
                 Kind::Spacer | Kind::Custom => {}
             }
@@ -3263,13 +3384,97 @@ impl Ui {
         while alpha_end.pop().is_some() {
             self.ops.push(DrawOp::PopAlpha);
         }
+        for i in 0..self.tree.nodes.len() {
+            if self.tree.nodes[i].kind == Kind::Chart {
+                self.part_chart_tip(i as u32);
+            }
+        }
+        #[cfg(feature = "qr")]
+        self.qr_memo.retain(|m| m.used);
         self.alpha_end = alpha_end;
         self.clip_end = clip_end;
         self.scale_end = scale_end;
     }
 
+    fn progress_fill(&mut self, n: &Node, rect: Rect, w: &Weights) {
+        match n.tone {
+            Some(tone) => self.ops.push(DrawOp::Rect {
+                rect,
+                radius: self.radius_for(Surface::Track, rect),
+                color: self.tones.tone(tone),
+            }),
+            None => self.surface(n, rect, w),
+        }
+    }
+
     fn glyph(&mut self, n: &Node, r: Rect, paper: Color, flip: f32, m: &Metrics) {
         match n.sel {
+            crate::tree::GLYPH_SPARK => {
+                let (start, len) = (n.aux.0 as usize, n.aux.1 as usize);
+                let range = (n.step > 0.0).then_some((n.lo, n.hi));
+                let points = sparkline_points(r, &self.tree.samples[start..start + len], range);
+                self.ops.extend(points.map(|(x, y)| DrawOp::Point { x, y }));
+                let chart = &self.look.theme.chart;
+                let color = self
+                    .tones
+                    .tone(n.tone.unwrap_or(Tone::Accent))
+                    .alpha(n.alpha);
+                self.ops.push(DrawOp::Area {
+                    bottom: r.bottom(),
+                    look: Sparkline {
+                        color,
+                        fill_alpha: n.fill_alpha.unwrap_or(chart.spark_fill_alpha),
+                        line_w: chart.spark_line_w,
+                        range,
+                    },
+                });
+            }
+            crate::tree::GLYPH_RULE => {
+                let t = &self.look.theme.menu;
+                self.ops.push(DrawOp::Rect {
+                    rect: Rect::new(r.x, r.y + (r.h - t.separator_w) * 0.5, r.w, t.separator_w),
+                    radius: 0.0,
+                    color: paper.alpha(t.separator_alpha * n.alpha),
+                });
+            }
+            crate::tree::GLYPH_CHECK | crate::tree::GLYPH_RADIO | crate::tree::GLYPH_ICON => {
+                let t = &self.look.theme.menu;
+                let (side, stroke) = (t.mark_size, t.mark_stroke);
+                let (cx, cy) = r.center();
+                let square = Rect::new(cx - side * 0.5, cy - side * 0.5, side, side);
+                let color = paper.alpha(0.95 * n.alpha);
+                let on = n.value > 0.0;
+                let radius = self.look.theme.spacing.small_radius;
+                if n.sel == crate::tree::GLYPH_RADIO {
+                    if on {
+                        self.ops.push(DrawOp::Rect {
+                            rect: square.inflate(-side * 0.25),
+                            radius: side * 0.25,
+                            color,
+                        });
+                    }
+                } else if n.sel == crate::tree::GLYPH_CHECK {
+                    self.ops.push(DrawOp::Fx(Cmd::Ring {
+                        rect: square,
+                        radius,
+                        width: stroke,
+                        color,
+                    }));
+                    if on {
+                        self.ops.push(DrawOp::Icon {
+                            rect: square,
+                            icon: Icon::Check,
+                            color,
+                        });
+                    }
+                } else if let Some(&icon) = self.tree.marks.get(n.aux.0 as usize) {
+                    self.ops.push(DrawOp::Icon {
+                        rect: square,
+                        icon,
+                        color,
+                    });
+                }
+            }
             crate::tree::GLYPH_CHEVRON => {
                 let stroke = (r.h * 0.14).max(2.0);
                 let steps = 8;
@@ -3635,8 +3840,13 @@ pub fn replay_ops_with(
     media: &mut dyn Media,
 ) {
     p.push_scale_about(0.0, 0.0, factor);
+    let mut points = Vec::new();
     for op in ops {
         match *op {
+            DrawOp::Point { x, y } => points.push((x, y)),
+            DrawOp::Area { bottom, look } => {
+                sparkline_area(p, core::mem::take(&mut points), bottom, &look)
+            }
             DrawOp::Fx(c) => glass_bench_ui::effects::replay(core::slice::from_ref(&c), p),
             DrawOp::Text { x, y, style, s } => {
                 p.text(x, y, &text[s.0 as usize..(s.0 + s.1) as usize], style);
@@ -3676,6 +3886,7 @@ pub fn replay_ops_with(
                 let name = &text[s.0 as usize..(s.0 + s.1) as usize];
                 media.svg(p, name, rect, radius, color);
             }
+            DrawOp::Line { a, b, width, color } => p.line(a, b, width, color),
             DrawOp::PushClip(r) => p.push_clip(r),
             DrawOp::PopClip => p.pop_clip(),
             DrawOp::PushScale { cx, cy, s } => p.push_scale_about(cx, cy, s),

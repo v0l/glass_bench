@@ -14,6 +14,7 @@ pub use crate::layer_plan::{
     Anchor, KeyboardInteractivity, Layer, LayerOptions, Margins, SurfaceScale, Target, Zone,
 };
 use crate::layer_plan::{keyboard_for, plan_alpha};
+pub use crate::warm::Warm;
 use crate::wayland_plan::AlphaPlan;
 use crate::wayland_run::{Blank, Role, State, drive};
 pub use crate::wayland_run::{Finished, Global, OutputDesc, Report, SurfaceReport};
@@ -127,6 +128,10 @@ impl<A: WindowApp + 'static> Role for Panels<A> {
         plan_alpha(modes, formats, preferred)
     }
 
+    fn input_rect(&self, logical: (u32, u32)) -> Option<(i32, i32, i32, i32)> {
+        self.opts.input_rect(logical)
+    }
+
     fn placement(&self, requested: (u32, u32)) -> (KeyboardInteractivity, i32) {
         let (keyboard, _) = keyboard_for(self.opts.keyboard, self.shell_version);
         (keyboard, self.opts.exclusive_zone(requested))
@@ -165,12 +170,23 @@ pub fn run_with_fonts<A: WindowApp + 'static>(
     fonts: FontSet,
     make: impl FnMut(Option<&OutputDesc>) -> A + 'static,
 ) -> Result<Finished<A>> {
+    run_warm(layer, opts, fonts, &Warm::default(), make)
+}
+
+pub fn run_warm<A: WindowApp + 'static>(
+    layer: LayerOptions,
+    opts: Options,
+    fonts: FontSet,
+    warm: &Warm,
+    make: impl FnMut(Option<&OutputDesc>) -> A + 'static,
+) -> Result<Finished<A>> {
     layer.check()?;
     log::info!(
         "glass_bench {} layer shell runner: {layer:?}",
         env!("CARGO_PKG_VERSION")
     );
-    let (finished, _) = drive(opts, fonts, Box::new(make), |globals, qh, found| {
+    let warm = warm.clone();
+    let (finished, _) = drive(opts, fonts, warm, Box::new(make), |globals, qh, found| {
         let shell_version = found
             .iter()
             .find(|g| g.interface == LAYER_SHELL)
@@ -186,9 +202,13 @@ pub fn run_with_fonts<A: WindowApp + 'static>(
     Ok(finished)
 }
 
-pub fn probe(layer: LayerOptions, mut opts: Options) -> Result<Report> {
+pub fn probe(layer: LayerOptions, opts: Options) -> Result<Report> {
+    probe_warm(layer, opts, &Warm::default())
+}
+
+pub fn probe_warm(layer: LayerOptions, mut opts: Options, warm: &Warm) -> Result<Report> {
     opts.max_seconds = Some(opts.max_seconds.unwrap_or(1.0));
-    Ok(run_with_fonts(layer, opts, FontSet::new(""), |_| Blank)?.report)
+    Ok(run_warm(layer, opts, FontSet::new(""), warm, |_| Blank)?.report)
 }
 
 impl<A: WindowApp + 'static> LayerShellHandler for State<Panels<A>> {

@@ -32,6 +32,131 @@ fn with_data<R>(n: usize, f: impl FnOnce(&ChartData) -> R) -> R {
     f(&ChartData::new(&v, &refs))
 }
 
+const GREEN: glass_bench_core::Color = glass_bench_core::Color::new(0.0, 1.0, 0.0, 1.0);
+const PINK: glass_bench_core::Color = glass_bench_core::Color::new(1.0, 0.0, 1.0, 1.0);
+
+fn axis_style() -> ChartAxisStyle {
+    ChartAxisStyle {
+        line: GREEN,
+        base: PINK,
+        text_size: 16.0,
+        label_h: 24.0,
+        width: 32.0,
+        footer: 30.0,
+        tick_len: 6.0,
+        text_gap: 2.0,
+        line_w: 1.0,
+        bar_gap_ratio: 0.2,
+        ticks: 5,
+    }
+}
+
+fn tip_style() -> ChartTipStyle {
+    ChartTipStyle {
+        fill: GREEN,
+        border: PINK,
+        text: PINK,
+        cursor: GREEN,
+        text_size: 14.0,
+        line_h: 20.0,
+        radius: 12.0,
+        pad: (16.0, 8.0),
+        gap: 4.0,
+        offset: 10.0,
+    }
+}
+
+#[test]
+fn stacked_series_pile_up_from_the_baseline_in_order() {
+    let series = [
+        ChartSeries {
+            name: "a",
+            values: &[1.0, 0.0],
+            color: GREEN,
+        },
+        ChartSeries {
+            name: "b",
+            values: &[2.0, 1.0],
+            color: PINK,
+        },
+    ];
+    let data = ChartData::stacked(&series, &["x", "y"]).with_axis(axis_style());
+    let theme = Theme::cinema();
+    let l = chart_layout(
+        &theme,
+        ChartKind::Bar,
+        &data,
+        Rect::new(0.0, 0.0, 232.0, 200.0),
+    );
+    assert_eq!(l.plot, Rect::new(32.0, 0.0, 200.0, 170.0));
+    assert_eq!((l.axis.lo, l.axis.hi, l.axis.step), (0.0, 4.0, 1.0));
+    let drawn: Vec<(usize, usize)> = l.segments.iter().map(|s| (s.0, s.1)).collect();
+    assert_eq!(drawn, [(0, 0), (0, 1), (1, 1)]);
+    assert_eq!(l.segments[0].2, Rect::new(42.0, 127.5, 80.0, 42.5));
+    assert_eq!(l.segments[1].2, Rect::new(42.0, 42.5, 80.0, 85.0));
+    assert!(l.x_labels.is_empty());
+    assert_eq!(l.ticks.last().map(|t| t.1.center().1), Some(12.0));
+}
+
+#[test]
+fn counting_ticks_are_the_ones_a_recharts_axis_draws() {
+    for (max, step) in [
+        (0.0, 1.0),
+        (1.0, 1.0),
+        (4.0, 1.0),
+        (5.0, 2.0),
+        (7.0, 2.0),
+        (15.0, 4.0),
+        (22.0, 6.0),
+        (100.0, 25.0),
+        (130.0, 35.0),
+        (1000.0, 250.0),
+    ] {
+        let a = ChartAxis::counting(max, 5);
+        assert_eq!((a.step, a.hi), (step, step * 4.0), "{max}");
+    }
+}
+
+#[test]
+fn the_tip_names_every_series_in_the_given_order_and_stays_inside() {
+    let series = [
+        ChartSeries {
+            name: "Messages",
+            values: &[3.0],
+            color: GREEN,
+        },
+        ChartSeries {
+            name: "Zaps",
+            values: &[],
+            color: PINK,
+        },
+    ];
+    let order = [1, 0];
+    let data = ChartData::stacked(&series, &["noon"])
+        .with_axis(axis_style())
+        .with_tip(tip_style())
+        .with_tip_order(&order);
+    let theme = Theme::cinema();
+    let area = Rect::new(0.0, 0.0, 390.0, 200.0);
+    let l = chart_layout(&theme, ChartKind::Bar, &data, area);
+    assert_eq!(chart_slot_at(&l, 200.0, 100.0), Some(0));
+    assert_eq!(chart_slot_at(&l, 10.0, 100.0), None);
+    for at in [(40.0, 10.0), (380.0, 160.0)] {
+        let tip = chart_tip_rect(&theme, &l, &data, 0, at).unwrap();
+        assert!(inside(&tip, &area), "{tip:?}");
+    }
+    let measured = ChartData {
+        tip_widths: &[110.0],
+        ..data
+    };
+    let tip = chart_tip_rect(&theme, &l, &measured, 0, (40.0, 10.0)).unwrap();
+    assert_eq!((tip.w, tip.h), (142.0, 84.0));
+    let mut p = Painter::new(390.0, 200.0);
+    chart_tip(&mut p, &Skin::new(theme), &l, &data, 0, (40.0, 10.0));
+    let drawn = format!("{:?}", p.items);
+    assert!(!drawn.is_empty());
+}
+
 fn inside(r: &Rect, outer: &Rect) -> bool {
     r.x >= outer.x - 0.01
         && r.y >= outer.y - 0.01
