@@ -743,9 +743,7 @@ impl Ui {
             let widths: Vec<f32> = with_chart(&self.tree, sel as u32, |data| {
                 (0..data.len())
                     .map(|i| {
-                        chart_tip_width(data, i, &mut |s| {
-                            meas.measure_styled(s, &style).width
-                        })
+                        chart_tip_width(data, i, &mut |s| meas.measure_styled(s, &style).width)
                     })
                     .collect()
             });
