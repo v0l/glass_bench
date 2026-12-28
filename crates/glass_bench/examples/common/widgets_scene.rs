@@ -405,6 +405,45 @@ pub fn components_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter
     paint_media_over_backdrop(&mut ui, w, h, &mut Icons)
 }
 
+pub fn paged_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {
+    const PAGES: &str = r##"
+[parts]
+seek = { height = 4, hit = 44, fill = "paper 0.2" }
+seek_done = { fill = "accent" }
+"##;
+    let sc = if w < 700.0 {
+        Scale::fit(w, h, h, w)
+    } else {
+        Scale::fit(w, h, 1080.0, 1500.0)
+    };
+    let mut look = look;
+    look.theme = Theme::from_toml(look.theme, PAGES).expect("gallery parts");
+    let mut ui = Ui::new(look, sc);
+    let mut nav = NavStack::new(0u32);
+    let (pages, page) = (Id::new("pages"), sc.height_dp * 0.8);
+    let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+        t.scroll(pages).expand().paged(page);
+        t.col().align(Align::Stretch);
+        for i in 0..4u32 {
+            t.col().h(page).pad(Space::Md).align(Align::Stretch);
+            t.panel().expand();
+            t.label("One page per swipe").role(Role::Title);
+            t.end();
+            t.slider(Id::new("seek").index(i), 0.4, 0.0, 1.0, 0.0)
+                .part("seek");
+            t.end();
+        }
+        t.end();
+        t.end();
+    };
+    ui.frame(&mut nav, &[], 1.0 / 60.0, r, &mut build);
+    ui.page_by(pages, 1);
+    for _ in 0..120 {
+        ui.frame(&mut nav, &[], 1.0 / 60.0, r, &mut build);
+    }
+    paint_over_backdrop(&mut ui, w, h)
+}
+
 pub fn browse_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {
     let sc = if w < 700.0 {
         Scale::fit(w, h, h, w)
