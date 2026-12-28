@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Glass drawn with no `snapshot_backdrop` in the frame shows what is under it instead of a light bar.
 - `ChartData::stacked` draws several coloured `ChartSeries` in one bar. `with_axis` draws a counting y axis with tick marks and `with_tip` a hover or tap tip on the `Tree::chart` part. `ChartData` and `ChartLayout` gain fields, so build `ChartData` with its constructors.
 - A field styled by a part paints no surface, so focus no longer turns its typed text and placeholder dark.
 - `layer-shell` feature: `layer_run` runs a `WindowApp` on Wayland layer shell surfaces, with `layer_demo` and `layer_probe` examples.
