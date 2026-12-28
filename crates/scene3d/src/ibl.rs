@@ -1,4 +1,6 @@
-use super::pass::{COMMON, HDR, Shape, attachment, bind, fullscreen, module, run, smooth_sampler, uniform_buffer};
+use super::pass::{
+    COMMON, HDR, Shape, attachment, bind, fullscreen, module, run, smooth_sampler, uniform_buffer,
+};
 
 const LEVELS: u32 = 7;
 const SMALLEST_CUBE: u32 = 1 << (LEVELS - 1);
@@ -17,7 +19,17 @@ pub(super) struct Ibl {
 }
 
 fn cube(device: &wgpu::Device, label: &str, size: u32, levels: u32) -> wgpu::Texture {
-    attachment(device, label, Shape { size: [size, size], layers: 6, levels, samples: 1, format: HDR })
+    attachment(
+        device,
+        label,
+        Shape {
+            size: [size, size],
+            layers: 6,
+            levels,
+            samples: 1,
+            format: HDR,
+        },
+    )
 }
 
 fn cube_view(texture: &wgpu::Texture, level: Option<u32>) -> wgpu::TextureView {
@@ -43,10 +55,19 @@ fn face_view(texture: &wgpu::Texture, face: u32, level: u32) -> wgpu::TextureVie
 impl Ibl {
     pub(super) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Ibl {
         let size = format!("const TABLE_SIZE: f32 = {TABLE}.0;");
-        let shader = module(device, "scene3d environment", &[COMMON, &size, include_str!("ibl.wgsl")]);
-        let make = |fragment| fullscreen(device, &shader, ("fullscreen_vertex", fragment), HDR, None);
-        let table = attachment(device, "scene3d brdf table", Shape::flat([TABLE, TABLE], HDR))
-            .create_view(&Default::default());
+        let shader = module(
+            device,
+            "scene3d environment",
+            &[COMMON, &size, include_str!("ibl.wgsl")],
+        );
+        let make =
+            |fragment| fullscreen(device, &shader, ("fullscreen_vertex", fragment), HDR, None);
+        let table = attachment(
+            device,
+            "scene3d brdf table",
+            Shape::flat([TABLE, TABLE], HDR),
+        )
+        .create_view(&Default::default());
         let mut encoder = device.create_command_encoder(&Default::default());
         run(&mut encoder, &make("table_fragment"), &[], &table, false);
         queue.submit([encoder.finish()]);
@@ -67,7 +88,9 @@ impl Ibl {
         sky: &wgpu::TextureView,
         width: u32,
     ) -> wgpu::TextureView {
-        let size = (width / 4).next_power_of_two().clamp(SMALLEST_CUBE, LARGEST_CUBE);
+        let size = (width / 4)
+            .next_power_of_two()
+            .clamp(SMALLEST_CUBE, LARGEST_CUBE);
         let sharp_levels = size.ilog2() + 1;
         let sharp = cube(device, "scene3d environment", size, sharp_levels);
         let rough = cube(device, "scene3d prefiltered environment", size, LEVELS);
@@ -84,20 +107,44 @@ impl Ibl {
                 let mut bound = vec![(0, settings.as_entire_binding())];
                 bound.extend(source.iter().cloned());
                 let group = bind(device, &pipeline.get_bind_group_layout(0), &bound);
-                run(&mut encoder, pipeline, &[&group], &face_view(target, face, level), false);
+                run(
+                    &mut encoder,
+                    pipeline,
+                    &[&group],
+                    &face_view(target, face, level),
+                    false,
+                );
             }
         };
         let sampler = wgpu::BindingResource::Sampler(&self.sampler);
-        draw(&self.project, &[(1, wgpu::BindingResource::TextureView(sky))], &sharp, 0, 0.0);
+        draw(
+            &self.project,
+            &[(1, wgpu::BindingResource::TextureView(sky))],
+            &sharp,
+            0,
+            0.0,
+        );
         for level in 1..sharp_levels {
             let above = cube_view(&sharp, Some(level - 1));
-            let source = [(2, wgpu::BindingResource::TextureView(&above)), (3, sampler.clone())];
+            let source = [
+                (2, wgpu::BindingResource::TextureView(&above)),
+                (3, sampler.clone()),
+            ];
             draw(&self.reduce, &source, &sharp, level, 0.0);
         }
         let whole = cube_view(&sharp, None);
-        let source = [(2, wgpu::BindingResource::TextureView(&whole)), (3, sampler)];
+        let source = [
+            (2, wgpu::BindingResource::TextureView(&whole)),
+            (3, sampler),
+        ];
         for level in 0..LEVELS {
-            draw(&self.filter, &source, &rough, level, level as f32 / SMOOTHEST_LEVEL);
+            draw(
+                &self.filter,
+                &source,
+                &rough,
+                level,
+                level as f32 / SMOOTHEST_LEVEL,
+            );
         }
         queue.submit([encoder.finish()]);
         cube_view(&rough, None)

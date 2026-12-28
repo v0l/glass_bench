@@ -1,10 +1,10 @@
 #[cfg(test)]
 mod alpha_scene_tests;
-#[cfg(test)]
-mod gpu_tests;
+mod explicit_image;
 #[cfg(test)]
 mod extra_maps_tests;
-mod explicit_image;
+#[cfg(test)]
+mod gpu_tests;
 pub use explicit_image::{ExplicitImage, ImageEncoding, UploadedImage};
 mod environment;
 mod gpu;
@@ -31,14 +31,16 @@ pub use pass::HDR as SCENE_FORMAT;
 pub use post::{Bloom, NeutralToneMap};
 pub use reflect::Reflections;
 pub use stage::{
-    DepthTarget, ScenePrepare, SceneStage, ShaderStage, Stage, StageContext, StageView, Stages, SurfaceBuffers,
+    DepthTarget, ScenePrepare, SceneStage, ShaderStage, Stage, StageContext, StageView, Stages,
+    SurfaceBuffers,
 };
 
 pub type V3 = [f32; 3];
 pub type Placement = [f32; 16];
 
-pub const IDENTITY: Placement =
-    [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+pub const IDENTITY: Placement = [
+    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+];
 pub const BACKGROUND: Color = rgb8(20, 22, 26);
 const DISTANCE: f32 = 2.6;
 
@@ -53,7 +55,13 @@ pub struct Shading {
 
 impl Default for Shading {
     fn default() -> Self {
-        Shading { gloss: 0.12, sharpness: 40.0, metal: 0.0, capped: false, tinted: true }
+        Shading {
+            gloss: 0.12,
+            sharpness: 40.0,
+            metal: 0.0,
+            capped: false,
+            tinted: true,
+        }
     }
 }
 
@@ -209,27 +217,49 @@ impl<M> Default for Scene<M> {
 }
 
 impl<M> Scene<M> {
-    pub fn uses_uv_transform(&self) -> bool where M: Material {
-        self.surfaces.iter().any(|s| s.material.pbr().uv_transform != [1.,1.,0.,0.])
+    pub fn uses_uv_transform(&self) -> bool
+    where
+        M: Material,
+    {
+        self.surfaces
+            .iter()
+            .any(|s| s.material.pbr().uv_transform != [1., 1., 0., 0.])
     }
     pub fn uses_extra_maps(&self) -> bool {
-        self.surfaces.iter().any(|s| s.occlusion_map.is_some() || s.emission_map.is_some())
+        self.surfaces
+            .iter()
+            .any(|s| s.occlusion_map.is_some() || s.emission_map.is_some())
     }
 
-    pub fn uses_material_alpha(&self) -> bool where M: Material {
-        self.surfaces.iter().any(|s| s.material.pbr().alpha != AlphaMode::Opaque)
+    pub fn uses_material_alpha(&self) -> bool
+    where
+        M: Material,
+    {
+        self.surfaces
+            .iter()
+            .any(|s| s.material.pbr().alpha != AlphaMode::Opaque)
     }
 
-    pub fn validate_explicit_images(&self) -> Result<(), &'static str> where M: Material {
+    pub fn validate_explicit_images(&self) -> Result<(), &'static str>
+    where
+        M: Material,
+    {
         for surface in &self.surfaces {
             let p = surface.material.pbr();
-            if p.uv_transform.iter().any(|v| !v.is_finite()) || p.uv_transform[0] <= 0. || p.uv_transform[1] <= 0. {
+            if p.uv_transform.iter().any(|v| !v.is_finite())
+                || p.uv_transform[0] <= 0.
+                || p.uv_transform[1] <= 0.
+            {
                 return Err("UV transform requires finite values and positive scale");
             }
             if !p.occlusion_strength.is_finite() || !(0.0..=1.0).contains(&p.occlusion_strength) {
                 return Err("occlusion strength must be finite and in 0..1");
             }
-            if [surface.occlusion_map, surface.emission_map].into_iter().flatten().any(|i| i >= self.images.len()) {
+            if [surface.occlusion_map, surface.emission_map]
+                .into_iter()
+                .flatten()
+                .any(|i| i >= self.images.len())
+            {
                 return Err("occlusion/emission image index is missing");
             }
             if !p.base_alpha.is_finite() || !(0.0..=1.0).contains(&p.base_alpha) {
@@ -242,17 +272,30 @@ impl<M> Scene<M> {
             }
         }
         for (&index, explicit) in &self.explicit_images {
-            let base = self.images.get(index).ok_or("explicit image index is missing")?;
+            let base = self
+                .images
+                .get(index)
+                .ok_or("explicit image index is missing")?;
             let level = &explicit.levels()[0];
             if base.width != level.width || base.height != level.height || base.rgba != level.rgba {
                 return Err("explicit image base differs from scene image");
             }
         }
         for surface in &self.surfaces {
-            let maps = [surface.texture, surface.normal_map, surface.metal_rough_map, surface.occlusion_map, surface.emission_map];
+            let maps = [
+                surface.texture,
+                surface.normal_map,
+                surface.metal_rough_map,
+                surface.occlusion_map,
+                surface.emission_map,
+            ];
             let explicit = maps.map(|i| i.and_then(|i| self.explicit_images.get(&i)));
             if explicit.iter().any(Option::is_some) {
-                if maps.iter().zip(&explicit).any(|(map, image)| map.is_some() && image.is_none()) {
+                if maps
+                    .iter()
+                    .zip(&explicit)
+                    .any(|(map, image)| map.is_some() && image.is_none())
+                {
                     return Err("material mixes explicit and legacy images");
                 }
                 explicit_image::explicit_material_lod_with_extras(explicit)?;
@@ -279,12 +322,20 @@ pub struct Look {
 
 impl Default for Look {
     fn default() -> Self {
-        Look { placement: IDENTITY, opacity: 1.0, selected: false }
+        Look {
+            placement: IDENTITY,
+            opacity: 1.0,
+            selected: false,
+        }
     }
 }
 
 impl Look {
-    pub const HIDDEN: Look = Look { placement: IDENTITY, opacity: 0.0, selected: false };
+    pub const HIDDEN: Look = Look {
+        placement: IDENTITY,
+        opacity: 0.0,
+        selected: false,
+    };
 
     pub fn visible(&self) -> bool {
         self.opacity > 0.0
@@ -396,11 +447,7 @@ impl Lighting {
         let high = smoothstep(0.0, 30.0, elevation);
         let sun = mix(rgb8(255, 128, 56), rgb8(255, 246, 232), high);
         let blue = rgb8(140, 180, 255);
-        let sky = mix(
-            rgb8(36, 46, 84),
-            mix(rgb8(240, 160, 130), blue, high),
-            day,
-        );
+        let sky = mix(rgb8(36, 46, 84), mix(rgb8(240, 160, 130), blue, high), day);
         let sun_strength = 1.15 * smoothstep(-1.0, 10.0, elevation);
         let moon_strength = 0.14 * (1.0 - day);
         let key = if sun_strength >= moon_strength {
@@ -426,7 +473,10 @@ impl Lighting {
         let (se, ce) = light.elevation.sin_cos();
         if self.follow {
             let back = scale(vw.forward, -1.0);
-            norm(add(add(scale(vw.right, ce * sa), scale(vw.up, se)), scale(back, ce * ca)))
+            norm(add(
+                add(scale(vw.right, ce * sa), scale(vw.up, se)),
+                scale(back, ce * ca),
+            ))
         } else {
             [ce * ca, ce * sa, se]
         }
@@ -517,7 +567,11 @@ pub struct Trace {
 
 impl Default for Trace {
     fn default() -> Self {
-        Trace { samples: 256, bounces: 4, per_frame: 4 }
+        Trace {
+            samples: 256,
+            bounces: 4,
+            per_frame: 4,
+        }
     }
 }
 
@@ -621,7 +675,17 @@ pub(crate) type BatchKey<M> = (usize, M, [Option<usize>; 5]);
 
 pub(crate) fn batch_key<M: Material>(scene: &Scene<M>, s: &Surface<M>) -> BatchKey<M> {
     let image = |i: Option<usize>| i.filter(|i| *i < scene.images.len());
-    (s.group, s.material, [image(s.texture), image(s.normal_map), image(s.metal_rough_map), image(s.occlusion_map), image(s.emission_map)])
+    (
+        s.group,
+        s.material,
+        [
+            image(s.texture),
+            image(s.normal_map),
+            image(s.metal_rough_map),
+            image(s.occlusion_map),
+            image(s.emission_map),
+        ],
+    )
 }
 
 pub(crate) fn batches<M: Material>(scene: &Scene<M>) -> (Vec<Option<usize>>, usize) {
@@ -675,7 +739,11 @@ pub(crate) fn depth_range(corners: &[[V3; 8]], vw: &View, ortho: bool) -> (f32, 
     }
     let pad = (hi - lo).max(vw.dist * 1.0e-3) * 0.01;
     let (near, far) = (lo - pad, hi + pad);
-    if ortho { (near, far) } else { (near.max(far * 1.0e-3), far) }
+    if ortho {
+        (near, far)
+    } else {
+        (near.max(far * 1.0e-3), far)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -725,7 +793,11 @@ pub fn rgb(c: Color) -> V3 {
 }
 
 fn to_linear(c: f32) -> f32 {
-    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 pub fn add(a: V3, b: V3) -> V3 {
@@ -745,7 +817,11 @@ pub fn dot(a: V3, b: V3) -> f32 {
 }
 
 pub fn cross(a: V3, b: V3) -> V3 {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 pub fn norm(a: V3) -> V3 {
@@ -778,7 +854,13 @@ pub struct Camera {
 
 impl Default for Camera {
     fn default() -> Self {
-        Camera { yaw: 0.6, pitch: 0.55, zoom: 1.0, shift: [0.0; 3], ortho: true }
+        Camera {
+            yaw: 0.6,
+            pitch: 0.55,
+            zoom: 1.0,
+            shift: [0.0; 3],
+            ortho: true,
+        }
     }
 }
 
@@ -808,12 +890,21 @@ pub struct View {
 }
 
 pub fn view<M>(scene: &Scene<M>, cam: &Camera, size: Point) -> View {
-    let (cy, sy, cp, sp) = (cam.yaw.cos(), cam.yaw.sin(), cam.pitch.cos(), cam.pitch.sin());
+    let (cy, sy, cp, sp) = (
+        cam.yaw.cos(),
+        cam.yaw.sin(),
+        cam.pitch.cos(),
+        cam.pitch.sin(),
+    );
     let eye_dir = [sy * cp, -cy * cp, sp];
     let dist = scene.radius * DISTANCE;
     let forward = norm(scale(eye_dir, -1.0));
     let right = norm(cross(forward, [0.0, 0.0, 1.0]));
-    let right = if dot(right, right) < 0.5 { [1.0, 0.0, 0.0] } else { right };
+    let right = if dot(right, right) < 0.5 {
+        [1.0, 0.0, 0.0]
+    } else {
+        right
+    };
     let up = cross(right, forward);
     let focal = size.x.min(size.y) * 1.25 * cam.zoom;
     let target = add(scene.centre, cam.shift);
@@ -836,8 +927,14 @@ impl Camera {
     pub fn panned<M>(self, scene: &Scene<M>, size: Point, delta: Point) -> Camera {
         let f = view(scene, &self, size);
         let per_pixel = f.dist / f.focal;
-        let moved = add(scale(f.right, -delta.x * per_pixel), scale(f.up, delta.y * per_pixel));
-        Camera { shift: add(self.shift, moved), ..self }
+        let moved = add(
+            scale(f.right, -delta.x * per_pixel),
+            scale(f.up, delta.y * per_pixel),
+        );
+        Camera {
+            shift: add(self.shift, moved),
+            ..self
+        }
     }
 
     pub fn zoomed<M>(
@@ -858,8 +955,14 @@ impl Camera {
         };
         let change = depth / before.focal - depth / focal_after;
         let (dx, dy) = (at.x - centre_of(rect).x, at.y - centre_of(rect).y);
-        let moved = add(scale(before.right, dx * change), scale(before.up, -dy * change));
-        Camera { shift: add(self.shift, moved), ..after }
+        let moved = add(
+            scale(before.right, dx * change),
+            scale(before.up, -dy * change),
+        );
+        Camera {
+            shift: add(self.shift, moved),
+            ..after
+        }
     }
 
     pub fn orbited<M>(
@@ -878,14 +981,20 @@ impl Camera {
         };
         let after = view(scene, &turned, size);
         let offset = sub(before.target, pivot);
-        let local =
-            [dot(offset, before.right), dot(offset, before.up), dot(offset, before.forward)];
+        let local = [
+            dot(offset, before.right),
+            dot(offset, before.up),
+            dot(offset, before.forward),
+        ];
         let rotated = add(
             add(scale(after.right, local[0]), scale(after.up, local[1])),
             scale(after.forward, local[2]),
         );
         let target = add(pivot, rotated);
-        Camera { shift: add(turned.shift, sub(target, after.target)), ..turned }
+        Camera {
+            shift: add(turned.shift, sub(target, after.target)),
+            ..turned
+        }
     }
 
     pub fn framed<M>(self, scene: &Scene<M>, centre: V3, span: f32) -> Camera {
@@ -940,13 +1049,21 @@ impl Projector {
     }
 
     pub fn ray(&self, at: Point) -> (V3, V3) {
-        let (dx, dy) = ((at.x - self.centre.x) / self.focal, (at.y - self.centre.y) / self.focal);
+        let (dx, dy) = (
+            (at.x - self.centre.x) / self.focal,
+            (at.y - self.centre.y) / self.focal,
+        );
         if let Some(dist) = self.ortho {
-            let origin =
-                add(add(self.eye, scale(self.right, dx * dist)), scale(self.up, -dy * dist));
+            let origin = add(
+                add(self.eye, scale(self.right, dx * dist)),
+                scale(self.up, -dy * dist),
+            );
             return (origin, self.forward);
         }
-        let direction = norm(add(add(self.forward, scale(self.right, dx)), scale(self.up, -dy)));
+        let direction = norm(add(
+            add(self.forward, scale(self.right, dx)),
+            scale(self.up, -dy),
+        ));
         (self.eye, direction)
     }
 }
@@ -997,7 +1114,13 @@ impl Effects {
 
 impl Default for Effects {
     fn default() -> Self {
-        Effects { bloom: 0.8, shadows: true, occlusion: true, reflections: true, ..Effects::NONE }
+        Effects {
+            bloom: 0.8,
+            shadows: true,
+            occlusion: true,
+            reflections: true,
+            ..Effects::NONE
+        }
     }
 }
 
@@ -1126,24 +1249,45 @@ impl<M: Material> Viewer<M> {
                 })
             })
             .min_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)))
-            .map(|(_, distance, surface)| Hit { surface, point: along(distance), distance })
+            .map(|(_, distance, surface)| Hit {
+                surface,
+                point: along(distance),
+                distance,
+            })
     }
     pub fn unsupported(&self) -> Option<&'static str> {
         if let Err(error) = self.scene.validate_explicit_images() {
             return Some(error);
         }
-        let traced = self.mode == RenderMode::Traversal || (self.mode == RenderMode::Shaded && self.trace.is_some());
+        let traced = self.mode == RenderMode::Traversal
+            || (self.mode == RenderMode::Shaded && self.trace.is_some());
         if !traced {
             return None;
         }
         [
             (
-                self.scene.surfaces.iter().any(|s| s.material.shader().is_some()),
+                self.scene
+                    .surfaces
+                    .iter()
+                    .any(|s| s.material.shader().is_some()),
                 "material shaders do not support tracing preview",
-            ),            (self.scene.uses_uv_transform(), "UV transform does not support tracing preview"),
-            (self.scene.uses_extra_maps(), "occlusion/emission maps do not support tracing preview"),
-            (self.scene.uses_material_alpha(), "material alpha does not support tracing preview"),
-            (!self.scene.explicit_images.is_empty(), "explicit mip images do not support tracing preview"),
+            ),
+            (
+                self.scene.uses_uv_transform(),
+                "UV transform does not support tracing preview",
+            ),
+            (
+                self.scene.uses_extra_maps(),
+                "occlusion/emission maps do not support tracing preview",
+            ),
+            (
+                self.scene.uses_material_alpha(),
+                "material alpha does not support tracing preview",
+            ),
+            (
+                !self.scene.explicit_images.is_empty(),
+                "explicit mip images do not support tracing preview",
+            ),
         ]
         .into_iter()
         .find_map(|(used, refusal)| used.then_some(refusal))
@@ -1155,7 +1299,11 @@ mod tests {
     use super::*;
 
     fn scene() -> Scene {
-        Scene { centre: [1.0, 2.0, 3.0], radius: 10.0, ..Default::default() }
+        Scene {
+            centre: [1.0, 2.0, 3.0],
+            radius: 10.0,
+            ..Default::default()
+        }
     }
 
     fn rect() -> Rect {
@@ -1167,7 +1315,10 @@ mod tests {
     }
 
     fn cameras() -> [Camera; 2] {
-        [false, true].map(|ortho| Camera { ortho, ..Camera::default() })
+        [false, true].map(|ortho| Camera {
+            ortho,
+            ..Camera::default()
+        })
     }
 
     #[test]
@@ -1176,7 +1327,9 @@ mod tests {
             let projector = Projector::new(&scene(), &cam, rect());
             let at = point(250.0, 410.0);
             let (origin, direction) = projector.ray(at);
-            let back = projector.project(add(origin, scale(direction, 23.0))).expect("in front");
+            let back = projector
+                .project(add(origin, scale(direction, 23.0)))
+                .expect("in front");
             assert!(apart(back, at) < 1.0e-2, "ortho {}: {back:?}", cam.ortho);
         }
     }
@@ -1185,12 +1338,19 @@ mod tests {
     fn zoom_keeps_the_point_under_the_cursor() {
         for cam in cameras() {
             let point = [4.0, -3.0, 6.0];
-            let at = Projector::new(&scene(), &cam, rect()).project(point).expect("in front");
+            let at = Projector::new(&scene(), &cam, rect())
+                .project(point)
+                .expect("in front");
             for factor in [1.8, 0.6] {
                 let zoomed = cam.zoomed(&scene(), rect(), at, factor, Some(point));
-                let after =
-                    Projector::new(&scene(), &zoomed, rect()).project(point).expect("in front");
-                assert!(apart(after, at) < 1.0e-2, "ortho {}: {at:?} -> {after:?}", cam.ortho);
+                let after = Projector::new(&scene(), &zoomed, rect())
+                    .project(point)
+                    .expect("in front");
+                assert!(
+                    apart(after, at) < 1.0e-2,
+                    "ortho {}: {at:?} -> {after:?}",
+                    cam.ortho
+                );
                 assert!((zoomed.zoom - factor).abs() < 1.0e-6);
             }
         }
@@ -1200,10 +1360,18 @@ mod tests {
     fn orbit_keeps_the_pivot_in_place() {
         for cam in cameras() {
             let pivot = [6.0, 1.0, -2.0];
-            let at = Projector::new(&scene(), &cam, rect()).project(pivot).expect("in front");
+            let at = Projector::new(&scene(), &cam, rect())
+                .project(pivot)
+                .expect("in front");
             let turned = cam.orbited(&scene(), size_of(rect()), 0.4, -0.3, pivot);
-            let after = Projector::new(&scene(), &turned, rect()).project(pivot).expect("in front");
-            assert!(apart(after, at) < 1.0e-2, "ortho {}: {at:?} -> {after:?}", cam.ortho);
+            let after = Projector::new(&scene(), &turned, rect())
+                .project(pivot)
+                .expect("in front");
+            assert!(
+                apart(after, at) < 1.0e-2,
+                "ortho {}: {at:?} -> {after:?}",
+                cam.ortho
+            );
             assert!((turned.yaw - cam.yaw - 0.4).abs() < 1.0e-6);
         }
     }
@@ -1212,11 +1380,19 @@ mod tests {
     fn pan_moves_the_model_with_the_pointer() {
         for cam in cameras() {
             let point = scene().centre;
-            let at = Projector::new(&scene(), &cam, rect()).project(point).expect("in front");
+            let at = Projector::new(&scene(), &cam, rect())
+                .project(point)
+                .expect("in front");
             let delta = crate::point(30.0, -12.0);
             let panned = cam.panned(&scene(), size_of(rect()), delta);
-            let after = Projector::new(&scene(), &panned, rect()).project(point).expect("in front");
-            assert!(apart(after, crate::point(at.x + delta.x, at.y + delta.y)) < 1.0e-2, "ortho {}: {after:?}", cam.ortho);
+            let after = Projector::new(&scene(), &panned, rect())
+                .project(point)
+                .expect("in front");
+            assert!(
+                apart(after, crate::point(at.x + delta.x, at.y + delta.y)) < 1.0e-2,
+                "ortho {}: {after:?}",
+                cam.ortho
+            );
         }
     }
 
@@ -1226,8 +1402,12 @@ mod tests {
             let centre = [5.0, -4.0, 0.0];
             let framed = cam.framed(&scene(), centre, 8.0);
             let projector = Projector::new(&scene(), &framed, rect());
-            let a = projector.project(add(centre, scale(projector.right, -4.0))).unwrap();
-            let b = projector.project(add(centre, scale(projector.right, 4.0))).unwrap();
+            let a = projector
+                .project(add(centre, scale(projector.right, -4.0)))
+                .unwrap();
+            let b = projector
+                .project(add(centre, scale(projector.right, 4.0)))
+                .unwrap();
             assert!(apart(projector.project(centre).unwrap(), centre_of(rect())) < 1.0e-2);
             if cam.ortho {
                 assert!((b.x - a.x - 600.0 / 1.15).abs() < 1.0e-2, "{}", b.x - a.x);
@@ -1241,25 +1421,42 @@ mod tests {
         let l = Lighting::STUDIO;
         let back = scale(vw.forward, -1.0);
         let old = |r: f32, u: f32, b: f32| {
-            norm(add(add(scale(vw.right, r), scale(vw.up, u)), scale(back, b)))
+            norm(add(
+                add(scale(vw.right, r), scale(vw.up, u)),
+                scale(back, b),
+            ))
         };
-        for (light, want) in [(&l.key, old(-0.35, 0.55, 0.75)), (&l.fill, old(0.55, -0.25, 0.8))] {
+        for (light, want) in [
+            (&l.key, old(-0.35, 0.55, 0.75)),
+            (&l.fill, old(0.55, -0.25, 0.8)),
+        ] {
             let got = l.direction(light, &vw);
             assert!(dot(got, want) > 0.99999, "{got:?} vs {want:?}");
         }
         let world = Lighting { follow: false, ..l };
-        let up = Light { elevation: std::f32::consts::FRAC_PI_2, ..Light::KEY };
+        let up = Light {
+            elevation: std::f32::consts::FRAC_PI_2,
+            ..Light::KEY
+        };
         assert!(world.direction(&up, &vw)[2] > 0.9999);
     }
 
     #[test]
     fn a_cut_keeps_one_side() {
-        let cut = Cut { normal: [0.0, -1.0, 0.0], offset: -2.0 };
+        let cut = Cut {
+            normal: [0.0, -1.0, 0.0],
+            offset: -2.0,
+        };
         assert!(cut.keeps([0.0, 3.0, 0.0]) && !cut.keeps([0.0, 1.0, 0.0]));
     }
 
     fn square(group: usize, z: f32) -> Surface {
-        let (a, b, c, d) = ([-1.0, -1.0, z], [1.0, -1.0, z], [1.0, 1.0, z], [-1.0, 1.0, z]);
+        let (a, b, c, d) = (
+            [-1.0, -1.0, z],
+            [1.0, -1.0, z],
+            [1.0, 1.0, z],
+            [-1.0, 1.0, z],
+        );
         Surface {
             positions: vec![a, b, c, a, c, d],
             normals: vec![[0.0, 0.0, 1.0]; 6],
@@ -1276,10 +1473,20 @@ mod tests {
             radius: 2.0,
             ..Default::default()
         };
-        let top = Camera { pitch: 1.5699, yaw: 0.0, ..Camera::default() };
+        let top = Camera {
+            pitch: 1.5699,
+            yaw: 0.0,
+            ..Camera::default()
+        };
         let viewer = Viewer::new(Arc::new(scene), top);
-        assert_eq!(viewer.pick(rect(), centre_of(rect())).map(|h| h.surface), Some(0));
-        let ghost = Look { opacity: 0.4, ..Look::default() };
+        assert_eq!(
+            viewer.pick(rect(), centre_of(rect())).map(|h| h.surface),
+            Some(0)
+        );
+        let ghost = Look {
+            opacity: 0.4,
+            ..Look::default()
+        };
         let viewer = viewer.looks(vec![ghost, Look::default()]);
         let hit = viewer.pick(rect(), centre_of(rect())).unwrap();
         assert_eq!(hit.surface, 1);
@@ -1287,5 +1494,4 @@ mod tests {
         let viewer = viewer.looks(vec![Look::HIDDEN, Look::HIDDEN]);
         assert!(viewer.pick(rect(), centre_of(rect())).is_none());
     }
-
 }

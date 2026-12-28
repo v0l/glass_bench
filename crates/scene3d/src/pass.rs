@@ -52,7 +52,11 @@ pub(super) fn fullscreen_with(
             module: fragment_module,
             entry_point: Some(fragment),
             compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: wgpu::ColorWrites::ALL })],
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
         }),
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: None,
@@ -69,9 +73,16 @@ pub(super) fn bind(
 ) -> wgpu::BindGroup {
     let entries: Vec<wgpu::BindGroupEntry> = resources
         .iter()
-        .map(|(binding, resource)| wgpu::BindGroupEntry { binding: *binding, resource: resource.clone() })
+        .map(|(binding, resource)| wgpu::BindGroupEntry {
+            binding: *binding,
+            resource: resource.clone(),
+        })
         .collect();
-    device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("scene3d pass"), layout, entries: &entries })
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("scene3d pass"),
+        layout,
+        entries: &entries,
+    })
 }
 
 pub(super) fn run(
@@ -81,14 +92,21 @@ pub(super) fn run(
     target: &wgpu::TextureView,
     keep: bool,
 ) {
-    let load = if keep { wgpu::LoadOp::Load } else { wgpu::LoadOp::Clear(wgpu::Color::BLACK) };
+    let load = if keep {
+        wgpu::LoadOp::Load
+    } else {
+        wgpu::LoadOp::Clear(wgpu::Color::BLACK)
+    };
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("scene3d fullscreen"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
             view: target,
             depth_slice: None,
             resolve_target: None,
-            ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
+            ops: wgpu::Operations {
+                load,
+                store: wgpu::StoreOp::Store,
+            },
         })],
         depth_stencil_attachment: None,
         timestamp_writes: None,
@@ -112,7 +130,13 @@ pub(super) struct Shape {
 
 impl Shape {
     pub(super) fn flat(size: [u32; 2], format: wgpu::TextureFormat) -> Shape {
-        Shape { size, layers: 1, levels: 1, samples: 1, format }
+        Shape {
+            size,
+            layers: 1,
+            levels: 1,
+            samples: 1,
+            format,
+        }
     }
 }
 

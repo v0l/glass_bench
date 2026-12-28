@@ -25,7 +25,10 @@ fn scene(
     strength: f32,
     maps: Option<(u8, [u8; 3], bool)>,
 ) -> Scene<ExtraMaterial> {
-    let mut s = Scene { radius: 1.5, ..Default::default() };
+    let mut s = Scene {
+        radius: 1.5,
+        ..Default::default()
+    };
     s.surfaces.push(Surface {
         positions: vec![
             [-1., -1., 0.],
@@ -143,11 +146,7 @@ fn gcad_extra_maps_contract_and_refusal() {
     for explicit in [false, true] {
         let v = viewer(scene([0.2; 3], 1., Some((128, [128; 3], explicit))), 1.)
             .mode(RenderMode::Traversal);
-        assert!(
-            v.unsupported()
-                .unwrap()
-                .contains("occlusion/emission")
-        );
+        assert!(v.unsupported().unwrap().contains("occlusion/emission"));
         assert!(v.render_gpu(16, 16).is_none());
     }
 }
@@ -254,12 +253,7 @@ fn gcad_extra_maps_gpu_matches_uniform_references() {
         .pixels
         .iter()
         .zip(&reference.pixels)
-        .flat_map(|(a, b)| {
-            a
-                .iter()
-                .zip(b)
-                .map(|(a, b)| a.abs_diff(*b))
-        })
+        .flat_map(|(a, b)| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)))
         .max()
         .unwrap();
     let changed = bounded

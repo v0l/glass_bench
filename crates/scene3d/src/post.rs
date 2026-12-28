@@ -1,4 +1,7 @@
-use super::pass::{ADD, COMMON, HDR, Shape, attachment, bind, fullscreen, module, run, smooth_sampler, uniform_buffer};
+use super::pass::{
+    ADD, COMMON, HDR, Shape, attachment, bind, fullscreen, module, run, smooth_sampler,
+    uniform_buffer,
+};
 use super::stage::{Stage, StageContext, StageView, Stages, SurfaceBuffers};
 use super::{Effects, FORMAT, V3, to_linear};
 use wgpu::BindingResource::{Sampler, TextureView};
@@ -19,7 +22,11 @@ pub(super) fn scene_colour(display: V3) -> V3 {
         c = c.map(|v| ((v + (1.0 / k - 1.0) * peak) * k).max(0.0) * before / peak);
     }
     let low = c.into_iter().fold(f32::MAX, f32::min);
-    let lift = if low < 0.04 { (low / 6.25).sqrt() - low } else { 0.04 };
+    let lift = if low < 0.04 {
+        (low / 6.25).sqrt() - low
+    } else {
+        0.04
+    };
     c.map(|v| v + lift)
 }
 
@@ -43,13 +50,35 @@ fn settings_buffer(device: &wgpu::Device) -> wgpu::Buffer {
     uniform_buffer(device, 32)
 }
 
-fn write_settings(queue: &wgpu::Queue, buffer: &wgpu::Buffer, [r, g, b]: V3, untouched: bool, glow: f32) {
-    let values = [r, g, b, if untouched { 1.0 } else { 0.0 }, glow, 0.0, 0.0, 0.0];
+fn write_settings(
+    queue: &wgpu::Queue,
+    buffer: &wgpu::Buffer,
+    [r, g, b]: V3,
+    untouched: bool,
+    glow: f32,
+) {
+    let values = [
+        r,
+        g,
+        b,
+        if untouched { 1.0 } else { 0.0 },
+        glow,
+        0.0,
+        0.0,
+        0.0,
+    ];
     queue.write_buffer(buffer, 0, bytemuck::cast_slice(&values));
 }
 
-fn pair(device: &wgpu::Device, label: &str, size: [u32; 2], format: wgpu::TextureFormat) -> [wgpu::TextureView; 2] {
-    [0, 1].map(|_| attachment(device, label, Shape::flat(size, format)).create_view(&Default::default()))
+fn pair(
+    device: &wgpu::Device,
+    label: &str,
+    size: [u32; 2],
+    format: wgpu::TextureFormat,
+) -> [wgpu::TextureView; 2] {
+    [0, 1].map(|_| {
+        attachment(device, label, Shape::flat(size, format)).create_view(&Default::default())
+    })
 }
 
 pub(super) struct Post {
@@ -79,12 +108,29 @@ impl Post {
     pub(super) fn new(device: &wgpu::Device) -> Post {
         let shader = shader(device);
         Post {
-            resolve: fullscreen(device, &shader, ("fullscreen_vertex", "resolve_fragment"), HDR, None),
-            copy: fullscreen(device, &shader, ("fullscreen_vertex", "copy_fragment"), FORMAT, None),
+            resolve: fullscreen(
+                device,
+                &shader,
+                ("fullscreen_vertex", "resolve_fragment"),
+                HDR,
+                None,
+            ),
+            copy: fullscreen(
+                device,
+                &shader,
+                ("fullscreen_vertex", "copy_fragment"),
+                FORMAT,
+                None,
+            ),
         }
     }
 
-    pub(super) fn targets(&self, device: &wgpu::Device, size: [u32; 2], samples: &wgpu::TextureView) -> Targets {
+    pub(super) fn targets(
+        &self,
+        device: &wgpu::Device,
+        size: [u32; 2],
+        samples: &wgpu::TextureView,
+    ) -> Targets {
         let settings = settings_buffer(device);
         let hdr = pair(device, "scene3d hdr", size, HDR);
         let resolve = bind(
@@ -92,8 +138,19 @@ impl Post {
             &self.resolve.get_bind_group_layout(0),
             &[(0, settings.as_entire_binding()), (1, TextureView(samples))],
         );
-        let copy = bind(device, &self.copy.get_bind_group_layout(0), &[(2, TextureView(&hdr[0]))]);
-        Targets { size, settings, hdr, display: None, resolve, copy }
+        let copy = bind(
+            device,
+            &self.copy.get_bind_group_layout(0),
+            &[(2, TextureView(&hdr[0]))],
+        );
+        Targets {
+            size,
+            settings,
+            hdr,
+            display: None,
+            resolve,
+            copy,
+        }
     }
 
     pub(super) fn finish(
@@ -105,13 +162,28 @@ impl Post {
         finish: &Finish,
         output: &wgpu::TextureView,
     ) {
-        write_settings(queue, &targets.settings, finish.background, finish.untouched, 0.0);
-        run(encoder, &self.resolve, &[&targets.resolve], &targets.hdr[0], false);
+        write_settings(
+            queue,
+            &targets.settings,
+            finish.background,
+            finish.untouched,
+            0.0,
+        );
+        run(
+            encoder,
+            &self.resolve,
+            &[&targets.resolve],
+            &targets.hdr[0],
+            false,
+        );
         if finish.untouched {
             run(encoder, &self.copy, &[&targets.copy], output, false);
             return;
         }
-        let mut step = |stage: &mut Box<dyn Stage>, input: &wgpu::TextureView, output: &wgpu::TextureView, format| {
+        let mut step = |stage: &mut Box<dyn Stage>,
+                        input: &wgpu::TextureView,
+                        output: &wgpu::TextureView,
+                        format| {
             stage.render(&mut StageContext {
                 device,
                 queue,
@@ -132,13 +204,19 @@ impl Post {
             at = 1 - at;
         }
         let shown = &targets.hdr[at];
-        let mut display: Vec<_> = stages.display.iter_mut().filter(|s| s.active(&finish.effects)).collect();
+        let mut display: Vec<_> = stages
+            .display
+            .iter_mut()
+            .filter(|s| s.active(&finish.effects))
+            .collect();
         let Some(last) = display.pop() else {
             step(&mut stages.tone, shown, output, FORMAT);
             return;
         };
         let size = targets.size;
-        let between = targets.display.get_or_insert_with(|| pair(device, "scene3d display", size, FORMAT));
+        let between = targets
+            .display
+            .get_or_insert_with(|| pair(device, "scene3d display", size, FORMAT));
         step(&mut stages.tone, shown, &between[0], FORMAT);
         let mut at = 0;
         for stage in display {
@@ -166,11 +244,20 @@ impl NeutralToneMap {
 
 impl Stage for NeutralToneMap {
     fn render(&mut self, context: &mut StageContext) {
-        write_settings(context.queue, &self.settings, context.background, false, 0.0);
+        write_settings(
+            context.queue,
+            &self.settings,
+            context.background,
+            false,
+            0.0,
+        );
         let group = bind(
             context.device,
             &self.pipeline.get_bind_group_layout(0),
-            &[(0, self.settings.as_entire_binding()), (2, TextureView(context.input))],
+            &[
+                (0, self.settings.as_entire_binding()),
+                (2, TextureView(context.input)),
+            ],
         );
         context.draw_fullscreen(&self.pipeline, &[&group]);
     }
@@ -217,14 +304,18 @@ impl Bloom {
     fn glow(&self, device: &wgpu::Device, size: [u32; 2], input: &wgpu::TextureView) -> Glow {
         let targets: Vec<wgpu::TextureView> = glow_sizes(size)
             .into_iter()
-            .map(|size| attachment(device, "scene3d glow", Shape::flat(size, HDR)).create_view(&Default::default()))
+            .map(|size| {
+                attachment(device, "scene3d glow", Shape::flat(size, HDR))
+                    .create_view(&Default::default())
+            })
             .collect();
         let settings = || (0, self.settings.as_entire_binding());
-        let image = |pipeline: &wgpu::RenderPipeline, source, extra: Vec<(u32, wgpu::BindingResource)>| {
-            let mut bound = vec![(2, TextureView(source)), (3, Sampler(&self.sampler))];
-            bound.extend(extra);
-            bind(device, &pipeline.get_bind_group_layout(0), &bound)
-        };
+        let image =
+            |pipeline: &wgpu::RenderPipeline, source, extra: Vec<(u32, wgpu::BindingResource)>| {
+                let mut bound = vec![(2, TextureView(source)), (3, Sampler(&self.sampler))];
+                bound.extend(extra);
+                bind(device, &pipeline.get_bind_group_layout(0), &bound)
+            };
         let levels = (0..targets.len())
             .map(|i| Level {
                 target: targets[i].clone(),
@@ -232,11 +323,22 @@ impl Bloom {
                     0 => image(&self.extract, input, vec![settings()]),
                     _ => image(&self.shrink, &targets[i - 1], vec![]),
                 },
-                up: targets.get(i + 1).map(|below| image(&self.spread, below, vec![])),
+                up: targets
+                    .get(i + 1)
+                    .map(|below| image(&self.spread, below, vec![])),
             })
             .collect();
-        let combine = image(&self.combine, input, vec![settings(), (4, TextureView(&targets[0]))]);
-        Glow { size, input: input.clone(), levels, combine }
+        let combine = image(
+            &self.combine,
+            input,
+            vec![settings(), (4, TextureView(&targets[0]))],
+        );
+        Glow {
+            size,
+            input: input.clone(),
+            levels,
+            combine,
+        }
     }
 }
 
@@ -247,15 +349,31 @@ impl Stage for Bloom {
 
     fn render(&mut self, context: &mut StageContext) {
         let size = context.size();
-        if self.glow.as_ref().is_none_or(|g| g.size != size || g.input != *context.input) {
+        if self
+            .glow
+            .as_ref()
+            .is_none_or(|g| g.size != size || g.input != *context.input)
+        {
             self.glow = Some(self.glow(context.device, size, context.input));
         }
         let glow = self.glow.as_ref().expect("made above");
         let strength = context.effects.bloom / glow.levels.len() as f32;
-        write_settings(context.queue, &self.settings, context.background, false, strength);
+        write_settings(
+            context.queue,
+            &self.settings,
+            context.background,
+            false,
+            strength,
+        );
         for (i, level) in glow.levels.iter().enumerate() {
             let pipeline = if i == 0 { &self.extract } else { &self.shrink };
-            run(context.encoder, pipeline, &[&level.down], &level.target, false);
+            run(
+                context.encoder,
+                pipeline,
+                &[&level.down],
+                &level.target,
+                false,
+            );
         }
         for level in glow.levels.iter().rev() {
             if let Some(up) = &level.up {

@@ -5,7 +5,10 @@ impl Image {
     pub fn normal_from_height(&self, strength: f32) -> Image {
         let (w, h) = (self.width.max(1), self.height.max(1));
         let height = |x: i64, y: i64| {
-            let (x, y) = (x.rem_euclid(w as i64) as usize, y.rem_euclid(h as i64) as usize);
+            let (x, y) = (
+                x.rem_euclid(w as i64) as usize,
+                y.rem_euclid(h as i64) as usize,
+            );
             let at = (y * w + x) * 4;
             self.rgba.get(at).map_or(0.0, |v| *v as f32 / 255.0)
         };
@@ -19,7 +22,11 @@ impl Image {
                 rgba.push(255);
             }
         }
-        Image { width: w, height: h, rgba }
+        Image {
+            width: w,
+            height: h,
+            rgba,
+        }
     }
 }
 
@@ -46,7 +53,9 @@ pub(super) fn tangents<M>(s: &Surface<M>) -> Vec<[f32; 4]> {
         let bitangent = scale(sub(scale(e2, du1), scale(e1, du2)), r);
         faces.push((tangent, bitangent));
         for k in 0..3 {
-            let entry = sums.entry(key(p[k], normal(t + k), uv[k])).or_insert(([0.0; 3], [0.0; 3]));
+            let entry = sums
+                .entry(key(p[k], normal(t + k), uv[k]))
+                .or_insert(([0.0; 3], [0.0; 3]));
             entry.0 = [0, 1, 2].map(|c| entry.0[c] + tangent[c]);
             entry.1 = [0, 1, 2].map(|c| entry.1[c] + bitangent[c]);
         }
@@ -55,10 +64,18 @@ pub(super) fn tangents<M>(s: &Surface<M>) -> Vec<[f32; 4]> {
         .map(|i| {
             let n = norm(normal(i));
             let (t, b) = sums[&key(s.positions[i], normal(i), s.uvs[i])];
-            let (t, b) = if dot(t, t) > 1.0e-24 { (t, b) } else { faces[i / 3] };
+            let (t, b) = if dot(t, t) > 1.0e-24 {
+                (t, b)
+            } else {
+                faces[i / 3]
+            };
             let mut t = sub(t, scale(n, dot(n, t)));
             if dot(t, t) < 1.0e-24 {
-                let other = if n[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+                let other = if n[0].abs() < 0.9 {
+                    [1.0, 0.0, 0.0]
+                } else {
+                    [0.0, 1.0, 0.0]
+                };
                 t = cross(other, n);
             }
             let t = norm(t);
@@ -84,22 +101,38 @@ mod tests {
                 [0.0, 1.0, 0.0],
             ],
             normals: vec![[0.0, 0.0, 1.0]; 6],
-            uvs: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+            uvs: vec![
+                [0.0, 0.0],
+                [1.0, 0.0],
+                [1.0, 1.0],
+                [0.0, 0.0],
+                [1.0, 1.0],
+                [0.0, 1.0],
+            ],
             ..Default::default()
         };
         for t in tangents(&s) {
             assert!((t[0] - 1.0).abs() < 1.0e-5 && t[1].abs() < 1.0e-5, "{t:?}");
             assert_eq!(t[3], 1.0);
         }
-        let flipped: Surface =
-            Surface { uvs: s.uvs.iter().map(|uv| [uv[0], 1.0 - uv[1]]).collect(), ..s };
+        let flipped: Surface = Surface {
+            uvs: s.uvs.iter().map(|uv| [uv[0], 1.0 - uv[1]]).collect(),
+            ..s
+        };
         assert!(tangents(&flipped).iter().all(|t| t[3] == -1.0));
     }
 
     #[test]
     fn a_ramp_tilts_the_normal_against_the_slope() {
-        let rgba = (0..8 * 8).flat_map(|i| [(i % 8) as u8 * 30, 0, 0, 255]).collect();
-        let normals = Image { width: 8, height: 8, rgba }.normal_from_height(4.0);
+        let rgba = (0..8 * 8)
+            .flat_map(|i| [(i % 8) as u8 * 30, 0, 0, 255])
+            .collect();
+        let normals = Image {
+            width: 8,
+            height: 8,
+            rgba,
+        }
+        .normal_from_height(4.0);
         let at = (3 * 8 + 3) * 4;
         assert!(
             normals.rgba[at] < 100 && normals.rgba[at + 2] > 128,

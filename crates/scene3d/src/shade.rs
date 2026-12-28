@@ -18,16 +18,34 @@ pub(super) struct OcclusionTargets {
 }
 
 pub(super) fn cascade_constants() -> String {
-    format!("const MOST_CASCADES: u32 = {MOST_CASCADES}u;\nconst CASCADE_BLEND: f32 = {CASCADE_BLEND:?};")
+    format!(
+        "const MOST_CASCADES: u32 = {MOST_CASCADES}u;\nconst CASCADE_BLEND: f32 = {CASCADE_BLEND:?};"
+    )
 }
 
 impl Occlusion {
     pub(super) fn new(device: &wgpu::Device) -> Occlusion {
         let cascades = cascade_constants();
-        let parts = [COMMON, &cascades, include_str!("frame.wgsl"), include_str!("occlusion.wgsl")];
+        let parts = [
+            COMMON,
+            &cascades,
+            include_str!("frame.wgsl"),
+            include_str!("occlusion.wgsl"),
+        ];
         let shader = module(device, "scene3d occlusion", &parts);
-        let make = |fragment| fullscreen(device, &shader, ("fullscreen_vertex", fragment), COVERAGE, None);
-        Occlusion { gather: make("occlusion_fragment"), smooth: make("smooth_fragment") }
+        let make = |fragment| {
+            fullscreen(
+                device,
+                &shader,
+                ("fullscreen_vertex", fragment),
+                COVERAGE,
+                None,
+            )
+        };
+        Occlusion {
+            gather: make("occlusion_fragment"),
+            smooth: make("smooth_fragment"),
+        }
     }
 
     pub(super) fn targets(
@@ -37,18 +55,28 @@ impl Occlusion {
         depth: wgpu::TextureFormat,
         frame: &wgpu::Buffer,
     ) -> OcclusionTargets {
-        let view = |label, format| attachment(device, label, Shape::flat(size, format)).create_view(&Default::default());
+        let view = |label, format| {
+            attachment(device, label, Shape::flat(size, format)).create_view(&Default::default())
+        };
         let depth = view("scene3d surface depth", depth);
         let raw = view("scene3d raw occlusion", COVERAGE);
-        let groups = |pipeline: &wgpu::RenderPipeline, textures: &[(u32, wgpu::BindingResource)]| {
+        let groups = |pipeline: &wgpu::RenderPipeline,
+                      textures: &[(u32, wgpu::BindingResource)]| {
             [
-                bind(device, &pipeline.get_bind_group_layout(0), &[(0, frame.as_entire_binding())]),
+                bind(
+                    device,
+                    &pipeline.get_bind_group_layout(0),
+                    &[(0, frame.as_entire_binding())],
+                ),
                 bind(device, &pipeline.get_bind_group_layout(1), textures),
             ]
         };
         OcclusionTargets {
             gather: groups(&self.gather, &[(0, TextureView(&depth))]),
-            smooth: groups(&self.smooth, &[(0, TextureView(&depth)), (1, TextureView(&raw))]),
+            smooth: groups(
+                &self.smooth,
+                &[(0, TextureView(&depth)), (1, TextureView(&raw))],
+            ),
             smoothed: view("scene3d occlusion", COVERAGE),
             depth,
             raw,
@@ -56,8 +84,20 @@ impl Occlusion {
     }
 
     pub(super) fn gather(&self, encoder: &mut wgpu::CommandEncoder, targets: &OcclusionTargets) {
-        run(encoder, &self.gather, &targets.gather.each_ref(), &targets.raw, false);
-        run(encoder, &self.smooth, &targets.smooth.each_ref(), &targets.smoothed, false);
+        run(
+            encoder,
+            &self.gather,
+            &targets.gather.each_ref(),
+            &targets.raw,
+            false,
+        );
+        run(
+            encoder,
+            &self.smooth,
+            &targets.smooth.each_ref(),
+            &targets.smoothed,
+            false,
+        );
     }
 }
 
@@ -87,7 +127,11 @@ fn ball_around(points: &[V3]) -> Ball {
         }
     }
     let centre = scale(add(lo, hi), 0.5);
-    let radius = points.iter().map(|p| sub(*p, centre)).map(|d| dot(d, d).sqrt()).fold(1.0e-6, f32::max);
+    let radius = points
+        .iter()
+        .map(|p| sub(*p, centre))
+        .map(|d| dot(d, d).sqrt())
+        .fold(1.0e-6, f32::max);
     Ball { centre, radius }
 }
 
@@ -95,9 +139,21 @@ fn slice(view: &View, ortho: bool, size: [f32; 2], range: [f32; 2]) -> [V3; 8] {
     std::array::from_fn(|i| {
         let away = range[i >> 2];
         let across = if ortho { view.dist } else { away } / view.focal * 0.5;
-        let side = |bit: usize, length: f32| if i & bit == 0 { -length * across } else { length * across };
+        let side = |bit: usize, length: f32| {
+            if i & bit == 0 {
+                -length * across
+            } else {
+                length * across
+            }
+        };
         let middle = add(view.eye, scale(view.forward, away));
-        add(middle, add(scale(view.right, side(1, size[0])), scale(view.up, side(2, size[1]))))
+        add(
+            middle,
+            add(
+                scale(view.right, side(1, size[0])),
+                scale(view.up, side(2, size[1])),
+            ),
+        )
     })
 }
 
@@ -109,7 +165,14 @@ pub(super) struct Sight<'a> {
     pub far: f32,
 }
 
-const FACES: [[usize; 4]; 6] = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
+const FACES: [[usize; 4]; 6] = [
+    [0, 1, 3, 2],
+    [4, 5, 7, 6],
+    [0, 1, 5, 4],
+    [2, 3, 7, 6],
+    [0, 2, 6, 4],
+    [1, 3, 7, 5],
+];
 
 fn clip(polygon: &[V3], inside: impl Fn(V3) -> f32) -> Vec<V3> {
     let mut kept = Vec::new();
@@ -159,7 +222,10 @@ fn visible_range(corners: &[[V3; 8]], sight: &Sight) -> [f32; 2] {
     let around_eye = !sight.ortho && corners.iter().any(|box_| holds(box_, view.eye));
     let margin = (hi - lo).max(view.dist * 1.0e-3) * 0.01;
     let lo = if around_eye { sight.near } else { lo - margin };
-    [if sight.ortho { lo } else { lo.max(sight.near) }, hi + margin]
+    [
+        if sight.ortho { lo } else { lo.max(sight.near) },
+        hi + margin,
+    ]
 }
 
 fn holds(box_: &[V3; 8], p: V3) -> bool {
@@ -169,7 +235,13 @@ fn holds(box_: &[V3; 8], p: V3) -> bool {
     })
 }
 
-pub(super) fn cascades(corners: &[[V3; 8]], toward: V3, texels: u32, softness: f32, sight: &Sight) -> Vec<Cascade> {
+pub(super) fn cascades(
+    corners: &[[V3; 8]],
+    toward: V3,
+    texels: u32,
+    softness: f32,
+    sight: &Sight,
+) -> Vec<Cascade> {
     let points: Vec<V3> = corners.iter().flatten().copied().collect();
     if points.is_empty() {
         return Vec::new();
@@ -181,22 +253,44 @@ pub(super) fn cascades(corners: &[[V3; 8]], toward: V3, texels: u32, softness: f
     let depth = [low - margin, high + margin];
     let size = sight.size.map(|v| v as f32);
     let [start, end] = visible_range(corners, sight);
-    let near = if sight.ortho { start } else { start.max(end * 1.0e-3) };
+    let near = if sight.ortho {
+        start
+    } else {
+        start.max(end * 1.0e-3)
+    };
     let split = |i: usize| {
         let share = i as f32 / MOST_CASCADES as f32;
         let even = near + (end - near) * share;
-        if sight.ortho { even } else { even + (near * (end / near).powf(share) - even) * LOG_SHARE }
+        if sight.ortho {
+            even
+        } else {
+            even + (near * (end / near).powf(share) - even) * LOG_SHARE
+        }
     };
     let mut made = Vec::new();
     for i in 0..MOST_CASCADES {
-        let from = if i == 0 { start } else { split(i) - split(i).abs() * CASCADE_BLEND };
+        let from = if i == 0 {
+            start
+        } else {
+            split(i) - split(i).abs() * CASCADE_BLEND
+        };
         let seen = ball_around(&slice(sight.view, sight.ortho, size, [from, split(i + 1)]));
         let reach = seen.radius + softness * 2.0;
         let reach = 2.0f32.powf((reach.log2() * 8.0).ceil() / 8.0);
         let last = i + 1 == MOST_CASCADES || reach >= whole.radius;
-        let ball = if reach >= whole.radius { whole } else { Ball { centre: seen.centre, radius: reach } };
+        let ball = if reach >= whole.radius {
+            whole
+        } else {
+            Ball {
+                centre: seen.centre,
+                radius: reach,
+            }
+        };
         let far = if last { f32::MAX } else { split(i + 1) };
-        made.push(Cascade { far, ..cascade(ball, toward, texels, depth) });
+        made.push(Cascade {
+            far,
+            ..cascade(ball, toward, texels, depth)
+        });
         if last {
             break;
         }
@@ -207,7 +301,11 @@ pub(super) fn cascades(corners: &[[V3; 8]], toward: V3, texels: u32, softness: f
 fn cascade(ball: Ball, toward: V3, texels: u32, [low, high]: [f32; 2]) -> Cascade {
     let texels = texels.max(8) as f32;
     let radius = ball.radius * (1.0 + 4.0 / texels);
-    let helper = if toward[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] };
+    let helper = if toward[2].abs() < 0.9 {
+        [0.0, 0.0, 1.0]
+    } else {
+        [1.0, 0.0, 0.0]
+    };
     let right = norm(cross(helper, toward));
     let up = cross(toward, right);
     let step = 2.0 * radius / texels;
@@ -219,7 +317,11 @@ fn cascade(ball: Ball, toward: V3, texels: u32, [low, high]: [f32; 2]) -> Cascad
         row(toward, -1.0 / (high - low), high / (high - low)),
         [0.0, 0.0, 0.0, 1.0],
     ];
-    Cascade { matrix: std::array::from_fn(|c| std::array::from_fn(|r| rows[r][c])), radius, far: f32::MAX }
+    Cascade {
+        matrix: std::array::from_fn(|c| std::array::from_fn(|r| rows[r][c])),
+        radius,
+        far: f32::MAX,
+    }
 }
 
 #[cfg(test)]
@@ -229,16 +331,31 @@ mod tests {
     use std::sync::Arc;
 
     fn seen(cascade: &Cascade, p: V3) -> V3 {
-        [0, 1, 2].map(|r| (0..3).map(|c| cascade.matrix[c][r] * p[c]).sum::<f32>() + cascade.matrix[3][r])
+        [0, 1, 2].map(|r| {
+            (0..3).map(|c| cascade.matrix[c][r] * p[c]).sum::<f32>() + cascade.matrix[3][r]
+        })
     }
 
     fn boxed(lo: V3, hi: V3) -> [V3; 8] {
-        std::array::from_fn(|i| std::array::from_fn(|k| if i >> k & 1 == 0 { lo[k] } else { hi[k] }))
+        std::array::from_fn(|i| {
+            std::array::from_fn(|k| if i >> k & 1 == 0 { lo[k] } else { hi[k] })
+        })
     }
 
     fn view(radius: f32, ortho: bool) -> View {
-        let scene = Arc::new(Scene::<()> { radius, ..Default::default() });
-        Viewer::new(scene, Camera { pitch: 0.4, ortho, ..Camera::default() }).view(point(1280.0, 720.0))
+        let scene = Arc::new(Scene::<()> {
+            radius,
+            ..Default::default()
+        });
+        Viewer::new(
+            scene,
+            Camera {
+                pitch: 0.4,
+                ortho,
+                ..Camera::default()
+            },
+        )
+        .view(point(1280.0, 720.0))
     }
 
     #[test]
@@ -248,7 +365,13 @@ mod tests {
             for ortho in [false, true] {
                 let view = view(3.0, ortho);
                 let (near, far) = crate::depth_range(&[box_], &view, ortho);
-                let sight = Sight { view: &view, ortho, size: [1280, 720], near, far };
+                let sight = Sight {
+                    view: &view,
+                    ortho,
+                    size: [1280, 720],
+                    near,
+                    far,
+                };
                 for toward in [[0.0, 0.0, 1.0], [0.3, -0.5, 0.8], [-0.9, 0.2, 0.2]] {
                     let made = cascades(&[box_], norm(toward), 2048, 0.05, &sight);
                     assert!((1..=MOST_CASCADES).contains(&made.len()));
@@ -279,13 +402,38 @@ mod tests {
             let view = view(3.0, ortho);
             let box_ = boxed([-half, -half, 0.0], [half, half, 3.0]);
             let (near, far) = crate::depth_range(&[box_], &view, ortho);
-            let sight = Sight { view: &view, ortho, size: [1280, 720], near, far };
+            let sight = Sight {
+                view: &view,
+                ortho,
+                size: [1280, 720],
+                near,
+                far,
+            };
             cascades(&[box_], [0.0, 0.0, 1.0], 2048, 0.05, &sight)[0].radius
         };
         for ortho in [false, true] {
-            assert!(first(500.0, ortho) < 12.0, "ortho {ortho}: the first cascade spans {}", first(500.0, ortho));
+            assert!(
+                first(500.0, ortho) < 12.0,
+                "ortho {ortho}: the first cascade spans {}",
+                first(500.0, ortho)
+            );
         }
         let view = view(3.0, false);
-        assert!(cascades(&[], [0.0, 0.0, 1.0], 2048, 0.0, &Sight { view: &view, ortho: false, size: [1, 1], near: 0.1, far: 1.0 }).is_empty());
+        assert!(
+            cascades(
+                &[],
+                [0.0, 0.0, 1.0],
+                2048,
+                0.0,
+                &Sight {
+                    view: &view,
+                    ortho: false,
+                    size: [1, 1],
+                    near: 0.1,
+                    far: 1.0
+                }
+            )
+            .is_empty()
+        );
     }
 }

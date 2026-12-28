@@ -1,5 +1,7 @@
 use super::Effects;
-use super::pass::{COMMON, HDR, Shape, attachment, bind, fullscreen, module, run, smooth_sampler, uniform_buffer};
+use super::pass::{
+    COMMON, HDR, Shape, attachment, bind, fullscreen, module, run, smooth_sampler, uniform_buffer,
+};
 use super::stage::{Stage, StageContext, StageView};
 use wgpu::BindingResource::{Sampler, TextureView};
 
@@ -22,12 +24,28 @@ pub struct Reflections {
 impl Reflections {
     pub fn new(device: &wgpu::Device) -> Reflections {
         let post = super::post::shader(device);
-        let parts =
-            [COMMON, "const PARAM_COUNT: u32 = 1u;", include_str!("stage.wgsl"), include_str!("reflect.wgsl")];
+        let parts = [
+            COMMON,
+            "const PARAM_COUNT: u32 = 1u;",
+            include_str!("stage.wgsl"),
+            include_str!("reflect.wgsl"),
+        ];
         let shader = module(device, "scene3d reflections", &parts);
         Reflections {
-            shrink: fullscreen(device, &post, ("fullscreen_vertex", "shrink_fragment"), HDR, None),
-            reflect: fullscreen(device, &shader, ("fullscreen_vertex", "reflect_fragment"), HDR, None),
+            shrink: fullscreen(
+                device,
+                &post,
+                ("fullscreen_vertex", "shrink_fragment"),
+                HDR,
+                None,
+            ),
+            reflect: fullscreen(
+                device,
+                &shader,
+                ("fullscreen_vertex", "reflect_fragment"),
+                HDR,
+                None,
+            ),
             sampler: smooth_sampler(device),
             view: uniform_buffer(device, std::mem::size_of::<StageView>() as u64),
             blurred: None,
@@ -38,7 +56,14 @@ impl Reflections {
 fn blurred(device: &wgpu::Device, size: [u32; 2]) -> Blurred {
     let half = size.map(|v| (v / 2).max(1));
     let levels = (half[0].max(half[1]).ilog2() + 1).min(MOST_LEVELS);
-    let texture = attachment(device, "scene3d blurred scene", Shape { levels, ..Shape::flat(half, HDR) });
+    let texture = attachment(
+        device,
+        "scene3d blurred scene",
+        Shape {
+            levels,
+            ..Shape::flat(half, HDR)
+        },
+    );
     let level = |level| {
         texture.create_view(&wgpu::TextureViewDescriptor {
             base_mip_level: level,
@@ -46,7 +71,11 @@ fn blurred(device: &wgpu::Device, size: [u32; 2]) -> Blurred {
             ..Default::default()
         })
     };
-    Blurred { size, whole: texture.create_view(&Default::default()), levels: (0..levels).map(level).collect() }
+    Blurred {
+        size,
+        whole: texture.create_view(&Default::default()),
+        levels: (0..levels).map(level).collect(),
+    }
 }
 
 impl Stage for Reflections {
@@ -67,12 +96,21 @@ impl Stage for Reflections {
         let mut source = context.input;
         for level in &blurred.levels {
             let bound = [(2, TextureView(source)), (3, Sampler(&self.sampler))];
-            let group = bind(context.device, &self.shrink.get_bind_group_layout(0), &bound);
+            let group = bind(
+                context.device,
+                &self.shrink.get_bind_group_layout(0),
+                &bound,
+            );
             run(context.encoder, &self.shrink, &[&group], level, false);
             source = level;
         }
-        let (depth, surface) = (context.depth.expect("asked for"), context.surface.expect("asked for"));
-        context.queue.write_buffer(&self.view, 0, context.view.as_bytes());
+        let (depth, surface) = (
+            context.depth.expect("asked for"),
+            context.surface.expect("asked for"),
+        );
+        context
+            .queue
+            .write_buffer(&self.view, 0, context.view.as_bytes());
         let scene = bind(
             context.device,
             &self.reflect.get_bind_group_layout(0),

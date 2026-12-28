@@ -11,11 +11,17 @@ fn device() -> &'static Device {
     static DEVICE: OnceLock<Device> = OnceLock::new();
     DEVICE.get_or_init(|| {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-            .expect("a GPU adapter, software Vulkan counts");
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
-            .expect("a device");
-        Device { adapter, device, queue }
+        let adapter =
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+                .expect("a GPU adapter, software Vulkan counts");
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+                .expect("a device");
+        Device {
+            adapter,
+            device,
+            queue,
+        }
     })
 }
 
@@ -40,7 +46,9 @@ pub(crate) trait Offscreen {
 impl<M: Material> Offscreen for Viewer<M> {
     fn render_gpu(&self, width: u32, height: u32) -> Option<Frame> {
         let image = renderer().render_rgba(self, width, height).ok()?;
-        Some(Frame { pixels: image.as_chunks::<4>().0.to_vec() })
+        Some(Frame {
+            pixels: image.as_chunks::<4>().0.to_vec(),
+        })
     }
 }
 
@@ -51,11 +59,19 @@ fn triangle() -> Arc<Scene> {
         colour: [0.9, 0.3, 0.2],
         ..Default::default()
     };
-    Arc::new(Scene { surfaces: vec![surface], radius: 1.5, ..Default::default() })
+    Arc::new(Scene {
+        surfaces: vec![surface],
+        radius: 1.5,
+        ..Default::default()
+    })
 }
 
 fn top() -> Camera {
-    Camera { pitch: 1.5699, yaw: 0.0, ..Camera::default() }
+    Camera {
+        pitch: 1.5699,
+        yaw: 0.0,
+        ..Camera::default()
+    }
 }
 
 fn pixel(image: &[u8], width: u32, x: u32, y: u32) -> [u8; 3] {
@@ -70,11 +86,19 @@ fn background() -> [u8; 3] {
 #[test]
 fn a_surface_is_drawn_over_the_background_and_a_hidden_one_is_not() {
     let mut r = renderer();
-    let lit = r.render_rgba(&Viewer::new(triangle(), top()), 64, 48).unwrap();
+    let lit = r
+        .render_rgba(&Viewer::new(triangle(), top()), 64, 48)
+        .unwrap();
     assert_eq!(lit.len(), 64 * 48 * 4);
     assert_ne!(pixel(&lit, 64, 32, 24), background());
     assert_eq!(pixel(&lit, 64, 0, 0), background());
-    let hidden = r.render_rgba(&Viewer::new(triangle(), top()).looks(vec![Look::HIDDEN]), 64, 48).unwrap();
+    let hidden = r
+        .render_rgba(
+            &Viewer::new(triangle(), top()).looks(vec![Look::HIDDEN]),
+            64,
+            48,
+        )
+        .unwrap();
     assert_eq!(pixel(&hidden, 64, 32, 24), background());
 }
 
@@ -83,13 +107,20 @@ fn a_scene_is_uploaded_once_and_freed_when_nothing_holds_it() {
     let mut r = renderer();
     let kept = triangle();
     for _ in 0..3 {
-        r.render_rgba(&Viewer::new(kept.clone(), top()), 16, 16).unwrap();
+        r.render_rgba(&Viewer::new(kept.clone(), top()), 16, 16)
+            .unwrap();
     }
     assert_eq!((r.uploads(), r.resident_scenes()), (1, 1));
-    r.render_rgba(&Viewer::new(triangle(), top()), 16, 16).unwrap();
+    r.render_rgba(&Viewer::new(triangle(), top()), 16, 16)
+        .unwrap();
     assert_eq!((r.uploads(), r.resident_scenes()), (2, 2));
-    r.render_rgba(&Viewer::new(kept.clone(), top()), 16, 16).unwrap();
-    assert_eq!((r.uploads(), r.resident_scenes()), (2, 1), "the dropped scene is released");
+    r.render_rgba(&Viewer::new(kept.clone(), top()), 16, 16)
+        .unwrap();
+    assert_eq!(
+        (r.uploads(), r.resident_scenes()),
+        (2, 1),
+        "the dropped scene is released"
+    );
 }
 
 #[test]
@@ -105,7 +136,11 @@ fn the_target_size_can_change_between_frames() {
 #[test]
 fn a_traced_frame_settles_on_devices_that_can_trace_and_is_refused_on_others() {
     let mut r = renderer();
-    let viewer = Viewer::new(triangle(), top()).trace(Some(Trace { samples: 8, bounces: 2, per_frame: 4 }));
+    let viewer = Viewer::new(triangle(), top()).trace(Some(Trace {
+        samples: 8,
+        bounces: 2,
+        per_frame: 4,
+    }));
     match r.render_rgba(&viewer, 32, 32) {
         Ok(image) => {
             assert!(r.traces());

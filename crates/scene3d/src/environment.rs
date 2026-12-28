@@ -15,7 +15,17 @@ pub struct Environment {
 }
 
 fn irradiance_basis([x, y, z]: V3) -> [f32; 9] {
-    [1.0, y, z, x, x * y, y * z, 3.0 * z * z - 1.0, x * z, x * x - y * y]
+    [
+        1.0,
+        y,
+        z,
+        x,
+        x * y,
+        y * z,
+        3.0 * z * z - 1.0,
+        x * z,
+        x * x - y * y,
+    ]
 }
 
 const IRRADIANCE_SCALE: [f32; 9] = {
@@ -24,7 +34,9 @@ const IRRADIANCE_SCALE: [f32; 9] = {
     let mixed = PI / 4.0 * 1.092_548 * 1.092_548;
     let polar = PI / 4.0 * 0.315_392 * 0.315_392;
     let equal = PI / 4.0 * 0.546_274 * 0.546_274;
-    [flat, linear, linear, linear, mixed, mixed, polar, mixed, equal]
+    [
+        flat, linear, linear, linear, mixed, mixed, polar, mixed, equal,
+    ]
 };
 
 #[derive(Clone, Debug)]
@@ -46,7 +58,12 @@ impl PartialEq for EnvironmentLight {
 
 impl EnvironmentLight {
     pub fn new(map: Arc<Environment>) -> EnvironmentLight {
-        EnvironmentLight { map, turn: 0.0, strength: 1.0, backdrop: true }
+        EnvironmentLight {
+            map,
+            turn: 0.0,
+            strength: 1.0,
+            backdrop: true,
+        }
     }
 
     pub(super) fn up(&self) -> V3 {
@@ -69,7 +86,11 @@ impl EnvironmentLight {
 
 fn texel_direction(u: f32, v: f32) -> V3 {
     let (phi, theta) = (u * TAU, v * PI);
-    [theta.sin() * phi.cos(), theta.sin() * phi.sin(), theta.cos()]
+    [
+        theta.sin() * phi.cos(),
+        theta.sin() * phi.sin(),
+        theta.cos(),
+    ]
 }
 
 impl Environment {
@@ -89,7 +110,10 @@ impl Environment {
                 let c = rgb[y * width + x].map(|v| if v.is_finite() { v.max(0.0) } else { 0.0 });
                 rgb[y * width + x] = c;
                 let w = st * ct.abs();
-                let d = texel_direction((x as f32 + 0.5) / width as f32, (y as f32 + 0.5) / height as f32);
+                let d = texel_direction(
+                    (x as f32 + 0.5) / width as f32,
+                    (y as f32 + 0.5) / height as f32,
+                );
                 for (sum, basis) in irradiance.iter_mut().zip(irradiance_basis(d)) {
                     *sum = add(*sum, scale(c, basis * st * patch));
                 }
@@ -144,7 +168,11 @@ impl Environment {
         let (ya, yb) = (y0 as usize, (y0 as usize + 1).min(h - 1));
         let at = |x: usize, y: usize| self.rgb[y * w + x];
         let mix = |a: V3, b: V3, t: f32| [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t);
-        mix(mix(at(xa, ya), at(xb, ya), fx), mix(at(xa, yb), at(xb, yb), fx), fy)
+        mix(
+            mix(at(xa, ya), at(xb, ya), fx),
+            mix(at(xa, yb), at(xb, yb), fx),
+            fy,
+        )
     }
 
     pub fn studio() -> Environment {
@@ -158,8 +186,11 @@ impl Environment {
             .map(|i| {
                 let (x, y) = (i % w, i / w);
                 let d = texel_direction((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32);
-                let base =
-                    if d[2] >= 0.0 { 0.10 + 0.06 * d[2] } else { 0.05 + 0.03 * (-d[2]).sqrt() };
+                let base = if d[2] >= 0.0 {
+                    0.10 + 0.06 * d[2]
+                } else {
+                    0.05 + 0.03 * (-d[2]).sqrt()
+                };
                 let mut c = [base; 3];
                 let phi = d[1].atan2(d[0]);
                 let elevation = d[2].asin();
@@ -189,7 +220,9 @@ impl Environment {
                 return Err("truncated header".into());
             }
             at += 1;
-            Ok(String::from_utf8_lossy(&bytes[start..at - 1]).trim().to_string())
+            Ok(String::from_utf8_lossy(&bytes[start..at - 1])
+                .trim()
+                .to_string())
         };
         let magic = line()?;
         if !magic.starts_with("#?") {
@@ -317,7 +350,10 @@ pub(super) fn sampling(env: &Environment) -> Sampling {
     for m in &mut marginal {
         *m /= sum;
     }
-    Sampling { marginal, conditional }
+    Sampling {
+        marginal,
+        conditional,
+    }
 }
 
 #[cfg(test)]
@@ -330,9 +366,15 @@ mod tests {
         for k in 0..3 {
             assert!((env.up[k] - env.down[k]).abs() < 1.0e-5);
         }
-        let light = EnvironmentLight { strength: 2.0, ..EnvironmentLight::new(Arc::new(env)) };
+        let light = EnvironmentLight {
+            strength: 2.0,
+            ..EnvironmentLight::new(Arc::new(env))
+        };
         let c = light.radiance([0.3, -0.5, 0.8]);
-        assert!((c[0] - 1.0).abs() < 1.0e-5 && (c[2] - 2.0).abs() < 1.0e-5, "{c:?}");
+        assert!(
+            (c[0] - 1.0).abs() < 1.0e-5 && (c[2] - 2.0).abs() < 1.0e-5,
+            "{c:?}"
+        );
     }
 
     #[test]
@@ -342,7 +384,10 @@ mod tests {
         let toward = [el.cos() * az.cos(), el.cos() * az.sin(), el.sin()];
         assert!(light.radiance(toward)[0] > 5.0);
         assert!(light.radiance([0.0, 0.0, -1.0])[0] < 0.2);
-        let turned = EnvironmentLight { turn: 1.0, ..light.clone() };
+        let turned = EnvironmentLight {
+            turn: 1.0,
+            ..light.clone()
+        };
         let az = az + 1.0;
         assert!(turned.radiance([el.cos() * az.cos(), el.cos() * az.sin(), el.sin()])[0] > 5.0);
     }

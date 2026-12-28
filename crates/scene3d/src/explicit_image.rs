@@ -18,7 +18,9 @@ pub struct UploadedImage {
 pub fn explicit_material_lod(maps: [Option<&ExplicitImage>; 3]) -> Result<u32, &'static str> {
     explicit_material_lod_with_extras([maps[0], maps[1], maps[2], None, None])
 }
-pub fn explicit_material_lod_with_extras(maps: [Option<&ExplicitImage>; 5]) -> Result<u32, &'static str> {
+pub fn explicit_material_lod_with_extras(
+    maps: [Option<&ExplicitImage>; 5],
+) -> Result<u32, &'static str> {
     let mut max_lod = None;
     for (slot, image) in maps.into_iter().enumerate() {
         if let Some(image) = image {

@@ -1,4 +1,7 @@
-use super::pass::{COMMON, HDR, Shape, attachment, bind, fullscreen_with, module, run, smooth_sampler, uniform_buffer};
+use super::pass::{
+    COMMON, HDR, Shape, attachment, bind, fullscreen_with, module, run, smooth_sampler,
+    uniform_buffer,
+};
 use super::post::{Bloom, NeutralToneMap};
 use super::reflect::Reflections;
 use super::{DEPTH_FORMAT, Effects, FORMAT, V3, View};
@@ -58,7 +61,9 @@ pub struct SurfaceBuffers {
 
 impl SurfaceBuffers {
     pub(super) fn new(device: &wgpu::Device, size: [u32; 2]) -> SurfaceBuffers {
-        let view = |label| attachment(device, label, Shape::flat(size, HDR)).create_view(&Default::default());
+        let view = |label| {
+            attachment(device, label, Shape::flat(size, HDR)).create_view(&Default::default())
+        };
         SurfaceBuffers {
             normal_roughness: view("scene3d normal and roughness"),
             specular: view("scene3d specular weight"),
@@ -99,7 +104,11 @@ impl StageContext<'_> {
         self.view.size.map(|v| v as u32)
     }
 
-    pub fn draw_fullscreen(&mut self, pipeline: &wgpu::RenderPipeline, groups: &[&wgpu::BindGroup]) {
+    pub fn draw_fullscreen(
+        &mut self,
+        pipeline: &wgpu::RenderPipeline,
+        groups: &[&wgpu::BindGroup],
+    ) {
         run(self.encoder, pipeline, groups, self.output, false);
     }
 }
@@ -134,19 +143,27 @@ pub trait SceneStage: Send + Sync {
 
 impl<S: Stage> Stage for Arc<Mutex<S>> {
     fn active(&self, effects: &Effects) -> bool {
-        self.lock().unwrap_or_else(PoisonError::into_inner).active(effects)
+        self.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .active(effects)
     }
 
     fn needs_depth(&self) -> bool {
-        self.lock().unwrap_or_else(PoisonError::into_inner).needs_depth()
+        self.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .needs_depth()
     }
 
     fn needs_surface(&self) -> bool {
-        self.lock().unwrap_or_else(PoisonError::into_inner).needs_surface()
+        self.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .needs_surface()
     }
 
     fn render(&mut self, context: &mut StageContext) {
-        self.lock().unwrap_or_else(PoisonError::into_inner).render(context);
+        self.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .render(context);
     }
 }
 
@@ -156,15 +173,21 @@ impl<S: SceneStage> SceneStage for Arc<Mutex<S>> {
     }
 
     fn prepare(&mut self, context: &ScenePrepare) {
-        self.lock().unwrap_or_else(PoisonError::into_inner).prepare(context);
+        self.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .prepare(context);
     }
 
     fn draw_depth(&self, pass: &mut wgpu::RenderPass<'_>, target: DepthTarget) {
-        self.lock().unwrap_or_else(PoisonError::into_inner).draw_depth(pass, target);
+        self.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .draw_depth(pass, target);
     }
 
     fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
-        self.lock().unwrap_or_else(PoisonError::into_inner).draw(pass);
+        self.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .draw(pass);
     }
 }
 
@@ -179,7 +202,10 @@ impl Stages {
     pub fn standard(device: &wgpu::Device) -> Stages {
         Stages {
             scene: Vec::new(),
-            hdr: vec![Box::new(Reflections::new(device)), Box::new(Bloom::new(device))],
+            hdr: vec![
+                Box::new(Reflections::new(device)),
+                Box::new(Bloom::new(device)),
+            ],
             tone: Box::new(NeutralToneMap::new(device)),
             display: Vec::new(),
         }
@@ -187,11 +213,14 @@ impl Stages {
 
     fn any(&self, effects: &Effects, wants: impl Fn(&dyn Stage) -> bool) -> bool {
         let all = self.hdr.iter().chain([&self.tone]).chain(&self.display);
-        all.filter(|stage| stage.active(effects)).any(|stage| wants(stage.as_ref()))
+        all.filter(|stage| stage.active(effects))
+            .any(|stage| wants(stage.as_ref()))
     }
 
     pub(super) fn need_depth(&self, effects: &Effects) -> bool {
-        self.any(effects, |stage| stage.needs_depth() || stage.needs_surface())
+        self.any(effects, |stage| {
+            stage.needs_depth() || stage.needs_surface()
+        })
     }
 
     pub(super) fn need_surface(&self, effects: &Effects) -> bool {
@@ -220,10 +249,18 @@ fn stage_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
 
 impl ShaderStage {
     pub fn new(device: &wgpu::Device, label: &str, wgsl: &str, params: &[[f32; 4]]) -> ShaderStage {
-        let params = if params.is_empty() { vec![[0.0; 4]] } else { params.to_vec() };
+        let params = if params.is_empty() {
+            vec![[0.0; 4]]
+        } else {
+            params.to_vec()
+        };
         let count = format!("const PARAM_COUNT: u32 = {}u;", params.len());
         let vertex = module(device, "scene3d stage vertex", &[COMMON]);
-        let fragment = module(device, label, &[&count, include_str!("stage.wgsl"), STAGE_ENTRY, wgsl]);
+        let fragment = module(
+            device,
+            label,
+            &[&count, include_str!("stage.wgsl"), STAGE_ENTRY, wgsl],
+        );
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -244,8 +281,14 @@ impl ShaderStage {
             label: Some(label),
             entries: &[
                 entry(0, uniform),
-                entry(1, texture(wgpu::TextureSampleType::Float { filterable: true })),
-                entry(2, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
+                entry(
+                    1,
+                    texture(wgpu::TextureSampleType::Float { filterable: true }),
+                ),
+                entry(
+                    2,
+                    wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                ),
                 entry(3, texture(wgpu::TextureSampleType::Depth)),
                 entry(4, uniform),
             ],
@@ -257,7 +300,14 @@ impl ShaderStage {
         });
         let make = |format| {
             let entries = ("fullscreen_vertex", "stage_fragment");
-            fullscreen_with(device, Some(&pipeline_layout), (&vertex, &fragment), entries, format, None)
+            fullscreen_with(
+                device,
+                Some(&pipeline_layout),
+                (&vertex, &fragment),
+                entries,
+                format,
+                None,
+            )
         };
         ShaderStage {
             hdr: make(HDR),
@@ -267,7 +317,8 @@ impl ShaderStage {
             view: uniform_buffer(device, std::mem::size_of::<StageView>() as u64),
             values: uniform_buffer(device, params.len() as u64 * 16),
             params,
-            no_depth: attachment(device, label, Shape::flat([1, 1], DEPTH_FORMAT)).create_view(&Default::default()),
+            no_depth: attachment(device, label, Shape::flat([1, 1], DEPTH_FORMAT))
+                .create_view(&Default::default()),
             depth: false,
         }
     }
@@ -288,8 +339,12 @@ impl Stage for ShaderStage {
     }
 
     fn render(&mut self, context: &mut StageContext) {
-        context.queue.write_buffer(&self.view, 0, context.view.as_bytes());
-        context.queue.write_buffer(&self.values, 0, bytemuck::cast_slice(&self.params));
+        context
+            .queue
+            .write_buffer(&self.view, 0, context.view.as_bytes());
+        context
+            .queue
+            .write_buffer(&self.values, 0, bytemuck::cast_slice(&self.params));
         let group = bind(
             context.device,
             &self.layout,
@@ -297,11 +352,23 @@ impl Stage for ShaderStage {
                 (0, self.view.as_entire_binding()),
                 (1, TextureView(context.input)),
                 (2, Sampler(&self.sampler)),
-                (3, TextureView(context.depth.filter(|_| self.depth).unwrap_or(&self.no_depth))),
+                (
+                    3,
+                    TextureView(
+                        context
+                            .depth
+                            .filter(|_| self.depth)
+                            .unwrap_or(&self.no_depth),
+                    ),
+                ),
                 (4, self.values.as_entire_binding()),
             ],
         );
-        let pipeline = if context.output_format == HDR { &self.hdr } else { &self.display };
+        let pipeline = if context.output_format == HDR {
+            &self.hdr
+        } else {
+            &self.display
+        };
         context.draw_fullscreen(pipeline, &[&group]);
     }
 }

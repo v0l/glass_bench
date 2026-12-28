@@ -1,6 +1,6 @@
 use glass_bench_3d::{
-    Camera, Effects, Environment, EnvironmentLight, FORMAT, Light, Lighting, Material, Pbr, Renderer3d, Scene, Style,
-    Surface, Trace, Viewer,
+    Camera, Effects, Environment, EnvironmentLight, FORMAT, Light, Lighting, Material, Pbr,
+    Renderer3d, Scene, Style, Surface, Trace, Viewer,
 };
 use std::sync::Arc;
 use std::time::Instant;
@@ -21,10 +21,23 @@ enum Finish {
 impl Material for Finish {
     fn pbr(&self) -> Pbr {
         match self {
-            Finish::Plastic => Pbr { roughness: 0.35, ..Pbr::default() },
-            Finish::Metal => Pbr { roughness: 0.22, metallic: 1.0, ..Pbr::default() },
-            Finish::Floor => Pbr { roughness: 0.18, ..Pbr::default() },
-            Finish::Glow(c) => Pbr { emission: c.map(|v| v as f32 / 255.0 * 5.0), ..Pbr::default() },
+            Finish::Plastic => Pbr {
+                roughness: 0.35,
+                ..Pbr::default()
+            },
+            Finish::Metal => Pbr {
+                roughness: 0.22,
+                metallic: 1.0,
+                ..Pbr::default()
+            },
+            Finish::Floor => Pbr {
+                roughness: 0.18,
+                ..Pbr::default()
+            },
+            Finish::Glow(c) => Pbr {
+                emission: c.map(|v| v as f32 / 255.0 * 5.0),
+                ..Pbr::default()
+            },
         }
     }
 }
@@ -33,30 +46,79 @@ type Quad = Surface<Finish>;
 
 fn quad(corners: [[f32; 3]; 4], normal: [f32; 3], colour: [f32; 3], material: Finish) -> Quad {
     let [a, b, c, d] = corners;
-    Surface { positions: vec![a, b, c, a, c, d], normals: vec![normal; 6], colour, material, ..Default::default() }
+    Surface {
+        positions: vec![a, b, c, a, c, d],
+        normals: vec![normal; 6],
+        colour,
+        material,
+        ..Default::default()
+    }
 }
 
 fn block(x: f32, y: f32, (low, h): (f32, f32), colour: [f32; 3], finish: Finish) -> [Quad; 5] {
     let (x1, y1) = (x + 0.7, y + 0.7);
     [
-        quad([[x, y, h], [x1, y, h], [x1, y1, h], [x, y1, h]], [0.0, 0.0, 1.0], colour, finish),
-        quad([[x, y, low], [x1, y, low], [x1, y, h], [x, y, h]], [0.0, -1.0, 0.0], colour, finish),
-        quad([[x1, y1, low], [x, y1, low], [x, y1, h], [x1, y1, h]], [0.0, 1.0, 0.0], colour, finish),
-        quad([[x, y1, low], [x, y, low], [x, y, h], [x, y1, h]], [-1.0, 0.0, 0.0], colour, finish),
-        quad([[x1, y, low], [x1, y1, low], [x1, y1, h], [x1, y, h]], [1.0, 0.0, 0.0], colour, finish),
+        quad(
+            [[x, y, h], [x1, y, h], [x1, y1, h], [x, y1, h]],
+            [0.0, 0.0, 1.0],
+            colour,
+            finish,
+        ),
+        quad(
+            [[x, y, low], [x1, y, low], [x1, y, h], [x, y, h]],
+            [0.0, -1.0, 0.0],
+            colour,
+            finish,
+        ),
+        quad(
+            [[x1, y1, low], [x, y1, low], [x, y1, h], [x1, y1, h]],
+            [0.0, 1.0, 0.0],
+            colour,
+            finish,
+        ),
+        quad(
+            [[x, y1, low], [x, y, low], [x, y, h], [x, y1, h]],
+            [-1.0, 0.0, 0.0],
+            colour,
+            finish,
+        ),
+        quad(
+            [[x1, y, low], [x1, y1, low], [x1, y1, h], [x1, y, h]],
+            [1.0, 0.0, 0.0],
+            colour,
+            finish,
+        ),
     ]
 }
 
 fn landscape() -> Scene<Finish> {
-    let floor = [[-60.0, -60.0, 0.0], [60.0, -60.0, 0.0], [60.0, 60.0, 0.0], [-60.0, 60.0, 0.0]];
-    let mut surfaces = vec![quad(floor, [0.0, 0.0, 1.0], [0.16, 0.17, 0.2], Finish::Floor)];
+    let floor = [
+        [-60.0, -60.0, 0.0],
+        [60.0, -60.0, 0.0],
+        [60.0, 60.0, 0.0],
+        [-60.0, 60.0, 0.0],
+    ];
+    let mut surfaces = vec![quad(
+        floor,
+        [0.0, 0.0, 1.0],
+        [0.16, 0.17, 0.2],
+        Finish::Floor,
+    )];
     for row in 0..ROWS {
         for bar in 0..BARS {
             let along = bar as f32 / BARS as f32;
-            let height = 0.4 + 4.0 * ((along * 9.0 + row as f32 * 0.6).sin().abs()) * (1.0 - along * 0.6);
+            let height =
+                0.4 + 4.0 * ((along * 9.0 + row as f32 * 0.6).sin().abs()) * (1.0 - along * 0.6);
             let colour = [0.25 + 0.7 * along, 0.35, 0.95 - 0.6 * along];
-            let (x, y) = (bar as f32 - BARS as f32 / 2.0, row as f32 - ROWS as f32 / 2.0);
-            let finish = if row % 2 == 0 { Finish::Plastic } else { Finish::Metal };
+            let (x, y) = (
+                bar as f32 - BARS as f32 / 2.0,
+                row as f32 - ROWS as f32 / 2.0,
+            );
+            let finish = if row % 2 == 0 {
+                Finish::Plastic
+            } else {
+                Finish::Metal
+            };
             surfaces.extend(block(x, y, (0.0, height), colour, finish));
             if height > 3.0 {
                 let glow = Finish::Glow(colour.map(|v| (v * 255.0) as u8));
@@ -64,43 +126,92 @@ fn landscape() -> Scene<Finish> {
             }
         }
     }
-    Scene { surfaces, centre: [0.0, 0.0, 1.0], radius: 14.0, ..Default::default() }
+    Scene {
+        surfaces,
+        centre: [0.0, 0.0, 1.0],
+        radius: 14.0,
+        ..Default::default()
+    }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out = std::path::PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "out".into()));
     std::fs::create_dir_all(&out)?;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))?;
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
+    let (device, queue) =
+        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))?;
     let mut renderer = Renderer3d::new(&adapter, &device, &queue);
-    let camera = Camera { yaw: 0.35, pitch: 0.45, zoom: 1.5, ..Camera::default() };
-    let light = EnvironmentLight { backdrop: false, strength: 0.6, ..EnvironmentLight::new(Arc::new(Environment::studio())) };
-    let key = Light { azimuth: -2.2, elevation: 0.7, intensity: 1.0, ..Light::KEY };
-    let lighting = Lighting { key, follow: false, ..Lighting::STUDIO };
+    let camera = Camera {
+        yaw: 0.35,
+        pitch: 0.45,
+        zoom: 1.5,
+        ..Camera::default()
+    };
+    let light = EnvironmentLight {
+        backdrop: false,
+        strength: 0.6,
+        ..EnvironmentLight::new(Arc::new(Environment::studio()))
+    };
+    let key = Light {
+        azimuth: -2.2,
+        elevation: 0.7,
+        intensity: 1.0,
+        ..Light::KEY
+    };
+    let lighting = Lighting {
+        key,
+        follow: false,
+        ..Lighting::STUDIO
+    };
     let raster = Viewer::new(Arc::new(landscape()), camera)
-        .style(Style { lighting, ..Style::default() })
+        .style(Style {
+            lighting,
+            ..Style::default()
+        })
         .environment(Some(light));
     let write = |name: &str, [w, h]: [u32; 2], image: &[u8]| {
-        glass_bench_render::image_out::write_png(&out.join(format!("scene3d-{name}.png")), w, h, image)
+        glass_bench_render::image_out::write_png(
+            &out.join(format!("scene3d-{name}.png")),
+            w,
+            h,
+            image,
+        )
     };
     for size @ [width, height] in [[1280, 720], [1920, 1080], [390, 844], [412, 900]] {
         let zoom = if width < height { 1.0 } else { camera.zoom };
-        let image = renderer.render_rgba(&raster.clone().camera_at(Camera { zoom, ..camera }), width, height)?;
+        let image = renderer.render_rgba(
+            &raster.clone().camera_at(Camera { zoom, ..camera }),
+            width,
+            height,
+        )?;
         write(&format!("{width}x{height}"), size, &image)?;
     }
     let plain = renderer.render_rgba(&raster.clone().effects(Effects::NONE), 1280, 720)?;
     write("no-effects", [1280, 720], &plain)?;
     if renderer.traces() {
-        let traced = raster.clone().trace(Some(Trace { samples: 64, bounces: 3, per_frame: 4 }));
-        write("traced", [640, 360], &renderer.render_rgba(&traced, 640, 360)?)?;
+        let traced = raster.clone().trace(Some(Trace {
+            samples: 64,
+            bounces: 3,
+            per_frame: 4,
+        }));
+        write(
+            "traced",
+            [640, 360],
+            &renderer.render_rgba(&traced, 640, 360)?,
+        )?;
     }
     println!("adapter: {}", adapter.get_info().name);
     let size = [1920, 1080];
     let target = device
         .create_texture(&wgpu::TextureDescriptor {
             label: Some("timed"),
-            size: wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: size[0],
+                height: size[1],
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -111,10 +222,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .create_view(&Default::default());
     for (name, effects) in [
         ("no effects", Effects::NONE),
-        ("shadows", Effects { shadows: true, ..Effects::NONE }),
-        ("occlusion", Effects { occlusion: true, ..Effects::NONE }),
-        ("bloom", Effects { bloom: 0.8, ..Effects::NONE }),
-        ("reflections", Effects { reflections: true, ..Effects::NONE }),
+        (
+            "shadows",
+            Effects {
+                shadows: true,
+                ..Effects::NONE
+            },
+        ),
+        (
+            "occlusion",
+            Effects {
+                occlusion: true,
+                ..Effects::NONE
+            },
+        ),
+        (
+            "bloom",
+            Effects {
+                bloom: 0.8,
+                ..Effects::NONE
+            },
+        ),
+        (
+            "reflections",
+            Effects {
+                reflections: true,
+                ..Effects::NONE
+            },
+        ),
         ("all", Effects::default()),
     ] {
         let viewer = raster.clone().effects(effects);
@@ -127,7 +262,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         frames.sort_by(f64::total_cmp);
         let at = |share: f64| frames[(share * (frames.len() - 1) as f64) as usize];
-        println!("1920x1080 {name}: median {:.2} ms, p95 {:.2} ms", at(0.5), at(0.95));
+        println!(
+            "1920x1080 {name}: median {:.2} ms, p95 {:.2} ms",
+            at(0.5),
+            at(0.95)
+        );
     }
     Ok(())
 }

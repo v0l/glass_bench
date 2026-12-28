@@ -1,6 +1,6 @@
 use super::environment::{Environment, sampling};
-use super::pass::{COMMON, HDR, module};
 use super::gpu::{DEPTH, SAMPLES, columns, normal_matrix};
+use super::pass::{COMMON, HDR, module};
 use super::{Cut, Image, Look, Pbr, Placement, Shading, Style, Trace, V3, View, rgb, to_linear};
 use bytemuck::{Pod, Zeroable};
 
@@ -48,10 +48,17 @@ impl Builder<'_> {
     fn split(&mut self, at: usize, start: usize, end: usize) {
         let (lo, hi, clo, chi) = self.bounds(start, end);
         let extent = [0, 1, 2].map(|k| chi[k] - clo[k]);
-        let axis = (0..3).max_by(|a, b| extent[*a].total_cmp(&extent[*b])).unwrap_or(0);
+        let axis = (0..3)
+            .max_by(|a, b| extent[*a].total_cmp(&extent[*b]))
+            .unwrap_or(0);
         if end - start <= LEAF || extent[axis] <= 0.0 {
             let a = self.prim_base + start as u32;
-            self.nodes[at] = Node { lo, hi, a, count: (end - start) as u32 };
+            self.nodes[at] = Node {
+                lo,
+                hi,
+                a,
+                count: (end - start) as u32,
+            };
             return;
         }
         let mid = start + (end - start) / 2;
@@ -61,7 +68,12 @@ impl Builder<'_> {
         });
         let left = self.nodes.len();
         self.nodes.extend([Node::zeroed(); 2]);
-        self.nodes[at] = Node { lo, hi, a: self.node_base + left as u32, count: 0 };
+        self.nodes[at] = Node {
+            lo,
+            hi,
+            a: self.node_base + left as u32,
+            count: 0,
+        };
         self.split(left, start, mid);
         self.split(left + 1, mid, end);
     }
@@ -69,11 +81,18 @@ impl Builder<'_> {
 
 pub(super) fn bvh(triangles: &[[V3; 3]], node_base: u32, prim_base: u32) -> (Vec<Node>, Vec<u32>) {
     if triangles.is_empty() {
-        let empty = Node { lo: [f32::MAX; 3], a: 0, hi: [f32::MIN; 3], count: 0 };
+        let empty = Node {
+            lo: [f32::MAX; 3],
+            a: 0,
+            hi: [f32::MIN; 3],
+            count: 0,
+        };
         return (vec![empty], Vec::new());
     }
-    let centres =
-        triangles.iter().map(|[a, b, c]| [0, 1, 2].map(|k| (a[k] + b[k] + c[k]) / 3.0)).collect();
+    let centres = triangles
+        .iter()
+        .map(|[a, b, c]| [0, 1, 2].map(|k| (a[k] + b[k] + c[k]) / 3.0))
+        .collect();
     let mut builder = Builder {
         triangles,
         centres,
@@ -139,7 +158,9 @@ impl Params {
         let (vw, l) = (shot.view, &shot.style.lighting);
         let background = shot.backdrop;
         let cap = rgb(shot.style.cap).map(to_linear);
-        let clip = shot.cut.map_or([0.0, 0.0, 1.0, 0.0], |c| four(c.normal, c.offset));
+        let clip = shot
+            .cut
+            .map_or([0.0, 0.0, 1.0, 0.0], |c| four(c.normal, c.offset));
         Params {
             eye: four(vw.eye, if shot.ortho { vw.dist } else { 0.0 }),
             right: four(vw.right, vw.focal),
@@ -159,7 +180,10 @@ impl Params {
             env: shot.sky.as_ref().map_or([0.0; 4], |s| {
                 [s.turn, s.strength, if s.backdrop { 1.0 } else { 0.0 }, 1.0]
             }),
-            env_size: shot.sky.as_ref().map_or([1, 1, 0, 0], |s| [s.size[0], s.size[1], 0, 0]),
+            env_size: shot
+                .sky
+                .as_ref()
+                .map_or([1, 1, 0, 0], |s| [s.size[0], s.size[1], 0, 0]),
         }
     }
 }
@@ -263,7 +287,11 @@ pub(super) fn pack_images(images: &[Image]) -> (Vec<u32>, Vec<[u32; 4]>) {
         let valid = image.width > 0
             && image.height > 0
             && image.rgba.len() >= image.width * image.height * 4;
-        let (w, h) = if valid { (image.width, image.height) } else { (1, 1) };
+        let (w, h) = if valid {
+            (image.width, image.height)
+        } else {
+            (1, 1)
+        };
         pictures.push([texels.len() as u32, w as u32, h as u32, 0]);
         if valid {
             texels.extend(
@@ -326,13 +354,18 @@ pub(super) struct Tracer {
 }
 
 pub(super) fn supported(device: &wgpu::Device, adapter: &wgpu::Adapter) -> bool {
-    adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::COMPUTE_SHADERS)
+    adapter
+        .get_downlevel_capabilities()
+        .flags
+        .contains(wgpu::DownlevelFlags::COMPUTE_SHADERS)
         && device.limits().max_storage_buffers_per_shader_stage >= 8
 }
 
 impl Tracer {
     pub(super) fn new(device: &wgpu::Device) -> Tracer {
-        let hardware = device.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
+        let hardware = device
+            .features()
+            .contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
         let compute = wgpu::ShaderStages::COMPUTE;
         let mut entries = vec![
             uniform(0, compute),
@@ -347,7 +380,9 @@ impl Tracer {
             entries.push(wgpu::BindGroupLayoutEntry {
                 binding: 6,
                 visibility: compute,
-                ty: wgpu::BindingType::AccelerationStructure { vertex_return: false },
+                ty: wgpu::BindingType::AccelerationStructure {
+                    vertex_return: false,
+                },
                 count: None,
             });
         } else {
@@ -357,9 +392,21 @@ impl Tracer {
             label: Some("scene3d trace"),
             entries: &entries,
         });
-        let query = if hardware { include_str!("trace_query.wgsl") } else { include_str!("trace_bvh.wgsl") };
-        let enable = if hardware { "enable wgpu_ray_query;" } else { "" };
-        let module = module(device, "scene3d trace", &[enable, COMMON, include_str!("trace.wgsl"), query]);
+        let query = if hardware {
+            include_str!("trace_query.wgsl")
+        } else {
+            include_str!("trace_bvh.wgsl")
+        };
+        let enable = if hardware {
+            "enable wgpu_ray_query;"
+        } else {
+            ""
+        };
+        let module = module(
+            device,
+            "scene3d trace",
+            &[enable, COMMON, include_str!("trace.wgsl"), query],
+        );
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("scene3d trace"),
             bind_group_layouts: &[Some(&layout)],
@@ -378,7 +425,11 @@ impl Tracer {
             label: Some("scene3d present"),
             entries: &[uniform(0, fragment), storage(1, true, fragment)],
         });
-        let present_module = super::pass::module(device, "scene3d present", &[COMMON, include_str!("present.wgsl")]);
+        let present_module = super::pass::module(
+            device,
+            "scene3d present",
+            &[COMMON, include_str!("present.wgsl")],
+        );
         let present_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("scene3d present"),
@@ -412,7 +463,10 @@ impl Tracer {
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
-            multisample: wgpu::MultisampleState { count: SAMPLES, ..Default::default() },
+            multisample: wgpu::MultisampleState {
+                count: SAMPLES,
+                ..Default::default()
+            },
             multiview_mask: None,
             cache: None,
         });
@@ -422,7 +476,14 @@ impl Tracer {
             usage: wgpu::BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
-        Tracer { hardware, layout, pipeline, present_layout, present, no_sky }
+        Tracer {
+            hardware,
+            layout,
+            pipeline,
+            present_layout,
+            present,
+            no_sky,
+        }
     }
 }
 
@@ -477,10 +538,20 @@ impl Traced {
     ) -> Traced {
         let (texels, pictures) = pack_images(images);
         let read = wgpu::BufferUsages::STORAGE;
-        let texels =
-            buffer_with(device, queue, "scene3d texels", bytemuck::cast_slice(&texels), read);
-        let pictures =
-            buffer_with(device, queue, "scene3d pictures", bytemuck::cast_slice(&pictures), read);
+        let texels = buffer_with(
+            device,
+            queue,
+            "scene3d texels",
+            bytemuck::cast_slice(&texels),
+            read,
+        );
+        let pictures = buffer_with(
+            device,
+            queue,
+            "scene3d pictures",
+            bytemuck::cast_slice(&pictures),
+            read,
+        );
         let mut parts = Vec::with_capacity(pieces.len());
         let mut all_nodes: Vec<Node> = Vec::new();
         let mut all_prims: Vec<u32> = Vec::new();
@@ -586,7 +657,14 @@ impl Traced {
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        Traced { parts, instances, texels, pictures, nodes, accel }
+        Traced {
+            parts,
+            instances,
+            texels,
+            pictures,
+            nodes,
+            accel,
+        }
     }
 }
 
@@ -693,29 +771,63 @@ impl Tracer {
         if let Some(accel) = &mut traced.accel {
             for (i, (blas, look)) in accel.blas.iter().zip(&frame.looks).enumerate() {
                 let mask = if look.visible() { 0xff } else { 0 };
-                accel.tlas[i] =
-                    Some(wgpu::TlasInstance::new(blas, transform(look), i as u32, mask));
+                accel.tlas[i] = Some(wgpu::TlasInstance::new(
+                    blas,
+                    transform(look),
+                    i as u32,
+                    mask,
+                ));
             }
             encoder.build_acceleration_structures(std::iter::empty(), [&accel.tlas]);
         }
         let mut entries = vec![
-            wgpu::BindGroupEntry { binding: 0, resource: target.params.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 1, resource: target.accum.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 2, resource: frame.vertices.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 3, resource: traced.instances.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 4, resource: traced.texels.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 5, resource: traced.pictures.as_entire_binding() },
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: target.params.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: target.accum.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: frame.vertices.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: traced.instances.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: traced.texels.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: traced.pictures.as_entire_binding(),
+            },
             wgpu::BindGroupEntry {
                 binding: 8,
-                resource: frame.sky.map_or(&self.no_sky, |s| &s.data).as_entire_binding(),
+                resource: frame
+                    .sky
+                    .map_or(&self.no_sky, |s| &s.data)
+                    .as_entire_binding(),
             },
         ];
         if let Some(accel) = &traced.accel {
-            entries.push(wgpu::BindGroupEntry { binding: 6, resource: accel.tlas.as_binding() });
+            entries.push(wgpu::BindGroupEntry {
+                binding: 6,
+                resource: accel.tlas.as_binding(),
+            });
         }
         if let Some((nodes, prims)) = &traced.nodes {
-            entries.push(wgpu::BindGroupEntry { binding: 6, resource: nodes.as_entire_binding() });
-            entries.push(wgpu::BindGroupEntry { binding: 7, resource: prims.as_entire_binding() });
+            entries.push(wgpu::BindGroupEntry {
+                binding: 6,
+                resource: nodes.as_entire_binding(),
+            });
+            entries.push(wgpu::BindGroupEntry {
+                binding: 7,
+                resource: prims.as_entire_binding(),
+            });
         }
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("scene3d trace"),
@@ -747,8 +859,14 @@ impl Tracer {
             label: Some("scene3d present"),
             layout: &self.present_layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: target.present.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: target.accum.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: target.present.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: target.accum.as_entire_binding(),
+                },
             ],
         })
     }
@@ -829,9 +947,28 @@ mod tests {
     #[test]
     fn the_inverse_undoes_the_placement() {
         let (s, c) = 0.7f32.sin_cos();
-        let m: Placement =
-            [c * 2.0, s * 2.0, 0.0, 0.0, -s, c, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 3.0, -1.0, 2.0, 1.0];
-        let look = Look { placement: m, ..Look::default() };
+        let m: Placement = [
+            c * 2.0,
+            s * 2.0,
+            0.0,
+            0.0,
+            -s,
+            c,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.5,
+            0.0,
+            3.0,
+            -1.0,
+            2.0,
+            1.0,
+        ];
+        let look = Look {
+            placement: m,
+            ..Look::default()
+        };
         let inv = inverse(&m);
         let p = [0.3, -2.0, 5.0];
         let w = look.place(p);
@@ -840,8 +977,14 @@ mod tests {
         for k in 0..3 {
             assert!((back[k] - p[k]).abs() < 1.0e-4, "{back:?}");
         }
-        let t = transform(&Look { placement: IDENTITY, ..Look::default() });
-        assert_eq!(t, [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+        let t = transform(&Look {
+            placement: IDENTITY,
+            ..Look::default()
+        });
+        assert_eq!(
+            t,
+            [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+        );
         let t = transform(&look);
         assert_eq!([t[3], t[7], t[11]], [3.0, -1.0, 2.0]);
     }

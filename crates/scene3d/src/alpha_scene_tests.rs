@@ -52,7 +52,10 @@ fn scene(
     explicit: bool,
     front: bool,
 ) -> Scene<AlphaMaterial> {
-    let mut scene = Scene { radius: 1.5, ..Default::default() };
+    let mut scene = Scene {
+        radius: 1.5,
+        ..Default::default()
+    };
     scene
         .surfaces
         .push(quad(0., [0.1, 0.2, 0.8], material(0, 1., 0.)));
@@ -91,12 +94,7 @@ fn maximum(a: &Frame, b: &Frame) -> u8 {
     a.pixels
         .iter()
         .zip(&b.pixels)
-        .flat_map(|(a, b)| {
-            a
-                .iter()
-                .zip(b)
-                .map(|(a, b)| a.abs_diff(*b))
-        })
+        .flat_map(|(a, b)| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)))
         .max()
         .unwrap()
 }
