@@ -40,6 +40,7 @@ fn axis_style() -> ChartAxisStyle {
         line: GREEN,
         base: PINK,
         text_size: 16.0,
+        label_h: 24.0,
         width: 32.0,
         footer: 30.0,
         tick_len: 6.0,
@@ -93,6 +94,7 @@ fn stacked_series_pile_up_from_the_baseline_in_order() {
     assert_eq!(l.segments[0].2, Rect::new(42.0, 127.5, 80.0, 42.5));
     assert_eq!(l.segments[1].2, Rect::new(42.0, 42.5, 80.0, 85.0));
     assert!(l.x_labels.is_empty());
+    assert_eq!(l.ticks.last().map(|t| t.1.center().1), Some(12.0));
 }
 
 #[test]

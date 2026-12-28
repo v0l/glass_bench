@@ -24,6 +24,7 @@ pub struct ChartAxisStyle {
     pub line: Color,
     pub base: Color,
     pub text_size: f32,
+    pub label_h: f32,
     pub width: f32,
     pub footer: f32,
     pub tick_len: f32,
@@ -334,7 +335,7 @@ pub fn chart_layout(theme: &Theme, kind: ChartKind, data: &ChartData, area: Rect
             let y = y_of(*v);
             let top = y - axis_h * 0.5;
             let top = match styled {
-                Some(_) => top.max(area.y),
+                Some(a) => top.max(area.y + (a.label_h - axis_h) * 0.5),
                 None => top,
             };
             (*v, Rect::new(area.x, top, y_w, axis_h))

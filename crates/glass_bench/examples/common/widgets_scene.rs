@@ -299,6 +299,7 @@ pub fn components_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter
                     line: theme.paper,
                     base: theme.paper.alpha(0.2),
                     text_size: 14.0,
+                    label_h: 20.0,
                     width: 32.0,
                     footer: 30.0,
                     tick_len: 6.0,
