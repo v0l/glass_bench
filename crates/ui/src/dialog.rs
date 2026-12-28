@@ -1,7 +1,7 @@
-use glass_bench_core::Rect;
 use glass_bench_core::dialog::Dialog;
 use glass_bench_core::prelude::*;
 use glass_bench_core::router::Hits;
+use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{Painter, TextAlign};
 
 use crate::components::{glass, pill_focus};
@@ -50,11 +50,23 @@ pub fn panel_frame_with(
 }
 
 pub fn scrim(p: &mut Painter, s: &Skin, area: Rect, amount: f32) {
-    p.fill(
-        area,
-        0.0,
-        s.ink(s.theme.panel.scrim_alpha * amount.clamp(0.0, 1.0)),
-    );
+    let amount = amount.clamp(0.0, 1.0);
+    let blur = s.theme.panel.scrim_blur * amount;
+    if blur > 0.0 {
+        p.snapshot_backdrop();
+        p.blurred_backdrop(area, 0.0, blur);
+    }
+    p.fill(area, 0.0, scrim_colour(&s.theme, amount));
+    if blur > 0.0 {
+        p.snapshot_backdrop();
+    }
+}
+
+pub fn scrim_colour(t: &Theme, amount: f32) -> Color {
+    t.panel
+        .scrim_color
+        .unwrap_or(t.ink)
+        .alpha(t.panel.scrim_alpha * amount.clamp(0.0, 1.0))
 }
 
 pub fn panel(p: &mut Painter, s: &Skin, f: &PanelFrame, title: Option<&str>) {

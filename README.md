@@ -16,6 +16,7 @@ A themeable wgpu UI toolkit for TV, tablet and kiosk apps: an instanced renderer
 | `glass_bench_soft` (`crates/soft/`) | `no_std` CPU renderer into a caller supplied pixel buffer |
 | `glass_bench_ui` (`crates/ui/`) | `Theme` and the glass components |
 | `glass_bench_check` (`crates/check/`) | test helpers: overlap, clipping, contrast, wrapping, tap targets, scene audit |
+| `glass_bench_3d` (`crates/scene3d/`) | 3D renderer on wgpu, drawn into a texture view: PBR, environment light, camera, path tracer |
 | `glass_bench_svg` (`crates/svg/`) | SVG icons through resvg, cached as textures, std only |
 | `glass_bench` (`crates/glass_bench/`) | facade and examples |
 
