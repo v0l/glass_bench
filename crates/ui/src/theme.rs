@@ -2707,6 +2707,15 @@ impl Theme {
         self.resolve()
     }
 
+    pub fn with_frame_override_all(mut self, o: FrameStyleOverride) -> Theme {
+        self.frame = self.frame.override_with(o);
+        for part in Framed::ALL {
+            let slot = self.frames.get_mut(part);
+            *slot = slot.clear_where_set(o);
+        }
+        self.resolve()
+    }
+
     pub fn frame_for(&self, part: Framed) -> FrameStyle {
         self.frame.override_with(*self.frames.get(part))
     }

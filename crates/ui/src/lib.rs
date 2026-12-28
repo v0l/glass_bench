@@ -80,6 +80,7 @@ pub use theme::{
     CaretColour, ChartTokens, ChipShape, ChipTokens, EpgTokens, FLAT_FRAME, FeedStackTokens,
     FrameOverrides, FrameStyle, FrameStyleOverride, Framed, HeaderBarMetrics, HeaderBarTokens,
     IconTokens, ImageCardTokens, Insets, KeyHintTokens, KeyboardTokens, ListTokens, MenuTokens,
+    PILL,
     Paint, Palette, PanelTokens, PlanTokens, PointerRing, READABLE_LARGE, RoomTileTokens,
     ScrollViewTokens, SegmentedTokens, SelectedLook, SettingsTokens, Skin, SliderTokens, Swatch,
     TabTokens, TextInputTokens, TextTokens, Theme, ToastTokens, TransportTokens, default_look,
