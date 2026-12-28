@@ -17,6 +17,30 @@ pub struct Run<'a> {
     pub id: Option<Id>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Piece<'a> {
+    Text(Run<'a>),
+    Picture {
+        part: &'a str,
+        source: Option<&'a str>,
+        id: Option<Id>,
+    },
+    Svg {
+        part: &'a str,
+        name: &'a str,
+        id: Option<Id>,
+    },
+}
+
+impl<'a> Piece<'a> {
+    fn text(&self) -> Option<&'a str> {
+        match self {
+            Piece::Text(r) => Some(r.text),
+            _ => None,
+        }
+    }
+}
+
 fn edges(v: [f32; 4]) -> Edges {
     Edges {
         left: v[3],
@@ -78,34 +102,54 @@ impl Tree {
     }
 
     pub fn rich(&mut self, part: &str, runs: &[Run<'_>]) -> B<'_> {
-        let joined: String = runs.iter().map(|r| r.text).collect();
+        let pieces: Vec<Piece<'_>> = runs.iter().map(|r| Piece::Text(*r)).collect();
+        self.inline(part, &pieces)
+    }
+
+    pub fn inline(&mut self, part: &str, pieces: &[Piece<'_>]) -> B<'_> {
+        let mut joined: String = pieces.iter().filter_map(Piece::text).collect();
+        if joined.contains(['\n', '\t', '\r']) {
+            joined = joined.replace(['\n', '\t', '\r'], " ");
+        }
         let first = self.rich_runs.len() as u32;
         let mut at = 0u32;
-        for r in runs {
-            let name = r
-                .part
-                .and_then(|name| self.parts.names().find(|n| *n == name));
-            let slot = match name {
-                Some(name) => {
-                    self.part_names.push(name);
-                    self.part_names.len() as u32 - 1
+        for piece in pieces {
+            let (name, id, media, len) = match *piece {
+                Piece::Text(r) => (r.part, r.id, None, r.text.len() as u32),
+                Piece::Picture { part, source, id } => {
+                    let source = self.intern(source.unwrap_or_default());
+                    (Some(part), id, Some((Kind::Picture, source)), 0)
                 }
-                None => NIL,
+                Piece::Svg { part, name, id } => {
+                    let source = self.intern(name);
+                    (Some(part), id, Some((Kind::Svg, source)), 0)
+                }
             };
-            let len = r.text.len() as u32;
+            let slot = self.part_slot(name);
             self.rich_runs.push(RichRun {
                 text: (at, len),
                 part: slot,
-                id: r.id.unwrap_or(Id::NONE),
+                id: id.unwrap_or(Id::NONE),
+                media,
             });
             at += len;
         }
         let mut b = self.label(&joined);
         b.node().rich = Rich {
-            runs: (first, runs.len() as u32),
+            runs: (first, pieces.len() as u32),
             segs: (0, 0),
         };
         b.part(part)
+    }
+
+    fn part_slot(&mut self, name: Option<&str>) -> u32 {
+        match name.and_then(|name| self.parts.names().find(|n| *n == name)) {
+            Some(name) => {
+                self.part_names.push(name);
+                self.part_names.len() as u32 - 1
+            }
+            None => NIL,
+        }
     }
 
     pub fn picture(&mut self, part: &str, source: Option<&str>) -> B<'_> {
@@ -125,6 +169,12 @@ impl Tree {
 
     pub fn part_of(&self, n: &Node) -> Option<&'static str> {
         (n.part != NIL).then(|| self.part_names[n.part as usize])
+    }
+
+    pub(crate) fn pad_of(&self, n: &Node) -> Edges {
+        self.boxes
+            .get(n.bx as usize)
+            .map_or_else(|| edges([0.0; 4]), |b| b.pad)
     }
 
     pub(crate) fn part_text(&self, n: &Node, color: Color) -> Option<TextStyle> {
@@ -151,48 +201,170 @@ pub(crate) fn label_size(
             count * meas.measure_styled("0", &zero).width
         });
     let room = avail.min(ch.unwrap_or(f32::INFINITY));
+    if n.rich.runs.1 > 0 {
+        return inline_layout(tree, i, &style, room, meas);
+    }
     let full = meas
         .measure_styled(text, &style.lines(1).width(100_000.0))
         .width;
-    let rows = if full <= room + 0.01 || style.max_lines <= 1 {
-        1
-    } else {
-        meas.measure_styled(text, &style.width(room))
-            .lines
-            .clamp(1, style.max_lines)
-    };
-    if n.rich.runs.1 > 0 {
-        rich_segments(tree, i, &style, room, rows, meas);
-    }
     if full <= room + 0.01 {
         return (full, line);
     }
     if style.max_lines <= 1 {
         return (room, line);
     }
+    let rows = meas
+        .measure_styled(text, &style.width(room))
+        .lines
+        .clamp(1, style.max_lines);
     (room, rows as f32 * line)
 }
 
-fn rich_segments(
+struct Placed {
+    segs: Vec<RichSeg>,
+    row: usize,
+    x: f32,
+    widest: f32,
+    limit: usize,
+    room: f32,
+    line: f32,
+}
+
+impl Placed {
+    fn fits(&self, width: f32) -> bool {
+        self.x + width <= self.room + 0.01
+    }
+
+    fn last_row(&self) -> bool {
+        self.row + 1 >= self.limit
+    }
+
+    fn wrap(&mut self) {
+        if self.x > 0.0 && !self.last_row() {
+            self.row += 1;
+            self.x = 0.0;
+        }
+    }
+
+    fn put(&mut self, run: u32, text: (u32, u32), w: f32, h: f32, lead: f32) {
+        let y = self.row as f32 * self.line + (self.line - h) * 0.5;
+        let x = self.x + lead;
+        match self.segs.last_mut() {
+            Some(last)
+                if text.1 > 0
+                    && last.run == run
+                    && last.y == y
+                    && last.text.0 + last.text.1 == text.0 =>
+            {
+                last.text.1 += text.1;
+                last.w = x + w - last.x;
+            }
+            _ => self.segs.push(RichSeg {
+                run,
+                text,
+                x,
+                w,
+                y,
+                h,
+            }),
+        }
+        self.x = x + w;
+        self.widest = self.widest.max(self.x);
+    }
+}
+
+fn words(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    let mut at = 0;
+    text.split_inclusive([' ', '-']).map(move |w| {
+        let start = at;
+        at += w.len();
+        (start, w)
+    })
+}
+
+fn longest_prefix(text: &str, room: f32, mut width: impl FnMut(&str) -> f32) -> usize {
+    let ends: Vec<usize> = text.char_indices().map(|(i, c)| i + c.len_utf8()).collect();
+    let fitting = ends.partition_point(|&end| width(&text[..end]) <= room + 0.01);
+    fitting.checked_sub(1).map_or(0, |i| ends[i])
+}
+
+fn inline_layout(
     tree: &mut Tree,
     i: u32,
     style: &TextStyle,
     room: f32,
-    lines: usize,
     meas: &mut dyn Measurer,
-) {
+) -> (f32, f32) {
     let n = tree.nodes[i as usize];
     let base = n.text.0 as usize;
-    let len = n.text.1 as usize;
-    let text = tree.text[base..base + len].to_string();
-    let broken = glass_bench_ui::break_lines(
-        &mut crate::layout::MeasureAdapter(meas),
-        &text,
-        style.size,
-        style.weight,
+    let text = &tree.text[base..base + n.text.1 as usize];
+    let line = style.size * style.line_height;
+    let mut placed = Placed {
+        segs: Vec::new(),
+        row: 0,
+        x: 0.0,
+        widest: 0.0,
+        limit: match style.max_lines {
+            0 => usize::MAX,
+            n => n,
+        },
         room,
-        lines,
-    );
+        line,
+    };
+    for r in n.rich.runs.0..n.rich.runs.0 + n.rich.runs.1 {
+        let run = tree.rich_runs[r as usize];
+        let part = (run.part != NIL)
+            .then(|| tree.parts.get(tree.part_names[run.part as usize]))
+            .flatten()
+            .unwrap_or_default();
+        if run.media.is_some() {
+            let (w, h) = (part.width.unwrap_or(line), part.height.unwrap_or(line));
+            let margin = part.margin.unwrap_or([0.0; 4]);
+            if !placed.fits(margin[3] + w) {
+                placed.wrap();
+            }
+            placed.put(r, (run.text.0, 0), w, h, margin[3]);
+            placed.x += margin[1];
+            continue;
+        }
+        let weight = part.weight.unwrap_or(style.weight);
+        let mut width = |s: &str| meas.measure_editing(s, style.size, weight);
+        let start = run.text.0 as usize;
+        for (at, word) in words(&text[start..start + run.text.1 as usize]) {
+            let mut at = start + at;
+            let mut word = word;
+            if !placed.fits(width(word.trim_end())) {
+                placed.wrap();
+            }
+            while !placed.fits(width(word.trim_end())) && !placed.last_row() {
+                let mut cut = longest_prefix(word, placed.room - placed.x, &mut width);
+                if cut == 0 && placed.x == 0.0 {
+                    cut = word.chars().next().map_or(word.len(), char::len_utf8);
+                }
+                if cut > 0 {
+                    let w = width(&word[..cut]);
+                    placed.put(r, (at as u32, cut as u32), w, line, 0.0);
+                    at += cut;
+                    word = &word[cut..];
+                }
+                placed.row += 1;
+                placed.x = 0.0;
+            }
+            if placed.x == 0.0 && placed.row > 0 && word.trim().is_empty() {
+                continue;
+            }
+            if !word.is_empty() {
+                let w = width(word);
+                placed.put(r, (at as u32, word.len() as u32), w, line, 0.0);
+            }
+        }
+    }
+    let rows = placed.row + 1;
+    let across = if rows > 1 {
+        room
+    } else {
+        placed.widest.min(room)
+    };
     let first =
         if n.rich.segs.1 > 0 && (n.rich.segs.0 + n.rich.segs.1) as usize == tree.rich_segs.len() {
             tree.rich_segs.truncate(n.rich.segs.0 as usize);
@@ -200,37 +372,15 @@ fn rich_segments(
         } else {
             tree.rich_segs.len() as u32
         };
-    let line = style.size * style.line_height;
-    for (row, span) in broken.iter().enumerate() {
-        let mut x = 0.0f32;
-        let mut at = span.start;
-        while at < span.end {
-            let run = (n.rich.runs.0..n.rich.runs.0 + n.rich.runs.1)
-                .map(|r| (r, tree.rich_runs[r as usize]))
-                .find(|(_, r)| (r.text.0 as usize) <= at && at < (r.text.0 + r.text.1) as usize);
-            let Some((ri, r)) = run else {
-                break;
-            };
-            let end = span.end.min((r.text.0 + r.text.1) as usize);
-            if end <= at {
-                break;
-            }
-            let w = meas
-                .measure(&text[at..end], style.size, style.weight, f32::INFINITY)
-                .0;
-            tree.rich_segs.push(RichSeg {
-                run: ri,
-                text: (at as u32, (end - at) as u32),
-                x,
-                w,
-                y: row as f32 * line,
-                h: line,
-            });
-            x += w;
-            at = end;
-        }
+    let pad = tree.pad_of(&n);
+    let mut segs = placed.segs;
+    for s in &mut segs {
+        s.x += pad.left;
+        s.y += pad.top;
     }
+    tree.rich_segs.extend(segs);
     tree.nodes[i as usize].rich.segs = (first, tree.rich_segs.len() as u32 - first);
+    (across, rows as f32 * line)
 }
 
 impl Ui {
@@ -351,11 +501,17 @@ impl Ui {
             return false;
         };
         self.part_box(i);
+        let pad = self.tree.pad_of(&n);
         if n.rich.segs.1 > 0 {
             let segs = n.rich.segs.0 as usize;
             for k in segs..segs + n.rich.segs.1 as usize {
                 let seg = self.tree.rich_segs[k];
                 let run = self.tree.rich_runs[seg.run as usize];
+                if let Some((kind, source)) = run.media {
+                    let at = Rect::new(n.rect.x + seg.x, n.rect.y + seg.y, seg.w, seg.h);
+                    self.inline_media(kind, source, run.part, at, ink);
+                    continue;
+                }
                 let st = self.run_style(style, run.part, run.id).lines(1);
                 self.tree_text_op(
                     n.rect.x + seg.x,
@@ -367,12 +523,19 @@ impl Ui {
             }
             return true;
         }
+        let inner = (n.rect.w - pad.left - pad.right).max(0.0);
         let width = if style.max_lines > 1 {
-            n.rect.w
+            inner
         } else {
-            n.rect.w + 1.0
+            inner + 1.0
         };
-        self.tree_text_op(n.rect.x, n.rect.y, n.text, None, style.width(width));
+        self.tree_text_op(
+            n.rect.x + pad.left,
+            n.rect.y + pad.top,
+            n.text,
+            None,
+            style.width(width),
+        );
         true
     }
 
@@ -420,6 +583,33 @@ impl Ui {
             },
         });
         self.part_box(i);
+    }
+
+    fn inline_media(&mut self, kind: Kind, source: (u32, u32), part: u32, rect: Rect, ink: Color) {
+        let style = (part != NIL)
+            .then(|| self.tree.parts.get(self.tree.part_names[part as usize]))
+            .flatten()
+            .unwrap_or_default();
+        let start = self.ops_text.len() as u32;
+        let (a, len) = source;
+        self.ops_text
+            .push_str(&self.tree.text[a as usize..(a + len) as usize]);
+        let radius = style.radius.unwrap_or(0.0).min(rect.w.min(rect.h) * 0.5);
+        let s = (start, len);
+        self.ops.push(match kind {
+            Kind::Svg => DrawOp::Svg {
+                rect,
+                radius,
+                color: style.color.unwrap_or(ink),
+                s,
+            },
+            _ => DrawOp::Picture {
+                rect,
+                radius,
+                back: style.fill.unwrap_or(Color::TRANSPARENT),
+                s,
+            },
+        });
     }
 
     pub fn named_parts(&self) -> impl Iterator<Item = Shown<'_>> {

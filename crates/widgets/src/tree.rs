@@ -181,6 +181,7 @@ pub struct RichRun {
     pub text: (u32, u32),
     pub part: u32,
     pub id: Id,
+    pub media: Option<(Kind, (u32, u32))>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

@@ -156,6 +156,17 @@ impl Offsets for Offs<'_> {
             .map(|e| e.sc.display_offset())
             .unwrap_or(0.0)
     }
+
+    fn at_end(&self, id: Id) -> bool {
+        self.0
+            .iter()
+            .find(|e| e.id == id)
+            .is_none_or(|e| at_end(&e.sc))
+    }
+}
+
+fn at_end(sc: &Scroller) -> bool {
+    !sc.is_dragging() && sc.overscroll() == 0.0 && sc.target() >= sc.max() - 0.5
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1189,9 +1200,18 @@ impl Ui {
                         0.0
                     };
                     let anchor = self.look.theme.spacing.scroll_anchor;
+                    let from_end = self
+                        .tree
+                        .boxes
+                        .get(n.bx as usize)
+                        .is_some_and(|b| b.from_end);
                     let sc = self.scroller_mut(id);
+                    let pinned = from_end && at_end(sc);
                     sc.set_target(ScrollTarget::new(anchor));
                     sc.set_extent(content, view);
+                    if pinned && sc.offset() < sc.max() {
+                        sc.restore(glass_bench_core::scroll::ScrollSnapshot { offset: sc.max() });
+                    }
                     if let Some(e) = self.scrolls.iter_mut().find(|e| e.id == id) {
                         if e.end_anchor {
                             let trailing = e.sc.config().target.trailing_for(row, view);
@@ -1471,13 +1491,28 @@ impl Ui {
         for n in &self.tree.nodes {
             if n.rich.runs.1 > 0 {
                 let runs = n.rich.runs.0 as usize;
-                for run in &self.tree.rich_runs[runs..runs + n.rich.runs.1 as usize] {
+                for (k, run) in self.tree.rich_runs[runs..runs + n.rich.runs.1 as usize]
+                    .iter()
+                    .enumerate()
+                {
                     if run.id.is_none() {
                         continue;
                     }
+                    let r = (n.rich.runs.0 as usize + k) as u32;
+                    let segs = n.rich.segs.0 as usize;
+                    let rect = self.tree.rich_segs[segs..segs + n.rich.segs.1 as usize]
+                        .iter()
+                        .filter(|s| s.run == r)
+                        .map(|s| Rect::new(n.rect.x + s.x, n.rect.y + s.y, s.w, s.h))
+                        .reduce(|a, b| {
+                            let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+                            let w = a.right().max(b.right()) - x;
+                            Rect::new(x, y, w, a.bottom().max(b.bottom()) - y)
+                        })
+                        .unwrap_or(n.rect);
                     self.responses.items.push(Response {
                         id: run.id,
-                        rect: n.rect,
+                        rect,
                         hovered: self.hovered == run.id,
                         pressed: self.pressed == run.id,
                         ..Response::default()

@@ -7,8 +7,8 @@ use glass_bench_widgets::components::{
 };
 use glass_bench_widgets::effects::Cmd;
 use glass_bench_widgets::{
-    Align, DrawOp, FixedMeasure, Harness, Id, Look, Metrics, Query, Responses, Run, Space, Tiles,
-    Tree, Ui,
+    Align, DrawOp, FixedMeasure, Harness, Id, Look, Metrics, Piece, Query, Responses, Run, Space,
+    Tiles, Tree, Ui,
 };
 
 const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
@@ -154,6 +154,27 @@ fn look() -> Look {
             },
         ),
         ("card_by", text(14.0)),
+        (
+            "flow_body",
+            PartStyle {
+                lines: Some(8),
+                ..text(16.0)
+            },
+        ),
+        (
+            "flow_padded",
+            PartStyle {
+                pad: Some([8.0, 16.0, 4.0, 16.0]),
+                ..text(16.0)
+            },
+        ),
+        (
+            "flow_face",
+            PartStyle {
+                margin: Some([0.0, 8.0, 0.0, 0.0]),
+                ..sized(24.0, 24.0)
+            },
+        ),
         ("cover_title", text(16.0)),
         ("cover_note", text(14.0)),
         ("section_title_text", text(22.0)),
@@ -468,6 +489,29 @@ fn a_cover_card_without_a_badge_draws_no_cover_tags() {
 }
 
 #[test]
+fn a_tag_part_without_a_dot_style_paints_no_dot() {
+    let mut p = Page::new(400.0, 200.0);
+    p.frame(&[], &|t| {
+        for part in ["tag", "tag_ended"] {
+            t.tag(
+                part,
+                Tag {
+                    part,
+                    icon: None,
+                    text: "Ended",
+                },
+            );
+        }
+    });
+    let dot = |part: &str| {
+        let tag = p.rect(part);
+        p.rect(&format!("{part}.text")).x - tag.x
+    };
+    assert_eq!(dot("tag"), 7.0);
+    assert_eq!(dot("tag_ended"), 0.0);
+}
+
+#[test]
 fn a_tap_just_outside_a_small_control_still_reaches_it() {
     let mut p = Page::new(400.0, 200.0);
     let (field, go) = (Id::new("field"), Id::new("go"));
@@ -740,6 +784,150 @@ fn a_click_on_the_second_line_of_a_link_run_reports_its_id() {
         clicked |= p.ui.responses.clicked(link);
     }
     assert!(clicked, "{:?}", p.ui.responses.iter().collect::<Vec<_>>());
+}
+
+fn text_run(text: &str) -> Piece<'_> {
+    Piece::Text(Run {
+        text,
+        part: None,
+        id: None,
+    })
+}
+
+fn texts_in(p: &Page, r: glass_bench_core::Rect) -> Vec<(f32, f32)> {
+    p.ui.ops
+        .iter()
+        .filter_map(|o| match o {
+            DrawOp::Text { x, y, .. } if *y >= r.y && *y < r.bottom() => Some((*x - r.x, *y - r.y)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_picture_flows_in_the_line_and_pushes_the_words_after_it() {
+    let mut p = Page::new(300.0, 300.0);
+    let tap = Id::new("face");
+    let build = |t: &mut Tree| {
+        t.col().w(200.0).align(Align::Start);
+        t.inline(
+            "flow_body",
+            &[
+                Piece::Picture {
+                    part: "flow_face",
+                    source: Some("face.png"),
+                    id: Some(tap),
+                },
+                text_run("name and then more words"),
+            ],
+        )
+        .named("flow");
+        t.end();
+    };
+    p.frame(&[], &build);
+    let r = p.rect("flow");
+    assert_eq!(r.h, 48.0, "{r:?}");
+    let face =
+        p.ui.ops
+            .iter()
+            .find_map(|o| match o {
+                DrawOp::Picture { rect, .. } => Some(*rect),
+                _ => None,
+            })
+            .expect("a picture");
+    assert_eq!(
+        (face.x - r.x, face.y - r.y, face.w, face.h),
+        (0.0, 0.0, 24.0, 24.0)
+    );
+    assert_eq!(p.ui.responses.get(tap).rect, face);
+    assert_eq!(texts_in(&p, r), vec![(32.0, 0.0), (0.0, 24.0)]);
+}
+
+#[test]
+fn a_word_longer_than_the_line_breaks_anywhere_from_where_it_starts() {
+    let mut p = Page::new(300.0, 300.0);
+    let long = "a".repeat(40);
+    let build = |t: &mut Tree| {
+        t.col().w(200.0).align(Align::Start);
+        t.inline("flow_body", &[text_run("go "), text_run(&long)])
+            .named("flow");
+        t.end();
+    };
+    p.frame(&[], &build);
+    let r = p.rect("flow");
+    assert_eq!(r.h, 72.0, "{r:?}");
+    assert_eq!(texts_in(&p, r), vec![(0.0, 0.0), (0.0, 24.0), (0.0, 48.0)],);
+}
+
+#[test]
+fn a_newline_in_flowing_text_is_a_space_and_a_hyphen_is_a_break() {
+    let mut p = Page::new(300.0, 300.0);
+    let build = |t: &mut Tree| {
+        t.col().w(200.0).align(Align::Start);
+        t.inline("flow_body", &[text_run("one\ntwo")])
+            .named("short");
+        t.inline("flow_body", &[text_run("abcdefghijklmnop-abcdefghij")])
+            .named("hyphen");
+        t.end();
+    };
+    p.frame(&[], &build);
+    let short = p.rect("short");
+    assert_eq!((short.w, short.h), (56.0, 24.0));
+    let joined: Vec<&str> =
+        p.ui.ops
+            .iter()
+            .filter_map(|o| match o {
+                DrawOp::Text { s, y, .. } if *y < short.bottom() => {
+                    Some(&p.ui.ops_text[s.0 as usize..(s.0 + s.1) as usize])
+                }
+                _ => None,
+            })
+            .collect();
+    assert_eq!(joined, vec!["one two"]);
+    assert_eq!(p.rect("hyphen").h, 48.0);
+}
+
+#[test]
+fn a_scroll_from_the_end_sits_at_the_bottom_and_stays_there_as_it_grows() {
+    let mut p = Page::new(300.0, 300.0);
+    let list = Id::new("log");
+    let rows = std::cell::Cell::new(2);
+    let build = |t: &mut Tree| {
+        t.scroll(list).h(100.0).w(200.0).from_end();
+        t.col().align(Align::Stretch);
+        for i in 0..rows.get() {
+            t.panel().h(40.0).named(&format!("row.{i}"));
+            t.end();
+        }
+        t.end();
+        t.end();
+    };
+    p.frame(&[], &build);
+    let y = |p: &Page, i: usize| p.rect(&format!("row.{i}")).y;
+    assert_eq!(y(&p, 1) - y(&p, 0), 40.0);
+    let bottom = y(&p, 1) + 40.0;
+    rows.set(5);
+    p.frame(&[], &build);
+    assert_eq!(y(&p, 4) + 40.0, bottom);
+    p.frame(&[], &build);
+    assert_eq!(y(&p, 4) + 40.0, bottom);
+}
+
+#[test]
+fn a_padded_part_draws_its_words_inside_the_padding() {
+    let mut p = Page::new(300.0, 300.0);
+    let build = |t: &mut Tree| {
+        t.col().w(200.0).align(Align::Start);
+        t.text("flow_padded", "title").named("plain");
+        t.inline("flow_padded", &[text_run("title")]).named("flow");
+        t.end();
+    };
+    p.frame(&[], &build);
+    for name in ["plain", "flow"] {
+        let r = p.rect(name);
+        assert_eq!((r.w, r.h), (72.0, 36.0), "{name}");
+        assert_eq!(texts_in(&p, r), vec![(16.0, 8.0)], "{name}");
+    }
 }
 
 fn enter(h: &mut Harness, build: &mut dyn FnMut(&mut Tree, &Responses, &Query)) {

@@ -213,7 +213,7 @@ impl Tree {
                 self.svg("tag_icon", icon);
             }
             None => {
-                self.stack().part("tag_dot");
+                self.stack().part(&format!("{}_dot", tag.part));
                 self.end();
             }
         }
