@@ -1,8 +1,8 @@
+#[path = "../examples/common/menu_scene.rs"]
+mod menu_scene;
 #[path = "../examples/common/parts.rs"]
 #[allow(dead_code)]
 mod parts;
-#[path = "../examples/common/menu_scene.rs"]
-mod menu_scene;
 #[path = "../examples/common/rich_scene.rs"]
 mod rich_scene;
 #[path = "../examples/common/widgets_scene.rs"]

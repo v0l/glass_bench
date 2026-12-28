@@ -19,9 +19,7 @@ use crate::response::{Response, Responses};
 use crate::tree::{Kind, NIL, Node, Tree};
 use glass_bench_ui::effects::{Cmd, Colors, Cost, SurfaceStyle, Tone, Weights, expand_stack};
 use glass_bench_ui::look::{Look, Surface};
-use glass_bench_ui::{
-    Icon, Skin, Sparkline, header_bar_fills, sparkline_area, sparkline_points,
-};
+use glass_bench_ui::{Icon, Skin, Sparkline, header_bar_fills, sparkline_area, sparkline_points};
 
 #[derive(Clone, Copy, Debug)]
 struct Anim {

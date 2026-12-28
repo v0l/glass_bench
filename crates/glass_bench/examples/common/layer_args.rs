@@ -3,7 +3,7 @@ use glass_bench::layer_run::{
     Anchor, KeyboardInteractivity, Layer, LayerOptions, Margins, Options, Target, Zone,
 };
 
-pub const USAGE: &str = "[bar|overlay] [--each | --output NAME] [--margin N] [--software] [--seconds S] [--repeat N [--prepare]]";
+pub const USAGE: &str = "[bar|overlay] [--each | --output NAME] [--margin N] [--bleed N] [--software] [--seconds S] [--repeat N [--prepare]]";
 
 #[derive(Default)]
 pub struct Args {
@@ -13,6 +13,7 @@ pub struct Args {
     pub prepare: bool,
     target: Target,
     margin: i32,
+    bleed: i32,
     software: bool,
     seconds: Option<f32>,
 }
@@ -30,6 +31,7 @@ impl Args {
                 "--each" => a.target = Target::Each,
                 "--output" => a.target = Target::Named(argv.next()?),
                 "--margin" => a.margin = argv.next()?.parse().ok()?,
+                "--bleed" => a.bleed = argv.next()?.parse().ok()?,
                 "--software" => a.software = true,
                 "--seconds" => a.seconds = Some(argv.next()?.parse().ok()?),
                 _ => return None,
@@ -39,6 +41,15 @@ impl Args {
     }
 
     pub fn layer(&self) -> LayerOptions {
+        self.panel().with_bleed(Margins {
+            top: self.bleed,
+            right: self.bleed,
+            bottom: self.bleed,
+            left: self.bleed,
+        })
+    }
+
+    fn panel(&self) -> LayerOptions {
         let touch = MIN_TOUCH_DP as u32;
         let margins = Margins {
             top: self.margin,

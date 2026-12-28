@@ -41,6 +41,7 @@ pub struct LayerOptions {
     pub zone: Zone,
     pub keyboard: KeyboardInteractivity,
     pub target: Target,
+    pub bleed: Margins,
 }
 
 impl Default for LayerOptions {
@@ -53,6 +54,7 @@ impl Default for LayerOptions {
             zone: Zone::Respect,
             keyboard: KeyboardInteractivity::None,
             target: Target::Compositor,
+            bleed: Margins::default(),
         }
     }
 }
@@ -75,7 +77,7 @@ impl LayerOptions {
             (Anchor::TOP, Anchor::BOTTOM, bleed.top, bleed.bottom),
             (Anchor::LEFT, Anchor::RIGHT, bleed.left, bleed.right),
         ];
-        if self.zone == Zone::Own {
+        if matches!(self.zone, Zone::Own | Zone::Fixed(_)) {
             let size = self.exclusive_zone(self.size);
             let side = edges
                 .iter()
@@ -102,9 +104,39 @@ impl LayerOptions {
         };
         let a = self.anchor;
         self.size = (
-            grown(a, Anchor::LEFT, Anchor::RIGHT, self.size.0, bleed.left, bleed.right),
-            grown(a, Anchor::TOP, Anchor::BOTTOM, self.size.1, bleed.top, bleed.bottom),
+            grown(
+                a,
+                Anchor::LEFT,
+                Anchor::RIGHT,
+                self.size.0,
+                bleed.left,
+                bleed.right,
+            ),
+            grown(
+                a,
+                Anchor::TOP,
+                Anchor::BOTTOM,
+                self.size.1,
+                bleed.top,
+                bleed.bottom,
+            ),
         );
+        let held = |x: Anchor, y: Anchor, near: i32, far: i32| {
+            let (near, far) = (near.max(0), far.max(0));
+            if a.intersects(x | y) {
+                (near, far)
+            } else {
+                (near.max(far), near.max(far))
+            }
+        };
+        let (left, right) = held(Anchor::LEFT, Anchor::RIGHT, bleed.left, bleed.right);
+        let (top, bottom) = held(Anchor::TOP, Anchor::BOTTOM, bleed.top, bleed.bottom);
+        self.bleed = Margins {
+            top,
+            right,
+            bottom,
+            left,
+        };
         let m = &mut self.margins;
         for (edge, margin, by) in [
             (Anchor::TOP, &mut m.top, bleed.top),
@@ -117,6 +149,20 @@ impl LayerOptions {
             }
         }
         self
+    }
+
+    pub fn input_rect(&self, surface: (u32, u32)) -> Option<(i32, i32, i32, i32)> {
+        let b = self.bleed;
+        if b == Margins::default() {
+            return None;
+        }
+        let signed = |v: u32| i32::try_from(v).unwrap_or(i32::MAX);
+        Some((
+            b.left,
+            b.top,
+            (signed(surface.0) - b.left - b.right).max(0),
+            (signed(surface.1) - b.top - b.bottom).max(0),
+        ))
     }
 
     pub fn request_size(&self, output: Option<(u32, u32)>) -> (u32, u32) {
@@ -258,12 +304,15 @@ mod tests {
         assert_eq!(o.size, (320, 220));
         assert_eq!((o.margins.top, o.margins.right), (24, -8));
         assert_eq!((o.margins.left, o.margins.bottom), (0, 0));
+        assert_eq!(o.input_rect(o.size), Some((8, 0, 300, 200)));
+        assert_eq!(LayerOptions::default().input_rect((10, 10)), None);
         let centred = LayerOptions {
             size: (100, 100),
             ..LayerOptions::default()
         }
         .with_bleed(bleed);
         assert_eq!(centred.size, (124, 140));
+        assert_eq!(centred.input_rect(centred.size), Some((12, 20, 100, 100)));
     }
 
     #[test]
@@ -282,6 +331,17 @@ mod tests {
         assert_eq!(bar.size, (0, 46));
         assert_eq!(bar.margins.top, -6);
         assert_eq!(bar.exclusive_zone(bar.size) + bar.margins.top, 24);
+        let fixed = LayerOptions {
+            anchor: Anchor::TOP,
+            size: (100, 24),
+            zone: Zone::Fixed(30),
+            ..LayerOptions::default()
+        }
+        .with_bleed(Margins {
+            top: 6,
+            ..Margins::default()
+        });
+        assert_eq!(fixed.exclusive_zone(fixed.size) + fixed.margins.top, 30);
     }
 
     #[test]

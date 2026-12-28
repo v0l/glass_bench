@@ -87,7 +87,10 @@ fn wave(seed: f32) -> [f32; 32] {
 }
 
 fn line(t: &mut Tree, mark: MenuMark, name: &str) {
-    t.row().h(ROW_DP).pad_xy(Space::Sm, Space::None).gap(Space::Sm);
+    t.row()
+        .h(ROW_DP)
+        .pad_xy(Space::Sm, Space::None)
+        .gap(Space::Sm);
     t.menu_column(mark);
     t.label(name).w(64.0).align_self(
         glass_bench::widgets::Align::Inherit,
@@ -108,7 +111,10 @@ fn build(t: &mut Tree, width: f32) {
     let anchor = Id::new("menu-anchor");
     let id = |n: u32| Id::new("menu-row").index(n);
     t.col().align(Align::Stretch);
-    t.row().pad_xy(Space::Sm, Space::None).h(28.0).align(Align::Center);
+    t.row()
+        .pad_xy(Space::Sm, Space::None)
+        .h(28.0)
+        .align(Align::Center);
     t.spacer();
     t.button(anchor, "System");
     t.end();
@@ -126,7 +132,10 @@ fn build(t: &mut Tree, width: f32) {
         .align_self(Align::Inherit, Align::Center);
     value(t, "45%");
     t.menu_row(id(1), MenuRow::new("Speakers").mark(MenuMark::Radio(true)));
-    t.menu_row(id(2), MenuRow::new("Headphones").mark(MenuMark::Radio(false)));
+    t.menu_row(
+        id(2),
+        MenuRow::new("Headphones").mark(MenuMark::Radio(false)),
+    );
     t.separator();
     for (i, (name, text, tone, seed)) in [
         ("Load", "32%", Tone::Accent, 0.0),
@@ -169,7 +178,10 @@ fn build(t: &mut Tree, width: f32) {
             .mark(MenuMark::Check(true))
             .accel("Ctrl+S"),
     );
-    t.menu_row(id(4), MenuRow::new("Night colours").mark(MenuMark::Check(false)));
+    t.menu_row(
+        id(4),
+        MenuRow::new("Night colours").mark(MenuMark::Check(false)),
+    );
     t.menu_row(id(5), MenuRow::new("Power").submenu());
     t.menu_row(id(6), MenuRow::new("Hibernate").disabled(true));
     t.menu_row(id(7), MenuRow::new("Lock").accel("Super+L"));

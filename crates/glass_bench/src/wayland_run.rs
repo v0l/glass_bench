@@ -6,7 +6,9 @@ use anyhow::{Context, Result, anyhow};
 use glass_bench_core::input::{Event, Mods, Point};
 use glass_bench_core::text_focus::KeyboardHint;
 use glass_bench_render::{FontSet, Painter, Renderer, timed};
-use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
+use smithay_client_toolkit::compositor::{
+    CompositorHandler, CompositorState, FrameCallbackData, Region,
+};
 use smithay_client_toolkit::dispatch2::Dispatch2;
 use smithay_client_toolkit::output::{OutputHandler, OutputInfo, OutputState};
 use smithay_client_toolkit::reexports::calloop::ping::make_ping;
@@ -134,6 +136,9 @@ pub(crate) trait Role: Sized + 'static {
         preferred: wgpu::TextureFormat,
     ) -> Option<AlphaPlan>;
     fn placement(&self, requested: (u32, u32)) -> (KeyboardInteractivity, i32);
+    fn input_rect(&self, _logical: (u32, u32)) -> Option<(i32, i32, i32, i32)> {
+        None
+    }
     fn done(state: &State<Self>, started: Instant) -> bool;
     fn deadline(state: &State<Self>, started: Instant) -> Option<Instant>;
     fn finish(_: &mut State<Self>) -> Result<()> {
@@ -448,6 +453,16 @@ impl<R: Role> State<R> {
         );
         let same = logical == w.logical;
         w.logical = logical;
+        if !same && let Some((x, y, width, height)) = self.role.input_rect(logical) {
+            match Region::new(&self.compositor) {
+                Ok(region) => {
+                    region.add(x, y, width, height);
+                    R::wl_surface(&w.shell).set_input_region(Some(region.wl_region()));
+                    log::info!("input region {width}x{height} at {x},{y}");
+                }
+                Err(e) => log::warn!("the whole surface takes input: {e}"),
+            }
+        }
         if w.gfx.is_none() {
             if let Err(e) = self.start(i) {
                 self.fail(e);

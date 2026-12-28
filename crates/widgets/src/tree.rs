@@ -6,8 +6,8 @@ use crate::id::Id;
 use crate::layout::Metrics;
 use glass_bench_ui::Icon;
 use glass_bench_ui::SurfaceStyle;
-use glass_bench_ui::look::Surface;
 use glass_bench_ui::effects::Tone;
+use glass_bench_ui::look::Surface;
 use glass_bench_ui::read_default_theme;
 
 pub const NIL: u32 = u32::MAX;

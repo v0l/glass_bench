@@ -635,9 +635,9 @@ impl<'a> Layout<'a> {
             Kind::Glyph => match n.sel {
                 crate::tree::GLYPH_SPARK => (self.m.control_h * 4.0, self.m.control_h * 0.5),
                 crate::tree::GLYPH_RULE => (0.0, self.m.separator_h),
-                crate::tree::GLYPH_CHECK
-                | crate::tree::GLYPH_RADIO
-                | crate::tree::GLYPH_ICON => (self.m.menu_column_w, self.m.mark_size),
+                crate::tree::GLYPH_CHECK | crate::tree::GLYPH_RADIO | crate::tree::GLYPH_ICON => {
+                    (self.m.menu_column_w, self.m.mark_size)
+                }
                 crate::tree::GLYPH_CHEVRON => (self.m.thumb * 0.4, self.m.thumb * 0.7),
                 crate::tree::GLYPH_DOT => (self.m.thumb * 0.5, self.m.thumb * 0.5),
                 crate::tree::GLYPH_METER => (self.m.thumb * 2.0, self.m.thumb),

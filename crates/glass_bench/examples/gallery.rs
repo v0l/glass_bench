@@ -1,8 +1,8 @@
 mod common;
-#[path = "common/parts.rs"]
-mod parts;
 #[path = "common/menu_scene.rs"]
 mod menu_scene;
+#[path = "common/parts.rs"]
+mod parts;
 #[path = "common/rich_scene.rs"]
 mod rich_scene;
 #[path = "common/widgets_scene.rs"]

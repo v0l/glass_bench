@@ -98,7 +98,10 @@ fn pill_track_and_thumb_radius_come_from_the_theme() {
     square.radii.track = 0.0;
     square.radii.thumb = 0.0;
     let flat = radii(&run(square, build));
-    assert!(!flat.is_empty() && flat.iter().all(|r| *r == 0.0), "{flat:?}");
+    assert!(
+        !flat.is_empty() && flat.iter().all(|r| *r == 0.0),
+        "{flat:?}"
+    );
     assert!(radii(&run(compact(), build)).iter().all(|r| *r > 0.0));
 }
 
@@ -170,15 +173,14 @@ fn a_square_topped_panel_is_clipped_at_its_top_edge_and_meets_its_anchor() {
             t.end();
             t.end();
         });
-        let clips: Vec<f32> = h
-            .ui
-            .ops
-            .iter()
-            .filter_map(|o| match o {
-                DrawOp::PushClip(r) => Some(r.y),
-                _ => None,
-            })
-            .collect();
+        let clips: Vec<f32> =
+            h.ui.ops
+                .iter()
+                .filter_map(|o| match o {
+                    DrawOp::PushClip(r) => Some(r.y),
+                    _ => None,
+                })
+                .collect();
         (h.rect(Id::new("panel")).y, h.rect(anchor).bottom(), clips)
     };
     let (y, bottom, clips) = panel(true);
@@ -227,15 +229,14 @@ fn a_sparkline_takes_values_tone_fill_alpha_and_a_fixed_range() {
             .fill_alpha(0.5);
     });
     assert_eq!(areas(&h), [(warning, 0.5, Some((0.0, 200.0)))]);
-    let ys: Vec<f32> = h
-        .ui
-        .ops
-        .iter()
-        .filter_map(|o| match o {
-            DrawOp::Point { y, .. } => Some(*y),
-            _ => None,
-        })
-        .collect();
+    let ys: Vec<f32> =
+        h.ui.ops
+            .iter()
+            .filter_map(|o| match o {
+                DrawOp::Point { y, .. } => Some(*y),
+                _ => None,
+            })
+            .collect();
     assert_eq!(ys.len(), 3);
     assert!((ys[0] - ys[1] - 5.0).abs() < 1e-3 && (ys[1] - ys[2] - 5.0).abs() < 1e-3);
 }
@@ -252,12 +253,11 @@ fn a_meter_has_a_set_width_and_lights_whole_cells_in_a_named_tone() {
             .cells(8)
             .tone(Tone::Named("critical"));
     });
-    let lit = h
-        .ui
-        .ops
-        .iter()
-        .filter(|o| matches!(o, DrawOp::Rect { color, .. } if *color == critical))
-        .count();
+    let lit =
+        h.ui.ops
+            .iter()
+            .filter(|o| matches!(o, DrawOp::Rect { color, .. } if *color == critical))
+            .count();
     assert_eq!(lit, 4);
     assert_eq!(radii(&h).len(), 4);
 }
@@ -277,11 +277,19 @@ fn an_effect_takes_a_named_palette_colour() {
             })));
         t.end();
     });
-    assert!(h.ui.ops.iter().any(
-        |o| matches!(o, DrawOp::Fx(Cmd::Fill { color, .. }) if *color == series)
-    ));
-    let look = Look::from_text(Look::from_theme(theme), "[panel.rest]\nfx = [\"fill series 1\"]");
+    assert!(
+        h.ui.ops
+            .iter()
+            .any(|o| matches!(o, DrawOp::Fx(Cmd::Fill { color, .. }) if *color == series))
+    );
+    let look = Look::from_text(
+        Look::from_theme(theme),
+        "[panel.rest]\nfx = [\"fill series 1\"]",
+    );
     assert!(look.is_ok(), "{:?}", look.err());
-    let unknown = Look::from_text(Look::from_theme(theme), "[panel.rest]\nfx = [\"fill nope 1\"]");
+    let unknown = Look::from_text(
+        Look::from_theme(theme),
+        "[panel.rest]\nfx = [\"fill nope 1\"]",
+    );
     assert!(unknown.is_err());
 }

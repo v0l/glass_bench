@@ -128,6 +128,10 @@ impl<A: WindowApp + 'static> Role for Panels<A> {
         plan_alpha(modes, formats, preferred)
     }
 
+    fn input_rect(&self, logical: (u32, u32)) -> Option<(i32, i32, i32, i32)> {
+        self.opts.input_rect(logical)
+    }
+
     fn placement(&self, requested: (u32, u32)) -> (KeyboardInteractivity, i32) {
         let (keyboard, _) = keyboard_for(self.opts.keyboard, self.shell_version);
         (keyboard, self.opts.exclusive_zone(requested))
