@@ -2,10 +2,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
+use glass_bench_core::Rect;
 use glass_bench_core::input::{Event, Mods};
 use glass_bench_core::text_field::TextState;
 use glass_bench_core::text_focus::{KeyboardHint, KeyboardRequest};
-use glass_bench_render::{Gpu, Painter, Renderer};
+use glass_bench_render::{Gpu, Painter, Renderer, timed};
 
 #[derive(Clone, Debug, Default)]
 pub struct Options {
@@ -45,6 +46,16 @@ pub trait WindowApp {
     fn text_input(&self) -> Option<(KeyboardHint, TextState)> {
         None
     }
+    fn ime_caret(&self) -> Option<Rect> {
+        None
+    }
+    fn copied(&mut self) -> Option<String> {
+        None
+    }
+    fn paste_requested(&mut self) -> bool {
+        false
+    }
+    fn paste(&mut self, _text: &str) {}
     fn frame(&mut self, r: &mut Renderer, dt: f32, width: f32, height: f32) -> Painter;
     fn after(&mut self, _r: &mut Renderer, _times: FrameTimes) {}
     fn needs_redraw(&self) -> bool {
@@ -113,16 +124,26 @@ pub(crate) fn open_surface(
     create: impl Fn(&wgpu::Instance) -> Result<wgpu::Surface<'static>>,
 ) -> Result<(Arc<Gpu>, wgpu::Surface<'static>)> {
     if let Some(gpu) = existing {
-        let surface = create(&gpu.instance)?;
-        return Ok((gpu.clone(), surface));
+        match timed("surface", || create(&gpu.instance)) {
+            Ok(surface) if gpu.adapter.is_surface_supported(&surface) => {
+                return Ok((gpu.clone(), surface));
+            }
+            Ok(_) => log::warn!(
+                "rejected the open adapter {}: it cannot present to this surface",
+                gpu.adapter_name()
+            ),
+            Err(e) => log::warn!("rejected the open instance: {e:#}"),
+        }
     }
     if software {
         let gpu = Gpu::software()?;
-        let surface = create(&gpu.instance)?;
+        let surface = timed("surface", || create(&gpu.instance))?;
         Ok((Arc::new(gpu), surface))
     } else {
-        let instance = wgpu::Instance::new(Gpu::instance_descriptor());
-        let surface = create(&instance)?;
+        let instance = timed("instance", || {
+            wgpu::Instance::new(Gpu::instance_descriptor())
+        });
+        let surface = timed("surface", || create(&instance))?;
         let gpu = Gpu::with_instance(instance, Some(&surface))?;
         Ok((Arc::new(gpu), surface))
     }

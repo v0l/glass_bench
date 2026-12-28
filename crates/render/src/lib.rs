@@ -4,6 +4,7 @@ pub mod gpu_timer;
 mod hole;
 pub mod mips;
 mod renderer;
+mod stage;
 mod text;
 
 #[cfg(feature = "kit")]
@@ -29,4 +30,5 @@ pub use glass_bench_paint::{
 pub use gpu_timer::PassTime;
 pub use hole::hole_scissor;
 pub use renderer::{FrameStats, Gpu, Renderer, SCENE_FORMAT, VideoLayer, request_gpu_timestamps};
+pub use stage::timed;
 pub use text::{FontSet, TextEngine};

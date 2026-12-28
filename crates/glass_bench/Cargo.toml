@@ -20,7 +20,7 @@ check = ["dep:glass_bench_check"]
 hdr = ["glass_bench_render/hdr"]
 dolby_vision = ["glass_bench_render/dolby_vision"]
 kit = ["glass_bench_render/kit"]
-layer-shell = ["dep:wgpu", "dep:smithay-client-toolkit", "dep:xkbcommon"]
+layer-shell = ["dep:wgpu", "dep:smithay-client-toolkit", "dep:smithay-clipboard", "dep:xkbcommon"]
 noop = ["glass_bench_render/noop"]
 serde = ["glass_bench_core/serde"]
 session-lock = ["layer-shell"]
@@ -40,6 +40,7 @@ log = "0.4"
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 smithay-client-toolkit = { version = "0.21", features = ["system"], optional = true }
+smithay-clipboard = { version = "0.7", optional = true }
 xkbcommon = { version = "0.8", optional = true }
 
 [dev-dependencies]

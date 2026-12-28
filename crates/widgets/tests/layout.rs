@@ -67,6 +67,55 @@ fn row_flex_shares_leftover_by_weight() {
 }
 
 #[test]
+fn sized_children_that_shrink_give_up_width_in_proportion_to_it() {
+    let bar = [
+        (24.0, true, false),
+        (48.7, false, false),
+        (100.0, true, true),
+        (76.5, false, false),
+        (24.0, true, false),
+        (100.0, true, false),
+        (28.0, true, false),
+        (26.0, true, false),
+    ];
+    for room in [390.0, 600.0] {
+        let (t, _) = run(
+            |t| {
+                t.row();
+                for (i, (w, shrinks, grows)) in bar.into_iter().enumerate() {
+                    let mut b = t.custom(Id::new("bar").index(i as u32), 0.0, 20.0).w(w);
+                    if shrinks {
+                        b = b.shrinks();
+                    }
+                    if grows {
+                        b.flex(1.0);
+                    }
+                }
+                t.end();
+            },
+            room,
+            100.0,
+        );
+        let fixed = 48.7 + 76.5;
+        let soft: f32 = 24.0 + 100.0 + 24.0 + 100.0 + 28.0 + 26.0;
+        let spare = room - fixed - soft;
+        let mut x = 0.0;
+        for (i, (w, shrinks, grows)) in bar.into_iter().enumerate() {
+            let want = match (shrinks, grows) {
+                (false, _) => w,
+                (true, true) if spare > 0.0 => w + spare,
+                (true, _) if spare > 0.0 => w,
+                _ => w * (room - fixed) / soft,
+            };
+            let got = rect_of(&t, Id::new("bar").index(i as u32));
+            assert!((got.w - want).abs() < 0.01, "{room} {i}: {} {want}", got.w);
+            assert!((got.x - x).abs() < 0.01, "{room} {i}: x {} {x}", got.x);
+            x += want;
+        }
+    }
+}
+
+#[test]
 fn spacer_pushes_siblings_to_the_end() {
     let a = Id::new("a");
     let b = Id::new("b");

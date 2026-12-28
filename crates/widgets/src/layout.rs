@@ -239,6 +239,7 @@ enum Main {
     Fixed,
     Shrinks,
     Grows(f32),
+    Basis(f32),
 }
 
 impl Main {
@@ -542,7 +543,8 @@ impl<'a> Layout<'a> {
             Kind::Grid => self.grid(n, iw, ih, None),
             Kind::Wrap => self.wrap(i, n, iw, ih, None),
             Kind::Spacer => (0.0, 0.0),
-            Kind::Picture | Kind::Svg => (0.0, 0.0),
+            Kind::Picture | Kind::Svg | Kind::Qr => (0.0, 0.0),
+            Kind::Chart => (if iw.is_finite() { iw } else { 0.0 }, 0.0),
             Kind::Label
                 if self
                     .tree
@@ -752,6 +754,7 @@ impl<'a> Layout<'a> {
             Main::Fixed => (flow::Dim::Px(if horizontal { cw } else { ch }), 0.0, 0.0),
             Main::Shrinks => (flow::Dim::Auto, 0.0, 1.0),
             Main::Grows(share) => (flow::Dim::Px(0.0), share, 0.0),
+            Main::Basis(share) => (flow::Dim::Px(cn.w), share, 1.0),
         };
         let (width, height) = if horizontal {
             (main_dim, cross)
@@ -823,7 +826,11 @@ impl<'a> Layout<'a> {
             } else {
                 cn.flex / flex_total
             };
-            let (mode, size) = if cn.flex > 0.0 && bounded {
+            let basis = shrinks && set(cn.w);
+            let (mode, size) = if cn.flex > 0.0 && basis {
+                let size = self.measure_axis(c, horizontal, amain, across);
+                (Main::Basis(share), size)
+            } else if cn.flex > 0.0 && bounded {
                 (Main::Grows(share), (0.0, 0.0))
             } else {
                 let size = self.measure_axis(c, horizontal, amain, across);
@@ -860,6 +867,7 @@ impl<'a> Layout<'a> {
                     let own = self.boxed(&cn);
                     items[k] = match pass {
                         Main::Shrinks => {
+                            let size = if set(cn.w) { (main, size.1) } else { size };
                             Self::flow_item(horizontal, &cn, size, n, Main::Fixed, own)
                         }
                         _ => Self::flow_item(

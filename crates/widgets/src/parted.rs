@@ -1,14 +1,24 @@
 use glass_bench_core::flow::Edges;
 use glass_bench_core::prelude::*;
 use glass_bench_core::{Color, Rect};
-use glass_bench_paint::TextStyle;
+use glass_bench_paint::{FLATTEN_TOLERANCE_PX, Item, KIND_FILL, Painter, TextStyle};
 use glass_bench_ui::effects::Cmd;
-use glass_bench_ui::parts::{PartState, PartStyle};
+use glass_bench_ui::parts::{PartState, PartStyle, dash_segments, rounded_outline};
+use glass_bench_ui::{ChartData, ChartKind, Skin, bar_chart, chart_layout};
+#[cfg(feature = "qr")]
+use glass_bench_ui::{QrModules, paint_qr, qr_size};
 
 use crate::Id;
 use crate::layout::Measurer;
-use crate::tree::{B, FOCUSABLE, Kind, NIL, Node, Rich, RichRun, RichSeg, Tree};
+use crate::tree::{B, ChartSlot, FOCUSABLE, Kind, NIL, Node, Rich, RichRun, RichSeg, Tree};
 use crate::ui::{DrawOp, Ui};
+
+#[cfg(feature = "qr")]
+pub(crate) struct QrMemo {
+    pub(crate) text: String,
+    pub(crate) modules: Option<QrModules>,
+    pub(crate) used: bool,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Run<'a> {
@@ -165,6 +175,30 @@ impl Tree {
         let mut b = self.push(kind);
         b.node().text = text;
         b.part(part)
+    }
+
+    #[cfg(feature = "qr")]
+    pub fn qr(&mut self, part: &str, text: &str) -> B<'_> {
+        self.media(Kind::Qr, part, text)
+    }
+
+    pub fn chart(&mut self, part: &str, id: Id, data: &ChartData) -> B<'_> {
+        let values = (self.chart_values.len() as u32, data.values.len() as u32);
+        let labels = (self.chart_labels.len() as u32, data.labels.len() as u32);
+        self.chart_values.extend_from_slice(data.values);
+        for label in data.labels {
+            let at = self.intern(label);
+            self.chart_labels.push(at);
+        }
+        let slot = self.charts.len() as u32;
+        self.charts.push(ChartSlot {
+            values,
+            labels,
+            tight: data.tight,
+        });
+        let mut b = self.push(Kind::Chart);
+        b.node().sel = slot;
+        b.id(id).part(part)
     }
 
     pub fn part_of(&self, n: &Node) -> Option<&'static str> {
@@ -450,13 +484,25 @@ impl Ui {
             self.fill_op(r, radius, alpha(c));
         }
         if let Some(c) = style.line {
+            let dash = style.line_dash.filter(|d| d[0] + d[1] > 0.0);
             if let Some(width) = style.line_width.filter(|w| *w > 0.0) {
-                self.ops.push(DrawOp::Fx(Cmd::Ring {
-                    rect: r,
-                    radius,
-                    width,
-                    color: c,
-                }));
+                match dash {
+                    Some(dash) => {
+                        let half = width * 0.5;
+                        let outline = rounded_outline(
+                            r.inflate(-half),
+                            (radius - half).max(0.0),
+                            FLATTEN_TOLERANCE_PX / self.scale.factor,
+                        );
+                        self.dash_ops(&outline, true, dash, width, c);
+                    }
+                    None => self.ops.push(DrawOp::Fx(Cmd::Ring {
+                        rect: r,
+                        radius,
+                        width,
+                        color: c,
+                    })),
+                }
             }
             let [top, right, bottom, left] = style.line_edges.unwrap_or([0.0; 4]);
             for (rect, on) in [
@@ -466,7 +512,18 @@ impl Ui {
                 (Rect::new(r.x, r.y, left, r.h), left),
             ] {
                 if on > 0.0 {
-                    self.fill_op(rect, 0.0, c);
+                    match dash {
+                        Some(dash) => {
+                            let (cx, cy) = rect.center();
+                            let ends = if rect.w >= rect.h {
+                                [(rect.x, cy), (rect.right(), cy)]
+                            } else {
+                                [(cx, rect.y), (cx, rect.bottom())]
+                            };
+                            self.dash_ops(&ends, false, dash, on, c);
+                        }
+                        None => self.fill_op(rect, 0.0, c),
+                    }
                 }
             }
         }
@@ -484,6 +541,19 @@ impl Ui {
                 color,
             }));
         }
+    }
+
+    fn dash_ops(
+        &mut self,
+        path: &[(f32, f32)],
+        closed: bool,
+        dash: [f32; 2],
+        width: f32,
+        color: Color,
+    ) {
+        dash_segments(path, closed, dash, width, |a, b| {
+            self.ops.push(DrawOp::Line { a, b, width, color });
+        });
     }
 
     fn fill_op(&mut self, rect: Rect, radius: f32, color: Color) {
@@ -553,6 +623,73 @@ impl Ui {
             weight: ps.weight.unwrap_or(base.weight),
             color: ps.color.unwrap_or(base.color),
             ..base
+        }
+    }
+
+    #[cfg(feature = "qr")]
+    pub(crate) fn part_qr(&mut self, i: u32) {
+        self.part_box(i);
+        let n = self.tree.nodes[i as usize];
+        let text = self.tree.node_text(&n);
+        let at = match self.qr_memo.iter().position(|m| m.text == text) {
+            Some(at) => at,
+            None => {
+                self.qr_memo.push(QrMemo {
+                    text: text.into(),
+                    modules: QrModules::new(text),
+                    used: true,
+                });
+                self.qr_memo.len() - 1
+            }
+        };
+        self.qr_memo[at].used = true;
+        let Some(qr) = &self.qr_memo[at].modules else {
+            return;
+        };
+        let (r, k) = (n.rect, self.scale.factor);
+        let side = r.w.min(r.h);
+        if side <= 0.0 {
+            return;
+        }
+        let shown = qr_size(qr, side, k);
+        let origin = (r.x + (r.w - shown) * 0.5, r.y + (r.h - shown) * 0.5);
+        let mut p = Painter::new(self.scale.width_dp, self.scale.height_dp);
+        p.push_alpha(n.alpha);
+        paint_qr(&mut p, qr, origin, side, k);
+        self.lift(p);
+    }
+
+    pub(crate) fn part_chart(&mut self, i: u32) {
+        self.part_box(i);
+        let n = self.tree.nodes[i as usize];
+        let slot = self.tree.charts[n.sel as usize];
+        let range = |(start, len): (u32, u32)| start as usize..(start + len) as usize;
+        let labels: Vec<&str> = self.tree.chart_labels[range(slot.labels)]
+            .iter()
+            .map(|&(a, len)| &self.tree.text[a as usize..(a + len) as usize])
+            .collect();
+        let mut data = ChartData::new(&self.tree.chart_values[range(slot.values)], &labels);
+        data.tight = slot.tight;
+        let skin = Skin::new(self.look.theme);
+        let layout = chart_layout(&skin.theme, ChartKind::Bar, &data, n.rect);
+        let mut p = Painter::new(self.scale.width_dp, self.scale.height_dp);
+        p.push_alpha(n.alpha);
+        bar_chart(&mut p, &skin, &layout, &data, None, 0.0);
+        self.lift(p);
+    }
+
+    fn lift(&mut self, p: Painter) {
+        for item in p.items {
+            match item {
+                Item::Quad(q, _) => {
+                    debug_assert_eq!(q.misc[2], KIND_FILL);
+                    let [x, y, w, h] = q.rect;
+                    let [r, g, b, a] = q.c0;
+                    self.fill_op(Rect::new(x, y, w, h), q.misc[0], Color::new(r, g, b, a));
+                }
+                Item::Text(t) => self.text_op(t.x, t.y, &t.text, t.style),
+                Item::Snapshot => {}
+            }
         }
     }
 

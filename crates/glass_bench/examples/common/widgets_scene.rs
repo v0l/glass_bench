@@ -1,7 +1,7 @@
 use glass_bench::core::nav::NavStack;
 use glass_bench::core::settings::{Category, Row, SettingsModel};
 use glass_bench::render::{Painter, Renderer};
-use glass_bench::ui::{Glyph, Theme, backdrop_gradient, glyph};
+use glass_bench::ui::{ChartData, Glyph, Theme, backdrop_gradient, glyph};
 use glass_bench::widgets::components::{
     CoverCard, Hero, MediaCard, NavItem, StatPanel, StatRow, Tag,
 };
@@ -190,6 +190,9 @@ plain_cover = { fill = "paper 0.1", radius = 8 }
 cover_tags = { pad = 6 }
 cover_title = { size = 15 }
 cover_note = { size = 13 }
+code = { width = 200, height = 200 }
+plot = { height = 200 }
+drop = { height = 120, pad = 16, radius = 12, line = "paper 0.5", line_width = 2, line_dash = [6, 4] }
 "##;
 
 struct Icons;
@@ -265,6 +268,16 @@ pub fn components_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter
         }
         t.scroll(Id::new("page")).flex(1.0);
         t.col().gap(Space::Md).pad(Space::Md).align(Align::Stretch);
+        t.col().part("drop").align(Align::Center);
+        t.label("Drop a file here");
+        t.end();
+        t.chart(
+            "plot",
+            Id::new("plot"),
+            &ChartData::new(&[12.0, 30.0, 22.0], &["One", "Two", "Three"]),
+        );
+        t.qr("code", "https://example.org/repo")
+            .align_self(Align::Start, Align::Start);
         t.hero(&Hero {
             id: Id::new("hero"),
             action: Id::new("open"),

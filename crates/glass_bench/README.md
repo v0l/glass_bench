@@ -38,7 +38,7 @@ cargo run -p glass_bench --example lock_probe --features session-lock -- --json
 
 ## Wayland layer shell
 
-`layer_run` puts a `WindowApp` on a wlr layer shell surface (bars, launchers, overlays). It needs the libwayland and libxkbcommon development packages and a compositor with `zwlr_layer_shell_v1`.
+`layer_run` puts a `WindowApp` on a wlr layer shell surface (bars, launchers, overlays). It needs the libwayland and libxkbcommon development packages and a compositor with `zwlr_layer_shell_v1`. It takes touch, composed text (`text-input-v3`) and the clipboard; an app copies and pastes through `WindowApp::copied`, `paste_requested` and `paste`, and places the input method popup with `WindowApp::ime_caret`.
 
 ```
 cargo run -p glass_bench --example layer_demo --features bundled-fonts,layer-shell -- bar

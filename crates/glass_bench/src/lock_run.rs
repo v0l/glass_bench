@@ -11,6 +11,7 @@ use smithay_client_toolkit::session_lock::{
 };
 use smithay_client_toolkit::shell::wlr_layer::KeyboardInteractivity;
 
+use crate::warm::Warm;
 use crate::wayland_plan::{AlphaPlan, plan_opaque};
 use crate::wayland_run::{Blank, Role, State, drive};
 pub use crate::wayland_run::{Finished, Global, OutputDesc, Report, SurfaceReport};
@@ -65,6 +66,7 @@ impl<A: WindowApp + 'static> Role for Screens<A> {
     type App = A;
     type Shell = SessionLockSurface;
     const NAME: &'static str = "session lock";
+    const CLIPBOARD: bool = false;
 
     fn wl_surface(shell: &SessionLockSurface) -> &wl_surface::WlSurface {
         shell.wl_surface()
@@ -185,7 +187,8 @@ fn lock_session<A: WindowApp + 'static>(
         env!("CARGO_PKG_VERSION"),
         opts.software
     );
-    let (finished, screens) = drive(opts, fonts, Box::new(make), |globals, qh, found| {
+    let warm = Warm::default();
+    let (finished, screens) = drive(opts, fonts, warm, Box::new(make), |globals, qh, found| {
         if !found.iter().any(|g| g.interface == SESSION_LOCK) {
             bail!("the compositor has no {SESSION_LOCK}");
         }

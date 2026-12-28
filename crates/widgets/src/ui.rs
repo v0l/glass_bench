@@ -227,6 +227,12 @@ pub enum DrawOp {
         color: Color,
         s: (u32, u32),
     },
+    Line {
+        a: (f32, f32),
+        b: (f32, f32),
+        width: f32,
+        color: Color,
+    },
     PushClip(Rect),
     PopClip,
     PushScale {
@@ -313,6 +319,8 @@ pub struct Ui {
     pub ops: Vec<DrawOp>,
     pub ops_text: String,
     pub info: FrameInfo,
+    #[cfg(feature = "qr")]
+    pub(crate) qr_memo: Vec<crate::parted::QrMemo>,
     input: CoreInput,
     focus: Option<Id>,
     focus_row: Option<(Id, u32)>,
@@ -418,6 +426,8 @@ impl Ui {
             ops: Vec::new(),
             ops_text: String::new(),
             info: FrameInfo::default(),
+            #[cfg(feature = "qr")]
+            qr_memo: Vec::new(),
             input: CoreInput::new(false),
             focus: None,
             focus_row: None,
@@ -1302,6 +1312,12 @@ impl Ui {
             .iter()
             .find(|(i, _)| *i == id)
             .map(|(_, g)| g.clone())
+    }
+
+    pub fn ime_caret(&self) -> Option<Rect> {
+        let owner = self.text.owner().filter(|_| self.text.keyboard_visible())?;
+        let (_, g) = self.field_geo.iter().find(|(i, _)| i.0 as u64 == owner)?;
+        Some(g.caret)
     }
 
     fn measure_steps(&mut self, meas: &mut dyn Measurer) {
@@ -2819,7 +2835,7 @@ impl Ui {
         });
     }
 
-    fn text_op(&mut self, x: f32, y: f32, s: &str, style: TextStyle) {
+    pub(crate) fn text_op(&mut self, x: f32, y: f32, s: &str, style: TextStyle) {
         let start = self.ops_text.len() as u32;
         self.ops_text.push_str(s);
         self.ops.push(DrawOp::Text {
@@ -2848,6 +2864,10 @@ impl Ui {
         self.dialog_op = None;
         self.ops.clear();
         self.ops_text.clear();
+        #[cfg(feature = "qr")]
+        for m in &mut self.qr_memo {
+            m.used = false;
+        }
         self.cost = Cost::default();
         let m = Metrics::of(&self.look.theme);
         let n_nodes = self.tree.nodes.len();
@@ -3311,6 +3331,11 @@ impl Ui {
                     }
                 }
                 Kind::Menu => {}
+                #[cfg(feature = "qr")]
+                Kind::Qr => self.part_qr(i as u32),
+                #[cfg(not(feature = "qr"))]
+                Kind::Qr => {}
+                Kind::Chart => self.part_chart(i as u32),
                 Kind::Glyph => self.glyph(&n, r, paper, flip, &m),
                 Kind::Spacer | Kind::Custom => {}
             }
@@ -3324,6 +3349,8 @@ impl Ui {
         while alpha_end.pop().is_some() {
             self.ops.push(DrawOp::PopAlpha);
         }
+        #[cfg(feature = "qr")]
+        self.qr_memo.retain(|m| m.used);
         self.alpha_end = alpha_end;
         self.clip_end = clip_end;
         self.scale_end = scale_end;
@@ -3819,6 +3846,7 @@ pub fn replay_ops_with(
                 let name = &text[s.0 as usize..(s.0 + s.1) as usize];
                 media.svg(p, name, rect, radius, color);
             }
+            DrawOp::Line { a, b, width, color } => p.line(a, b, width, color),
             DrawOp::PushClip(r) => p.push_clip(r),
             DrawOp::PopClip => p.pop_clip(),
             DrawOp::PushScale { cx, cy, s } => p.push_scale_about(cx, cy, s),

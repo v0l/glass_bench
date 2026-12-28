@@ -4,7 +4,8 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow};
 use glass_bench_core::input::{Event, Mods, Point};
-use glass_bench_render::{FontSet, Gpu, Painter, Renderer};
+use glass_bench_core::text_focus::KeyboardHint;
+use glass_bench_render::{FontSet, Painter, Renderer, timed};
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use smithay_client_toolkit::dispatch2::Dispatch2;
 use smithay_client_toolkit::output::{OutputHandler, OutputInfo, OutputState};
@@ -13,7 +14,7 @@ use smithay_client_toolkit::reexports::calloop::{EventLoop, LoopHandle};
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
 use smithay_client_toolkit::reexports::client::globals::{GlobalList, registry_queue_init};
 use smithay_client_toolkit::reexports::client::protocol::{
-    wl_keyboard, wl_output, wl_pointer, wl_seat, wl_surface,
+    wl_keyboard, wl_output, wl_pointer, wl_seat, wl_surface, wl_touch,
 };
 use smithay_client_toolkit::reexports::client::{Connection, Proxy, QueueHandle};
 use smithay_client_toolkit::reexports::protocols::wp::fractional_scale::v1::client::{
@@ -29,6 +30,7 @@ use smithay_client_toolkit::seat::keyboard::{KeyEvent, KeyboardHandler, Modifier
 use smithay_client_toolkit::seat::pointer::{
     CursorIcon, PointerEvent, PointerEventKind, PointerHandler, ThemeSpec, ThemedPointer,
 };
+use smithay_client_toolkit::reexports::protocols::wp::text_input::zv3::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
 use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
 use smithay_client_toolkit::shell::wlr_layer::KeyboardInteractivity;
 use smithay_client_toolkit::shm::{Shm, ShmHandler};
@@ -36,7 +38,10 @@ use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_han
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
 use crate::layer_keys::{LatinKeys, button_of, mods_of, wheel_event};
+use crate::warm::Warm;
+use crate::wayland_input::{Touches, Wanted, cursor_rectangle};
 use crate::wayland_plan::{AlphaPlan, SurfaceScale, choose_present_mode};
+use crate::wayland_seat::TextInput;
 use crate::window::{Flow, Next, Options, Pacer, WindowApp, draw, open_surface};
 use crate::window::{surface_config, typed_text};
 
@@ -104,6 +109,7 @@ pub(crate) trait Role: Sized + 'static {
     type App: WindowApp + 'static;
     type Shell;
     const NAME: &'static str;
+    const CLIPBOARD: bool = true;
 
     fn wl_surface(shell: &Self::Shell) -> &wl_surface::WlSurface;
     fn create(
@@ -150,11 +156,13 @@ pub(crate) struct Win<A, S> {
     pub(crate) shell: S,
     pub(crate) output: Option<wl_output::WlOutput>,
     shown_on: Option<wl_output::WlOutput>,
-    app: Option<A>,
+    pub(crate) app: Option<A>,
     logical: (u32, u32),
     pub(crate) requested: (u32, u32),
-    scale: SurfaceScale,
-    pacer: Pacer,
+    pub(crate) scale: SurfaceScale,
+    pub(crate) pacer: Pacer,
+    pub(crate) keyboard: Option<KeyboardHint>,
+    pub(crate) show_keyboard: bool,
     frame_pending: bool,
     missed: bool,
     last: Instant,
@@ -174,10 +182,39 @@ impl<A, S> Drop for Win<A, S> {
     }
 }
 
+impl<A: WindowApp, S> Win<A, S> {
+    pub(crate) fn wanted_text(&self) -> (Option<Wanted>, bool) {
+        let field = self.app.as_ref().and_then(|a| a.text_input());
+        let caret = self
+            .app
+            .as_ref()
+            .and_then(|a| a.ime_caret())
+            .map(|c| cursor_rectangle(c, self.scale.factor()));
+        let want = match field {
+            Some((hint, state)) => Some(Wanted {
+                hint,
+                field: Some(state),
+                caret,
+            }),
+            None => self.keyboard.map(|hint| Wanted {
+                hint,
+                field: None,
+                caret,
+            }),
+        };
+        (want, self.show_keyboard)
+    }
+}
+
 pub(crate) struct State<R: Role> {
+    pub(crate) clipboard: Option<smithay_clipboard::Clipboard>,
+    pub(crate) text_inputs: Vec<TextInput>,
+    pub(crate) touches: Touches<wl_surface::WlSurface>,
+    text_manager: Option<ZwpTextInputManagerV3>,
+    touchscreens: Vec<(wl_seat::WlSeat, wl_touch::WlTouch)>,
     pub(crate) wins: Vec<Win<R::App, R::Shell>>,
     pub(crate) role: R,
-    gpu: Option<Arc<Gpu>>,
+    warm: Warm,
     pub(crate) opts: Options,
     fonts: FontSet,
     make: Make<R::App>,
@@ -188,6 +225,7 @@ pub(crate) struct State<R: Role> {
     outputs_changed: bool,
     pub(crate) drawn: u32,
     asked: bool,
+    began: Instant,
 
     compositor: CompositorState,
     shm: Shm,
@@ -208,7 +246,13 @@ pub(crate) struct State<R: Role> {
 
 struct FractionalOf(wl_surface::WlSurface);
 struct FocusWithoutKeymap;
-struct Unused;
+pub(crate) struct Unused;
+
+#[allow(unsafe_code)]
+fn open_clipboard(conn: &Connection) -> Option<smithay_clipboard::Clipboard> {
+    let display = NonNull::new(conn.backend().display_ptr())?;
+    Some(unsafe { smithay_clipboard::Clipboard::new(display.as_ptr().cast()) })
+}
 
 #[allow(unsafe_code)]
 fn create_surface(
@@ -330,6 +374,8 @@ impl<R: Role> State<R> {
             frame_pending: false,
             missed: false,
             last: Instant::now(),
+            keyboard: None,
+            show_keyboard: false,
             pointer: Point::default(),
             report: None,
         });
@@ -372,7 +418,9 @@ impl<R: Role> State<R> {
         }
         gfx.config.width = width;
         gfx.config.height = height;
-        gfx.surface.configure(&gfx.renderer.gpu.device, &gfx.config);
+        timed("configure", || {
+            gfx.surface.configure(&gfx.renderer.gpu.device, &gfx.config)
+        });
         w.pacer.dirty = true;
         let factor = w.scale.factor();
         if let Some(r) = &mut w.report {
@@ -413,10 +461,11 @@ impl<R: Role> State<R> {
         let started = Instant::now();
         let wl = R::wl_surface(&self.wins[i].shell).clone();
         let conn = self.conn.clone();
-        let (gpu, surface) = open_surface(self.opts.software, self.gpu.as_ref(), |instance| {
+        let kept = self.warm.gpu(self.opts.software);
+        let (gpu, surface) = open_surface(self.opts.software, kept.as_ref(), |instance| {
             create_surface(instance, &conn, &wl)
         })?;
-        self.gpu = Some(gpu.clone());
+        self.warm.keep(self.opts.software, gpu.clone());
         let (mut config, mut rejected) = surface_config(&surface, &gpu, 1, 1)?;
         let caps = surface.get_capabilities(&gpu.adapter);
         config.present_mode =
@@ -495,7 +544,7 @@ impl<R: Role> State<R> {
         Ok(())
     }
 
-    fn input(&mut self, i: usize, event: Event) {
+    pub(crate) fn input(&mut self, i: usize, event: Event) {
         let w = &mut self.wins[i];
         if let Some(app) = &mut w.app {
             app.input(event);
@@ -535,12 +584,7 @@ impl<R: Role> State<R> {
         let wl = R::wl_surface(&w.shell);
         wl.frame(qh, FrameCallbackData(wl.clone()));
         let (times, presented) = draw(app, &mut gfx.renderer, &gfx.surface, &gfx.config, dt)?;
-        for request in app.keyboard_requests() {
-            log::debug!(
-                "on screen keyboard is not offered to {} surfaces: {request:?}",
-                R::NAME
-            );
-        }
+        let requests = app.keyboard_requests();
         app.after(&mut gfx.renderer, times);
         if presented {
             w.frame_pending = true;
@@ -549,7 +593,11 @@ impl<R: Role> State<R> {
             if let Some(r) = &mut w.report {
                 r.frames += 1;
                 if r.frames == 1 {
-                    log::info!("first frame presented after {:.1} ms", times.total_ms);
+                    log::info!(
+                        "first frame presented after {:.1} ms, {:.1} ms after the runner started",
+                        times.total_ms,
+                        self.began.elapsed().as_secs_f64() * 1000.0
+                    );
                 }
             }
         } else if w.missed {
@@ -559,6 +607,8 @@ impl<R: Role> State<R> {
             gfx.surface.configure(&gfx.renderer.gpu.device, &gfx.config);
             w.pacer.dirty = true;
         }
+        self.keyboard_asked(i, requests);
+        self.clipboard(i);
         Ok(())
     }
 
@@ -593,6 +643,7 @@ impl<R: Role> State<R> {
 pub(crate) fn drive<R: Role>(
     opts: Options,
     fonts: FontSet,
+    warm: Warm,
     make: Make<R::App>,
     role: impl FnOnce(&GlobalList, &QueueHandle<State<R>>, &[Global]) -> Result<R>,
 ) -> Result<(Finished<R::App>, R)> {
@@ -603,9 +654,10 @@ pub(crate) fn drive<R: Role>(
             R::NAME
         );
     }
-    let conn = Connection::connect_to_env().context("connect to the Wayland compositor")?;
-    let (globals, mut queue) =
-        registry_queue_init::<State<R>>(&conn).context("read the Wayland globals")?;
+    let conn = timed("connect", Connection::connect_to_env)
+        .context("connect to the Wayland compositor")?;
+    let (globals, mut queue) = timed("globals", || registry_queue_init::<State<R>>(&conn))
+        .context("read the Wayland globals")?;
     let qh = queue.handle();
     let found: Vec<Global> = globals
         .contents()
@@ -620,9 +672,14 @@ pub(crate) fn drive<R: Role>(
     let mut event_loop: EventLoop<'static, State<R>> =
         EventLoop::try_new().context("create the event loop")?;
     let mut state = State {
+        clipboard: R::CLIPBOARD.then(|| open_clipboard(&conn)).flatten(),
+        text_inputs: Vec::new(),
+        touches: Touches::new(),
+        text_manager: globals.bind(&qh, 1..=1, Unused).ok(),
+        touchscreens: Vec::new(),
         wins: Vec::new(),
         role,
-        gpu: None,
+        warm,
         opts,
         fonts,
         make,
@@ -636,6 +693,7 @@ pub(crate) fn drive<R: Role>(
         outputs_changed: false,
         drawn: 0,
         asked: false,
+        began: started,
         compositor: CompositorState::bind(&globals, &qh).context("bind wl_compositor")?,
         shm: Shm::bind(&globals, &qh).context("bind wl_shm")?,
         viewporter: globals.bind(&qh, 1..=1, Unused).ok(),
@@ -673,9 +731,11 @@ pub(crate) fn drive<R: Role>(
         if !R::done(&state, started) {
             let deadline = R::deadline(&state, started);
             timeout = state.redraw(&qh, deadline);
+            state.sync_text_input();
         }
     }
     R::finish(&mut state)?;
+    state.clipboard = None;
     while !state.wins.is_empty() {
         state.close(0);
     }
@@ -802,6 +862,18 @@ impl<R: Role> SeatHandler for State<R> {
         capability: Capability,
     ) {
         log::info!("seat gained {capability}");
+        if let Some(manager) = &self.text_manager
+            && !self.text_inputs.iter().any(|t| t.seat == seat)
+        {
+            self.text_inputs
+                .push(TextInput::new(manager, seat.clone(), qh));
+        }
+        if capability == Capability::Touch && !self.touchscreens.iter().any(|t| t.0 == seat) {
+            match self.seats.get_touch(qh, &seat) {
+                Ok(t) => self.touchscreens.push((seat.clone(), t)),
+                Err(e) => log::warn!("no touch: {e}"),
+            }
+        }
         if capability == Capability::Keyboard && !self.keyboards.iter().any(|k| k.0 == seat) {
             let keyboard = self.seats.get_keyboard_with_repeat(
                 qh,
@@ -842,6 +914,19 @@ impl<R: Role> SeatHandler for State<R> {
         capability: Capability,
     ) {
         log::info!("seat lost {capability}");
+        if capability == Capability::Touch {
+            for (surface, event) in self.touches.cancel() {
+                if let Some(i) = self.index(&surface) {
+                    self.input(i, event);
+                }
+            }
+            self.touchscreens.retain(|(s, t)| {
+                if *s == seat && t.version() >= 3 {
+                    t.release();
+                }
+                *s != seat
+            });
+        }
         if capability == Capability::Keyboard {
             self.keyboards.retain(|(s, objects)| {
                 for k in objects {
@@ -862,7 +947,9 @@ impl<R: Role> SeatHandler for State<R> {
         }
     }
 
-    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
+        self.text_inputs.retain(|t| t.seat != seat);
+    }
 }
 
 impl<R: Role> KeyboardHandler for State<R> {
