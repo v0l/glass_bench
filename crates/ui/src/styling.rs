@@ -232,6 +232,8 @@ pub const COMPONENTS: &[Component] = &[
             (Text, "chart.char_w"),
         ],
     ),
+    c("chart", "chart_cursor", &[]),
+    c("chart", "chart_tip", &[(Text, "chart.char_w")]),
     c(
         "chart",
         "bar_chart",

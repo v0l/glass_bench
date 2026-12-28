@@ -1,15 +1,15 @@
-use alloc::boxed::Box;
 #[cfg(feature = "toml")]
 use alloc::format;
 #[cfg(feature = "toml")]
 use alloc::string::String;
-use alloc::string::ToString;
 use alloc::vec::Vec;
 
 #[cfg(not(feature = "std"))]
 use glass_bench_core::prelude::*;
 use glass_bench_core::{Color, Rect};
 use glass_bench_paint::TextStyle;
+
+use crate::intern::{self, Slices};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PartState {
@@ -242,16 +242,20 @@ impl Parts {
 
     pub fn set(&mut self, name: &str, style: PartStyle) {
         let mut all: Vec<_> = self.entries.to_vec();
-        match all.iter_mut().find(|e| e.0 == name) {
-            Some(e) => e.1 = e.1.over(style),
-            None => all.push((leak(name), style)),
-        }
-        self.entries = Box::leak(all.into_boxed_slice());
+        put(&mut all, name, style);
+        self.entries = intern::slice(&TABLES, all);
     }
 }
 
-fn leak(s: &str) -> &'static str {
-    Box::leak(s.to_string().into_boxed_str())
+type Entry = (&'static str, PartStyle);
+
+static TABLES: Slices<Entry> = Slices::new(Vec::new());
+
+fn put(all: &mut Vec<Entry>, name: &str, style: PartStyle) {
+    match all.iter_mut().find(|e| e.0 == name) {
+        Some(e) => e.1 = e.1.over(style),
+        None => all.push((intern::name(name), style)),
+    }
 }
 
 #[cfg(feature = "toml")]
@@ -328,7 +332,7 @@ mod tokens {
     impl PartToken for &'static str {
         fn read(v: &toml::Value, _: Colours, at: &str) -> Result<&'static str, String> {
             v.as_str()
-                .map(leak)
+                .map(intern::name)
                 .ok_or_else(|| format!("{at} must be a name"))
         }
         fn write(&self) -> toml::Value {
@@ -388,6 +392,7 @@ mod tokens {
 #[cfg(feature = "toml")]
 impl Parts {
     pub(crate) fn read(&mut self, body: &toml::Table, colour: Colours) -> Result<(), String> {
+        let mut all = self.entries.to_vec();
         for (name, table) in body {
             let table = table
                 .as_table()
@@ -396,8 +401,9 @@ impl Parts {
             for (key, v) in table {
                 style.set(key, v, colour, &format!("parts.{name}.{key}"))?;
             }
-            self.set(name, style);
+            put(&mut all, name, style);
         }
+        self.entries = intern::slice(&TABLES, all);
         Ok(())
     }
 
@@ -414,6 +420,30 @@ impl Parts {
 mod tests {
     use super::*;
     use crate::Theme;
+
+    #[test]
+    fn reading_a_theme_again_keeps_no_new_part_table() {
+        let text = "[parts.once_a]\nsize = 1\n[parts.once_b]\nsize = 2\n[parts.once_c]\nsize = 3\n";
+        let first = Theme::from_toml(Theme::cinema(), text).unwrap().parts;
+        let again = Theme::from_toml(Theme::cinema(), text).unwrap().parts;
+        assert!(core::ptr::eq(first.entries, again.entries));
+        let kept = TABLES.read();
+        assert!(core::ptr::eq(
+            intern::name("once_a"),
+            intern::name("once_a")
+        ));
+        let palette = "[palette]\nonce_p = \"#102030\"\n[tokens]\nname = \"once\"\n";
+        let one = Theme::from_toml(Theme::cinema(), palette).unwrap();
+        let two = Theme::from_toml(Theme::cinema(), palette).unwrap();
+        assert!(core::ptr::eq(one.name, two.name));
+        let names = |t: &Theme| t.palette.names().collect::<Vec<_>>();
+        assert!(core::ptr::eq(names(&one)[0], names(&two)[0]));
+        assert!(one.palette.same_table(&two.palette));
+        let partial = kept
+            .iter()
+            .filter(|t| t.iter().any(|e| e.0 == "once_a") && t.len() < first.entries.len());
+        assert_eq!(partial.count(), 0);
+    }
 
     const TOML: &str = r##"
 [palette]

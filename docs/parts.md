@@ -47,7 +47,7 @@ These live in `glass_bench_render`, not in the core, ui or widgets table below.
 | `badge` | ui | small label with an optional dot (with halo) or icon mark at any `Corner` of any rect (`corner_badge`), or a start and end pair on one edge that never overlap (`badge_pair`, `badge_pair_layout`); size from measured text, dimensions from `theme.badge` tokens with defaults from the theme scale | gallery.rs badge_scene | tests/badge.rs |
 | `card` | ui | card | hello.rs main | tests/components.rs |
 | `texture_cache` | ui | byte budgeted LRU of uploaded textures over `TextureUpload`, refuses what the device side limit or the budget cannot hold | gallery.rs gallery | self |
-| `chart` | ui | line and bar charts, bare filled sparkline (`sparkline`, `Tree::sparkline`) | gallery.rs chart_scene | tests/chart.rs |
+| `chart` | ui | line and bar charts, stacked series with a counting y axis and hover or tap tip (`ChartData::stacked`, `Tree::chart`), bare filled sparkline (`sparkline`, `Tree::sparkline`) | gallery.rs chart_scene | tests/chart.rs |
 | `components` | ui | glass panel, pill focus, tabs, button, message, skeleton, toast, backdrop gradient | gallery.rs gallery | tests/components.rs tests/adoption.rs |
 | `dialog` | ui | panel frame, scrim, dialog | gallery.rs dialog_scene | tests/dialog.rs |
 | `input` | ui | text input component and measure trait | gallery.rs input_scene | tests/text_input.rs |

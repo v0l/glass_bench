@@ -4,13 +4,18 @@ use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{FLATTEN_TOLERANCE_PX, Item, KIND_FILL, Painter, TextStyle};
 use glass_bench_ui::effects::Cmd;
 use glass_bench_ui::parts::{PartState, PartStyle, dash_segments, rounded_outline};
-use glass_bench_ui::{ChartData, ChartKind, Skin, bar_chart, chart_layout};
+use glass_bench_ui::{
+    ChartData, ChartKind, ChartLayout, ChartSeries, Skin, bar_chart, chart_cursor, chart_layout,
+    chart_slot_at, chart_tip,
+};
 #[cfg(feature = "qr")]
 use glass_bench_ui::{QrModules, paint_qr, qr_size};
 
 use crate::Id;
 use crate::layout::Measurer;
-use crate::tree::{B, ChartSlot, FOCUSABLE, Kind, NIL, Node, Rich, RichRun, RichSeg, Tree};
+use crate::tree::{
+    B, ChartSeriesSlot, ChartSlot, FOCUSABLE, Kind, NIL, Node, Rich, RichRun, RichSeg, Tree,
+};
 use crate::ui::{DrawOp, Ui};
 
 #[cfg(feature = "qr")]
@@ -190,11 +195,28 @@ impl Tree {
             let at = self.intern(label);
             self.chart_labels.push(at);
         }
+        let series = (self.chart_series.len() as u32, data.series.len() as u32);
+        for one in data.series {
+            let name = self.intern(one.name);
+            let values = (self.chart_values.len() as u32, one.values.len() as u32);
+            self.chart_values.extend_from_slice(one.values);
+            self.chart_series.push(ChartSeriesSlot {
+                name,
+                values,
+                color: one.color,
+            });
+        }
+        let order = (self.chart_order.len() as u32, data.tip_order.len() as u32);
+        self.chart_order.extend_from_slice(data.tip_order);
         let slot = self.charts.len() as u32;
         self.charts.push(ChartSlot {
             values,
             labels,
             tight: data.tight,
+            series,
+            order,
+            axis: data.axis,
+            tip: data.tip,
         });
         let mut b = self.push(Kind::Chart);
         b.node().sel = slot;
@@ -415,6 +437,37 @@ fn inline_layout(
     tree.rich_segs.extend(segs);
     tree.nodes[i as usize].rich.segs = (first, tree.rich_segs.len() as u32 - first);
     (across, rows as f32 * line)
+}
+
+fn with_chart<R>(tree: &Tree, sel: u32, f: impl FnOnce(&ChartData) -> R) -> R {
+    let slot = tree.charts[sel as usize];
+    let range = |(start, len): (u32, u32)| start as usize..(start + len) as usize;
+    let text = |at: (u32, u32)| &tree.text[range(at)];
+    let labels: Vec<&str> = tree.chart_labels[range(slot.labels)]
+        .iter()
+        .map(|&at| text(at))
+        .collect();
+    let series: Vec<ChartSeries> = tree.chart_series[range(slot.series)]
+        .iter()
+        .map(|one| ChartSeries {
+            name: text(one.name),
+            values: &tree.chart_values[range(one.values)],
+            color: one.color,
+        })
+        .collect();
+    f(&ChartData {
+        values: &tree.chart_values[range(slot.values)],
+        labels: &labels,
+        tight: slot.tight,
+        series: &series,
+        axis: slot.axis,
+        tip: slot.tip,
+        tip_order: &tree.chart_order[range(slot.order)],
+    })
+}
+
+fn hovered_slot(layout: &ChartLayout, at: (f32, f32)) -> Option<(usize, (f32, f32))> {
+    chart_slot_at(layout, at.0, at.1).map(|slot| (slot, at))
 }
 
 impl Ui {
@@ -662,19 +715,34 @@ impl Ui {
     pub(crate) fn part_chart(&mut self, i: u32) {
         self.part_box(i);
         let n = self.tree.nodes[i as usize];
-        let slot = self.tree.charts[n.sel as usize];
-        let range = |(start, len): (u32, u32)| start as usize..(start + len) as usize;
-        let labels: Vec<&str> = self.tree.chart_labels[range(slot.labels)]
-            .iter()
-            .map(|&(a, len)| &self.tree.text[a as usize..(a + len) as usize])
-            .collect();
-        let mut data = ChartData::new(&self.tree.chart_values[range(slot.values)], &labels);
-        data.tight = slot.tight;
         let skin = Skin::new(self.look.theme);
-        let layout = chart_layout(&skin.theme, ChartKind::Bar, &data, n.rect);
+        let hover = self.chart_hover(i);
         let mut p = Painter::new(self.scale.width_dp, self.scale.height_dp);
         p.push_alpha(n.alpha);
-        bar_chart(&mut p, &skin, &layout, &data, None, 0.0);
+        with_chart(&self.tree, n.sel, |data| {
+            let layout = chart_layout(&skin.theme, ChartKind::Bar, data, n.rect);
+            if let Some((slot, _)) = hover.and_then(|at| hovered_slot(&layout, at)) {
+                chart_cursor(&mut p, &layout, data, slot);
+            }
+            bar_chart(&mut p, &skin, &layout, data, None, 0.0);
+        });
+        self.lift(p);
+    }
+
+    pub(crate) fn part_chart_tip(&mut self, i: u32) {
+        let Some(at) = self.chart_hover(i) else {
+            return;
+        };
+        let n = self.tree.nodes[i as usize];
+        let skin = Skin::new(self.look.theme);
+        let mut p = Painter::new(self.scale.width_dp, self.scale.height_dp);
+        p.push_alpha(n.alpha);
+        with_chart(&self.tree, n.sel, |data| {
+            let layout = chart_layout(&skin.theme, ChartKind::Bar, data, n.rect);
+            if let Some((slot, at)) = hovered_slot(&layout, at) {
+                chart_tip(&mut p, &skin, &layout, data, slot, at);
+            }
+        });
         self.lift(p);
     }
 
