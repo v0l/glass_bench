@@ -15,6 +15,7 @@ pub struct BoxStyle {
     pub shrink: bool,
     pub min_column: Option<f32>,
     pub min_share: Option<f32>,
+    pub from_end: bool,
 }
 
 impl BoxStyle {
@@ -36,6 +37,7 @@ impl Default for BoxStyle {
             shrink: false,
             min_column: None,
             min_share: None,
+            from_end: false,
         }
     }
 }
@@ -82,6 +84,10 @@ impl B<'_> {
 
     pub fn justify(self, justify: Justify) -> Self {
         self.boxed(|b| b.justify = justify)
+    }
+
+    pub fn from_end(self) -> Self {
+        self.boxed(|b| b.from_end = true)
     }
 
     pub fn shrinks(self) -> Self {

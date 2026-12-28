@@ -208,6 +208,10 @@ pub(crate) fn field_text(tree: &Tree, m: &Metrics, n: &Node) -> (f32, f32, f32) 
 
 pub trait Offsets {
     fn offset(&self, id: Id) -> f32;
+
+    fn at_end(&self, _id: Id) -> bool {
+        true
+    }
 }
 
 impl Offsets for () {
@@ -1080,10 +1084,18 @@ impl<'a> Layout<'a> {
                     } else {
                         self.measure(n.first, inner.w, f32::INFINITY)
                     };
+                    let from_end = !across && self.boxed(&n).is_some_and(|b| b.from_end);
                     let off = if n.flags & crate::tree::OFFSET != 0 {
                         n.value
+                    } else if from_end && self.offsets.at_end(n.id) {
+                        (ch - inner.h).max(0.0)
                     } else {
                         self.offsets.offset(n.id)
+                    };
+                    let short = if from_end {
+                        (inner.h - ch).max(0.0)
+                    } else {
+                        0.0
                     };
                     let (aux, at) = if across {
                         (
@@ -1093,7 +1105,7 @@ impl<'a> Layout<'a> {
                     } else {
                         (
                             (ch, inner.h),
-                            Rect::new(inner.x, inner.y - off, inner.w.max(cw), ch),
+                            Rect::new(inner.x, inner.y + short - off, inner.w.max(cw), ch),
                         )
                     };
                     self.tree.nodes[i as usize].aux = aux;
