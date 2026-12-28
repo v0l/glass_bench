@@ -66,6 +66,7 @@ impl<A: WindowApp + 'static> Role for Screens<A> {
     type App = A;
     type Shell = SessionLockSurface;
     const NAME: &'static str = "session lock";
+    const CLIPBOARD: bool = false;
 
     fn wl_surface(shell: &SessionLockSurface) -> &wl_surface::WlSurface {
         shell.wl_surface()
