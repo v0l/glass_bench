@@ -2155,7 +2155,7 @@ impl Theme {
                 cell_gap: 3.0,
                 axis_scale: 0.8,
                 value_scale: 1.0,
-                axis_text_alpha: 0.6,
+                axis_text_alpha: 0.75,
                 gap: 10.0,
                 target_ticks: 4,
                 min_plot_h: 40.0,

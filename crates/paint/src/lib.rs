@@ -16,4 +16,4 @@ pub use path::{FLATTEN_TOLERANCE_PX, Path, PathError, Point, Polyline};
 pub use quality::{Quality, QualityProfile};
 pub use scene::*;
 pub use upload::TextureUpload;
-pub use wrap::{LineWidth, break_lines};
+pub use wrap::{LineWidth, break_lines, is_truncated};

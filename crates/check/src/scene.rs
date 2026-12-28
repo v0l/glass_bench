@@ -441,6 +441,7 @@ impl Report {
 struct Panel {
     label: String,
     rect: Rect,
+    full: Rect,
 }
 
 pub(crate) fn instance_rect(q: &Instance) -> Rect {
@@ -488,8 +489,17 @@ fn fills_under(
         .collect()
 }
 
-fn visible_part(t: &TextItem, full: Rect) -> Rect {
-    full.intersect(&t.clip).unwrap_or(full)
+fn on_surface(full: Rect, seen: Rect, clip: Rect, screen: Rect) -> Option<Rect> {
+    let top = if full.y < clip.y {
+        seen.y.max(screen.y)
+    } else {
+        seen.y
+    };
+    let mut bottom = seen.y + seen.h;
+    if full.y + full.h > clip.y + clip.h {
+        bottom = bottom.min(screen.y + screen.h);
+    }
+    (bottom > top).then(|| Rect::new(seen.x, top, seen.w, bottom - top))
 }
 
 fn text_label(t: &TextItem) -> String {
@@ -521,12 +531,10 @@ fn visible_texts<'a>(m: &mut dyn TextMeasurer, p: &'a Painter) -> Vec<Shown<'a>>
         }
         let metrics = m.measure_text(&t.text, &t.style);
         let full = t.measured_rect(&metrics);
-        texts.push((
-            index,
-            t,
-            Labelled::new(text_label(t), full),
-            visible_part(t, full),
-        ));
+        let Some(seen) = full.intersect(&t.clip) else {
+            continue;
+        };
+        texts.push((index, t, Labelled::new(text_label(t), full), seen));
     }
     texts
 }
@@ -600,6 +608,7 @@ pub fn audit(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
             Panel {
                 label: format!("panel {}", at(&r)),
                 rect: r,
+                full,
             }
         })
         .collect();
@@ -617,7 +626,7 @@ pub fn audit(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
         }
     }
 
-    for (_, _, a, seen) in &texts {
+    for (_, t, a, seen) in &texts {
         let anchor = (a.value.x, a.value.y);
         let owner = panels
             .iter()
@@ -633,7 +642,9 @@ pub fn audit(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
                 });
             }
         }
-        if let Some(by) = outside(*seen, screen.bounds(), screen.tolerance) {
+        if let Some(on) = on_surface(a.value, *seen, t.clip, screen.bounds())
+            && let Some(by) = outside(on, screen.bounds(), screen.tolerance)
+        {
             findings.push(Finding::Clipped {
                 text: a.clone(),
                 container: "screen".to_string(),
@@ -641,7 +652,7 @@ pub fn audit(m: &mut dyn TextMeasurer, p: &Painter, screen: &Screen) -> Report {
             });
         }
         if let Some(pn) = owner
-            && let Some(by) = outside(a.value, pn.rect, screen.tolerance)
+            && let Some(by) = outside(a.value, pn.full, screen.tolerance)
         {
             findings.push(Finding::Clipped {
                 text: a.clone(),

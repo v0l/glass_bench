@@ -8,6 +8,17 @@ pub trait LineWidth {
     fn line_width(&mut self, text: &str, style: &TextStyle) -> f32;
 }
 
+pub fn is_truncated<S: AsRef<str>>(
+    text: &str,
+    shown: &[S],
+    widest: f32,
+    max_width: Option<f32>,
+) -> bool {
+    let ink = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let kept: String = shown.iter().map(|l| ink(l.as_ref())).collect();
+    max_width.is_some_and(|w| widest > w + 0.01) || kept != ink(text)
+}
+
 pub fn break_lines(fs: &mut dyn LineWidth, text: &str, style: &TextStyle) -> Vec<String> {
     let max_w = style.max_width.unwrap_or(f32::MAX);
     let limit = if style.max_lines == 0 {

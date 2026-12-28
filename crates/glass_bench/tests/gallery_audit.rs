@@ -60,6 +60,24 @@ fn menu_gallery_audit() {
 }
 
 #[test]
+fn components_gallery_audit() {
+    let mut r = Renderer::new(Arc::new(Gpu::noop().unwrap())).unwrap();
+    let mut dirty = Vec::new();
+    for (name, look) in widgets_scene::looks() {
+        for (size, w, h) in widgets_scene::WIDGET_SIZES {
+            for (view, h) in [("screen", h), ("whole page", h * 4.0)] {
+                let p = widgets_scene::components_scene(&mut r, look, w, h);
+                let report = audit(&mut r, &p, w, h, "components");
+                if !report.is_clean() {
+                    dirty.push(format!("{name} {size} {view}: {}", report.message()));
+                }
+            }
+        }
+    }
+    assert!(dirty.is_empty(), "{}", dirty.join("\n"));
+}
+
+#[test]
 fn settings_gallery_audit() {
     let mut r = Renderer::new(Arc::new(Gpu::noop().unwrap())).unwrap();
     let mut dirty = Vec::new();
