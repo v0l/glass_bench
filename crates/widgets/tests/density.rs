@@ -207,7 +207,9 @@ fn shadow_outsets_cover_the_offset_and_blur() {
     );
 }
 
-fn areas(h: &Harness) -> Vec<(Color, f32, Option<(f32, f32)>)> {
+type Area = (Color, f32, Option<(f32, f32)>);
+
+fn areas(h: &Harness) -> Vec<Area> {
     h.ui.ops
         .iter()
         .filter_map(|o| match o {

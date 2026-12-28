@@ -38,7 +38,6 @@ pub fn theme() -> Theme {
     t.radii.thumb = 3.0;
     t.list.row_radius = 3.0;
     t.list.zebra_alpha = 0.0;
-    t.focus.pointer_ring_alpha = 0.0;
     t.slider.glow_alpha = 0.0;
     t.slider.thumb_shadow_alpha = 0.0;
     t.card.progress_height = 8.0;
