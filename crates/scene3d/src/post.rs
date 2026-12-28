@@ -1,5 +1,5 @@
 use super::pass::{ADD, COMMON, HDR, Shape, attachment, bind, fullscreen, module, run, smooth_sampler, uniform_buffer};
-use super::stage::{Stage, StageContext, StageView, Stages};
+use super::stage::{Stage, StageContext, StageView, Stages, SurfaceBuffers};
 use super::{Effects, FORMAT, V3, to_linear};
 use wgpu::BindingResource::{Sampler, TextureView};
 
@@ -35,7 +35,7 @@ pub(super) fn glow_sizes(size: [u32; 2]) -> Vec<[u32; 2]> {
     sizes
 }
 
-fn shader(device: &wgpu::Device) -> wgpu::ShaderModule {
+pub(super) fn shader(device: &wgpu::Device) -> wgpu::ShaderModule {
     module(device, "scene3d post", &[COMMON, include_str!("post.wgsl")])
 }
 
@@ -72,6 +72,7 @@ pub(super) struct Finish<'a> {
     pub effects: Effects,
     pub view: &'a StageView,
     pub depth: Option<&'a wgpu::TextureView>,
+    pub surface: Option<&'a SurfaceBuffers>,
 }
 
 impl Post {
@@ -119,6 +120,7 @@ impl Post {
                 output,
                 output_format: format,
                 depth: finish.depth,
+                surface: finish.surface,
                 view: finish.view,
                 background: finish.background,
                 effects: finish.effects,

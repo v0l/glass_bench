@@ -1,0 +1,114 @@
+const STEPS: u32 = 48u;
+const REFINEMENTS: u32 = 5u;
+const ROUGHEST: f32 = 0.75;
+const FADE_FROM: f32 = 0.5;
+const EDGE: f32 = 0.08;
+
+@group(1) @binding(0) var normal_roughness: texture_2d<f32>;
+@group(1) @binding(1) var specular: texture_2d<f32>;
+@group(1) @binding(2) var mirrored: texture_2d<f32>;
+@group(1) @binding(3) var blurred: texture_2d<f32>;
+
+struct Seen {
+    px: vec2<f32>,
+    away: f32,
+}
+
+fn seen(p: vec3<f32>) -> Seen {
+    let clip = view.view_proj * vec4<f32>(p, 1.0);
+    let px = (clip.xy / clip.w * vec2<f32>(0.5, -0.5) + 0.5) * view.size;
+    return Seen(px, dot(p - view.eye, view.forward));
+}
+
+fn between(a: Seen, b: Seen, t: f32) -> Seen {
+    var away = mix(a.away, b.away, t);
+    if view.ortho_distance <= 0.0 {
+        away = 1.0 / mix(1.0 / a.away, 1.0 / b.away, t);
+    }
+    return Seen(mix(a.px, b.px, t), away);
+}
+
+fn behind(at: Seen) -> f32 {
+    if !has_surface(at.px) {
+        return -1.0;
+    }
+    return at.away - view_distance(at.px);
+}
+
+fn scene_colour(uv: vec2<f32>, width: f32) -> vec3<f32> {
+    let lod = log2(max(width, 1.0));
+    let soft = textureSampleLevel(blurred, input_sampler, uv, max(lod - 1.0, 0.0)).rgb;
+    return mix(colour_at(uv).rgb, soft, clamp(lod, 0.0, 1.0));
+}
+
+@fragment
+fn reflect_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+    let px = vec2<i32>(at.xy);
+    let here = textureLoad(input, px, 0);
+    let surface = textureLoad(normal_roughness, px, 0);
+    let weight = textureLoad(specular, px, 0).rgb;
+    let roughness = surface.w;
+    if !has_surface(at.xy) || roughness >= ROUGHEST || luminance(weight) < 1.0e-3 {
+        return here;
+    }
+    let n = normalize(surface.xyz);
+    let p = world_position(at.xy);
+    var v = normalize(view.eye - p);
+    if view.ortho_distance > 0.0 {
+        v = -view.forward;
+    }
+    let r = reflect(-v, n);
+    var reach = view.far - view.near;
+    let closing = dot(r, view.forward);
+    let depth = dot(p - view.eye, view.forward);
+    if view.ortho_distance <= 0.0 && closing < 0.0 {
+        reach = min(reach, (depth - view.near * 0.5) / -closing);
+    }
+    let start = seen(p + n * depth * 1.0e-3);
+    var end = seen(p + n * depth * 1.0e-3 + r * reach);
+    let span = end.px - start.px;
+    let limit = select(vec2<f32>(0.0), view.size, span > vec2<f32>(0.0));
+    let to_edge = (limit - start.px) / select(span, vec2<f32>(1.0e-6), abs(span) < vec2<f32>(1.0e-6));
+    let shorten = clamp(min(select(1.0, to_edge.x, abs(span.x) > 1.0e-3), select(1.0, to_edge.y, abs(span.y) > 1.0e-3)), 0.0, 1.0);
+    end = between(start, end, shorten);
+    let jitter = gradient_noise(at.xy);
+    var before = 0.0;
+    var hit = -1.0;
+    for (var i = 0u; i < STEPS; i++) {
+        let even = (f32(i) + 0.25 + 0.75 * jitter) / f32(STEPS);
+        let t = even * even;
+        let now = between(start, end, t);
+        let gap = behind(now);
+        let thickness = abs(now.away - between(start, end, before).away) + now.away * 0.01;
+        if gap > 0.0 && gap < thickness && distance(now.px, at.xy) > 1.5 {
+            hit = t;
+            break;
+        }
+        before = t;
+    }
+    if hit < 0.0 {
+        return here;
+    }
+    var low = before;
+    var high = hit;
+    for (var i = 0u; i < REFINEMENTS; i++) {
+        let middle = (low + high) * 0.5;
+        if behind(between(start, end, middle)) > 0.0 {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    let found = between(start, end, high);
+    let uv = found.px / view.size;
+    if dot(textureLoad(normal_roughness, vec2<i32>(found.px), 0).xyz, r) > 0.0 {
+        return here;
+    }
+    let border = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y));
+    let confidence = smoothstep(0.0, EDGE, border) * (1.0 - smoothstep(FADE_FROM, ROUGHEST, roughness));
+    let travelled = distance(world_position(found.px), p);
+    let scale = view.focal / select(found.away, view.ortho_distance, view.ortho_distance > 0.0);
+    let width = 2.0 * travelled * roughness * roughness * scale;
+    let gained = weight * scene_colour(uv, width) - textureLoad(mirrored, px, 0).rgb;
+    return vec4<f32>(max(here.rgb + gained * confidence, vec3<f32>(0.0)), here.a);
+}

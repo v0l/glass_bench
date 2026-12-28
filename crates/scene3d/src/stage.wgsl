@@ -39,8 +39,3 @@ fn world_position(px: vec2<f32>) -> vec3<f32> {
     let from_centre = (px - view.size * 0.5) * across;
     return view.eye + view.forward * d + view.right * from_centre.x - view.up * from_centre.y;
 }
-
-@fragment
-fn stage_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
-    return stage(at.xy / view.size, at.xy);
-}

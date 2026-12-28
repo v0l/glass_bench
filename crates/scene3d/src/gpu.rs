@@ -2,8 +2,8 @@ use super::maps::tangents;
 use super::ibl::{Ibl, SMOOTHEST_LEVEL};
 use super::pass::{COMMON, HDR, Shape, attachment, bind, module};
 use super::post::{Finish, Post, Targets, scene_colour};
-use super::stage::{StageView, Stages};
-use super::shade::{Occlusion, OcclusionTargets, light_view};
+use super::stage::{DepthTarget, ScenePrepare, StageView, Stages, SurfaceBuffers};
+use super::shade::{MOST_CASCADES, Occlusion, OcclusionTargets, Sight, cascade_constants, cascades};
 use super::trace::{self, Frame, Piece, Shot, Target, Traced, Tracer};
 use super::{
     Aabb, BatchKey, Camera, Cut, EMPTY, Environment, Image, Look, Material, Painted, Pbr, RenderMode,
@@ -28,7 +28,8 @@ const PENUMBRA: f32 = 0.12;
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct FrameUniform {
     view_proj: [[f32; 4]; 4],
-    light_proj: [[f32; 4]; 4],
+    light_proj: [[[f32; 4]; 4]; MOST_CASCADES],
+    cascades: [[f32; 4]; MOST_CASCADES],
     eye: [f32; 4],
     key: [f32; 4],
     fill: [f32; 4],
@@ -47,6 +48,7 @@ struct FrameUniform {
     shadow: [f32; 4],
     effects: [f32; 4],
     irradiance: [[f32; 4]; 9],
+    globals: [[f32; 4]; 4],
 }
 
 #[repr(C)]
@@ -63,6 +65,7 @@ struct DrawUniform {
     alpha: [f32; 4],
     extra_maps: [f32; 4],
     uv_transform: [f32; 4],
+    custom: [f32; 4],
 }
 
 #[repr(C)]
@@ -77,6 +80,8 @@ struct Vertex {
 }
 
 struct Batch {
+    shader: &'static str,
+    shader_params: [f32; 4],
     group: usize,
     shading: super::Shading,
     pbr: Pbr,
@@ -126,7 +131,8 @@ struct Canvas {
     multisampled: wgpu::TextureView,
     depth: wgpu::TextureView,
     post: Targets,
-    shadow: Option<(u32, wgpu::TextureView)>,
+    shadow: Option<ShadowMap>,
+    surface: Option<SurfaceBuffers>,
     occlusion: Option<OcclusionTargets>,
     frame: wgpu::Buffer,
     frame_group: wgpu::BindGroup,
@@ -144,19 +150,81 @@ struct Sky {
     traced: Option<trace::SkyBuffers>,
 }
 
+const PLAIN: &str = "fn material(p: MaterialPoint) -> MaterialPoint { return p; }";
+
+struct ShadowMap {
+    size: u32,
+    whole: wgpu::TextureView,
+    layers: Vec<wgpu::TextureView>,
+}
+
+impl ShadowMap {
+    fn new(device: &wgpu::Device, size: u32, layers: u32) -> ShadowMap {
+        let shape = Shape { layers, ..Shape::flat([size, size], DEPTH) };
+        let texture = attachment(device, "scene3d shadow", shape);
+        let view = |dimension, first, count| {
+            texture.create_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(dimension),
+                base_array_layer: first,
+                array_layer_count: Some(count),
+                ..Default::default()
+            })
+        };
+        ShadowMap {
+            size,
+            whole: view(wgpu::TextureViewDimension::D2Array, 0, layers),
+            layers: (0..layers).map(|i| view(wgpu::TextureViewDimension::D2, i, 1)).collect(),
+        }
+    }
+}
+
+struct ShaderSet {
+    module: wgpu::ShaderModule,
+    surface_depth: wgpu::RenderPipeline,
+    shadow_depth: wgpu::RenderPipeline,
+    buffers: wgpu::RenderPipeline,
+}
+
+impl ShaderSet {
+    fn new(
+        device: &wgpu::Device,
+        depth_layout: &wgpu::PipelineLayout,
+        surface_layout: &wgpu::PipelineLayout,
+        material: &str,
+    ) -> ShaderSet {
+        let levels = format!("const SMOOTHEST_LEVEL: f32 = {SMOOTHEST_LEVEL:.1};");
+        let parts = [
+            COMMON,
+            &levels,
+            &cascade_constants(),
+            include_str!("frame.wgsl"),
+            include_str!("shader.wgsl"),
+            include_str!("backdrop.wgsl"),
+            material,
+        ];
+        let module = module(device, "scene3d", &parts);
+        let depth = |vertex| single_sample(device, depth_layout, &module, (vertex, "depth_fragment"), 0);
+        ShaderSet {
+            surface_depth: depth("surface_vertex"),
+            shadow_depth: depth("shadow_vertex"),
+            buffers: single_sample(device, surface_layout, &module, ("surface_vertex", "buffers_fragment"), 3),
+            module,
+        }
+    }
+}
+
 struct Pipelines {
     frame_layout: wgpu::BindGroupLayout,
     draw_layout: wgpu::BindGroupLayout,
     texture_layout: wgpu::BindGroupLayout,
     sky_layout: wgpu::BindGroupLayout,
     light_layout: wgpu::BindGroupLayout,
-    surface_depth: wgpu::RenderPipeline,
-    shadow_depth: wgpu::RenderPipeline,
+    depth_layout: wgpu::PipelineLayout,
     backdrop: wgpu::RenderPipeline,
     surface_layout: wgpu::PipelineLayout,
     line_layout: wgpu::PipelineLayout,
-    module: wgpu::ShaderModule,
-    surfaces: HashMap<(Fill, i32), wgpu::RenderPipeline>,
+    shaders: HashMap<&'static str, ShaderSet>,
+    surfaces: HashMap<(&'static str, Fill, i32), wgpu::RenderPipeline>,
     lines: HashMap<bool, wgpu::RenderPipeline>,
 }
 
@@ -212,8 +280,7 @@ impl Renderer3d {
             compare: Some(wgpu::CompareFunction::LessEqual),
             ..Default::default()
         });
-        let no_shadow = attachment(device, "scene3d no shadow", Shape::flat([1, 1], DEPTH))
-            .create_view(&Default::default());
+        let no_shadow = ShadowMap::new(device, 1, 1).whole;
         Renderer3d {
             stages: Stages::standard(device),
             state: State {
@@ -400,7 +467,7 @@ impl Pipelines {
                     wgpu::TextureViewDimension::Cube,
                 ),
                 texture_entry(1, true),
-                view_entry(2, wgpu::TextureSampleType::Depth, wgpu::TextureViewDimension::D2),
+                view_entry(2, wgpu::TextureSampleType::Depth, wgpu::TextureViewDimension::D2Array),
                 sampler_entry(3, wgpu::SamplerBindingType::Comparison),
                 texture_entry(4, true),
                 sampler_entry(5, wgpu::SamplerBindingType::Filtering),
@@ -426,17 +493,8 @@ impl Pipelines {
             bind_group_layouts: &[Some(&frame_layout), Some(&draw_layout)],
             immediate_size: 0,
         });
-        let levels = format!("const SMOOTHEST_LEVEL: f32 = {SMOOTHEST_LEVEL:.1};");
-        let parts = [
-            COMMON,
-            &levels,
-            include_str!("frame.wgsl"),
-            include_str!("shader.wgsl"),
-            include_str!("backdrop.wgsl"),
-        ];
-        let module = module(device, "scene3d", &parts);
-        let surface_depth = depth_pipeline(device, &depth_layout, &module, "surface_vertex");
-        let shadow_depth = depth_pipeline(device, &depth_layout, &module, "shadow_vertex");
+        let plain = ShaderSet::new(device, &depth_layout, &surface_layout, PLAIN);
+        let module = &plain.module;
         let backdrop_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("scene3d backdrop"),
             bind_group_layouts: &[Some(&frame_layout), Some(&sky_layout)],
@@ -446,13 +504,13 @@ impl Pipelines {
             label: Some("scene3d backdrop"),
             layout: Some(&backdrop_layout),
             vertex: wgpu::VertexState {
-                module: &module,
+                module,
                 entry_point: Some("fullscreen_vertex"),
                 compilation_options: Default::default(),
                 buffers: &[],
             },
             fragment: Some(wgpu::FragmentState {
-                module: &module,
+                module,
                 entry_point: Some("backdrop_fragment"),
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
@@ -479,34 +537,36 @@ impl Pipelines {
             texture_layout,
             sky_layout,
             light_layout,
-            surface_depth,
-            shadow_depth,
+            depth_layout,
             backdrop,
             surface_layout,
             line_layout,
-            module,
+            shaders: HashMap::from([(PLAIN, plain)]),
             surfaces: HashMap::new(),
             lines: HashMap::new(),
         }
     }
 
-    fn surface(&mut self, device: &wgpu::Device, fill: Fill, bias: i32) -> &wgpu::RenderPipeline {
-        let (layout, module) = (&self.surface_layout, &self.module);
-        self.surfaces.entry((fill, bias)).or_insert_with(|| {
+    fn surface(&mut self, device: &wgpu::Device, shader: &'static str, fill: Fill, bias: i32) {
+        let set = self
+            .shaders
+            .entry(shader)
+            .or_insert_with(|| ShaderSet::new(device, &self.depth_layout, &self.surface_layout, shader));
+        self.surfaces.entry((shader, fill, bias)).or_insert_with(|| {
             pipeline(
                 device,
-                layout,
-                module,
+                &self.surface_layout,
+                &set.module,
                 ("surface_vertex", "surface_fragment"),
                 VERTICES,
                 fill,
                 wgpu::DepthBiasState { constant: 1, slope_scale: bias as f32 / 100.0, clamp: 0.0 },
             )
-        })
+        });
     }
 
     fn line(&mut self, device: &wgpu::Device, see_through: bool) -> &wgpu::RenderPipeline {
-        let (layout, module) = (&self.line_layout, &self.module);
+        let (layout, module) = (&self.line_layout, &self.shaders[PLAIN].module);
         self.lines.entry(see_through).or_insert_with(|| {
             let attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
             pipeline(
@@ -542,11 +602,12 @@ const VERTICES: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
     ],
 };
 
-fn depth_pipeline(
+fn single_sample(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     module: &wgpu::ShaderModule,
-    vertex: &str,
+    (vertex, fragment): (&str, &str),
+    colours: usize,
 ) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(vertex),
@@ -559,15 +620,15 @@ fn depth_pipeline(
         },
         fragment: Some(wgpu::FragmentState {
             module,
-            entry_point: Some("depth_fragment"),
+            entry_point: Some(fragment),
             compilation_options: Default::default(),
-            targets: &[],
+            targets: &vec![Some(HDR.into()); colours],
         }),
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: Some(wgpu::DepthStencilState {
             format: DEPTH,
             depth_write_enabled: Some(true),
-            depth_compare: Some(wgpu::CompareFunction::Less),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
             stencil: Default::default(),
             bias: Default::default(),
         }),
@@ -850,6 +911,8 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
         let (group, material, maps) = g.key;
         let [texture, normal_map, metal_rough_map, occlusion_map, emission_map] = maps;
         batches.push(Batch {
+            shader: material.shader().unwrap_or(PLAIN),
+            shader_params: material.shader_params(),
             group,
             shading: material.shading(),
             pbr: material.pbr(),
@@ -1023,6 +1086,7 @@ impl State {
             multisampled,
             depth: view("scene3d depth", DEPTH),
             shadow: None,
+            surface: None,
             occlusion: None,
             frame,
             frame_group,
@@ -1192,6 +1256,7 @@ fn draw<M: Material>(
         let (s, p) = (batch.shading, batch.pbr);
         let flag = |on: bool| if on { 1.0 } else { 0.0 };
         draws.push(DrawUniform {
+            custom: batch.shader_params,
             uv_transform: p.uv_transform,
             model: columns(&look.placement),
             normal: normal_matrix(&look.placement),
@@ -1240,6 +1305,7 @@ fn draw<M: Material>(
             emission: [0.0; 4],
             extra_maps: [0.0; 4],
             uv_transform: [1.,1.,0.,0.],
+            custom: [0.0; 4],
             coat: [0.0; 4],
             alpha: [0.0; 4],
         });
@@ -1251,9 +1317,13 @@ fn draw<M: Material>(
         });
         corners.push(box_);
     }
-    corners.extend(stages.scene.iter().filter_map(|s| s.bounds()).map(|(lo, hi)| {
-        std::array::from_fn(|i| std::array::from_fn(|k| if i >> k & 1 == 0 { lo[k] } else { hi[k] }))
-    }));
+    let custom: Vec<[V3; 8]> = stages
+        .scene
+        .iter()
+        .filter_map(|s| s.bounds())
+        .map(|(lo, hi)| std::array::from_fn(|i| std::array::from_fn(|k| if i >> k & 1 == 0 { lo[k] } else { hi[k] })))
+        .collect();
+    corners.extend(&custom);
     let (near, far) = depth_range(&corners, &vw, viewer.camera.ortho);
     let clip = viewer.cut.map(|c| [c.normal[0], c.normal[1], c.normal[2], c.offset]);
     let lighting = &style.lighting;
@@ -1262,24 +1332,26 @@ fn draw<M: Material>(
     let solid: Vec<usize> = (0..items.len())
         .filter(|i| matches!(items[*i].kind, Kind::Batch(_)) && !items[*i].see_through)
         .collect();
-    let realtime = trace.is_none() && !untouched && !solid.is_empty();
+    let realtime = !untouched && !(solid.is_empty() && stages.scene.is_empty());
     let key_lit = lighting.key.radiance().iter().any(|v| *v > 0.0);
     let shadow_size = (realtime && effects.shadows && key_lit)
         .then(|| effects.shadow_size.clamp(64, state.device.limits().max_texture_dimension_2d));
     let occluded = realtime && effects.occlusion && effects.occlusion_radius > 0.0;
-    let casting: Vec<[V3; 8]> = solid.iter().map(|i| corners[*i]).collect();
     let toward = lighting.direction(&lighting.key, &vw);
-    let light = light_view(&casting, toward, shadow_size.unwrap_or(64));
-    let shadow_texel = 2.0 * light.radius / shadow_size.unwrap_or(64) as f32;
-    let penumbra = (lighting.key.spread.max(0.0) * light.radius * PENUMBRA).max(shadow_texel * 1.5);
+    let softness = lighting.key.spread.max(0.0) * scene.radius * PENUMBRA;
+    let sight = Sight { view: &vw, ortho: viewer.camera.ortho, size, near, far };
+    let lights = shadow_size.map_or(Vec::new(), |texels| cascades(&corners, toward, texels, softness, &sight));
     let frame = FrameUniform {
-        light_proj: light.matrix,
-        shadow: [
-            if shadow_size.is_some() { 1.0 } else { 0.0 },
-            penumbra + shadow_texel * 1.5,
-            penumbra * 0.5 / light.radius,
-            scene.radius * effects.occlusion_radius,
-        ],
+        light_proj: std::array::from_fn(|i| lights.get(i).map_or([[0.0; 4]; 4], |c| c.matrix)),
+        cascades: std::array::from_fn(|i| {
+            lights.get(i).map_or([0.0; 4], |c| {
+                let texel = 2.0 * c.radius / shadow_size.unwrap_or(1) as f32;
+                let penumbra = softness.max(texel * 1.5);
+                [c.far, penumbra + texel * 1.5, penumbra * 0.5 / c.radius, 0.0]
+            })
+        }),
+        globals: viewer.globals,
+        shadow: [lights.len() as f32, 0.0, 0.0, scene.radius * effects.occlusion_radius],
         effects: [if occluded { 1.0 } else { 0.0 }, if untouched { 1.0 } else { 0.0 }, 0.0, 0.0],
         irradiance: viewer
             .environment
@@ -1309,7 +1381,6 @@ fn draw<M: Material>(
             .map_or([0.0; 4], |e| [e.turn, e.strength, if e.backdrop { 1.0 } else { 0.0 }, 1.0]),
     };
     let stage_view = StageView::new(&vw, frame.view_proj, viewer.camera.ortho, (near, far), size);
-    let wants_depth = !untouched && stages.need_depth(&effects);
     let bias = ((widest * 0.5 + 1.0) * 100.0).round() as i32;
     if canvas.capacity < draws.len() as u64 {
         let capacity = (draws.len() as u64).next_power_of_two();
@@ -1437,8 +1508,8 @@ fn draw<M: Material>(
     };
     for item in &items {
         match item.kind {
-            Kind::Batch(_) => {
-                state.pipelines.surface(&device, fill(item), bias);
+            Kind::Batch(b) => {
+                state.pipelines.surface(&device, uploaded.batches[b].shader, fill(item), bias);
             }
             Kind::Stroke(_) => {
                 state.pipelines.line(&device, item.see_through);
@@ -1454,21 +1525,39 @@ fn draw<M: Material>(
     if !packed.is_empty() {
         queue.write_buffer(&canvas.draws, 0, &packed);
     }
-    if let Some(texels) = shadow_size.filter(|s| canvas.shadow.as_ref().is_none_or(|(had, _)| had != s)) {
-        let map = attachment(&device, "scene3d shadow", Shape::flat([texels, texels], DEPTH));
-        canvas.shadow = Some((texels, map.create_view(&Default::default())));
+    let raster = present.is_none();
+    let effects = super::Effects { reflections: effects.reflections && raster, ..effects };
+    let wants_depth = !untouched && stages.need_depth(&effects);
+    let wants_surface = !untouched && stages.need_surface(&effects);
+    let occluded = occluded && raster;
+    let layers = if raster { lights.len() } else { 0 };
+    let light_matrices: Vec<[[f32; 4]; 4]> = lights.iter().map(|c| c.matrix).collect();
+    if !untouched {
+        let prepare =
+            ScenePrepare { device: &device, queue: &queue, view: &stage_view, shadow_view_proj: &light_matrices };
+        for stage in &mut stages.scene {
+            stage.prepare(&prepare);
+        }
+    }
+    if let Some(texels) = shadow_size
+        && layers > canvas.shadow.as_ref().filter(|s| s.size == texels).map_or(0, |s| s.layers.len())
+    {
+        canvas.shadow = Some(ShadowMap::new(&device, texels, layers as u32));
     }
     if (occluded || wants_depth) && canvas.occlusion.is_none() {
         canvas.occlusion = Some(state.occlusion.targets(&device, size, DEPTH, &canvas.frame));
     }
-    let shadow = canvas.shadow.as_ref().filter(|_| shadow_size.is_some()).map(|(_, view)| view);
+    if wants_surface && canvas.surface.is_none() {
+        canvas.surface = Some(SurfaceBuffers::new(&device, size));
+    }
+    let shadow = canvas.shadow.as_ref().filter(|_| layers > 0);
     let occlusion = canvas.occlusion.as_ref().filter(|_| occluded);
     let surface_depth = canvas.occlusion.as_ref().filter(|_| occluded || wants_depth).map(|t| &t.depth);
-    let depth_only = [
-        shadow.map(|view| (&state.pipelines.shadow_depth, view)),
-        surface_depth.map(|depth| (&state.pipelines.surface_depth, depth)),
-    ];
-    for (pipeline, view) in depth_only.into_iter().flatten() {
+    let shadow_layers = shadow.into_iter().flat_map(|map| map.layers.iter().take(layers).enumerate());
+    let depth_only = shadow_layers
+        .map(|(i, view)| (DepthTarget::Shadow(i), view))
+        .chain(surface_depth.map(|view| (DepthTarget::Surface, view)));
+    for (target, view) in depth_only {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("scene3d depth"),
             color_attachments: &[],
@@ -1484,16 +1573,24 @@ fn draw<M: Material>(
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &canvas.frame_group, &[]);
         pass.set_vertex_buffer(0, uploaded.vertices.slice(..));
         for i in &solid {
             if let Kind::Batch(b) = items[*i].kind {
                 let batch = &uploaded.batches[b];
+                let set = &state.pipelines.shaders[batch.shader];
+                let (pipeline, instance) = match target {
+                    DepthTarget::Shadow(i) => (&set.shadow_depth, i as u32),
+                    DepthTarget::Surface => (&set.surface_depth, 0),
+                };
+                pass.set_pipeline(pipeline);
                 pass.set_bind_group(1, &canvas.draw_group, &[(*i as u64 * STRIDE) as u32]);
                 pass.set_bind_group(2, &batch.bind, &[]);
-                pass.draw(batch.first..batch.first + batch.count, 0..1);
+                pass.draw(batch.first..batch.first + batch.count, instance..instance + 1);
             }
+        }
+        for stage in &stages.scene {
+            stage.draw_depth(&mut pass, target);
         }
     }
     if let Some(targets) = occlusion {
@@ -1510,18 +1607,55 @@ fn draw<M: Material>(
         &[
             (0, wgpu::BindingResource::TextureView(reflections)),
             (1, wgpu::BindingResource::TextureView(&state.ibl.table)),
-            (2, wgpu::BindingResource::TextureView(shadow.unwrap_or(&state.no_shadow))),
+            (2, wgpu::BindingResource::TextureView(shadow.map_or(&state.no_shadow, |map| &map.whole))),
             (3, wgpu::BindingResource::Sampler(&state.shadow_sampler)),
             (4, wgpu::BindingResource::TextureView(occlusion.map_or(&state.white, |t| &t.smoothed))),
             (5, wgpu::BindingResource::Sampler(&state.ibl.sampler)),
         ],
     );
-    {
-        if !untouched {
-            for stage in &mut stages.scene {
-                stage.prepare(&device, &queue, &stage_view);
+    let surface = canvas.surface.as_ref().filter(|_| wants_surface);
+    if let (Some(surface), Some(depth)) = (surface, surface_depth) {
+        let colour = |view| {
+            Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })
+        };
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("scene3d surface buffers"),
+            color_attachments: &[
+                colour(&surface.normal_roughness),
+                colour(&surface.specular),
+                colour(&surface.mirrored),
+            ],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: depth,
+                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_bind_group(0, &canvas.frame_group, &[]);
+        pass.set_bind_group(3, &light_group, &[]);
+        pass.set_vertex_buffer(0, uploaded.vertices.slice(..));
+        for i in &solid {
+            if let Kind::Batch(b) = items[*i].kind {
+                let batch = &uploaded.batches[b];
+                pass.set_pipeline(&state.pipelines.shaders[batch.shader].buffers);
+                pass.set_bind_group(1, &canvas.draw_group, &[(*i as u64 * STRIDE) as u32]);
+                pass.set_bind_group(2, &batch.bind, &[]);
+                pass.draw(batch.first..batch.first + batch.count, 0..1);
             }
         }
+    }
+    {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("scene3d"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -1568,7 +1702,7 @@ fn draw<M: Material>(
             match item.kind {
                 Kind::Batch(b) => {
                     let batch = &uploaded.batches[b];
-                    let key = (fill(item), bias);
+                    let key = (batch.shader, fill(item), bias);
                     pass.set_pipeline(&state.pipelines.surfaces[&key]);
                     pass.set_bind_group(2, &batch.bind, &[]);
                     pass.set_bind_group(3, &light_group, &[]);
@@ -1602,6 +1736,7 @@ fn draw<M: Material>(
         effects,
         view: &stage_view,
         depth: surface_depth.filter(|_| wants_depth),
+        surface,
     };
     state.post.finish((&device, &queue), &mut encoder, &mut canvas.post, stages, &finish, output);
     queue.submit([encoder.finish()]);

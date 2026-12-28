@@ -23,7 +23,7 @@ impl Material for Finish {
         match self {
             Finish::Plastic => Pbr { roughness: 0.35, ..Pbr::default() },
             Finish::Metal => Pbr { roughness: 0.22, metallic: 1.0, ..Pbr::default() },
-            Finish::Floor => Pbr { roughness: 0.3, ..Pbr::default() },
+            Finish::Floor => Pbr { roughness: 0.18, ..Pbr::default() },
             Finish::Glow(c) => Pbr { emission: c.map(|v| v as f32 / 255.0 * 5.0), ..Pbr::default() },
         }
     }
@@ -114,6 +114,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("shadows", Effects { shadows: true, ..Effects::NONE }),
         ("occlusion", Effects { occlusion: true, ..Effects::NONE }),
         ("bloom", Effects { bloom: 0.8, ..Effects::NONE }),
+        ("reflections", Effects { reflections: true, ..Effects::NONE }),
         ("all", Effects::default()),
     ] {
         let viewer = raster.clone().effects(effects);

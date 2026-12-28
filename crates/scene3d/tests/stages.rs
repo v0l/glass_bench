@@ -1,15 +1,15 @@
 use glass_bench_3d::{
-    Camera, Effects, NeutralToneMap, RenderMode, Renderer3d, SCENE_FORMAT, SCENE_SAMPLES, DEPTH_FORMAT, Scene, SceneStage,
-    ShaderStage, Stage, StageContext, StageView, Surface, Viewer,
+    Camera, DEPTH_FORMAT, Effects, NeutralToneMap, RenderMode, Renderer3d, SCENE_FORMAT,
+    SCENE_SAMPLES, Scene, ScenePrepare, SceneStage, ShaderStage, Stage, StageContext, StageView,
+    Surface, Viewer,
 };
 use std::sync::{Arc, Mutex};
 
 const SIZE: u32 = 64;
-const SWAP: &str = "fn stage(uv: vec2<f32>, px: vec2<f32>) -> vec4<f32> { return colour_at(uv).bgra; }";
-const SCALE: &str =
-    "fn stage(uv: vec2<f32>, px: vec2<f32>) -> vec4<f32> { let c = colour_at(uv); return vec4(c.rgb * params[0].x, c.a); }";
-const ADD: &str =
-    "fn stage(uv: vec2<f32>, px: vec2<f32>) -> vec4<f32> { let c = colour_at(uv); return vec4(c.rgb + params[0].x, c.a); }";
+const SWAP: &str =
+    "fn stage(uv: vec2<f32>, px: vec2<f32>) -> vec4<f32> { return colour_at(uv).bgra; }";
+const SCALE: &str = "fn stage(uv: vec2<f32>, px: vec2<f32>) -> vec4<f32> { let c = colour_at(uv); return vec4(c.rgb * params[0].x, c.a); }";
+const ADD: &str = "fn stage(uv: vec2<f32>, px: vec2<f32>) -> vec4<f32> { let c = colour_at(uv); return vec4(c.rgb + params[0].x, c.a); }";
 
 struct Gpu {
     device: wgpu::Device,
@@ -18,22 +18,38 @@ struct Gpu {
 
 fn gpu() -> Gpu {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).unwrap();
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+            .unwrap();
+    let (device, queue) =
+        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
     let renderer = Renderer3d::new(&adapter, &device, &queue);
     Gpu { device, renderer }
 }
 
 fn plate(half: f32) -> Viewer {
-    let [a, b, c, d] = [[-half, -half, 0.0], [half, -half, 0.0], [half, half, 0.0], [-half, half, 0.0]];
+    let [a, b, c, d] = [
+        [-half, -half, 0.0],
+        [half, -half, 0.0],
+        [half, half, 0.0],
+        [-half, half, 0.0],
+    ];
     let surface = Surface {
         positions: vec![a, b, c, a, c, d],
         normals: vec![[0.0, 0.0, 1.0]; 6],
         colour: [0.8, 0.4, 0.2],
         ..Default::default()
     };
-    let scene = Scene { surfaces: vec![surface], radius: 1.5, ..Default::default() };
-    let camera = Camera { pitch: 1.5699, yaw: 0.0, ..Camera::default() };
+    let scene = Scene {
+        surfaces: vec![surface],
+        radius: 1.5,
+        ..Default::default()
+    };
+    let camera = Camera {
+        pitch: 1.5699,
+        yaw: 0.0,
+        ..Camera::default()
+    };
     Viewer::new(Arc::new(scene), camera).effects(Effects::NONE)
 }
 
@@ -72,17 +88,40 @@ fn stages_run_in_the_order_of_the_list_for_every_chain_length() {
     let mut gpu = gpu();
     let viewer = plate(4.0);
     let start = middle(&mut gpu, &viewer)[2] as f32 / 255.0;
-    for order in [vec![], vec!['h'], vec!['h', 'a'], vec!['a', 'h'], vec!['h', 'a', 'h'], vec!['a', 'h', 'a', 'h']] {
+    for order in [
+        vec![],
+        vec!['h'],
+        vec!['h', 'a'],
+        vec!['a', 'h'],
+        vec!['h', 'a', 'h'],
+        vec!['a', 'h', 'a', 'h'],
+    ] {
         let mut expected = start;
         let display = &mut gpu.renderer.stages_mut().display;
         display.clear();
         for step in &order {
-            let (code, value) = if *step == 'h' { (SCALE, 0.5) } else { (ADD, 0.2) };
-            expected = if *step == 'h' { expected * 0.5 } else { expected + 0.2 };
-            display.push(Box::new(ShaderStage::new(&gpu.device, "step", code, &[[value, 0.0, 0.0, 0.0]])));
+            let (code, value) = if *step == 'h' {
+                (SCALE, 0.5)
+            } else {
+                (ADD, 0.2)
+            };
+            expected = if *step == 'h' {
+                expected * 0.5
+            } else {
+                expected + 0.2
+            };
+            display.push(Box::new(ShaderStage::new(
+                &gpu.device,
+                "step",
+                code,
+                &[[value, 0.0, 0.0, 0.0]],
+            )));
         }
         let got = middle(&mut gpu, &viewer)[2] as f32 / 255.0;
-        assert!((got - expected.min(1.0)).abs() < 0.015, "{order:?}: {got} against {expected}");
+        assert!(
+            (got - expected.min(1.0)).abs() < 0.015,
+            "{order:?}: {got} against {expected}"
+        );
     }
 }
 
@@ -91,8 +130,16 @@ fn a_shared_stage_can_be_changed_between_frames() {
     let mut gpu = gpu();
     let viewer = plate(4.0);
     let before = middle(&mut gpu, &viewer);
-    let stage = Arc::new(Mutex::new(ShaderStage::new(&gpu.device, "scale", SCALE, &[[1.0; 4]])));
-    gpu.renderer.stages_mut().display.push(Box::new(stage.clone()));
+    let stage = Arc::new(Mutex::new(ShaderStage::new(
+        &gpu.device,
+        "scale",
+        SCALE,
+        &[[1.0; 4]],
+    )));
+    gpu.renderer
+        .stages_mut()
+        .display
+        .push(Box::new(stage.clone()));
     assert!(close(middle(&mut gpu, &viewer), before));
     stage.lock().unwrap().params_mut()[0][0] = 0.0;
     assert_eq!(middle(&mut gpu, &viewer), [0, 0, 0]);
@@ -110,12 +157,25 @@ fn a_depth_stage_reads_distance_and_world_position_in_both_projections() {
     gpu.renderer.stages_mut().display.push(Box::new(stage));
     for ortho in [false, true] {
         let viewer = plate(0.5);
-        let viewer = viewer.clone().camera_at(Camera { ortho, ..viewer.camera() });
-        let (a, b) = (pixel(&mut gpu, &viewer, 31, 31), pixel(&mut gpu, &viewer, 32, 32));
-        assert!(a[0] < b[0] && a[1] > b[1], "ortho {ortho}: x grows right and y grows up: {a:?} {b:?}");
+        let viewer = viewer.clone().camera_at(Camera {
+            ortho,
+            ..viewer.camera()
+        });
+        let (a, b) = (
+            pixel(&mut gpu, &viewer, 31, 31),
+            pixel(&mut gpu, &viewer, 32, 32),
+        );
+        assert!(
+            a[0] < b[0] && a[1] > b[1],
+            "ortho {ortho}: x grows right and y grows up: {a:?} {b:?}"
+        );
         let centre = [0, 1, 2].map(|k| (a[k] + b[k]) / 2);
         assert!(close(centre, [128, 128, 0]), "ortho {ortho}: {centre:?}");
-        assert_eq!(pixel(&mut gpu, &viewer, 2, 2), [0, 0, 255], "ortho {ortho}: no surface in the corner");
+        assert_eq!(
+            pixel(&mut gpu, &viewer, 2, 2),
+            [0, 0, 255],
+            "ortho {ortho}: no surface in the corner"
+        );
     }
 }
 
@@ -123,23 +183,36 @@ struct Flat;
 
 impl Stage for Flat {
     fn render(&mut self, context: &mut StageContext) {
-        let load = wgpu::LoadOp::Clear(wgpu::Color { r: 0.0, g: 1.0, b: 0.0, a: 1.0 });
-        context.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: context.output,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
-            })],
-            ..Default::default()
+        let load = wgpu::LoadOp::Clear(wgpu::Color {
+            r: 0.0,
+            g: 1.0,
+            b: 0.0,
+            a: 1.0,
         });
+        context
+            .encoder
+            .begin_render_pass(&wgpu::RenderPassDescriptor {
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: context.output,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
     }
 }
 
 #[test]
 fn the_tone_map_and_the_bloom_can_be_replaced_or_removed() {
     let mut gpu = gpu();
-    let viewer = plate(4.0).effects(Effects { bloom: 1.0, ..Effects::NONE });
+    let viewer = plate(4.0).effects(Effects {
+        bloom: 1.0,
+        ..Effects::NONE
+    });
     let before = middle(&mut gpu, &viewer);
     gpu.renderer.stages_mut().tone = Box::new(Flat);
     assert_eq!(middle(&mut gpu, &viewer), [0, 255, 0]);
@@ -200,7 +273,10 @@ impl Triangle {
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
-            multisample: wgpu::MultisampleState { count: SCENE_SAMPLES, ..Default::default() },
+            multisample: wgpu::MultisampleState {
+                count: SCENE_SAMPLES,
+                ..Default::default()
+            },
             multiview_mask: None,
             cache: None,
         });
@@ -213,9 +289,17 @@ impl Triangle {
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &pipeline.get_bind_group_layout(0),
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: view.as_entire_binding() }],
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: view.as_entire_binding(),
+            }],
         });
-        Triangle { pipeline, view, group, height }
+        Triangle {
+            pipeline,
+            view,
+            group,
+            height,
+        }
     }
 }
 
@@ -224,8 +308,10 @@ impl SceneStage for Triangle {
         Some(([-1.0, -1.0, self.height], [1.0, 1.0, self.height]))
     }
 
-    fn prepare(&mut self, _device: &wgpu::Device, queue: &wgpu::Queue, view: &StageView) {
-        queue.write_buffer(&self.view, 0, view.as_bytes());
+    fn prepare(&mut self, context: &ScenePrepare) {
+        context
+            .queue
+            .write_buffer(&self.view, 0, context.view.as_bytes());
     }
 
     fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {

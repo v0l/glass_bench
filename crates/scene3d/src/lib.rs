@@ -14,6 +14,7 @@ mod pass;
 mod post;
 #[cfg(test)]
 mod quality_tests;
+mod reflect;
 mod shade;
 mod stage;
 mod trace;
@@ -28,7 +29,10 @@ pub use environment::{Environment, EnvironmentLight};
 pub use gpu::{DEPTH as DEPTH_FORMAT, FORMAT, Renderer3d, SAMPLES as SCENE_SAMPLES};
 pub use pass::HDR as SCENE_FORMAT;
 pub use post::{Bloom, NeutralToneMap};
-pub use stage::{SceneStage, ShaderStage, Stage, StageContext, StageView, Stages};
+pub use reflect::Reflections;
+pub use stage::{
+    DepthTarget, ScenePrepare, SceneStage, ShaderStage, Stage, StageContext, StageView, Stages, SurfaceBuffers,
+};
 
 pub type V3 = [f32; 3];
 pub type Placement = [f32; 16];
@@ -134,6 +138,14 @@ pub trait Material: Copy + Eq + Hash + Default + Send + Sync + 'static {
 
     fn pbr(&self) -> Pbr {
         self.shading().pbr()
+    }
+
+    fn shader(&self) -> Option<&'static str> {
+        None
+    }
+
+    fn shader_params(&self) -> [f32; 4] {
+        [0.0; 4]
     }
 }
 
@@ -959,6 +971,7 @@ pub struct Viewer<M: Material = ()> {
     edges: bool,
     line_scale: f32,
     effects: Effects,
+    globals: [[f32; 4]; 4],
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -968,16 +981,23 @@ pub struct Effects {
     pub shadow_size: u32,
     pub occlusion: bool,
     pub occlusion_radius: f32,
+    pub reflections: bool,
 }
 
 impl Effects {
-    pub const NONE: Effects =
-        Effects { bloom: 0.0, shadows: false, shadow_size: 2048, occlusion: false, occlusion_radius: 0.12 };
+    pub const NONE: Effects = Effects {
+        bloom: 0.0,
+        shadows: false,
+        shadow_size: 2048,
+        occlusion: false,
+        occlusion_radius: 0.12,
+        reflections: false,
+    };
 }
 
 impl Default for Effects {
     fn default() -> Self {
-        Effects { bloom: 0.8, shadows: true, occlusion: true, ..Effects::NONE }
+        Effects { bloom: 0.8, shadows: true, occlusion: true, reflections: true, ..Effects::NONE }
     }
 }
 
@@ -995,7 +1015,13 @@ impl<M: Material> Viewer<M> {
             edges: true,
             line_scale: 1.0,
             effects: Effects::default(),
+            globals: [[0.0; 4]; 4],
         }
+    }
+
+    pub fn globals(mut self, globals: [[f32; 4]; 4]) -> Viewer<M> {
+        self.globals = globals;
+        self
     }
 
     pub fn effects(mut self, effects: Effects) -> Viewer<M> {
@@ -1111,7 +1137,10 @@ impl<M: Material> Viewer<M> {
             return None;
         }
         [
-            (self.scene.uses_uv_transform(), "UV transform does not support tracing preview"),
+            (
+                self.scene.surfaces.iter().any(|s| s.material.shader().is_some()),
+                "material shaders do not support tracing preview",
+            ),            (self.scene.uses_uv_transform(), "UV transform does not support tracing preview"),
             (self.scene.uses_extra_maps(), "occlusion/emission maps do not support tracing preview"),
             (self.scene.uses_material_alpha(), "material alpha does not support tracing preview"),
             (!self.scene.explicit_images.is_empty(), "explicit mip images do not support tracing preview"),

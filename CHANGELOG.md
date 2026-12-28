@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- New `glass_bench_3d` crate: a wgpu 3D renderer that draws straight into a caller's texture view, without the 2D painter. HDR with neutral tone mapping, GGX shading, prefiltered environment reflections, a key light shadow map, screen-space occlusion, bloom and a path tracer. `Effects` on `Viewer` turns each one off. `Renderer3d::stages_mut` adds, removes, reorders or replaces render stages: `SceneStage` for custom geometry, `Stage` or `ShaderStage` before and after tone mapping.
+- New `glass_bench_3d` crate: a wgpu 3D renderer that draws straight into a caller's texture view, without the 2D painter. HDR with neutral tone mapping, GGX shading, prefiltered environment reflections, cascaded key light shadows, screen-space occlusion and reflections, bloom and a path tracer. `Effects` on `Viewer` turns each one off. `Material::shader` adds a WGSL surface function to a material, lit like any other. `Renderer3d::stages_mut` adds, removes, reorders or replaces render stages: `SceneStage` for custom geometry that can cast shadows, `Stage` or `ShaderStage` before and after tone mapping.
 - `layer-shell` feature: `layer_run` runs a `WindowApp` on Wayland layer shell surfaces, with `layer_demo` and `layer_probe` examples.
 - `session-lock` feature: `lock_run` runs a `WindowApp` on an `ext-session-lock-v1` lock surface per output and unlocks only when the app asks, with a `lock_probe` example.
 - `Painter::gradient_stops` draws one quad, so a three stop gradient no longer shows a line at the middle stop and runs the same way as `gradient` at every angle. `Instance::mid_stop`, `ramp_at` and `fill_ends` read the middle stop.

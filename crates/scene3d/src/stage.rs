@@ -1,5 +1,6 @@
 use super::pass::{COMMON, HDR, Shape, attachment, bind, fullscreen_with, module, run, smooth_sampler, uniform_buffer};
 use super::post::{Bloom, NeutralToneMap};
+use super::reflect::Reflections;
 use super::{DEPTH_FORMAT, Effects, FORMAT, V3, View};
 use bytemuck::{Pod, Zeroable};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -49,6 +50,36 @@ impl StageView {
     }
 }
 
+pub struct SurfaceBuffers {
+    pub normal_roughness: wgpu::TextureView,
+    pub specular: wgpu::TextureView,
+    pub mirrored: wgpu::TextureView,
+}
+
+impl SurfaceBuffers {
+    pub(super) fn new(device: &wgpu::Device, size: [u32; 2]) -> SurfaceBuffers {
+        let view = |label| attachment(device, label, Shape::flat(size, HDR)).create_view(&Default::default());
+        SurfaceBuffers {
+            normal_roughness: view("scene3d normal and roughness"),
+            specular: view("scene3d specular weight"),
+            mirrored: view("scene3d environment reflection"),
+        }
+    }
+}
+
+pub struct ScenePrepare<'a> {
+    pub device: &'a wgpu::Device,
+    pub queue: &'a wgpu::Queue,
+    pub view: &'a StageView,
+    pub shadow_view_proj: &'a [[[f32; 4]; 4]],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DepthTarget {
+    Shadow(usize),
+    Surface,
+}
+
 pub struct StageContext<'a> {
     pub device: &'a wgpu::Device,
     pub queue: &'a wgpu::Queue,
@@ -57,6 +88,7 @@ pub struct StageContext<'a> {
     pub output: &'a wgpu::TextureView,
     pub output_format: wgpu::TextureFormat,
     pub depth: Option<&'a wgpu::TextureView>,
+    pub surface: Option<&'a SurfaceBuffers>,
     pub view: &'a StageView,
     pub background: V3,
     pub effects: Effects,
@@ -81,6 +113,10 @@ pub trait Stage: Send + Sync {
         false
     }
 
+    fn needs_surface(&self) -> bool {
+        false
+    }
+
     fn render(&mut self, context: &mut StageContext);
 }
 
@@ -89,7 +125,9 @@ pub trait SceneStage: Send + Sync {
         None
     }
 
-    fn prepare(&mut self, _device: &wgpu::Device, _queue: &wgpu::Queue, _view: &StageView) {}
+    fn prepare(&mut self, _context: &ScenePrepare) {}
+
+    fn draw_depth(&self, _pass: &mut wgpu::RenderPass<'_>, _target: DepthTarget) {}
 
     fn draw(&self, pass: &mut wgpu::RenderPass<'_>);
 }
@@ -103,6 +141,10 @@ impl<S: Stage> Stage for Arc<Mutex<S>> {
         self.lock().unwrap_or_else(PoisonError::into_inner).needs_depth()
     }
 
+    fn needs_surface(&self) -> bool {
+        self.lock().unwrap_or_else(PoisonError::into_inner).needs_surface()
+    }
+
     fn render(&mut self, context: &mut StageContext) {
         self.lock().unwrap_or_else(PoisonError::into_inner).render(context);
     }
@@ -113,8 +155,12 @@ impl<S: SceneStage> SceneStage for Arc<Mutex<S>> {
         self.lock().unwrap_or_else(PoisonError::into_inner).bounds()
     }
 
-    fn prepare(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, view: &StageView) {
-        self.lock().unwrap_or_else(PoisonError::into_inner).prepare(device, queue, view);
+    fn prepare(&mut self, context: &ScenePrepare) {
+        self.lock().unwrap_or_else(PoisonError::into_inner).prepare(context);
+    }
+
+    fn draw_depth(&self, pass: &mut wgpu::RenderPass<'_>, target: DepthTarget) {
+        self.lock().unwrap_or_else(PoisonError::into_inner).draw_depth(pass, target);
     }
 
     fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
@@ -133,18 +179,23 @@ impl Stages {
     pub fn standard(device: &wgpu::Device) -> Stages {
         Stages {
             scene: Vec::new(),
-            hdr: vec![Box::new(Bloom::new(device))],
+            hdr: vec![Box::new(Reflections::new(device)), Box::new(Bloom::new(device))],
             tone: Box::new(NeutralToneMap::new(device)),
             display: Vec::new(),
         }
     }
 
+    fn any(&self, effects: &Effects, wants: impl Fn(&dyn Stage) -> bool) -> bool {
+        let all = self.hdr.iter().chain([&self.tone]).chain(&self.display);
+        all.filter(|stage| stage.active(effects)).any(|stage| wants(stage.as_ref()))
+    }
+
     pub(super) fn need_depth(&self, effects: &Effects) -> bool {
-        self.hdr
-            .iter()
-            .chain([&self.tone])
-            .chain(&self.display)
-            .any(|stage| stage.active(effects) && stage.needs_depth())
+        self.any(effects, |stage| stage.needs_depth() || stage.needs_surface())
+    }
+
+    pub(super) fn need_surface(&self, effects: &Effects) -> bool {
+        self.any(effects, |stage| stage.needs_surface())
     }
 }
 
@@ -160,12 +211,19 @@ pub struct ShaderStage {
     depth: bool,
 }
 
+const STAGE_ENTRY: &str = "
+@fragment
+fn stage_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+    return stage(at.xy / view.size, at.xy);
+}
+";
+
 impl ShaderStage {
     pub fn new(device: &wgpu::Device, label: &str, wgsl: &str, params: &[[f32; 4]]) -> ShaderStage {
         let params = if params.is_empty() { vec![[0.0; 4]] } else { params.to_vec() };
         let count = format!("const PARAM_COUNT: u32 = {}u;", params.len());
         let vertex = module(device, "scene3d stage vertex", &[COMMON]);
-        let fragment = module(device, label, &[&count, include_str!("stage.wgsl"), wgsl]);
+        let fragment = module(device, label, &[&count, include_str!("stage.wgsl"), STAGE_ENTRY, wgsl]);
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
