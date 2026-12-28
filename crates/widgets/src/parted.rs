@@ -604,7 +604,7 @@ impl Ui {
             n.rect.y + pad.top,
             n.text,
             None,
-            style.width(width),
+            style.lines(style.max_lines.max(1)).width(width),
         );
         true
     }

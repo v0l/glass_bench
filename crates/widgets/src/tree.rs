@@ -699,15 +699,24 @@ impl Tree {
 
     pub fn label(&mut self, text: &str) -> B<'_> {
         let r = self.intern(text);
+        let in_row = self
+            .open
+            .iter()
+            .any(|&i| self.nodes[i as usize].surface == Some(Surface::Row));
         let mut b = self.push(Kind::Label);
-        b.node().text = r;
+        let n = b.node();
+        n.text = r;
+        if in_row {
+            n.flags |= WRAP;
+            n.count = 1;
+        }
         b
     }
 
     pub fn badge(&mut self, text: &str) -> B<'_> {
         let mut b = self.label(text);
         let n = b.node();
-        n.flags |= BADGE;
+        n.flags = n.flags & !WRAP | BADGE;
         n.role = Role::Button;
         b
     }

@@ -515,12 +515,23 @@ fn paint_entry(
         Entry::Hit(h) => (h.label.clone(), h.trail.clone(), false, None),
     };
     let pad = t.cell_pad;
+    let value_x = r.x + r.w * 0.5;
+    let trail_x = if toggle.is_some() {
+        toggle_track(th, r).x
+    } else if chevron {
+        r.right() - pad - size
+    } else if !value.is_empty() {
+        value_x
+    } else {
+        r.right()
+    };
+    let label_w = (r.w * th.settings.label_width_share).min(trail_x - r.x - pad * 2.0);
     p.text(
         r.x + pad,
         r.y + (r.h - size * th.type_scale.line_height) * 0.5,
         &label,
         TextStyle::new(size, th.type_scale.medium, ink)
-            .width(r.w * th.settings.label_width_share)
+            .width(label_w.max(0.0))
             .lines(1),
     );
     let right = r.right() - pad;
@@ -563,7 +574,7 @@ fn paint_entry(
         );
     } else if !value.is_empty() {
         p.text(
-            r.x + r.w * 0.5,
+            value_x,
             r.y + (r.h - size * th.type_scale.line_height) * 0.5,
             &value,
             TextStyle::new(size, th.type_scale.regular, dim)
