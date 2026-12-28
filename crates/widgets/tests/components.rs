@@ -832,6 +832,7 @@ fn a_picture_flows_in_the_line_and_pushes_the_words_after_it() {
         (face.x - r.x, face.y - r.y, face.w, face.h),
         (0.0, 0.0, 24.0, 24.0)
     );
+    assert_eq!(p.ui.responses.get(tap).rect, face);
     assert_eq!(texts_in(&p, r), vec![(32.0, 0.0), (0.0, 24.0)]);
 }
 

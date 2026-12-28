@@ -1491,13 +1491,28 @@ impl Ui {
         for n in &self.tree.nodes {
             if n.rich.runs.1 > 0 {
                 let runs = n.rich.runs.0 as usize;
-                for run in &self.tree.rich_runs[runs..runs + n.rich.runs.1 as usize] {
+                for (k, run) in self.tree.rich_runs[runs..runs + n.rich.runs.1 as usize]
+                    .iter()
+                    .enumerate()
+                {
                     if run.id.is_none() {
                         continue;
                     }
+                    let r = (n.rich.runs.0 as usize + k) as u32;
+                    let segs = n.rich.segs.0 as usize;
+                    let rect = self.tree.rich_segs[segs..segs + n.rich.segs.1 as usize]
+                        .iter()
+                        .filter(|s| s.run == r)
+                        .map(|s| Rect::new(n.rect.x + s.x, n.rect.y + s.y, s.w, s.h))
+                        .reduce(|a, b| {
+                            let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+                            let w = a.right().max(b.right()) - x;
+                            Rect::new(x, y, w, a.bottom().max(b.bottom()) - y)
+                        })
+                        .unwrap_or(n.rect);
                     self.responses.items.push(Response {
                         id: run.id,
-                        rect: n.rect,
+                        rect,
                         hovered: self.hovered == run.id,
                         pressed: self.pressed == run.id,
                         ..Response::default()
