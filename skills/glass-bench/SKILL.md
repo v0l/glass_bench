@@ -21,7 +21,7 @@ Dependencies point down: widgets over ui over render and core. An app takes the 
 | `glass_bench_soft` | CPU rasteriser | no GPU targets |
 | `glass_bench_uefi` | firmware entry | boot screens |
 
-Facade features: `bundled-fonts` (off by default, no font is bundled otherwise), `hdr`, `dolby_vision`, `kit` (stills and headless capture), `check`, `toml` (themes from text), `winit` (window and key helpers), `layer-shell` (Wayland bars and overlays through `layer_run`), `session-lock` (lock screens through `lock_run`), `noop` (a renderer with no GPU), `serde`.
+Facade features: `bundled-fonts` (off by default, no font is bundled otherwise), `hdr`, `dolby_vision`, `kit` (stills and headless capture), `check`, `toml` (themes from text), `winit` (window and key helpers), `layer-shell` (Wayland bars and overlays through `layer_run`, with touch, IME and clipboard through `WindowApp`), `session-lock` (lock screens through `lock_run`), `noop` (a renderer with no GPU), `serde`.
 
 Default: build the screen as a `Tree` each frame from your model and read `Responses` back. Drop a layer only for content that is not UI: a painted area inside a widgets screen is `Tree::custom(id, w_dp, h_dp)` and you paint into the rect it returns with the `Painter`. Never run a second UI beside the tree.
 

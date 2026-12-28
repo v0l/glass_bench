@@ -4,7 +4,6 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow};
 use glass_bench_core::input::{Event, Mods, Point};
-use glass_bench_core::text_field::TextState;
 use glass_bench_core::text_focus::KeyboardHint;
 use glass_bench_render::{FontSet, Gpu, Painter, Renderer};
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
@@ -39,7 +38,7 @@ use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_han
 use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle};
 
 use crate::layer_keys::{LatinKeys, button_of, mods_of, wheel_event};
-use crate::wayland_input::Touches;
+use crate::wayland_input::{Touches, Wanted, cursor_rectangle};
 use crate::wayland_plan::{AlphaPlan, SurfaceScale, choose_present_mode};
 use crate::wayland_seat::TextInput;
 use crate::window::{Flow, Next, Options, Pacer, WindowApp, draw, open_surface};
@@ -183,11 +182,24 @@ impl<A, S> Drop for Win<A, S> {
 }
 
 impl<A: WindowApp, S> Win<A, S> {
-    pub(crate) fn wanted_text(&self) -> (Option<(KeyboardHint, Option<TextState>)>, bool) {
+    pub(crate) fn wanted_text(&self) -> (Option<Wanted>, bool) {
         let field = self.app.as_ref().and_then(|a| a.text_input());
+        let caret = self
+            .app
+            .as_ref()
+            .and_then(|a| a.ime_caret())
+            .map(|c| cursor_rectangle(c, self.scale.factor()));
         let want = match field {
-            Some((hint, state)) => Some((hint, Some(state))),
-            None => self.keyboard.map(|hint| (hint, None)),
+            Some((hint, state)) => Some(Wanted {
+                hint,
+                field: Some(state),
+                caret,
+            }),
+            None => self.keyboard.map(|hint| Wanted {
+                hint,
+                field: None,
+                caret,
+            }),
         };
         (want, self.show_keyboard)
     }

@@ -1,5 +1,4 @@
 use glass_bench_core::input::Point;
-use glass_bench_core::text_field::TextState;
 use glass_bench_core::text_focus::{KeyboardHint, KeyboardRequest};
 use smithay_client_toolkit::dispatch2::Dispatch2;
 use smithay_client_toolkit::reexports::client::protocol::{wl_seat, wl_surface, wl_touch};
@@ -10,7 +9,7 @@ use smithay_client_toolkit::reexports::protocols::wp::text_input::zv3::client::{
 };
 use smithay_client_toolkit::seat::touch::TouchHandler;
 
-use crate::wayland_input::{Composition, content_type, surrounding};
+use crate::wayland_input::{Composition, Wanted, content_type, surrounding};
 use crate::wayland_run::{Role, State, Unused};
 use crate::window::WindowApp;
 
@@ -19,7 +18,7 @@ pub(crate) struct TextInput {
     object: ZwpTextInputV3,
     focus: Option<wl_surface::WlSurface>,
     composition: Composition,
-    sent: Option<(KeyboardHint, Option<TextState>)>,
+    sent: Option<Wanted>,
     from_method: bool,
     commits: u32,
     stale: bool,
@@ -43,19 +42,22 @@ impl TextInput {
         }
     }
 
-    fn sync(&mut self, want: Option<(KeyboardHint, Option<TextState>)>, show: bool) {
+    fn sync(&mut self, want: Option<Wanted>, show: bool) {
         let enabled = self.sent.is_some();
         match &want {
             None if !enabled => return,
             None => self.object.disable(),
             Some(_) if !show && self.sent == want => return,
             Some(_) if !show && enabled && self.stale => return,
-            Some((hint, field)) => {
+            Some(Wanted { hint, field, caret }) => {
                 if show || !enabled {
                     self.object.enable();
                 }
                 let (kind, purpose) = content_type(*hint);
                 self.object.set_content_type(kind, purpose);
+                if let Some((x, y, w, h)) = *caret {
+                    self.object.set_cursor_rectangle(x, y, w, h);
+                }
                 if let Some(field) = field.as_ref().filter(|_| *hint != KeyboardHint::Password) {
                     let (text, cursor, anchor) = surrounding(field);
                     self.object.set_surrounding_text(text, cursor, anchor);
@@ -125,7 +127,7 @@ impl<R: Role> State<R> {
             .focus
             .as_ref()
             .and_then(|s| self.index(s));
-        let field = window.and_then(|i| self.wins[i].wanted_text().0?.1);
+        let field = window.and_then(|i| self.wins[i].wanted_text().0?.field);
         let input = &mut self.text_inputs[t];
         input.stale = serial != input.commits;
         let events = input.composition.done(field.as_ref());

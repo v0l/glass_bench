@@ -102,6 +102,10 @@ mod demo {
             self.ui.text_input()
         }
 
+        fn ime_caret(&self) -> Option<Rect> {
+            self.ui.ime_caret()
+        }
+
         fn copied(&mut self) -> Option<String> {
             self.ui.clipboard_out.take()
         }

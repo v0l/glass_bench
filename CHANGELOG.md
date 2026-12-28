@@ -3,7 +3,7 @@
 ## Unreleased
 
 - `layer-shell` feature: `layer_run` runs a `WindowApp` on Wayland layer shell surfaces, with `layer_demo` and `layer_probe` examples.
-- `layer_run` takes touch, composed text through `text-input-v3` and the clipboard. `WindowApp` gains `copied`, `paste_requested` and `paste`. Lock surfaces get touch and composed text but no clipboard.
+- `layer_run` takes touch, composed text through `text-input-v3` and the clipboard. `WindowApp` gains `ime_caret`, `copied`, `paste_requested` and `paste`; `Ui::ime_caret` reports the caret of the typed field. Lock surfaces get touch and composed text but no clipboard.
 - `session-lock` feature: `lock_run` runs a `WindowApp` on an `ext-session-lock-v1` lock surface per output and unlocks only when the app asks, with a `lock_probe` example.
 - `Painter::gradient_stops` draws one quad, so a three stop gradient no longer shows a line at the middle stop and runs the same way as `gradient` at every angle. `Instance::mid_stop`, `ramp_at` and `fill_ends` read the middle stop.
 - `Renderer::set_translucent` draws premultiplied frames. `layer_run` uses it when the surface offers premultiplied alpha, so unpainted areas show the desktop, and stays opaque otherwise.

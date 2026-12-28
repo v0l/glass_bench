@@ -134,6 +134,20 @@ fn focused_field_owns_navigation_keys_until_up_or_down() {
 }
 
 #[test]
+fn the_ime_caret_follows_the_text_of_the_typed_field_only() {
+    let mut h = ready();
+    step(&mut h);
+    let empty = h.ui.ime_caret().unwrap();
+    h.type_text("abc");
+    step(&mut h);
+    let after = h.ui.ime_caret().unwrap();
+    assert!(after.x > empty.x, "{after:?} {empty:?}");
+    assert_eq!(after, h.ui.field_geometry(name()).unwrap().caret);
+    h.ui.text.blur();
+    assert_eq!(h.ui.ime_caret(), None);
+}
+
+#[test]
 fn ime_preedit_is_drawn_underlined_and_measured_then_commit_inserts() {
     let mut h = ready();
     h.type_text("ab");

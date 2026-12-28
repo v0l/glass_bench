@@ -1,3 +1,4 @@
+use glass_bench_core::Rect;
 use glass_bench_core::input::{Event, Ime, Point, TouchPhase};
 use glass_bench_core::text_field::TextState;
 use glass_bench_core::text_focus::KeyboardHint;
@@ -150,6 +151,23 @@ pub(crate) fn surrounding(field: &TextState) -> (String, i32, i32) {
     )
 }
 
+#[derive(Clone, PartialEq)]
+pub(crate) struct Wanted {
+    pub(crate) hint: KeyboardHint,
+    pub(crate) field: Option<TextState>,
+    pub(crate) caret: Option<(i32, i32, i32, i32)>,
+}
+
+pub(crate) fn cursor_rectangle(caret: Rect, scale: f64) -> (i32, i32, i32, i32) {
+    let surface = |v: f32| (f64::from(v) / scale).round() as i32;
+    (
+        surface(caret.x),
+        surface(caret.y),
+        surface(caret.w).max(1),
+        surface(caret.h).max(1),
+    )
+}
+
 pub(crate) fn content_type(hint: KeyboardHint) -> (ContentHint, ContentPurpose) {
     match hint {
         KeyboardHint::Text | KeyboardHint::Search => (ContentHint::None, ContentPurpose::Normal),
@@ -250,6 +268,13 @@ mod tests {
             assert!(text.is_char_boundary(at as usize));
             assert_eq!(at, anchor);
         }
+    }
+
+    #[test]
+    fn the_cursor_rectangle_is_in_surface_units() {
+        let caret = Rect::new(300.0, 30.0, 1.0, 45.0);
+        assert_eq!(cursor_rectangle(caret, 1.5), (200, 20, 1, 30));
+        assert_eq!(cursor_rectangle(caret, 1.0), (300, 30, 1, 45));
     }
 
     #[test]

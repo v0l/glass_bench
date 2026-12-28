@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
+use glass_bench_core::Rect;
 use glass_bench_core::input::{Event, Mods};
 use glass_bench_core::text_field::TextState;
 use glass_bench_core::text_focus::{KeyboardHint, KeyboardRequest};
@@ -43,6 +44,9 @@ pub trait WindowApp {
         Vec::new()
     }
     fn text_input(&self) -> Option<(KeyboardHint, TextState)> {
+        None
+    }
+    fn ime_caret(&self) -> Option<Rect> {
         None
     }
     fn copied(&mut self) -> Option<String> {

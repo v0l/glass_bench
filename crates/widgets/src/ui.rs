@@ -1279,6 +1279,12 @@ impl Ui {
             .map(|(_, g)| g.clone())
     }
 
+    pub fn ime_caret(&self) -> Option<Rect> {
+        let owner = self.text.owner().filter(|_| self.text.keyboard_visible())?;
+        let (_, g) = self.field_geo.iter().find(|(i, _)| i.0 as u64 == owner)?;
+        Some(g.caret)
+    }
+
     fn measure_steps(&mut self, meas: &mut dyn Measurer) {
         self.step_widths.clear();
         let (size, weight) = Metrics::of(&self.look.theme).text(Role::Button);
