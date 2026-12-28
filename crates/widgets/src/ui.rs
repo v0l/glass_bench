@@ -315,6 +315,8 @@ pub struct Ui {
     keyboard_raised: bool,
     pub clipboard_out: Option<String>,
     pub want_paste: bool,
+    pub want_primary_paste: bool,
+    pasted_into: Option<Id>,
     pub ops: Vec<DrawOp>,
     pub ops_text: String,
     pub info: FrameInfo,
@@ -423,6 +425,8 @@ impl Ui {
             keyboard_raised: false,
             clipboard_out: None,
             want_paste: false,
+            want_primary_paste: false,
+            pasted_into: None,
             ops: Vec::new(),
             ops_text: String::new(),
             info: FrameInfo::default(),
@@ -1099,6 +1103,11 @@ impl Ui {
             f.state.step(dt);
         }
         self.responses.clear_events();
+        if let Some(id) = self.pasted_into.take()
+            && let Some(r) = self.event(id)
+        {
+            r.changed = true;
+        }
 
         self.build_pass(meas, build);
         self.info.builds = 1;
@@ -1893,13 +1902,28 @@ impl Ui {
                 }
             }
             Command::Paste => self.want_paste = true,
+            Command::PastePrimary { at } => {
+                if let Some(i) = self.hit(*at, true)
+                    && self.tree.nodes[i as usize].kind == Kind::Field
+                    && !self.tree.nodes[i as usize].disabled()
+                {
+                    self.click(*at);
+                    self.want_primary_paste = true;
+                }
+            }
             _ => {}
         }
     }
 
     pub fn paste(&mut self, s: &str) {
         self.want_paste = false;
+        self.want_primary_paste = false;
         self.edit(Edit::Paste(s.to_string()));
+        self.pasted_into = self
+            .text
+            .owner()
+            .and_then(|o| self.fields.iter().find(|f| f.id.0 as u64 == o))
+            .map(|f| f.id);
     }
 
     fn slide(&mut self, i: u32, x: f32) {

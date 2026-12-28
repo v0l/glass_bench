@@ -12,6 +12,8 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
 use winit::window::{Window, WindowId};
 
+use crate::clipboard::Clipboard;
+
 pub use crate::window::{Flow, FrameTimes, Options, WindowApp};
 use crate::window::{Next, Pacer, draw, open_surface, surface_config, typed_text};
 use crate::winit_keys::{key_name_physical, mods_of};
@@ -257,6 +259,43 @@ struct Live {
     #[cfg(target_os = "android")]
     soft_input: Option<crate::android_input::AndroidInput>,
     pacer: Pacer,
+    clipboard: Option<Box<dyn Clipboard>>,
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn open_clipboard(window: &Window) -> Option<Box<dyn Clipboard>> {
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    if let Some(wayland) = wayland_clipboard(window) {
+        log::info!("clipboard: the Wayland seat");
+        return Some(Box::new(wayland));
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+    let _ = window;
+    match arboard::Clipboard::new() {
+        Ok(board) => {
+            log::info!("clipboard: the system one");
+            Some(Box::new(board))
+        }
+        Err(e) => {
+            log::warn!("no clipboard: {e}");
+            None
+        }
+    }
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn open_clipboard(_: &Window) -> Option<Box<dyn Clipboard>> {
+    None
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[allow(unsafe_code)]
+fn wayland_clipboard(window: &Window) -> Option<smithay_clipboard::Clipboard> {
+    use winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+    let RawDisplayHandle::Wayland(handle) = window.display_handle().ok()?.as_raw() else {
+        return None;
+    };
+    Some(unsafe { smithay_clipboard::Clipboard::new(handle.display.as_ptr()) })
 }
 
 impl Live {
@@ -338,7 +377,9 @@ impl<A: WindowApp> Runner<A> {
             use winit::platform::android::ActiveEventLoopExtAndroid;
             crate::android_input::AndroidInput::attach(el.android_app())
         };
+        let clipboard = open_clipboard(&window);
         Ok(Live {
+            clipboard,
             #[cfg(target_os = "android")]
             soft_input,
             window,
@@ -374,6 +415,12 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
                 self.error = Some(e);
                 el.exit();
             }
+        }
+    }
+
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        if let Some(l) = self.live.as_mut() {
+            l.clipboard = None;
         }
     }
 
@@ -436,6 +483,10 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
                     }
                 };
                 l.keyboard(self.app.keyboard_requests(), self.app.text_input());
+                if crate::clipboard::pump(&mut self.app, l.clipboard.as_deref_mut()) {
+                    l.pacer.dirty = true;
+                    l.window.request_redraw();
+                }
                 l.drawn += 1;
                 if l.drawn == 1 {
                     log::info!("first frame presented");
