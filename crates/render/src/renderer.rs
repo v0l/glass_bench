@@ -939,6 +939,10 @@ impl Renderer {
         self.text.measure(text, style)
     }
 
+    pub fn text_lines(&mut self, text: &str, style: &glass_bench_paint::TextStyle) -> Vec<String> {
+        self.text.lines(text, style)
+    }
+
     pub fn set_video(&mut self, layer: Option<std::sync::Arc<dyn VideoLayer + Send + Sync>>) {
         self.video = layer;
     }

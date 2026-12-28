@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `Renderer::text_lines` and `TextEngine::lines` give the lines a text breaks into for a style.
 - New `core::crawl::Crawl`: an endless line of items moving left that keeps items on screen in place when the feed changes.
 - `glass_bench_3d`: running out of GPU memory is an error from `render`, not a crash, and `Renderer3d::release` frees everything sized to the window. A new `Stage::release` does the same for custom stages.
 - `Gpu` asks wgpu for small memory blocks, so less GPU memory sits unused.
