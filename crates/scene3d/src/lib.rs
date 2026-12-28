@@ -8,7 +8,13 @@ mod explicit_image;
 pub use explicit_image::{ExplicitImage, ImageEncoding, UploadedImage};
 mod environment;
 mod gpu;
+mod ibl;
 mod maps;
+mod pass;
+mod post;
+#[cfg(test)]
+mod quality_tests;
+mod shade;
 mod trace;
 
 use glass_bench_core::geom::{Color, Rect};
@@ -549,6 +555,18 @@ impl RenderMode {
         RenderMode::Traversal,
     ];
 
+    pub(crate) fn untouched(&self) -> bool {
+        matches!(
+            self,
+            RenderMode::Wireframe
+                | RenderMode::Normals
+                | RenderMode::Depth
+                | RenderMode::Uv
+                | RenderMode::Overdraw
+                | RenderMode::Traversal
+        )
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
             RenderMode::Shaded => "shaded",
@@ -936,6 +954,27 @@ pub struct Viewer<M: Material = ()> {
     mode: RenderMode,
     edges: bool,
     line_scale: f32,
+    effects: Effects,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Effects {
+    pub bloom: f32,
+    pub shadows: bool,
+    pub shadow_size: u32,
+    pub occlusion: bool,
+    pub occlusion_radius: f32,
+}
+
+impl Effects {
+    pub const NONE: Effects =
+        Effects { bloom: 0.0, shadows: false, shadow_size: 2048, occlusion: false, occlusion_radius: 0.12 };
+}
+
+impl Default for Effects {
+    fn default() -> Self {
+        Effects { bloom: 0.8, shadows: true, occlusion: true, ..Effects::NONE }
+    }
 }
 
 impl<M: Material> Viewer<M> {
@@ -951,7 +990,13 @@ impl<M: Material> Viewer<M> {
             mode: RenderMode::Shaded,
             edges: true,
             line_scale: 1.0,
+            effects: Effects::default(),
         }
+    }
+
+    pub fn effects(mut self, effects: Effects) -> Viewer<M> {
+        self.effects = effects;
+        self
     }
 
     pub fn line_scale(mut self, pixels_per_unit: f32) -> Viewer<M> {
@@ -1008,6 +1053,11 @@ impl<M: Material> Viewer<M> {
 
     pub fn camera(&self) -> Camera {
         self.camera
+    }
+
+    pub fn camera_at(mut self, camera: Camera) -> Viewer<M> {
+        self.camera = camera;
+        self
     }
 
     pub fn scene(&self) -> &Scene<M> {

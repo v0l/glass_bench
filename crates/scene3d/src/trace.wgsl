@@ -38,7 +38,6 @@ struct Hit {
     bary: vec2<f32>,
 }
 
-const PI: f32 = 3.14159265;
 const CAPPED: u32 = 1u;
 const VISIBLE: u32 = 2u;
 const TEXTURED: u32 = 4u;
@@ -118,10 +117,6 @@ fn tangent(index: u32) -> vec4<f32> {
     return vec4<f32>(vertices[at], vertices[at + 1u], vertices[at + 2u], vertices[at + 3u]);
 }
 
-fn to_linear(c: vec3<f32>) -> vec3<f32> {
-    return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c < vec3<f32>(0.04045));
-}
-
 fn texel(picture: vec4<u32>, x: u32, y: u32) -> vec3<f32> {
     let packed = texels[picture.x + y * picture.y + x];
     return vec3<f32>(
@@ -145,24 +140,6 @@ fn sample_picture(index: u32, at: vec2<f32>) -> vec3<f32> {
     let top = mix(texel(picture, x0, y0), texel(picture, x1, y0), f.x);
     let bottom = mix(texel(picture, x0, y1), texel(picture, x1, y1), f.x);
     return mix(top, bottom, f.y);
-}
-
-struct Surface {
-    pos: vec3<f32>,
-    n: vec3<f32>,
-    ng: vec3<f32>,
-    albedo: vec3<f32>,
-    f0: vec3<f32>,
-    diffuse: f32,
-    alpha: f32,
-    opacity: f32,
-    emission: vec3<f32>,
-    nb: vec3<f32>,
-    coat: f32,
-    coat_alpha: f32,
-    transmission: f32,
-    ior: f32,
-    entering: bool,
 }
 
 fn surface_at(hit: Hit, o: vec3<f32>, d: vec3<f32>) -> Surface {
@@ -258,15 +235,6 @@ fn surface_at(hit: Hit, o: vec3<f32>, d: vec3<f32>) -> Surface {
     return s;
 }
 
-fn basis(n: vec3<f32>) -> mat3x3<f32> {
-    let sign = select(-1.0, 1.0, n.z >= 0.0);
-    let a = -1.0 / (sign + n.z);
-    let b = n.x * n.y * a;
-    let t = vec3<f32>(1.0 + sign * n.x * n.x * a, sign * b, -sign * n.x);
-    let u = vec3<f32>(b, sign + n.y * n.y * a, -n.y);
-    return mat3x3<f32>(t, u, n);
-}
-
 fn cone(dir: vec3<f32>, spread: f32, seed: ptr<function, u32>) -> vec3<f32> {
     if spread <= 0.0 {
         return dir;
@@ -278,68 +246,17 @@ fn cone(dir: vec3<f32>, spread: f32, seed: ptr<function, u32>) -> vec3<f32> {
     return basis(dir) * vec3<f32>(r * cos(phi), r * sin(phi), z);
 }
 
-fn fresnel(f0: vec3<f32>, c: f32) -> vec3<f32> {
-    if max(f0.r, max(f0.g, f0.b)) <= 0.0 {
-        return vec3<f32>(0.0);
-    }
-    return f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - clamp(c, 0.0, 1.0), 5.0);
-}
-
-fn smith(alpha: f32, c: f32) -> f32 {
-    let a2 = alpha * alpha;
-    return 2.0 * c / (c + sqrt(a2 + (1.0 - a2) * c * c));
-}
-
-fn brdf(s: Surface, v: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
-    let nl = dot(s.n, l);
-    let nv = max(dot(s.n, v), 1.0e-4);
-    if nl <= 0.0 {
-        return vec3<f32>(0.0);
-    }
-    let h = normalize(v + l);
-    let nh = max(dot(s.n, h), 0.0);
-    let a2 = s.alpha * s.alpha;
-    let q = nh * nh * (a2 - 1.0) + 1.0;
-    let distribution = a2 / (PI * q * q);
-    let f = fresnel(s.f0, dot(v, h));
-    let spec = f * distribution * smith(s.alpha, nv) * smith(s.alpha, nl) / (4.0 * nv * nl);
-    let kd = s.diffuse * (1.0 - s.transmission) * (vec3<f32>(1.0) - fresnel(s.f0, nv));
-    let base = s.albedo * kd / PI + spec * (1.0 - s.transmission);
-    if s.coat <= 0.0 {
-        return base;
-    }
-    let bl = max(dot(s.nb, l), 0.0);
-    let bv = max(dot(s.nb, v), 1.0e-4);
-    let bh = max(dot(s.nb, h), 0.0);
-    let ca2 = s.coat_alpha * s.coat_alpha;
-    let cq = bh * bh * (ca2 - 1.0) + 1.0;
-    let cf = coat_fresnel(dot(v, h));
-    let coat = s.coat * cf * ca2 / (PI * cq * cq) * smith(s.coat_alpha, bv) * smith(s.coat_alpha, bl)
-        / (4.0 * bv * max(bl, 1.0e-4));
-    return base * (1.0 - s.coat * coat_fresnel(bv)) + vec3<f32>(coat * select(0.0, 1.0, bl > 0.0));
-}
-
-fn coat_fresnel(c: f32) -> f32 {
-    return GLASS_F0 + (1.0 - GLASS_F0) * pow(1.0 - clamp(c, 0.0, 1.0), 5.0);
-}
-
 fn ggx_pdf(n: vec3<f32>, alpha: f32, v: vec3<f32>, l: vec3<f32>) -> f32 {
     let h = normalize(v + l);
     let nh = max(dot(n, h), 0.0);
     let vh = max(dot(v, h), 1.0e-4);
-    let a2 = alpha * alpha;
-    let q = nh * nh * (a2 - 1.0) + 1.0;
-    return a2 / (PI * q * q) * nh / (4.0 * vh);
+    return ggx_distribution(alpha, nh) * nh / (4.0 * vh);
 }
 
 fn ggx_half(n: vec3<f32>, alpha: f32, seed: ptr<function, u32>) -> vec3<f32> {
     let u1 = rand(seed);
     let u2 = rand(seed);
-    let a2 = alpha * alpha;
-    let ct = sqrt((1.0 - u2) / (1.0 + (a2 - 1.0) * u2));
-    let st = sqrt(max(0.0, 1.0 - ct * ct));
-    let phi = 2.0 * PI * u1;
-    return basis(n) * vec3<f32>(st * cos(phi), st * sin(phi), ct);
+    return basis(n) * ggx_local(vec2<f32>(u2, u1), alpha);
 }
 
 fn lobes(s: Surface, v: vec3<f32>) -> vec4<f32> {
@@ -475,7 +392,7 @@ fn direct_sky(s: Surface, v: vec3<f32>, eps: f32, seed: ptr<function, u32>) -> v
 
 fn backdrop(d: vec3<f32>) -> vec3<f32> {
     if has_sky() && params.env.z > 0.5 {
-        return min(sky_radiance(d) * params.background.w, vec3<f32>(1.0));
+        return sky_radiance(d) * params.background.w;
     }
     return params.background.rgb;
 }
@@ -489,10 +406,6 @@ fn surroundings(d: vec3<f32>, pdf: f32) -> vec3<f32> {
     }
     let sp = sky_pdf(d);
     return sky_radiance(d) * pdf * pdf / (pdf * pdf + sp * sp);
-}
-
-fn luminance(c: vec3<f32>) -> f32 {
-    return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
 }
 
 fn environment(d: vec3<f32>) -> vec3<f32> {
@@ -529,6 +442,12 @@ fn camera_ray(px: vec2<f32>) -> array<vec3<f32>, 2> {
     return array<vec3<f32>, 2>(params.eye.xyz, d);
 }
 
+const BRIGHTEST: f32 = 64.0;
+
+fn bounded(c: vec3<f32>) -> vec3<f32> {
+    return c * min(1.0, BRIGHTEST / max(max(c.r, max(c.g, c.b)), 1.0e-6));
+}
+
 fn path(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {
     let ray = camera_ray(px);
     var o = ray[0];
@@ -547,7 +466,7 @@ fn path(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {
         let hit = trace_ray(o, d, tmin, 1.0e30, false, seed);
         if !hit.found {
             if straight {
-                return min(sum * exposure, vec3<f32>(1.0)) + through * backdrop(d);
+                return bounded(sum * exposure) + through * backdrop(d);
             }
             sum += through * surroundings(d, last_pdf);
             break;
@@ -665,7 +584,7 @@ fn path(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {
         tmin = eps;
         depth += 1u;
     }
-    return min(sum * exposure, vec3<f32>(1.0));
+    return bounded(sum * exposure);
 }
 
 fn heat(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {

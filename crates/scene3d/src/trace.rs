@@ -1,5 +1,6 @@
 use super::environment::{Environment, sampling};
-use super::gpu::{COLOUR, DEPTH, SAMPLES, columns, normal_matrix};
+use super::pass::{COMMON, HDR, module};
+use super::gpu::{DEPTH, SAMPLES, columns, normal_matrix};
 use super::{Cut, Image, Look, Pbr, Placement, Shading, Style, Trace, V3, View, rgb, to_linear};
 use bytemuck::{Pod, Zeroable};
 
@@ -125,6 +126,7 @@ pub(super) struct Shot<'a> {
     pub size: [u32; 2],
     pub instances: u32,
     pub ambient: (V3, V3),
+    pub backdrop: V3,
     pub sky: Option<Sky>,
 }
 
@@ -135,7 +137,7 @@ fn four(v: V3, w: f32) -> [f32; 4] {
 impl Params {
     pub(super) fn new(shot: &Shot, base: u32, count: u32, stamp: u32) -> Params {
         let (vw, l) = (shot.view, &shot.style.lighting);
-        let background = rgb(shot.style.background).map(to_linear);
+        let background = shot.backdrop;
         let cap = rgb(shot.style.cap).map(to_linear);
         let clip = shot.cut.map_or([0.0, 0.0, 1.0, 0.0], |c| four(c.normal, c.offset));
         Params {
@@ -355,19 +357,9 @@ impl Tracer {
             label: Some("scene3d trace"),
             entries: &entries,
         });
-        let source = if hardware {
-            format!(
-                "enable wgpu_ray_query;\n{}\n{}",
-                include_str!("trace.wgsl"),
-                include_str!("trace_query.wgsl")
-            )
-        } else {
-            format!("{}\n{}", include_str!("trace.wgsl"), include_str!("trace_bvh.wgsl"))
-        };
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("scene3d trace"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
-        });
+        let query = if hardware { include_str!("trace_query.wgsl") } else { include_str!("trace_bvh.wgsl") };
+        let enable = if hardware { "enable wgpu_ray_query;" } else { "" };
+        let module = module(device, "scene3d trace", &[enable, COMMON, include_str!("trace.wgsl"), query]);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("scene3d trace"),
             bind_group_layouts: &[Some(&layout)],
@@ -386,10 +378,7 @@ impl Tracer {
             label: Some("scene3d present"),
             entries: &[uniform(0, fragment), storage(1, true, fragment)],
         });
-        let present_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("scene3d present"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("present.wgsl").into()),
-        });
+        let present_module = super::pass::module(device, "scene3d present", &[COMMON, include_str!("present.wgsl")]);
         let present_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("scene3d present"),
@@ -401,7 +390,7 @@ impl Tracer {
             layout: Some(&present_pipeline_layout),
             vertex: wgpu::VertexState {
                 module: &present_module,
-                entry_point: Some("present_vertex"),
+                entry_point: Some("fullscreen_vertex"),
                 compilation_options: Default::default(),
                 buffers: &[],
             },
@@ -410,7 +399,7 @@ impl Tracer {
                 entry_point: Some("present_fragment"),
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
-                    format: COLOUR,
+                    format: HDR,
                     blend: None,
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
@@ -750,8 +739,10 @@ impl Tracer {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         target: &Target,
+        encoded: bool,
     ) -> wgpu::BindGroup {
-        queue.write_buffer(&target.present, 0, bytemuck::cast_slice(&[target.size[0], 0, 0, 0]));
+        let settings = [target.size[0], encoded as u32, 0, 0];
+        queue.write_buffer(&target.present, 0, bytemuck::cast_slice(&settings));
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("scene3d present"),
             layout: &self.present_layout,

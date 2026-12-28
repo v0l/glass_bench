@@ -11,7 +11,21 @@ pub struct Environment {
     rgb: Vec<V3>,
     up: V3,
     down: V3,
+    irradiance: [V3; 9],
 }
+
+fn irradiance_basis([x, y, z]: V3) -> [f32; 9] {
+    [1.0, y, z, x, x * y, y * z, 3.0 * z * z - 1.0, x * z, x * x - y * y]
+}
+
+const IRRADIANCE_SCALE: [f32; 9] = {
+    let flat = PI * 0.282_095 * 0.282_095;
+    let linear = 2.0 * PI / 3.0 * 0.488_603 * 0.488_603;
+    let mixed = PI / 4.0 * 1.092_548 * 1.092_548;
+    let polar = PI / 4.0 * 0.315_392 * 0.315_392;
+    let equal = PI / 4.0 * 0.546_274 * 0.546_274;
+    [flat, linear, linear, linear, mixed, mixed, polar, mixed, equal]
+};
 
 #[derive(Clone, Debug)]
 pub struct EnvironmentLight {
@@ -66,6 +80,8 @@ impl Environment {
         rgb.resize(width * height, [0.0; 3]);
         let (mut up, mut down) = ([0.0; 3], [0.0; 3]);
         let (mut up_w, mut down_w) = (0.0f32, 0.0f32);
+        let mut irradiance = [[0.0; 3]; 9];
+        let patch = PI / height as f32 * TAU / width as f32;
         for y in 0..height {
             let theta = (y as f32 + 0.5) / height as f32 * PI;
             let (st, ct) = theta.sin_cos();
@@ -73,6 +89,10 @@ impl Environment {
                 let c = rgb[y * width + x].map(|v| if v.is_finite() { v.max(0.0) } else { 0.0 });
                 rgb[y * width + x] = c;
                 let w = st * ct.abs();
+                let d = texel_direction((x as f32 + 0.5) / width as f32, (y as f32 + 0.5) / height as f32);
+                for (sum, basis) in irradiance.iter_mut().zip(irradiance_basis(d)) {
+                    *sum = add(*sum, scale(c, basis * st * patch));
+                }
                 if ct >= 0.0 {
                     up = add(up, scale(c, w));
                     up_w += w;
@@ -89,7 +109,12 @@ impl Environment {
             rgb,
             up: scale(up, 1.0 / up_w.max(1.0e-12)),
             down: scale(down, 1.0 / down_w.max(1.0e-12)),
+            irradiance: std::array::from_fn(|i| scale(irradiance[i], IRRADIANCE_SCALE[i])),
         }
+    }
+
+    pub(super) fn irradiance(&self) -> &[V3; 9] {
+        &self.irradiance
     }
 
     pub fn id(&self) -> u64 {
