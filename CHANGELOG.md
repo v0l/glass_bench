@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `type_scale.tabular` also applies to typed text in a `Field`, its caret, and the text `glass_bench_ui` paints. Measurers that draw digits should override `TextMeasure::width_digits` or `Measurer::measure_editing_digits`; the defaults ignore the flag.
 - `theme.panel.scrim_color` and `theme.panel.scrim_blur` set the colour behind dialogs and blur the page under them. `DrawOp` gains `Snapshot`.
 - New `glass_bench_3d` crate: a wgpu 3D renderer that draws straight into a caller's texture view, without the 2D painter. HDR with neutral tone mapping, GGX shading, prefiltered environment reflections, cascaded key light shadows, screen-space occlusion and reflections, bloom and a path tracer. `Effects` on `Viewer` turns each one off. `Material::shader` adds a WGSL surface function to a material, lit like any other. `Renderer3d::stages_mut` adds, removes, reorders or replaces render stages: `SceneStage` for custom geometry that can cast shadows, `Stage` or `ShaderStage` before and after tone mapping.
 - Glass drawn with no `snapshot_backdrop` in the frame shows what is under it instead of a light bar.
