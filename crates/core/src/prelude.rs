@@ -23,6 +23,8 @@ pub trait F32Math {
 }
 
 pub trait F64Math {
+    fn powi(self, n: i32) -> f64;
+    fn ceil(self) -> f64;
     fn powf(self, e: f64) -> f64;
     fn log10(self) -> f64;
     fn round(self) -> f64;
@@ -31,6 +33,12 @@ pub trait F64Math {
 }
 
 impl F64Math for f64 {
+    fn powi(self, n: i32) -> f64 {
+        libm::pow(self, n as f64)
+    }
+    fn ceil(self) -> f64 {
+        libm::ceil(self)
+    }
     fn powf(self, e: f64) -> f64 {
         libm::pow(self, e)
     }
@@ -128,6 +136,9 @@ mod tests {
             assert!((F64Math::round(v) - v.round()).abs() < 1e-9);
             assert!((F64Math::floor(v) - v.floor()).abs() < 1e-9);
             assert!((F64Math::trunc(v) - v.trunc()).abs() < 1e-9);
+            assert!((F64Math::ceil(v) - v.ceil()).abs() < 1e-9);
+            assert!((F64Math::powi(v, 3) - v.powi(3)).abs() <= 1e-9 * v.powi(3));
+            assert!((F64Math::powi(v, -2) - v.powi(-2)).abs() <= 1e-9 * v.powi(-2));
         }
     }
 }
