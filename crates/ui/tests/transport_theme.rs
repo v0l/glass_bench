@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::Rect;
@@ -33,17 +31,18 @@ fn draw(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> (Rect, u32, Vec<u8>) 
     (knob, rw, px)
 }
 
-fn derived(base: &Theme) -> String {
-    let knob = base.transport.knob_r * 2.0;
-    let played = base.transport.played_alpha * 0.5;
-    format!("[tokens.transport]\nknob_r = {knob}\nplayed_alpha = {played}\n")
+fn derived(base: &Theme) -> Theme {
+    let mut t = *base;
+    t.transport.knob_r *= 2.0;
+    t.transport.played_alpha *= 0.5;
+    t
 }
 
 #[test]
-fn a_toml_transport_sets_knob_radius_and_played_alpha_at_two_sizes() {
+fn a_themed_transport_sets_knob_radius_and_played_alpha_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, &derived(&base)).unwrap();
+        let styled = derived(&base);
         assert_eq!(styled.transport.knob_r, base.transport.knob_r * 2.0);
         for (w, h) in SIZES {
             let (plain, bw, ppx) = draw(&mut r, base, w, h);

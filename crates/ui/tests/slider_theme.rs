@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::Rect;
@@ -34,16 +32,17 @@ fn pixel(px: &[u8], w: u32, x: f32, y: f32) -> [u8; 3] {
     [px[i], px[i + 1], px[i + 2]]
 }
 
-fn derived(base: &Theme) -> String {
-    let eps = (base.slider.focus_epsilon + 0.9).min(1.0);
-    format!("[tokens.slider]\nfocus_epsilon = {eps}\n")
+fn derived(base: &Theme) -> Theme {
+    let mut t = *base;
+    t.slider.focus_epsilon = (t.slider.focus_epsilon + 0.9).min(1.0);
+    t
 }
 
 #[test]
-fn a_toml_slider_focus_epsilon_hides_the_ring_at_two_sizes() {
+fn a_themed_slider_focus_epsilon_hides_the_ring_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, &derived(&base)).unwrap();
+        let styled = derived(&base);
         assert!((styled.slider.focus_epsilon - 0.92).abs() < 1e-5);
         for (w, h) in SIZES {
             let (l, bw, ring) = draw(&mut r, base, w, h, 0.5);

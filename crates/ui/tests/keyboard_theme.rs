@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::Rect;
@@ -38,17 +36,17 @@ fn draw(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> (KeyboardLayout, u32,
     (layout, rw, px)
 }
 
-fn derived(base: &Theme) -> String {
-    let rest = base.keyboard.rest_alpha * 2.0;
-    let ratio = base.keyboard.radius_ratio;
-    format!("[tokens.keyboard]\nrest_alpha = {rest}\nradius_ratio = {ratio}\n")
+fn derived(base: &Theme) -> Theme {
+    let mut t = *base;
+    t.keyboard.rest_alpha *= 2.0;
+    t
 }
 
 #[test]
-fn a_toml_keyboard_sets_rest_alpha_and_radius_at_two_sizes() {
+fn a_themed_keyboard_sets_rest_alpha_and_radius_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, &derived(&base)).unwrap();
+        let styled = derived(&base);
         assert_eq!(styled.keyboard.rest_alpha, base.keyboard.rest_alpha * 2.0);
         for (w, h) in SIZES {
             let (plain, bw, ppx) = draw(&mut r, base, w, h);

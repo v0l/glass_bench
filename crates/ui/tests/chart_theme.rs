@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::Rect;
@@ -31,17 +29,18 @@ fn draw(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> (ChartLayout, u32, Ve
     (layout, rw, px)
 }
 
-fn derived(base: &Theme) -> String {
-    let char_w = base.chart.char_w * 2.0;
-    let epsilon = (base.chart.focus_epsilon + 0.5).min(1.0);
-    format!("[tokens.chart]\nchar_w = {char_w}\nfocus_epsilon = {epsilon}\n")
+fn derived(base: &Theme) -> Theme {
+    let mut t = *base;
+    t.chart.char_w *= 2.0;
+    t.chart.focus_epsilon = (t.chart.focus_epsilon + 0.5).min(1.0);
+    t
 }
 
 #[test]
-fn a_toml_chart_sets_gutter_and_focus_epsilon_at_two_sizes() {
+fn a_themed_chart_sets_gutter_and_focus_epsilon_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, &derived(&base)).unwrap();
+        let styled = derived(&base);
         assert_eq!(styled.chart.char_w, base.chart.char_w * 2.0);
         for (w, h) in SIZES {
             let (plain, bw, ppx) = draw(&mut r, base, w, h);

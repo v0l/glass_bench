@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::Rect;
@@ -42,15 +40,13 @@ fn pixel(px: &[u8], w: u32, x: f32, y: f32) -> [u8; 3] {
 }
 
 #[test]
-fn a_toml_scroll_view_sets_fade_height_and_edge_alpha_at_two_sizes() {
+fn a_themed_scroll_view_sets_fade_height_and_edge_alpha_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
         let wide = base.scroll_view.fade * 4.0;
-        let styled = Theme::from_toml(
-            base,
-            &format!("[tokens.scroll_view]\nfade = {wide}\nedge_alpha = 1.0\n"),
-        )
-        .unwrap();
+        let mut styled = base;
+        styled.scroll_view.fade = wide;
+        styled.scroll_view.edge_alpha = 1.0;
         assert_eq!(ScrollViewStyle::themed(&styled).fade, wide);
         for (w, h) in SIZES {
             let (bw, plain) = draw(&mut r, base, w, h);
