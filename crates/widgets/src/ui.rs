@@ -1906,7 +1906,17 @@ impl Ui {
                     r.pressed = false;
                 }
             }
-            Command::Click { at, .. } => self.click(*at),
+            Command::Click { at, clicks } => {
+                self.click(*at);
+                if *clicks == 2
+                    && let Some(i) = self.hit(*at, true)
+                {
+                    let id = self.tree.nodes[i as usize].id;
+                    if let Some(r) = self.event(id).filter(|r| r.clicked) {
+                        r.double_clicked = true;
+                    }
+                }
+            }
             Command::LongSelect { at } => {
                 if let Some(i) = self.hit(*at, true) {
                     let id = self.tree.nodes[i as usize].id;

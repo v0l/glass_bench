@@ -11,6 +11,7 @@ pub struct Response {
     pub pressed: bool,
     pub focused: bool,
     pub clicked: bool,
+    pub double_clicked: bool,
     pub long_pressed: bool,
     pub activated: bool,
     pub dragged: bool,
@@ -38,6 +39,7 @@ impl Response {
 
     fn clear_events(&mut self) {
         self.clicked = false;
+        self.double_clicked = false;
         self.long_pressed = false;
         self.activated = false;
         self.dragged = false;
@@ -48,6 +50,7 @@ impl Response {
 
     fn take_events(&mut self, from: &Response) {
         self.clicked = from.clicked;
+        self.double_clicked = from.double_clicked;
         self.long_pressed = from.long_pressed;
         self.activated = from.activated;
         self.dragged = from.dragged;
@@ -91,6 +94,10 @@ impl Responses {
 
     pub fn clicked(&self, id: Id) -> bool {
         self.get(id).clicked
+    }
+
+    pub fn double_clicked(&self, id: Id) -> bool {
+        self.get(id).double_clicked
     }
 
     pub fn activated(&self, id: Id) -> bool {
