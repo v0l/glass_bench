@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `WindowApp::wanted_size` lets a running app resize its `layer_run` surface without opening it again. The size is logical and leaves the bleed out. With bleed, `Zone::Own` now stays `Zone::Own` so the reserved space follows the size.
 - `glass_bench_soft` measures and draws tabular digits when `TextStyle::tabular` is set.
 - `Renderer::text_lines` and `TextEngine::lines` give the lines a text breaks into for a style.
 - New `core::crawl::Crawl`: an endless line of items moving left that keeps items on screen in place when the feed changes.

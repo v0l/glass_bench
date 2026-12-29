@@ -106,18 +106,34 @@ impl<A: WindowApp + 'static> Role for Panels<A> {
         let Some(desc) = state.output_desc(output) else {
             return;
         };
-        let want = state.role.opts.request_size(desc.logical);
-        let zone = state.role.opts.exclusive_zone(want);
         let w = &mut state.wins[i];
         if let Some(r) = &mut w.report {
             r.output = Some(desc.name);
         }
-        if want != w.requested {
-            w.requested = want;
-            w.shell.set_size(want.0, want.1);
-            w.shell.set_exclusive_zone(zone);
-            w.shell.commit();
-        }
+        let want = match w.wanted {
+            Some(wanted) => state.role.opts.resized(wanted, desc.logical),
+            None => state.role.opts.request_size(desc.logical),
+        };
+        request(state, i, want);
+    }
+
+    fn resize_to(state: &mut State<Self>, i: usize, wanted: (u32, u32)) -> bool {
+        let w = &state.wins[i];
+        let output = w
+            .output
+            .as_ref()
+            .or(w.shown_on.as_ref())
+            .and_then(|o| state.output_desc(o))
+            .or_else(|| match state.report.outputs.as_slice() {
+                [only] => Some(only.clone()),
+                _ => None,
+            });
+        let want = state
+            .role
+            .opts
+            .resized(wanted, output.and_then(|d| d.logical));
+        state.wins[i].wanted = Some(wanted);
+        request(state, i, want)
     }
 
     fn plan_alpha(
@@ -153,6 +169,27 @@ impl<A: WindowApp + 'static> Role for Panels<A> {
             .max_seconds
             .map(|s| started + Duration::from_secs_f32(s.max(0.0)))
     }
+}
+
+fn request<A: WindowApp + 'static>(
+    state: &mut State<Panels<A>>,
+    i: usize,
+    want: (u32, u32),
+) -> bool {
+    let zone = state.role.opts.exclusive_zone(want);
+    let w = &mut state.wins[i];
+    if want == w.requested {
+        return false;
+    }
+    log::info!("surface asks for {}x{}", want.0, want.1);
+    w.requested = want;
+    w.shell.set_size(want.0, want.1);
+    w.shell.set_exclusive_zone(zone);
+    w.shell.commit();
+    if let Some(r) = &mut w.report {
+        r.exclusive_zone = zone;
+    }
+    true
 }
 
 #[cfg(feature = "bundled-fonts")]
