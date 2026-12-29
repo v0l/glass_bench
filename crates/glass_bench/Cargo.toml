@@ -24,7 +24,6 @@ layer-shell = ["dep:wgpu", "dep:smithay-client-toolkit", "dep:smithay-clipboard"
 noop = ["glass_bench_render/noop"]
 serde = ["glass_bench_core/serde"]
 session-lock = ["layer-shell"]
-toml = ["glass_bench_ui/toml"]
 winit = ["dep:winit", "dep:wgpu", "dep:arboard", "dep:smithay-clipboard"]
 
 [dependencies]
@@ -51,7 +50,7 @@ env_logger = "0.11"
 serde_json = "1"
 glass_bench_svg = { path = "../svg" }
 glass_bench_3d = { path = "../scene3d" }
-glass_bench = { path = ".", features = ["bundled-fonts", "kit", "winit", "noop", "toml", "check"] }
+glass_bench = { path = ".", features = ["bundled-fonts", "kit", "winit", "noop", "check"] }
 winit = "0.30"
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12", "gles"] }
 pollster = "0.4"

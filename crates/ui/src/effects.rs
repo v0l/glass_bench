@@ -28,17 +28,6 @@ impl Tone {
             Tone::Named(name) => name,
         }
     }
-
-    pub fn parse(s: &str) -> Option<Tone> {
-        Some(match s {
-            "paper" => Tone::Paper,
-            "ink" => Tone::Ink,
-            "accent" => Tone::Accent,
-            "black" => Tone::Black,
-            "white" => Tone::White,
-            _ => return None,
-        })
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

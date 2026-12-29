@@ -13,131 +13,16 @@ use crate::look::Look;
 
 pub trait TokenSection {
     fn keys(&self) -> &'static [&'static str];
-    #[cfg(feature = "toml")]
-    fn set_toml(&mut self, key: &str, v: &toml::Value, at: &str) -> Result<(), String>;
-    #[cfg(feature = "toml")]
-    fn to_toml(&self) -> toml::Table;
 }
 
-#[cfg(feature = "toml")]
-trait TomlToken: Sized {
-    fn from_toml(v: &toml::Value, at: &str) -> Result<Self, String>;
-    fn to_toml(&self) -> toml::Value;
-    fn to_toml_entry(&self) -> Option<toml::Value> {
-        Some(self.to_toml())
-    }
-}
 
-#[cfg(feature = "toml")]
-impl<T: TomlToken> TomlToken for Option<T> {
-    fn from_toml(v: &toml::Value, at: &str) -> Result<Option<T>, String> {
-        T::from_toml(v, at).map(Some)
-    }
-    fn to_toml(&self) -> toml::Value {
-        self.as_ref()
-            .map_or_else(|| toml::Value::Table(toml::Table::new()), T::to_toml)
-    }
-    fn to_toml_entry(&self) -> Option<toml::Value> {
-        self.as_ref().map(T::to_toml)
-    }
-}
 
-#[cfg(feature = "toml")]
-impl TomlToken for f32 {
-    fn from_toml(v: &toml::Value, at: &str) -> Result<f32, String> {
-        if v.as_str() == Some("pill") {
-            return Ok(PILL);
-        }
-        toml_num(v, at)
-    }
-    fn to_toml(&self) -> toml::Value {
-        if *self == PILL {
-            return toml::Value::String("pill".into());
-        }
-        toml::Value::Float(f64::from(*self))
-    }
-}
 
-#[cfg(feature = "toml")]
-impl TomlToken for bool {
-    fn from_toml(v: &toml::Value, at: &str) -> Result<bool, String> {
-        v.as_bool()
-            .ok_or_else(|| format!("{at} must be true or false"))
-    }
-    fn to_toml(&self) -> toml::Value {
-        toml::Value::Boolean(*self)
-    }
-}
 
-#[cfg(feature = "toml")]
-impl TomlToken for u16 {
-    fn from_toml(v: &toml::Value, at: &str) -> Result<u16, String> {
-        v.as_integer()
-            .and_then(|i| u16::try_from(i).ok())
-            .ok_or_else(|| format!("{at} must be a whole number from 0 to 65535"))
-    }
-    fn to_toml(&self) -> toml::Value {
-        toml::Value::Integer(i64::from(*self))
-    }
-}
 
-#[cfg(feature = "toml")]
-impl TomlToken for usize {
-    fn from_toml(v: &toml::Value, at: &str) -> Result<usize, String> {
-        v.as_integer()
-            .and_then(|i| usize::try_from(i).ok())
-            .ok_or_else(|| format!("{at} must be a whole number"))
-    }
-    fn to_toml(&self) -> toml::Value {
-        toml::Value::Integer(*self as i64)
-    }
-}
 
-#[cfg(feature = "toml")]
-fn color_to_toml(c: &Color) -> toml::Value {
-    toml::Value::Array(
-        [c.r, c.g, c.b, c.a]
-            .iter()
-            .map(|x| toml::Value::Float(f64::from(*x)))
-            .collect(),
-    )
-}
 
-#[cfg(feature = "toml")]
-impl TomlToken for Color {
-    fn from_toml(v: &toml::Value, at: &str) -> Result<Color, String> {
-        let c = toml_swatch(v, at)?;
-        Ok(c.resolve(&Colors {
-            paper: Color::WHITE,
-            ink: Color::BLACK,
-            accent: Color::WHITE,
-            palette: Palette::EMPTY,
-        }))
-    }
-    fn to_toml(&self) -> toml::Value {
-        color_to_toml(self)
-    }
-}
 
-#[cfg(feature = "toml")]
-impl TomlToken for CaretColour {
-    fn from_toml(v: &toml::Value, at: &str) -> Result<CaretColour, String> {
-        match v.as_str() {
-            Some("auto") => Ok(CaretColour::Auto),
-            Some("ink") => Ok(CaretColour::Ink),
-            Some("paper") => Ok(CaretColour::Paper),
-            _ => Color::from_toml(v, at).map(CaretColour::Explicit),
-        }
-    }
-    fn to_toml(&self) -> toml::Value {
-        match self {
-            CaretColour::Auto => toml::Value::String("auto".into()),
-            CaretColour::Ink => toml::Value::String("ink".into()),
-            CaretColour::Paper => toml::Value::String("paper".into()),
-            CaretColour::Explicit(c) => color_to_toml(c),
-        }
-    }
-}
 
 macro_rules! token_struct {
     ($(#[$m:meta])* pub struct $name:ident { $(pub $f:ident: $t:ty,)* }) => {
@@ -151,21 +36,7 @@ macro_rules! token_struct {
                 &[$(stringify!($f)),*]
             }
 
-            #[cfg(feature = "toml")]
-            fn set_toml(&mut self, key: &str, v: &toml::Value, at: &str) -> Result<(), String> {
-                match key {
-                    $(stringify!($f) => self.$f = <$t as TomlToken>::from_toml(v, at)?,)*
-                    _ => return Err(format!("{at}: unknown key {key}")),
-                }
-                Ok(())
-            }
 
-            #[cfg(feature = "toml")]
-            fn to_toml(&self) -> toml::Table {
-                let mut t = toml::Table::new();
-                $(if let Some(v) = <$t as TomlToken>::to_toml_entry(&self.$f) { t.insert(stringify!($f).to_string(), v); })*
-                t
-            }
         }
     };
 }
@@ -408,10 +279,6 @@ impl Framed {
             Framed::ImageCard => "image_card",
         }
     }
-
-    pub fn parse(s: &str) -> Option<Framed> {
-        Framed::ALL.iter().copied().find(|f| f.name() == s)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -505,186 +372,12 @@ impl FrameStyleOverride {
     }
 }
 
-#[cfg(feature = "toml")]
-fn frame_to_toml(o: &FrameStyleOverride) -> toml::Table {
-    let mut t = toml::Table::new();
-    if let Some(r) = o.radius {
-        let v: toml::Value = if r == PILL {
-            "pill".into()
-        } else {
-            f64::from(r).into()
-        };
-        t.insert("radius".into(), v);
-    }
-    if let Some(p) = o.pad {
-        let a = [p.top, p.right, p.bottom, p.left];
-        t.insert(
-            "pad".into(),
-            toml::Value::Array(a.iter().map(|x| f64::from(*x).into()).collect()),
-        );
-    }
-    if let Some(g) = o.gap {
-        t.insert("gap".into(), f64::from(g).into());
-    }
-    if let Some(b) = o.border {
-        t.insert("border".into(), f64::from(b).into());
-    }
-    if let Some(m) = o.min_height {
-        t.insert("min_height".into(), f64::from(m).into());
-    }
-    t
-}
 
-#[cfg(feature = "toml")]
-fn paint_to_string(p: &Paint) -> String {
-    match p {
-        Paint::Tone(t) => t.name().to_string(),
-        Paint::Color(c) => {
-            let b = |x: f32| (x * 255.0).round() as u32;
-            format!("#{:02x}{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b), b(c.a))
-        }
-    }
-}
 
-#[cfg(feature = "toml")]
-fn swatch_to_string(s: &Swatch) -> String {
-    let mut out = if s.t == 0.0 {
-        paint_to_string(&s.from)
-    } else {
-        format!(
-            "mix {} {} {}",
-            paint_to_string(&s.from),
-            paint_to_string(&s.to),
-            s.t
-        )
-    };
-    if let Some(a) = s.alpha {
-        out.push_str(&format!(" {a}"));
-    }
-    out
-}
 
-#[cfg(feature = "toml")]
-fn toml_num(v: &toml::Value, at: &str) -> Result<f32, String> {
-    v.as_float()
-        .map(|f| f as f32)
-        .or_else(|| v.as_integer().map(|i| i as f32))
-        .ok_or_else(|| format!("{at} must be a number"))
-}
 
-#[cfg(feature = "toml")]
-fn toml_frame(t: &toml::Table, at: &str) -> Result<FrameStyleOverride, String> {
-    let mut o = FrameStyleOverride::NONE;
-    for (k, v) in t {
-        let key = format!("{at}.{k}");
-        match k.as_str() {
-            "radius" => {
-                o.radius = Some(if v.as_str() == Some("pill") {
-                    PILL
-                } else {
-                    toml_num(v, &key)?
-                })
-            }
-            "pad" => {
-                o.pad = Some(match v.as_array() {
-                    Some(a) => {
-                        let n: Vec<f32> = a
-                            .iter()
-                            .map(|x| toml_num(x, &key))
-                            .collect::<Result<_, _>>()?;
-                        match n[..] {
-                            [all] => Insets::all(all),
-                            [vertical, horizontal] => Insets::symmetric(horizontal, vertical),
-                            [top, right, bottom, left] => Insets {
-                                top,
-                                right,
-                                bottom,
-                                left,
-                            },
-                            _ => return Err(format!("{key} takes 1, 2 or 4 numbers")),
-                        }
-                    }
-                    None => Insets::all(toml_num(v, &key)?),
-                })
-            }
-            "gap" => o.gap = Some(toml_num(v, &key)?),
-            "border" => o.border = Some(toml_num(v, &key)?),
-            "min_height" => o.min_height = Some(toml_num(v, &key)?),
-            other => return Err(format!("{at}: unknown key {other}")),
-        }
-    }
-    Ok(o)
-}
 
-fn parse_hex(s: &str) -> Option<Color> {
-    let h = s.strip_prefix('#')?;
-    let n = u32::from_str_radix(h, 16).ok()?;
-    match h.len() {
-        6 => Some(Color::hex(n)),
-        8 => Some(Color::hex(n >> 8).alpha((n & 0xff) as f32 / 255.0)),
-        _ => None,
-    }
-}
 
-fn parse_paint(s: &str) -> Option<Paint> {
-    if s.starts_with('#') {
-        parse_hex(s).map(Paint::Color)
-    } else {
-        Tone::parse(s).map(Paint::Tone)
-    }
-}
-
-pub fn parse_swatch(s: &str) -> Result<Swatch, String> {
-    let words: Vec<&str> = s.split_whitespace().collect();
-    let paint =
-        |w: &str| parse_paint(w).ok_or_else(|| format!("{w} is not a #hex colour or a tone"));
-    let num = |t: &str| t.parse::<f32>().map_err(|e| format!("{t}: {e}"));
-    match words[..] {
-        [one] => Ok(Swatch::solid(paint(one)?)),
-        [one, a] => Ok(Swatch {
-            alpha: Some(num(a)?),
-            ..Swatch::solid(paint(one)?)
-        }),
-        ["mix", a, b, t] => Ok(Swatch {
-            from: paint(a)?,
-            to: paint(b)?,
-            t: num(t)?,
-            alpha: None,
-        }),
-        ["mix", a, b, t, alpha] => Ok(Swatch {
-            from: paint(a)?,
-            to: paint(b)?,
-            t: num(t)?,
-            alpha: Some(num(alpha)?),
-        }),
-        _ => Err(format!(
-            "{s}: expected #rrggbb, #rrggbbaa or a tone, then an optional alpha, or mix A B t [alpha]"
-        )),
-    }
-}
-
-#[cfg(feature = "toml")]
-fn toml_swatch(v: &toml::Value, at: &str) -> Result<Swatch, String> {
-    if let Some(s) = v.as_str() {
-        return parse_swatch(s).map_err(|e| format!("{at}: {e}"));
-    }
-    let n: Vec<f32> = v
-        .as_array()
-        .ok_or_else(|| format!("{at} must be a string or an array"))?
-        .iter()
-        .map(|x| toml_num(x, at))
-        .collect::<Result<_, _>>()?;
-    match n[..] {
-        [r, g, b] => Ok(Swatch::solid(Paint::Color(Color::new(r, g, b, 1.0)))),
-        [r, g, b, a] => Ok(Swatch::solid(Paint::Color(Color::new(r, g, b, a)))),
-        _ => Err(format!("{at} takes 3 or 4 numbers")),
-    }
-}
-
-#[cfg(feature = "toml")]
-fn toml_table<'a>(v: &'a toml::Value, at: &str) -> Result<&'a toml::Table, String> {
-    v.as_table().ok_or_else(|| format!("{at} must be a table"))
-}
 
 impl Theme {
     pub fn colors(&self) -> Colors {
@@ -696,20 +389,6 @@ impl Theme {
         }
     }
 
-    #[cfg(feature = "toml")]
-    fn part_color(&self, v: &toml::Value, at: &str) -> Result<Color, String> {
-        if let Some(text) = v.as_str() {
-            let (name, alpha) = text.split_once('/').unwrap_or((text, ""));
-            if let Some(c) = self.color(name) {
-                return match alpha.parse::<f32>() {
-                    Ok(a) => Ok(c.alpha(a)),
-                    Err(_) if alpha.is_empty() => Ok(c),
-                    Err(_) => Err(format!("{at}: {alpha} is not an alpha")),
-                };
-            }
-        }
-        Ok(toml_swatch(v, at)?.resolve(&self.colors()))
-    }
 
     pub fn color(&self, name: &str) -> Option<Color> {
         self.palette
@@ -733,84 +412,7 @@ impl Theme {
             .unwrap_or(self.paper)
     }
 
-    #[cfg(feature = "toml")]
-    pub fn from_toml(base: Theme, text: &str) -> Result<Theme, String> {
-        let doc: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
-        Theme::from_table(base, &doc)
-    }
 
-    #[cfg(feature = "toml")]
-    pub(crate) fn from_table(base: Theme, doc: &toml::Table) -> Result<Theme, String> {
-        let mut theme = base;
-        if let Some(body) = doc.get("colors") {
-            for (k, v) in toml_table(body, "colors")? {
-                let at = format!("colors.{k}");
-                let c = toml_swatch(v, &at)?.resolve(&theme.colors());
-                match k.as_str() {
-                    "paper" => theme.paper = c,
-                    "ink" => theme.ink = c,
-                    "accent" => theme.accent = c,
-                    "on_accent" => theme.on_accent = c,
-                    _ => {
-                        return Err(format!(
-                            "{at}: unknown colour, use paper, ink, accent or on_accent"
-                        ));
-                    }
-                }
-            }
-        }
-        if let Some(body) = doc.get("palette") {
-            let mut add = Vec::new();
-            for (k, v) in toml_table(body, "palette")? {
-                add.push((k.as_str(), toml_swatch(v, &format!("palette.{k}"))?));
-            }
-            theme.palette.set_all(&add);
-        }
-        if let Some(body) = doc.get("parts") {
-            let mut parts = theme.parts;
-            parts.read(toml_table(body, "parts")?, &|v, at| theme.part_color(v, at))?;
-            theme.parts = parts;
-        }
-        if let Some(body) = doc.get("frame") {
-            let table = body
-                .as_table()
-                .ok_or_else(|| "frame must be a table".to_string())?;
-            let o = toml_frame(table, "frame")?;
-            theme.frame = theme.frame.override_with(o);
-            for part in Framed::ALL {
-                let slot = theme.frames.get_mut(part);
-                *slot = slot.clear_where_set(o);
-            }
-        }
-        for (name, body) in doc {
-            if matches!(
-                name.as_str(),
-                "frame" | "colors" | "palette" | "parts" | "look" | "style" | "tokens"
-            ) {
-                continue;
-            }
-            let table = body
-                .as_table()
-                .ok_or_else(|| format!("{name} must be a table"))?;
-            let part = Framed::parse(name).ok_or_else(|| format!("unknown component {name}"))?;
-            for (k, v) in table {
-                if k != "frame" {
-                    return Err(format!("{name}: unknown key {k}"));
-                }
-                let t = v
-                    .as_table()
-                    .ok_or_else(|| format!("{name}.frame must be a table"))?;
-                let o = toml_frame(t, &format!("{name}.frame"))?;
-                let slot = theme.frames.get_mut(part);
-                *slot = slot.then(o);
-            }
-        }
-        theme = theme.resolve();
-        if let Some(body) = doc.get("tokens") {
-            theme.set_tokens(toml_table(body, "tokens")?)?;
-        }
-        Ok(theme)
-    }
 }
 
 pub fn corner(radius: f32, pill: f32) -> f32 {
@@ -1566,22 +1168,6 @@ pub enum ChipShape {
     Rounded,
 }
 
-#[cfg(feature = "toml")]
-impl TomlToken for ChipShape {
-    fn from_toml(v: &toml::Value, at: &str) -> Result<ChipShape, String> {
-        match v.as_str() {
-            Some("pill") => Ok(ChipShape::Pill),
-            Some("rounded") => Ok(ChipShape::Rounded),
-            _ => Err(format!("{at} must be \"pill\" or \"rounded\"")),
-        }
-    }
-    fn to_toml(&self) -> toml::Value {
-        toml::Value::String(match self {
-            ChipShape::Pill => "pill".into(),
-            ChipShape::Rounded => "rounded".into(),
-        })
-    }
-}
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -2799,128 +2385,8 @@ impl Theme {
         })
     }
 
-    #[cfg(feature = "toml")]
-    fn section_mut(&mut self, name: &str) -> Option<&mut dyn TokenSection> {
-        Some(match name {
-            "menu" => &mut self.menu,
-            "glass" => &mut self.glass,
-            "focus" => &mut self.focus,
-            "card" => &mut self.card,
-            "hero" => &mut self.hero,
-            "list" => &mut self.list,
-            "segmented" => &mut self.segmented,
-            "slider" => &mut self.slider,
-            "text_input" => &mut self.text_input,
-            "chart" => &mut self.chart,
-            "plan" => &mut self.plan,
-            "image_card" => &mut self.image_card,
-            "panel" => &mut self.panel,
-            "settings" => &mut self.settings,
-            "toast" => &mut self.toast,
-            "button" => &mut self.button,
-            "tab" => &mut self.tab,
-            "chip" => &mut self.chip,
-            "key_hints" => &mut self.key_hints,
-            "back_pill" => &mut self.back_pill,
-            "scroll_view" => &mut self.scroll_view,
-            "transport" => &mut self.transport,
-            "epg" => &mut self.epg,
-            "keyboard" => &mut self.keyboard,
-            "feed_stack" => &mut self.feed_stack,
-            "room_tile" => &mut self.room_tile,
-            "badge" => &mut self.badge,
-            "avatar" => &mut self.avatar,
-            "header_bar" => &mut self.header_bar,
-            "icons" => &mut self.icons,
-            "text" => &mut self.text,
-            "radii" => &mut self.radii,
-            "type_scale" => &mut self.type_scale,
-            "spacing" => &mut self.spacing,
-            "motion" => &mut self.motion,
-            _ => return None,
-        })
-    }
 
-    #[cfg(feature = "toml")]
-    fn set_tokens(&mut self, table: &toml::Table) -> Result<(), String> {
-        for (k, v) in table {
-            let at = format!("tokens.{k}");
-            match k.as_str() {
-                "name" => {
-                    let s = v.as_str().ok_or_else(|| format!("{at} must be a string"))?;
-                    self.name = crate::intern::name(s);
-                }
-                "high_contrast" => {
-                    self.high_contrast = v
-                        .as_bool()
-                        .ok_or_else(|| format!("{at} must be true or false"))?
-                }
-                "reduced_motion" => {
-                    self.reduced_motion = v
-                        .as_bool()
-                        .ok_or_else(|| format!("{at} must be true or false"))?
-                }
-                section => {
-                    let body = v
-                        .as_table()
-                        .ok_or_else(|| format!("{at}: unknown key {section}"))?;
-                    let target = self
-                        .section_mut(section)
-                        .ok_or_else(|| format!("{at}: unknown section {section}"))?;
-                    for (key, value) in body {
-                        target.set_toml(key, value, &format!("{at}.{key}"))?;
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
 
-    #[cfg(feature = "toml")]
-    pub fn to_toml(&self) -> String {
-        let mut doc = toml::Table::new();
-        let mut colors = toml::Table::new();
-        colors.insert("paper".into(), color_to_toml(&self.paper));
-        colors.insert("ink".into(), color_to_toml(&self.ink));
-        colors.insert("accent".into(), color_to_toml(&self.accent));
-        colors.insert("on_accent".into(), color_to_toml(&self.on_accent));
-        doc.insert("colors".into(), colors.into());
-        let mut palette = toml::Table::new();
-        for name in self.palette.names() {
-            if let Some(s) = self.palette.swatch(name) {
-                palette.insert(name.into(), swatch_to_string(&s).into());
-            }
-        }
-        if !palette.is_empty() {
-            doc.insert("palette".into(), palette.into());
-        }
-        if !self.parts.is_empty() {
-            doc.insert("parts".into(), self.parts.write().into());
-        }
-        doc.insert(
-            "frame".into(),
-            frame_to_toml(&FrameStyleOverride::from_style(self.frame)).into(),
-        );
-        let mut tokens = toml::Table::new();
-        tokens.insert("name".into(), self.name.into());
-        tokens.insert("high_contrast".into(), self.high_contrast.into());
-        tokens.insert("reduced_motion".into(), self.reduced_motion.into());
-        for name in Theme::SECTIONS {
-            if let Some(s) = self.section(name) {
-                tokens.insert(name.into(), s.to_toml().into());
-            }
-        }
-        doc.insert("tokens".into(), tokens.into());
-        for part in Framed::ALL {
-            let o = *self.frames.get(part);
-            if o != FrameStyleOverride::NONE {
-                let mut t = toml::Table::new();
-                t.insert("frame".into(), frame_to_toml(&o).into());
-                doc.insert(part.name().into(), t.into());
-            }
-        }
-        toml::to_string(&doc).unwrap_or_default()
-    }
 
     pub fn resolve(mut self) -> Theme {
         let f = |p: Framed| self.frame_for(p);

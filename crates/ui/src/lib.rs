@@ -84,7 +84,7 @@ pub use theme::{
     Paint, Palette, PanelTokens, PlanTokens, PointerRing, READABLE_LARGE, RoomTileTokens,
     ScrollViewTokens, SegmentedTokens, SelectedLook, SettingsTokens, Skin, SliderTokens, Swatch,
     TabTokens, TextInputTokens, TextTokens, Theme, ToastTokens, TransportTokens, default_look,
-    default_theme, palette_color, parse_swatch, read_default_theme, set_default_frame,
+    default_theme, palette_color, read_default_theme, set_default_frame,
     set_default_look, set_default_theme, with_default_look, with_default_theme,
 };
 pub use toast::*;

@@ -1,9 +1,10 @@
+#[cfg(not(feature = "std"))]
 use glass_bench_core::prelude::*;
 use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{Painter, Quality};
 
 use crate::effects::{Colors, Fx, Stack, SurfaceStyle, Tone};
-use crate::theme::{Palette, SelectedLook, Theme};
+use crate::theme::{SelectedLook, Theme};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Surface {
@@ -44,10 +45,6 @@ impl Surface {
             Surface::Track => "track",
             Surface::Thumb => "thumb",
         }
-    }
-
-    pub fn parse(s: &str) -> Option<Surface> {
-        SURFACES.iter().copied().find(|x| x.name() == s)
     }
 }
 
@@ -541,219 +538,8 @@ impl Look {
         Some(look)
     }
 
-    #[cfg(feature = "toml")]
-    pub fn load_toml(base: Look, text: &str) -> Result<Look, String> {
-        let doc: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
-        Look::load_table(base, &doc)
-    }
 
-    #[cfg(feature = "toml")]
-    pub fn load_styled(base: Look, text: &str, style: &str) -> Result<Look, String> {
-        let doc: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
-        let styles = match doc.get("style") {
-            Some(v) => Some(
-                v.as_table()
-                    .ok_or_else(|| "style must be a table".to_string())?,
-            ),
-            None => None,
-        };
-        for name in styles.iter().flat_map(|t| t.keys()) {
-            if Look::preset(name).is_none() {
-                return Err(format!(
-                    "style.{name}: unknown style, use one of {PRESETS:?}"
-                ));
-            }
-        }
-        let look = Look::load_table(base, &doc)?
-            .restyle(style)
-            .ok_or_else(|| format!("unknown style {style}, use one of {PRESETS:?}"))?;
-        match styles.and_then(|t| t.get(style)) {
-            Some(body) => Look::load_table(
-                look,
-                body.as_table()
-                    .ok_or_else(|| format!("style.{style} must be a table"))?,
-            )
-            .map_err(|e| format!("style.{style}: {e}")),
-            None => Ok(look),
-        }
-    }
 
-    #[cfg(feature = "toml")]
-    fn load_table(base: Look, doc: &toml::Table) -> Result<Look, String> {
-        let mut look = base;
-        look.theme = Theme::from_table(base.theme, doc)?;
-        match doc.get("look") {
-            Some(body) => Look::from_table(
-                look,
-                body.as_table()
-                    .ok_or_else(|| "look must be a table".to_string())?,
-            ),
-            None => Ok(look),
-        }
-    }
 
-    #[cfg(feature = "toml")]
-    pub fn from_toml(base: Look, text: &str) -> Result<Look, String> {
-        let doc: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
-        Look::from_table(base, &doc)
-    }
 
-    #[cfg(feature = "toml")]
-    fn from_table(base: Look, doc: &toml::Table) -> Result<Look, String> {
-        let mut look = base;
-        for (surface, states) in doc {
-            let surf =
-                Surface::parse(surface).ok_or_else(|| format!("unknown surface {surface}"))?;
-            let states = states
-                .as_table()
-                .ok_or_else(|| format!("{surface} must be a table of states"))?;
-            let mut style = SurfaceStyle::default();
-            for (state, body) in states {
-                let list = body
-                    .get("fx")
-                    .and_then(|v| v.as_array())
-                    .ok_or_else(|| format!("{surface}.{state} needs an fx array"))?;
-                let mut stack = Stack::new();
-                for item in list {
-                    let s = item
-                        .as_str()
-                        .ok_or_else(|| format!("{surface}.{state} fx entries are strings"))?;
-                    stack.push(
-                        parse_fx(s, &look.theme.palette)
-                            .map_err(|e| format!("{surface}.{state}: {e}"))?,
-                    );
-                }
-                match state.as_str() {
-                    "rest" => style.rest = stack,
-                    "hover" => style.hover = Some(stack),
-                    "focus" => style.focus = Some(stack),
-                    "pointer_focus" => style.pointer_focus = Some(stack),
-                    "pressed" => style.pressed = Some(stack),
-                    "active" => style.active = Some(stack),
-                    "disabled" => style.disabled = Some(stack),
-                    other => return Err(format!("{surface}: unknown state {other}")),
-                }
-            }
-            look.set(surf, style);
-        }
-        Ok(look)
-    }
-
-    pub fn from_text(base: Look, text: &str) -> Result<Look, String> {
-        let mut look = base;
-        let mut cur: Option<(Surface, String)> = None;
-        let mut styles: Vec<(Surface, SurfaceStyle)> = Vec::new();
-        for (n, raw) in text.lines().enumerate() {
-            let line = raw.trim();
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            if let Some(head) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
-                let (surf, state) = head
-                    .split_once('.')
-                    .ok_or_else(|| format!("line {}: expected surface.state", n + 1))?;
-                let surf = Surface::parse(surf)
-                    .ok_or_else(|| format!("line {}: unknown surface {surf}", n + 1))?;
-                if !styles.iter().any(|(s, _)| *s == surf) {
-                    styles.push((surf, SurfaceStyle::default()));
-                }
-                cur = Some((surf, state.to_string()));
-                continue;
-            }
-            let (_, state) = cur
-                .as_ref()
-                .ok_or_else(|| format!("line {}: entry before a section", n + 1))?;
-            let (surf, _) = cur.as_ref().unwrap();
-            let (key, val) = line
-                .split_once('=')
-                .ok_or_else(|| format!("line {}: expected key = value", n + 1))?;
-            if key.trim() != "fx" {
-                return Err(format!("line {}: unknown key {}", n + 1, key.trim()));
-            }
-            let entry = &mut styles.iter_mut().find(|(s, _)| s == surf).unwrap().1;
-            let slot = match state.as_str() {
-                "rest" => &mut entry.rest,
-                "hover" => entry.hover.get_or_insert_with(Stack::new),
-                "focus" => entry.focus.get_or_insert_with(Stack::new),
-                "pointer_focus" => entry.pointer_focus.get_or_insert_with(Stack::new),
-                "pressed" => entry.pressed.get_or_insert_with(Stack::new),
-                "active" => entry.active.get_or_insert_with(Stack::new),
-                "disabled" => entry.disabled.get_or_insert_with(Stack::new),
-                other => return Err(format!("line {}: unknown state {other}", n + 1)),
-            };
-            for item in val.split('"').skip(1).step_by(2) {
-                slot.push(
-                    parse_fx(item, &look.theme.palette)
-                        .map_err(|e| format!("line {}: {e}", n + 1))?,
-                );
-            }
-        }
-        for (s, st) in styles {
-            look.set(s, st);
-        }
-        Ok(look)
-    }
-}
-
-fn num(w: &mut core::str::SplitWhitespace) -> Result<f32, String> {
-    w.next()
-        .ok_or_else(|| "missing number".to_string())?
-        .parse::<f32>()
-        .map_err(|e| e.to_string())
-}
-
-fn tone(w: &mut core::str::SplitWhitespace, palette: &Palette) -> Result<Tone, String> {
-    let t = w.next().ok_or_else(|| "missing tone".to_string())?;
-    Tone::parse(t)
-        .or_else(|| palette.names().find(|n| *n == t).map(Tone::Named))
-        .ok_or_else(|| format!("unknown tone {t}"))
-}
-
-fn parse_fx(s: &str, palette: &Palette) -> Result<Fx, String> {
-    let mut w = s.split_whitespace();
-    let kind = w.next().ok_or_else(|| "empty effect".to_string())?;
-    Ok(match kind {
-        "fill" => Fx::Fill {
-            tone: tone(&mut w, palette)?,
-            a: num(&mut w)?,
-        },
-        "gradient" => Fx::Gradient {
-            from: tone(&mut w, palette)?,
-            to: tone(&mut w, palette)?,
-            a: num(&mut w)?,
-            angle: num(&mut w)?,
-        },
-        "border" => Fx::Border {
-            tone: tone(&mut w, palette)?,
-            w: num(&mut w)?,
-            a: num(&mut w)?,
-            grow: num(&mut w)?,
-        },
-        "blur" => Fx::Blur {
-            amount: num(&mut w)?,
-            tone: tone(&mut w, palette)?,
-            tint: num(&mut w)?,
-        },
-        "shadow" => Fx::Shadow {
-            tone: tone(&mut w, palette)?,
-            a: num(&mut w)?,
-            blur: num(&mut w)?,
-            dx: num(&mut w)?,
-            dy: num(&mut w)?,
-        },
-        "glow" => Fx::Glow {
-            tone: tone(&mut w, palette)?,
-            a: num(&mut w)?,
-            blur: num(&mut w)?,
-            grow: num(&mut w)?,
-        },
-        "halo" => Fx::Halo {
-            tone: tone(&mut w, palette)?,
-            a: num(&mut w)?,
-            blur: num(&mut w)?,
-            grow: num(&mut w)?,
-            ring: num(&mut w)?,
-        },
-        other => return Err(format!("unknown effect {other}")),
-    })
 }

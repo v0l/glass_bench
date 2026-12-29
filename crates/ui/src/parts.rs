@@ -1,7 +1,3 @@
-#[cfg(feature = "toml")]
-use alloc::format;
-#[cfg(feature = "toml")]
-use alloc::string::String;
 use alloc::vec::Vec;
 
 #[cfg(not(feature = "std"))]
@@ -30,21 +26,7 @@ macro_rules! part_style {
                 PartStyle { $($f: top.$f.or(self.$f),)* }
             }
 
-            #[cfg(feature = "toml")]
-            fn set(&mut self, key: &str, v: &toml::Value, colour: Colours, at: &str) -> Result<(), String> {
-                match key {
-                    $(stringify!($f) => self.$f = Some(<$t as PartToken>::read(v, colour, at)?),)*
-                    _ => return Err(format!("{at}: unknown key {key}")),
-                }
-                Ok(())
-            }
 
-            #[cfg(feature = "toml")]
-            fn table(&self) -> toml::Table {
-                let mut t = toml::Table::new();
-                $(if let Some(v) = &self.$f { t.insert(stringify!($f).into(), v.write()); })*
-                t
-            }
         }
     };
 }
@@ -259,182 +241,12 @@ fn put(all: &mut Vec<Entry>, name: &str, style: PartStyle) {
     }
 }
 
-#[cfg(feature = "toml")]
-type Colours<'a> = &'a dyn Fn(&toml::Value, &str) -> Result<Color, String>;
 
-#[cfg(feature = "toml")]
-trait PartToken: Sized {
-    fn read(v: &toml::Value, colour: Colours, at: &str) -> Result<Self, String>;
-    fn write(&self) -> toml::Value;
-}
 
-#[cfg(feature = "toml")]
-fn number(v: &toml::Value, at: &str) -> Result<f32, String> {
-    v.as_float()
-        .or_else(|| v.as_integer().map(|i| i as f64))
-        .map(|f| f as f32)
-        .ok_or_else(|| format!("{at} must be a number"))
-}
 
-#[cfg(feature = "toml")]
-fn numbers(v: &toml::Value, at: &str) -> Result<Vec<f32>, String> {
-    match v.as_array() {
-        Some(a) => a.iter().map(|n| number(n, at)).collect(),
-        None => Ok(alloc::vec![number(v, at)?]),
-    }
-}
 
-#[cfg(feature = "toml")]
-fn list(v: &[f32]) -> toml::Value {
-    toml::Value::Array(v.iter().map(|n| toml::Value::Float(*n as f64)).collect())
-}
 
-#[cfg(feature = "toml")]
-mod tokens {
-    use super::*;
 
-    impl PartToken for f32 {
-        fn read(v: &toml::Value, _: Colours, at: &str) -> Result<f32, String> {
-            number(v, at)
-        }
-        fn write(&self) -> toml::Value {
-            toml::Value::Float(*self as f64)
-        }
-    }
-
-    impl PartToken for u16 {
-        fn read(v: &toml::Value, _: Colours, at: &str) -> Result<u16, String> {
-            number(v, at).map(|n| n as u16)
-        }
-        fn write(&self) -> toml::Value {
-            toml::Value::Integer(*self as i64)
-        }
-    }
-
-    impl PartToken for usize {
-        fn read(v: &toml::Value, _: Colours, at: &str) -> Result<usize, String> {
-            number(v, at).map(|n| n as usize)
-        }
-        fn write(&self) -> toml::Value {
-            toml::Value::Integer(*self as i64)
-        }
-    }
-
-    impl PartToken for bool {
-        fn read(v: &toml::Value, _: Colours, at: &str) -> Result<bool, String> {
-            v.as_bool()
-                .ok_or_else(|| format!("{at} must be true or false"))
-        }
-        fn write(&self) -> toml::Value {
-            toml::Value::Boolean(*self)
-        }
-    }
-
-    impl PartToken for TextAlign {
-        fn read(v: &toml::Value, _: Colours, at: &str) -> Result<TextAlign, String> {
-            match v.as_str() {
-                Some("left") => Ok(TextAlign::Left),
-                Some("center") => Ok(TextAlign::Center),
-                Some("right") => Ok(TextAlign::Right),
-                _ => Err(format!("{at} must be left, center or right")),
-            }
-        }
-        fn write(&self) -> toml::Value {
-            match self {
-                TextAlign::Left => "left",
-                TextAlign::Center => "center",
-                TextAlign::Right => "right",
-            }
-            .into()
-        }
-    }
-
-    impl PartToken for &'static str {
-        fn read(v: &toml::Value, _: Colours, at: &str) -> Result<&'static str, String> {
-            v.as_str()
-                .map(intern::name)
-                .ok_or_else(|| format!("{at} must be a name"))
-        }
-        fn write(&self) -> toml::Value {
-            (*self).into()
-        }
-    }
-
-    impl PartToken for Color {
-        fn read(v: &toml::Value, colour: Colours, at: &str) -> Result<Color, String> {
-            colour(v, at)
-        }
-        fn write(&self) -> toml::Value {
-            list(&[self.r, self.g, self.b, self.a])
-        }
-    }
-
-    impl PartToken for [Color; 3] {
-        fn read(v: &toml::Value, colour: Colours, at: &str) -> Result<[Color; 3], String> {
-            match v.as_array().map(Vec::as_slice) {
-                Some([a, b, c]) => Ok([colour(a, at)?, colour(b, at)?, colour(c, at)?]),
-                _ => Err(format!("{at} takes three colours")),
-            }
-        }
-        fn write(&self) -> toml::Value {
-            toml::Value::Array(self.iter().map(PartToken::write).collect())
-        }
-    }
-
-    impl PartToken for [f32; 2] {
-        fn read(v: &toml::Value, _: Colours, at: &str) -> Result<[f32; 2], String> {
-            match numbers(v, at)?[..] {
-                [a] => Ok([a, a]),
-                [y, x] => Ok([y, x]),
-                _ => Err(format!("{at} takes one or two numbers")),
-            }
-        }
-        fn write(&self) -> toml::Value {
-            list(self)
-        }
-    }
-
-    impl PartToken for [f32; 4] {
-        fn read(v: &toml::Value, _: Colours, at: &str) -> Result<[f32; 4], String> {
-            match numbers(v, at)?[..] {
-                [a] => Ok([a; 4]),
-                [y, x] => Ok([y, x, y, x]),
-                [top, right, bottom, left] => Ok([top, right, bottom, left]),
-                _ => Err(format!("{at} takes one, two or four numbers")),
-            }
-        }
-        fn write(&self) -> toml::Value {
-            list(self)
-        }
-    }
-}
-
-#[cfg(feature = "toml")]
-impl Parts {
-    pub(crate) fn read(&mut self, body: &toml::Table, colour: Colours) -> Result<(), String> {
-        let mut all = self.entries.to_vec();
-        for (name, table) in body {
-            let table = table
-                .as_table()
-                .ok_or_else(|| format!("parts.{name} must be a table"))?;
-            let mut style = PartStyle::default();
-            for (key, v) in table {
-                style.set(key, v, colour, &format!("parts.{name}.{key}"))?;
-            }
-            put(&mut all, name, style);
-        }
-        self.entries = intern::slice(&TABLES, all);
-        Ok(())
-    }
-
-    pub(crate) fn write(&self) -> toml::Table {
-        let mut out = toml::Table::new();
-        for (name, style) in self.entries {
-            out.insert((*name).into(), style.table().into());
-        }
-        out
-    }
-}
 
 #[cfg(all(test, feature = "toml"))]
 mod tests {
