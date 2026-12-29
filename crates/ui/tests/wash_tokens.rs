@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::{Color, Rect};
@@ -24,14 +22,22 @@ fn near(a: [u8; 3], c: Color) -> bool {
         .all(|(want, got)| (want * 255.0 - got as f32).abs() <= 3.0)
 }
 
-fn toml_for(section: &str, base: &Theme) -> String {
-    let c = base.accent;
-    format!(
-        "[tokens.{section}]\nwash_from = [{r}, {g}, {b}]\nwash_to = [{r}, {g}, {b}]\nwash_angle = 90.0\nwash_alpha = 1.0\n",
-        r = c.r,
-        g = c.g,
-        b = c.b
-    )
+fn washed_panel(base: Theme) -> Theme {
+    let mut t = base;
+    t.panel.wash_from = base.accent;
+    t.panel.wash_to = base.accent;
+    t.panel.wash_angle = 90.0;
+    t.panel.wash_alpha = 1.0;
+    t
+}
+
+fn washed_card(base: Theme) -> Theme {
+    let mut t = base;
+    t.card.wash_from = base.accent;
+    t.card.wash_to = base.accent;
+    t.card.wash_angle = 90.0;
+    t.card.wash_alpha = 1.0;
+    t
 }
 
 fn draw_panel(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> (PanelFrame, u32, Vec<u8>) {
@@ -78,10 +84,10 @@ fn both_themes_default_to_no_wash() {
 }
 
 #[test]
-fn a_toml_panel_wash_covers_the_panel_at_two_sizes() {
+fn a_themed_panel_wash_covers_the_panel_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, &toml_for("panel", &base)).unwrap();
+        let styled = washed_panel(base);
         assert_eq!(styled.panel.wash_alpha, 1.0);
         for (w, h) in SIZES {
             let (f, bw, bpx) = draw_panel(&mut r, base, w, h);
@@ -94,10 +100,10 @@ fn a_toml_panel_wash_covers_the_panel_at_two_sizes() {
 }
 
 #[test]
-fn a_toml_card_wash_covers_the_card_at_two_sizes() {
+fn a_themed_card_wash_covers_the_card_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, &toml_for("card", &base)).unwrap();
+        let styled = washed_card(base);
         assert_eq!(styled.card.wash_alpha, 1.0);
         for (w, h) in SIZES {
             let (rect, bw, bpx) = draw_card(&mut r, base, w, h);

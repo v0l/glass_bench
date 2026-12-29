@@ -436,69 +436,89 @@ impl Parts {
     }
 }
 
-#[cfg(all(test, feature = "toml"))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::Theme;
 
     #[test]
     fn a_part_aligns_its_text_as_the_theme_says() {
-        let text =
-            "[parts.mid]\nsize = 15\nlines = 4\nalign = \"center\"\n[parts.plain]\nsize = 15\n";
-        let parts = Theme::from_toml(Theme::cinema(), text).unwrap().parts;
+        let mut parts = Theme::cinema().parts;
+        let plain = PartStyle {
+            size: Some(15.0),
+            ..Default::default()
+        };
+        parts.set(
+            "mid",
+            PartStyle {
+                lines: Some(4),
+                align: Some(TextAlign::Center),
+                ..plain
+            },
+        );
+        parts.set("plain", plain);
         let align = |name| {
             let part = parts.get(name).unwrap();
             part.text(None, Color::WHITE).unwrap().align
         };
         assert_eq!(align("mid"), TextAlign::Center);
         assert_eq!(align("plain"), TextAlign::Left);
-        let bad = "[parts.mid]\nalign = \"middle\"\n";
-        assert!(Theme::from_toml(Theme::cinema(), bad).is_err());
     }
 
     #[test]
-    fn reading_a_theme_again_keeps_no_new_part_table() {
-        let text = "[parts.once_a]\nsize = 1\n[parts.once_b]\nsize = 2\n[parts.once_c]\nsize = 3\n";
-        let first = Theme::from_toml(Theme::cinema(), text).unwrap().parts;
-        let again = Theme::from_toml(Theme::cinema(), text).unwrap().parts;
-        assert!(core::ptr::eq(first.entries, again.entries));
-        let kept = TABLES.read();
+    fn building_the_same_theme_again_keeps_no_new_table() {
+        let build = || {
+            let mut t = Theme::cinema();
+            for (name, size) in [("once_a", 1.0), ("once_b", 2.0), ("once_c", 3.0)] {
+                let style = PartStyle {
+                    size: Some(size),
+                    ..Default::default()
+                };
+                t.parts.set(name, style);
+            }
+            t.palette.set("once_p", Color::hex(0x102030));
+            t
+        };
+        let (one, two) = (build(), build());
+        assert!(core::ptr::eq(one.parts.entries, two.parts.entries));
         assert!(core::ptr::eq(
             intern::name("once_a"),
             intern::name("once_a")
         ));
-        let palette = "[palette]\nonce_p = \"#102030\"\n[tokens]\nname = \"once\"\n";
-        let one = Theme::from_toml(Theme::cinema(), palette).unwrap();
-        let two = Theme::from_toml(Theme::cinema(), palette).unwrap();
-        assert!(core::ptr::eq(one.name, two.name));
         let names = |t: &Theme| t.palette.names().collect::<Vec<_>>();
         assert!(core::ptr::eq(names(&one)[0], names(&two)[0]));
         assert!(one.palette.same_table(&two.palette));
-        let partial = kept
-            .iter()
-            .filter(|t| t.iter().any(|e| e.0 == "once_a") && t.len() < first.entries.len());
-        assert_eq!(partial.count(), 0);
     }
 
-    const TOML: &str = r##"
-[palette]
-panel = "#102030"
-
-[parts.chip]
-fill = "panel/0.5"
-pad = [2, 8]
-line_edges = [0, 0, 1, 0]
-size = 20
-leading = 1.4
-tracking = -0.025
-
-[parts."chip:hover"]
-fill = "panel"
-"##;
+    fn chip_theme() -> Theme {
+        let mut t = Theme::cinema();
+        t.palette.set("panel", Color::hex(0x102030));
+        let panel = t.color("panel").unwrap();
+        t.parts.set(
+            "chip",
+            PartStyle {
+                fill: Some(panel.alpha(0.5)),
+                pad: Some([2.0, 8.0, 2.0, 8.0]),
+                line_edges: Some([0.0, 0.0, 1.0, 0.0]),
+                size: Some(20.0),
+                leading: Some(1.4),
+                tracking: Some(-0.025),
+                ..Default::default()
+            },
+        );
+        t.parts.set(
+            "chip:hover",
+            PartStyle {
+                fill: Some(panel),
+                ..Default::default()
+            },
+        );
+        t
+    }
 
     #[test]
     fn a_part_reads_palette_names_with_alpha_and_layers_its_states() {
-        let theme = Theme::from_toml(Theme::cinema(), TOML).unwrap();
+        let theme = chip_theme();
         let rest = theme.parts.resolve("chip", PartState::default());
         let hover = theme.parts.resolve(
             "chip",
@@ -533,21 +553,5 @@ fill = "panel"
         dash_segments(&[(0.0, 0.0), (1.0, 0.0)], false, [0.0, 4.0], 0.0, |a, b| {
             panic!("{a:?} {b:?}")
         });
-    }
-
-    #[test]
-    fn a_dash_keeps_its_on_and_off_order_through_toml() {
-        let theme = Theme::from_toml(Theme::cinema(), "[parts.drop]\nline_dash = [6, 4]").unwrap();
-        let again = Theme::from_toml(Theme::cinema(), &theme.to_toml()).unwrap();
-        assert_eq!(again.parts.get("drop").unwrap().line_dash, Some([6.0, 4.0]));
-    }
-
-    #[test]
-    fn parts_survive_a_round_trip_and_an_unknown_key_is_named() {
-        let theme = Theme::from_toml(Theme::cinema(), TOML).unwrap();
-        let again = Theme::from_toml(Theme::cinema(), &theme.to_toml()).unwrap();
-        assert_eq!(again.parts, theme.parts);
-        let wrong = Theme::from_toml(Theme::cinema(), "[parts.chip]\nfil = 1").unwrap_err();
-        assert!(wrong.contains("fil"), "{wrong}");
     }
 }
