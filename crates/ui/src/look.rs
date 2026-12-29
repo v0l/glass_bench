@@ -96,7 +96,7 @@ pub fn glass_rim(theme: &Theme) -> Option<Fx> {
         w: g.rim_width,
         from_a: g.rim_top_alpha,
         to_a: g.rim_bottom_alpha,
-        angle: 180.0,
+        angle: g.rim_angle,
     })
 }
 
