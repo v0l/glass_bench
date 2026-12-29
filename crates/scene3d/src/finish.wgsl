@@ -1,0 +1,285 @@
+const PLAIN_FINISH: u32 = 0u;
+const SKIN_FINISH: u32 = 1u;
+const EYE_FINISH: u32 = 2u;
+const HAIR_FINISH: u32 = 3u;
+const SKIN_F0: f32 = 0.028;
+const HAIR_F0: f32 = 0.0465;
+const SHARP_LOBE: f32 = 0.75;
+const BROAD_LOBE: f32 = 1.3;
+const SHARP_SHARE: f32 = 0.6;
+const CUTICLE_SHIFT: f32 = 0.035;
+const LEAST_SKIN: f32 = 0.7;
+const CORNEA_BULGE: f32 = 0.4;
+const STRAND_SHEEN: f32 = 0.2;
+const MIP_THINNING: f32 = 0.25;
+
+@group(2) @binding(6) var detail_tex: texture_2d<f32>;
+@group(3) @binding(6) var scattered: texture_2d<f32>;
+@group(3) @binding(7) var screen_depth: texture_depth_2d;
+
+fn distance_of(z: f32) -> f32 {
+    let near = frame.debug.y;
+    let far = frame.debug.z;
+    if orthographic() {
+        return near + z * (far - near);
+    }
+    return far * near / max(far - z * (far - near), 1.0e-12);
+}
+
+fn seen_on_screen(at: vec4<f32>) -> bool {
+    let front = distance_of(textureLoad(screen_depth, vec2<i32>(at.xy), 0));
+    return abs(distance_of(at.z) - front) < frame.shadow.w * 0.1;
+}
+
+fn screened() -> bool {
+    return frame.shadow.z > 0.5;
+}
+
+fn finish_kind() -> u32 {
+    return u32(draw.finish.x);
+}
+
+fn detail_sample(uv: vec2<f32>) -> vec4<f32> {
+    return textureSample(detail_tex, samp, uv * draw.detail.x);
+}
+
+fn detailed_normal(in: SurfaceOut, n: vec3<f32>, texel: vec4<f32>) -> vec3<f32> {
+    if draw.detail.y <= 0.0 || dot(in.tangent.xyz, in.tangent.xyz) < 1.0e-12 {
+        return n;
+    }
+    let t = normalize(in.tangent.xyz - n * dot(n, in.tangent.xyz));
+    let b = cross(n, t) * in.tangent.w;
+    let m = texel.xyz * 2.0 - 1.0;
+    return normalize(t * m.x * draw.detail.y + b * m.y * draw.detail.y + n * max(m.z, 0.1));
+}
+
+fn through_skin(thickness: f32) -> vec3<f32> {
+    let d = -thickness * thickness;
+    return vec3<f32>(0.233, 0.455, 0.649) * exp(d / 0.0064)
+        + vec3<f32>(0.1, 0.336, 0.344) * exp(d / 0.0484)
+        + vec3<f32>(0.118, 0.198, 0.0) * exp(d / 0.187)
+        + vec3<f32>(0.113, 0.007, 0.007) * exp(d / 0.567)
+        + vec3<f32>(0.358, 0.004, 0.0) * exp(d / 1.99)
+        + vec3<f32>(0.078, 0.0, 0.0) * exp(d / 7.41);
+}
+
+fn transmitted(s: Surface, px: vec2<f32>) -> vec3<f32> {
+    let scatter = draw.finish.y;
+    let behind = clamp(0.3 - dot(s.n, frame.key.xyz), 0.0, 1.0);
+    if !screened() || scatter <= 0.0 || behind <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let thickness = textureLoad(screen_occlusion, vec2<i32>(px), 0).a + scatter * LEAST_SKIN;
+    return through_skin(thickness / scatter * 2.0) * behind * frame.key_radiance.rgb;
+}
+
+fn bounced(ao: f32, albedo: vec3<f32>) -> vec3<f32> {
+    let a = 2.0404 * albedo - 0.3324;
+    let b = -4.7951 * albedo + 0.6417;
+    let c = 2.7552 * albedo + 0.6903;
+    return max(vec3<f32>(ao), ((ao * a + b) * ao + c) * ao);
+}
+
+fn skin_light(s: Surface, ao: f32, open: vec2<f32>, px: vec2<f32>) -> vec3<f32> {
+    return irradiance(s.n) / PI * bounced(ao, s.albedo)
+        + frame.key_radiance.rgb * max(dot(s.n, frame.key.xyz), 0.0) * open.x
+        + frame.fill_radiance.rgb * max(dot(s.n, frame.fill.xyz), 0.0) * open.y
+        + transmitted(s, px);
+}
+
+fn spread_skin_light(px: vec2<i32>) -> vec4<f32> {
+    if frame.effects.w < 0.5 {
+        return vec4<f32>(0.0);
+    }
+    let here = textureLoad(scattered, px, 0);
+    if here.a > 0.0 {
+        return vec4<f32>(here.rgb, 1.0);
+    }
+    var sum = vec3<f32>(0.0);
+    var count = 0.0;
+    let last = vec2<i32>(textureDimensions(scattered)) - 1;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let near = textureLoad(scattered, clamp(px + vec2<i32>(x, y), vec2<i32>(0), last), 0);
+            if near.a > 0.0 {
+                sum += near.rgb;
+                count += 1.0;
+            }
+        }
+    }
+    return vec4<f32>(sum / max(count, 1.0), min(count, 1.0));
+}
+
+fn skin_lobes(s: Surface, v: vec3<f32>, l: vec3<f32>) -> f32 {
+    let nl = dot(s.n, l);
+    if nl <= 0.0 {
+        return 0.0;
+    }
+    let nv = max(dot(s.n, v), 1.0e-3);
+    let h = normalize(v + l);
+    let nh = max(dot(s.n, h), 0.0);
+    let sharp = max(s.alpha * SHARP_LOBE, 4.0e-4);
+    let broad = min(s.alpha * BROAD_LOBE, 1.0);
+    let d = mix(ggx_distribution(broad, nh), ggx_distribution(sharp, nh), SHARP_SHARE);
+    let f = fresnel(vec3<f32>(SKIN_F0), dot(v, h)).x;
+    return f * d * smith(s.alpha, nv) * smith(s.alpha, nl) / (4.0 * nv);
+}
+
+fn lit_skin(surface: Surface, v: vec3<f32>, ao: f32, open: vec2<f32>, px: vec2<f32>, cavity: f32) -> vec3<f32> {
+    let s = surface;
+    let skin_f0 = SKIN_F0 * min(draw.surface.z * 2.0, 1.0);
+    let spread = spread_skin_light(vec2<i32>(px));
+    var light = spread.rgb;
+    if spread.a < 0.5 {
+        light = skin_light(s, ao, open, px);
+    }
+    let nv = clamp(dot(s.n, v), 1.0e-3, 1.0);
+    let ab = split_sum(nv, s.alpha);
+    let mirror = reflected_light(reflect(-v, s.n), s.alpha) * skin_f0 / SKIN_F0 * (SKIN_F0 * ab.x + ab.y);
+    let gloss = mirror * grazing_occlusion(nv, ao, s.alpha)
+        + skin_lobes(s, v, frame.key.xyz) * skin_f0 / SKIN_F0 * frame.key_radiance.rgb * PI * open.x
+        + skin_lobes(s, v, frame.fill.xyz) * skin_f0 / SKIN_F0 * frame.fill_radiance.rgb * PI * open.y;
+    let kept = 1.0 - fresnel(vec3<f32>(skin_f0), nv).x;
+    return (s.albedo * light * kept + gloss * cavity + s.emission) * frame.key.w;
+}
+
+fn wet_eye(surface: Surface, v: vec3<f32>) -> Surface {
+    var s = surface;
+    s.nb = normalize(s.nb - v * CORNEA_BULGE * smoothstep(0.6, 0.95, dot(s.nb, v)));
+    s.coat = 1.0;
+    s.coat_alpha = max(draw.finish.y * draw.finish.y, 0.25 * frame.key_radiance.w);
+    s.f0 = vec3<f32>(0.0);
+    return s;
+}
+
+fn strand_along(in: SurfaceOut, n: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
+    let raw = in.tangent.xyz - n * dot(n, in.tangent.xyz);
+    if dot(raw, raw) < 1.0e-12 {
+        return basis(n)[1];
+    }
+    let t = normalize(raw);
+    let b = cross(n, t) * in.tangent.w;
+    var run = draw.finish.yz;
+    let flow = textureSampleLevel(detail_tex, samp, uv, 0.0);
+    let twice = flow.rg * 2.0 - 1.0;
+    if flow.a > 0.02 && dot(twice, twice) > 1.0e-3 {
+        let angle = 0.5 * atan2(twice.y, twice.x);
+        let seen = vec2<f32>(cos(angle), sin(angle));
+        run = mix(run, select(seen, -seen, dot(seen, run) < 0.0), flow.a);
+    }
+    return normalize(t * run.x + b * run.y + n * 1.0e-5);
+}
+
+fn bell(width: f32, x: f32) -> f32 {
+    return exp(-0.5 * x * x / (width * width)) / (sqrt(TAU) * width);
+}
+
+fn hair_fresnel(c: f32) -> f32 {
+    return HAIR_F0 + (1.0 - HAIR_F0) * pow(1.0 - clamp(c, 0.0, 1.0), 5.0);
+}
+
+fn strand_light(
+    colour: vec3<f32>,
+    rough: f32,
+    along: vec3<f32>,
+    v: vec3<f32>,
+    l: vec3<f32>,
+    front: f32,
+    shade: f32,
+) -> vec3<f32> {
+    let vl = dot(v, l);
+    let sin_l = clamp(dot(along, l), -1.0, 1.0);
+    let sin_v = clamp(dot(along, v), -1.0, 1.0);
+    let cos_d = max(cos(0.5 * abs(asin(sin_v) - asin(sin_l))), 1.0e-3);
+    let lp = l - sin_l * along;
+    let vp = v - sin_v * along;
+    let cos_phi = clamp(dot(lp, vp) / sqrt(dot(lp, lp) * dot(vp, vp) + 1.0e-4), -1.0, 1.0);
+    let cos_half = sqrt(clamp(0.5 + 0.5 * cos_phi, 0.0, 1.0));
+    let bent = 1.19 / cos_d + 0.36 * cos_d;
+    let width = max(rough * rough, 0.02);
+    let sum = sin_l + sin_v;
+    let first = bell(width, sum + 2.0 * CUTICLE_SHIFT) * 0.25 * cos_half
+        * hair_fresnel(sqrt(clamp(0.5 + 0.5 * vl, 0.0, 1.0)));
+    let a = 1.0 / bent;
+    let h = cos_half * (1.0 + a * (0.6 - 0.8 * cos_phi));
+    let in_out = 1.0 - hair_fresnel(cos_d * sqrt(clamp(1.0 - h * h, 0.0, 1.0)));
+    let dye = max(colour, vec3<f32>(1.0e-3));
+    let through = bell(width * 0.5, sum - CUTICLE_SHIFT) * exp(-3.65 * cos_phi - 3.98) * in_out * in_out
+        * pow(dye, vec3<f32>(0.5 * sqrt(max(1.0 - h * h * a * a, 0.0)) / cos_d));
+    let inside = hair_fresnel(cos_d * 0.5);
+    let second = bell(width * 2.0, sum - 4.0 * CUTICLE_SHIFT) * exp(17.0 * cos_phi - 16.78)
+        * (1.0 - inside) * (1.0 - inside) * inside * pow(dye, vec3<f32>(0.8 / cos_d));
+    let facing_light = normalize(vp + 1.0e-5);
+    let wrapped = clamp((dot(facing_light, l) + 1.0) * 0.25, 0.0, 1.0);
+    let many = 1.2 * dye * wrapped / PI;
+    return (first * smoothstep(-0.4, 0.4, front) + through + second + many) * shade;
+}
+
+fn lit_hair(s: Surface, in: SurfaceOut, v: vec3<f32>, ao: f32, open: vec2<f32>, uv: vec2<f32>) -> vec3<f32> {
+    let along = strand_along(in, s.n, uv);
+    let rough = clamp(sqrt(s.alpha), 0.25, 0.6);
+    let across = normalize(v - along * dot(v, along) + s.n * 1.0e-3);
+    let round = normalize(mix(across, s.n, 0.5));
+    let nv = clamp(dot(across, v), 1.0e-3, 1.0);
+    let ab = split_sum(nv, rough * rough);
+    let mirror = reflected_light(reflect(-v, across), rough * rough) * (HAIR_F0 * ab.x + ab.y);
+    var light = s.albedo * irradiance(round) / PI * bounced(ao, s.albedo)
+        + mirror * ao * ao * STRAND_SHEEN
+        + s.emission;
+    light += strand_light(s.albedo, rough, along, v, frame.key.xyz, dot(s.n, frame.key.xyz), open.x) * frame.key_radiance.rgb * PI;
+    light += strand_light(s.albedo, rough, along, v, frame.fill.xyz, dot(s.n, frame.fill.xyz), open.y) * frame.fill_radiance.rgb * PI;
+    return light * frame.key.w;
+}
+
+fn sharpened(thinned: f32, uv: vec2<f32>) -> f32 {
+    let texels = uv * vec2<f32>(textureDimensions(tex));
+    let step = max(dot(dpdx(texels), dpdx(texels)), dot(dpdy(texels), dpdy(texels)));
+    let opacity = thinned * (1.0 + max(0.5 * log2(max(step, 1.0)), 0.0) * MIP_THINNING);
+    return clamp((opacity - draw.alpha.z) / max(fwidth(opacity), 1.0e-3) + 0.5, 0.0, 1.0);
+}
+
+struct Covered {
+    @location(0) colour: vec4<f32>,
+    @builtin(sample_mask) samples: u32,
+}
+
+@fragment
+fn coverage_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Covered {
+    let p = material_at(in);
+    let share = sharpened(p.opacity, p.uv);
+    let samples = (1u << u32(round(share * f32(SCENE_SAMPLES)))) - 1u;
+    let shown = shade_fragment(in, front, p);
+    if clipped(in.pos) || samples == 0u {
+        discard;
+    }
+    return Covered(shown, samples);
+}
+
+@fragment
+fn fringe_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    let p = material_at(in);
+    let shown = shade_fragment(in, front, p);
+    if clipped(in.pos) || p.opacity < 0.02 {
+        discard;
+    }
+    return vec4<f32>(shown.rgb, shown.a * p.opacity);
+}
+
+@fragment
+fn scatter_fragment(in: SurfaceOut) -> @location(0) vec4<f32> {
+    let p = material_at(in);
+    let bend = normal_spread(p.normal);
+    let facet = cross(dpdx(in.pos), dpdy(in.pos));
+    if clipped(in.pos) || masked_out(p) {
+        discard;
+    }
+    let v = towards_eye(in.pos);
+    let s = layered(p, in, v, facing(normalize(facet), v), bend);
+    let screen = textureLoad(screen_occlusion, vec2<i32>(in.clip.xy), 0);
+    let ao = select(1.0, screen.r, frame.effects.x > 0.5) * p.occlusion;
+    var open = screen.gb;
+    if !screened() {
+        open = vec2<f32>(shadowed(s.pos, s.ng, in.clip.xy), fill_shadowed(s.pos, s.ng, in.clip.xy));
+    }
+    return vec4<f32>(skin_light(s, ao, open, in.clip.xy), draw.finish.y);
+}

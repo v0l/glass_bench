@@ -1,6 +1,6 @@
 use super::clip::Clip;
 use super::rig::{Expression, Rig};
-use super::{AlphaMode, EMPTY, Image, Material, Pbr, Scene, Surface, V3, add, grow, scale, sub};
+use super::{AlphaMode, EMPTY, Finish, Image, Material, Pbr, Scene, Surface, V3, add, grow, scale, sub};
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -18,10 +18,11 @@ pub struct ModelMaterial {
     pub pbr: Pbr,
     pub unlit: bool,
     pub tinted: bool,
+    pub finish: Finish,
 }
 
 impl ModelMaterial {
-    fn key(&self) -> ([u32; 18], [u32; 3]) {
+    fn key(&self) -> ([u32; 18], [u32; 3], [u32; 4]) {
         let p = &self.pbr;
         let (mode, cutoff) = match p.alpha {
             AlphaMode::Opaque => (0, 0.0),
@@ -53,6 +54,7 @@ impl ModelMaterial {
         (
             floats.map(f32::to_bits),
             [mode, self.unlit as u32, self.tinted as u32],
+            self.finish.packed().map(f32::to_bits),
         )
     }
 }
@@ -90,12 +92,17 @@ impl Material for ModelMaterial {
     fn tints_texture(&self) -> bool {
         self.tinted
     }
+
+    fn finish(&self) -> Finish {
+        if self.unlit { Finish::Plain } else { self.finish }
+    }
 }
 
 #[derive(Clone)]
 pub struct Model {
     pub rig: Arc<Rig>,
     pub surfaces: Vec<Surface<ModelMaterial>>,
+    pub materials: Vec<String>,
     pub images: Vec<Image>,
     pub clips: Vec<Arc<Clip>>,
     pub expressions: Vec<Expression>,
@@ -106,6 +113,16 @@ pub struct Model {
 impl Model {
     pub fn clip(&self, name: &str) -> Option<&Arc<Clip>> {
         self.clips.iter().find(|c| c.name == name)
+    }
+
+    pub fn set_finish(&mut self, material: &str, finish: Finish) -> usize {
+        let named = self.materials.iter().zip(&mut self.surfaces);
+        let mut set = 0;
+        for (_, surface) in named.filter(|(name, _)| name.contains(material)) {
+            surface.material.finish = finish;
+            set += 1;
+        }
+        set
     }
 
     pub fn expression(&self, name: &str) -> Option<&Expression> {
@@ -172,7 +189,7 @@ mod tests {
     #[test]
     fn materials_that_differ_in_any_field_are_not_batched_together() {
         let base = ModelMaterial::default();
-        let edits: [fn(&mut ModelMaterial); 17] = [
+        let edits: [fn(&mut ModelMaterial); 19] = [
             |m| m.pbr.uv_transform[0] = 0.5,
             |m| m.pbr.uv_transform[3] = 0.5,
             |m| m.pbr.alpha = AlphaMode::Blend,
@@ -190,6 +207,8 @@ mod tests {
             |m| m.pbr.normal_scale = 0.1,
             |m| m.unlit = true,
             |m| m.tinted = true,
+            |m| m.finish = Finish::SKIN,
+            |m| m.finish = Finish::HAIR,
         ];
         for edit in edits {
             let mut other = base;

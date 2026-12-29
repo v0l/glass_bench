@@ -2,30 +2,11 @@ const SLICES: u32 = 3u;
 const STEPS: u32 = 6u;
 const WIDEST: f32 = 0.25;
 
-@group(1) @binding(0) var depth_map: texture_depth_2d;
+const CONTACT_STEPS: u32 = 14u;
+
 @group(1) @binding(1) var raw_occlusion: texture_2d<f32>;
-
-fn distance_at(px: vec2<i32>) -> f32 {
-    let size = vec2<i32>(textureDimensions(depth_map));
-    let z = textureLoad(depth_map, clamp(px, vec2<i32>(0), size - 1), 0);
-    let near = frame.debug.y;
-    let far = frame.debug.z;
-    if orthographic() {
-        return near + z * (far - near);
-    }
-    return far * near / max(far - z * (far - near), 1.0e-12);
-}
-
-fn covered(px: vec2<i32>) -> bool {
-    return textureLoad(depth_map, px, 0) < 1.0;
-}
-
-fn view_position(px: vec2<i32>) -> vec3<f32> {
-    let d = distance_at(px);
-    let across = select(d, frame.up.w, orthographic()) / frame.right.w;
-    let from_centre = vec2<f32>(px) + 0.5 - frame.viewport.xy * 0.5;
-    return vec3<f32>(from_centre.x * across, -from_centre.y * across, d);
-}
+@group(1) @binding(2) var shadow_map: texture_depth_2d_array;
+@group(1) @binding(3) var shadow_sampler: sampler_comparison;
 
 fn nearer(a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {
     return select(b, a, abs(a.z) < abs(b.z));
@@ -44,6 +25,39 @@ fn arc(horizon: f32, n: f32, cos_n: f32) -> f32 {
     return (cos_n + 2.0 * horizon * sin(n) - cos(2.0 * horizon - n)) * 0.25;
 }
 
+fn turned_to_world(d: vec3<f32>) -> vec3<f32> {
+    return frame.right.xyz * d.x + frame.up.xyz * d.y + frame.forward.xyz * d.z;
+}
+
+fn placed_in_world(p: vec3<f32>) -> vec3<f32> {
+    return frame.eye.xyz + turned_to_world(p);
+}
+
+fn touching(p: vec3<f32>, n: vec3<f32>, noise: f32) -> f32 {
+    let key = frame.key.xyz;
+    let toward = vec3<f32>(dot(key, frame.right.xyz), dot(key, frame.up.xyz), dot(key, frame.forward.xyz));
+    let reach = frame.fill.w;
+    if reach <= 0.0 || dot(n, toward) <= 0.0 {
+        return 1.0;
+    }
+    let pixel = 1.0 / pixels_per_unit(p.z);
+    let start = p + n * (pixel * 1.5 + reach * 0.02);
+    for (var i = 0u; i < CONTACT_STEPS; i++) {
+        let share = (f32(i) + noise) / f32(CONTACT_STEPS);
+        let q = start + toward * reach * share;
+        let across = q.xy * pixels_per_unit(q.z) * vec2<f32>(1.0, -1.0);
+        let at = across + frame.viewport.xy * 0.5;
+        if any(at < vec2<f32>(0.0)) || any(at >= frame.viewport.xy) {
+            return 1.0;
+        }
+        let deeper = q.z - distance_at(vec2<i32>(at));
+        if deeper > pixel && deeper < reach * 0.5 {
+            return smoothstep(0.5, 1.0, share);
+        }
+    }
+    return 1.0;
+}
+
 @fragment
 fn occlusion_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     let px = vec2<i32>(at.xy);
@@ -53,13 +67,24 @@ fn occlusion_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32
     let p = view_position(px);
     let v = select(normalize(-p), vec3<f32>(0.0, 0.0, -1.0), orthographic());
     let n = view_normal(px, p, v);
+    var open = 1.0;
+    if frame.effects.x > 0.5 {
+        open = visibility(px, p, v, n, gradient_noise(at.xy));
+    }
+    let pos = placed_in_world(p);
+    let ng = turned_to_world(n);
+    let key = min(shadowed(pos, ng, at.xy), touching(p, n, gradient_noise(at.xy)));
+    let thickness = buried(pos, ng, at.xy);
+    return vec4<f32>(open, key, fill_shadowed(pos, ng, at.xy), thickness);
+}
+
+fn visibility(px: vec2<i32>, p: vec3<f32>, v: vec3<f32>, n: vec3<f32>, noise: f32) -> f32 {
     let radius = frame.shadow.w;
     let per_unit = frame.right.w / select(p.z, frame.up.w, orthographic());
     let reach = min(radius * per_unit, frame.viewport.y * WIDEST);
     if reach < 1.5 {
-        return vec4<f32>(1.0);
+        return 1.0;
     }
-    let noise = gradient_noise(at.xy);
     let offset = fract(noise * 7.0 + 0.5);
     var visible = 0.0;
     for (var slice = 0u; slice < SLICES; slice++) {
@@ -93,7 +118,7 @@ fn occlusion_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32
         let left = -acos(clamp(horizon[1], -1.0, 1.0));
         visible += len * (arc(right, angle, cos_n) + arc(left, angle, cos_n));
     }
-    return vec4<f32>(vec3<f32>(clamp(visible / f32(SLICES), 0.0, 1.0)), 1.0);
+    return clamp(visible / f32(SLICES), 0.0, 1.0);
 }
 
 @fragment
@@ -108,8 +133,8 @@ fn smooth_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
         nearer(vec3<f32>(0.0, 0.0, distance_at(px + vec2<i32>(1, 0)) - here), vec3<f32>(0.0, 0.0, here - distance_at(px - vec2<i32>(1, 0)))).z,
         nearer(vec3<f32>(0.0, 0.0, distance_at(px + vec2<i32>(0, 1)) - here), vec3<f32>(0.0, 0.0, here - distance_at(px - vec2<i32>(0, 1)))).z,
     );
-    let tolerance = frame.shadow.w * 0.1;
-    var sum = 0.0;
+    let tolerance = max(frame.shadow.w * 0.1, frame.fill.w * 0.2);
+    var sum = vec4<f32>(0.0);
     var total = 0.0;
     for (var y = -2; y <= 2; y++) {
         for (var x = -2; x <= 2; x++) {
@@ -119,9 +144,9 @@ fn smooth_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
             }
             let expected = here + dot(slope, vec2<f32>(f32(x), f32(y)));
             let weight = max(1.0 - abs(distance_at(q) - expected) / tolerance, 0.0) + 1.0e-4;
-            sum += textureLoad(raw_occlusion, q, 0).r * weight;
+            sum += textureLoad(raw_occlusion, q, 0) * weight;
             total += weight;
         }
     }
-    return vec4<f32>(vec3<f32>(sum / total), 1.0);
+    return sum / total;
 }

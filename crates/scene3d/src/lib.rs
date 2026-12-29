@@ -9,6 +9,8 @@ pub use explicit_image::{ExplicitImage, ImageEncoding, UploadedImage};
 mod clip;
 mod deform;
 mod environment;
+mod finish;
+mod focus;
 mod gpu;
 mod ibl;
 #[cfg(feature = "gltf")]
@@ -23,6 +25,7 @@ mod reflect;
 mod rig;
 #[cfg(test)]
 mod rig_gpu_tests;
+mod scatter;
 mod shade;
 mod stage;
 mod trace;
@@ -36,6 +39,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub use clip::{Channel, ChannelTarget, Clip, Interpolation, Mixer, Playback};
 pub use deform::DeformRoute;
 pub use environment::{Environment, EnvironmentLight};
+pub use finish::Finish;
+pub use focus::Focus;
 pub use gpu::{
     DEPTH as DEPTH_FORMAT, FORMAT, OUT_OF_MEMORY, Renderer3d, SAMPLES as SCENE_SAMPLES, guarded,
 };
@@ -178,6 +183,10 @@ pub trait Material: Copy + Eq + Hash + Default + Send + Sync + 'static {
 
     fn tints_texture(&self) -> bool {
         false
+    }
+
+    fn finish(&self) -> Finish {
+        Finish::Plain
     }
 }
 
@@ -461,6 +470,28 @@ impl Lighting {
         sky: rgb8(228, 232, 240),
         ground: rgb8(150, 146, 138),
         exposure: 1.0,
+        follow: false,
+    };
+
+    pub const PORTRAIT: Lighting = Lighting {
+        key: Light {
+            azimuth: -2.25,
+            elevation: 0.62,
+            intensity: 0.85,
+            colour: rgb8(255, 244, 232),
+            spread: 0.22,
+        },
+        fill: Light {
+            azimuth: 0.95,
+            elevation: 0.55,
+            intensity: 0.4,
+            colour: rgb8(222, 234, 255),
+            spread: 0.2,
+        },
+        ambient: 0.3,
+        sky: Color::WHITE,
+        ground: rgb8(170, 165, 160),
+        exposure: 1.25,
         follow: false,
     };
 
@@ -1132,6 +1163,22 @@ pub struct Effects {
     pub occlusion: bool,
     pub occlusion_radius: f32,
     pub reflections: bool,
+    pub soft_shadows: bool,
+    pub contact_shadows: f32,
+    pub fill_shadows: bool,
+    pub scatter: u32,
+    pub detail: bool,
+    pub tone: Tone,
+    pub aperture: f32,
+    pub focus: f32,
+    pub supersample: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Tone {
+    #[default]
+    Neutral,
+    Filmic,
 }
 
 impl Effects {
@@ -1142,7 +1189,55 @@ impl Effects {
         occlusion: false,
         occlusion_radius: 0.12,
         reflections: false,
+        soft_shadows: false,
+        contact_shadows: 0.0,
+        fill_shadows: false,
+        scatter: 0,
+        detail: false,
+        tone: Tone::Neutral,
+        aperture: 0.0,
+        focus: 1.0,
+        supersample: 1,
     };
+    pub const LOW: Effects = Effects {
+        shadows: true,
+        shadow_size: 1024,
+        tone: Tone::Filmic,
+        ..Effects::NONE
+    };
+    pub const MEDIUM: Effects = Effects {
+        bloom: 0.15,
+        shadow_size: 2048,
+        soft_shadows: true,
+        occlusion: true,
+        occlusion_radius: 0.05,
+        scatter: 11,
+        detail: true,
+        ..Effects::LOW
+    };
+    pub const HIGH: Effects = Effects {
+        shadow_size: 4096,
+        supersample: 2,
+        occlusion_radius: 0.1,
+        contact_shadows: 0.015,
+        fill_shadows: true,
+        scatter: 25,
+        reflections: true,
+        ..Effects::MEDIUM
+    };
+    pub const LEVELS: [(&'static str, Effects); 3] = [
+        ("low", Effects::LOW),
+        ("medium", Effects::MEDIUM),
+        ("high", Effects::HIGH),
+    ];
+
+    pub fn focused(self, aperture: f32, focus: f32) -> Effects {
+        Effects {
+            aperture: aperture.max(0.0),
+            focus: focus.max(1.0e-3),
+            ..self
+        }
+    }
 }
 
 impl Default for Effects {
@@ -1152,6 +1247,8 @@ impl Default for Effects {
             shadows: true,
             occlusion: true,
             reflections: true,
+            scatter: 11,
+            detail: true,
             ..Effects::NONE
         }
     }

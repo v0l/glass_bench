@@ -3,7 +3,7 @@ use super::pass::{
     uniform_buffer,
 };
 use super::stage::{Stage, StageContext, StageView, Stages, SurfaceBuffers};
-use super::{Effects, FORMAT, V3, to_linear};
+use super::{Effects, FORMAT, Tone, V3, to_linear};
 use wgpu::BindingResource::{Sampler, TextureView};
 
 const SMALLEST_GLOW: u32 = 8;
@@ -55,7 +55,7 @@ fn write_settings(
     buffer: &wgpu::Buffer,
     [r, g, b]: V3,
     untouched: bool,
-    glow: f32,
+    [glow, filmic, each]: [f32; 3],
 ) {
     let values = [
         r,
@@ -63,8 +63,8 @@ fn write_settings(
         b,
         if untouched { 1.0 } else { 0.0 },
         glow,
-        0.0,
-        0.0,
+        filmic,
+        each,
         0.0,
     ];
     queue.write_buffer(buffer, 0, bytemuck::cast_slice(&values));
@@ -84,6 +84,7 @@ fn pair(
 pub(super) struct Post {
     resolve: wgpu::RenderPipeline,
     copy: wgpu::RenderPipeline,
+    average: wgpu::RenderPipeline,
 }
 
 pub(super) struct Targets {
@@ -95,7 +96,7 @@ pub(super) struct Targets {
     copy: wgpu::BindGroup,
 }
 
-pub(super) struct Finish<'a> {
+pub(super) struct Composite<'a> {
     pub background: V3,
     pub untouched: bool,
     pub effects: Effects,
@@ -115,6 +116,13 @@ impl Post {
                 HDR,
                 None,
             ),
+            average: fullscreen(
+                device,
+                &shader,
+                ("fullscreen_vertex", "average_fragment"),
+                FORMAT,
+                None,
+            ),
             copy: fullscreen(
                 device,
                 &shader,
@@ -123,6 +131,24 @@ impl Post {
                 None,
             ),
         }
+    }
+
+    pub(super) fn average(
+        &self,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        encoder: &mut wgpu::CommandEncoder,
+        large: &wgpu::TextureView,
+        output: &wgpu::TextureView,
+        each: u32,
+    ) {
+        let settings = settings_buffer(device);
+        write_settings(queue, &settings, [0.0; 3], false, [0.0, 0.0, each as f32]);
+        let group = bind(
+            device,
+            &self.average.get_bind_group_layout(0),
+            &[(0, settings.as_entire_binding()), (2, TextureView(large))],
+        );
+        run(encoder, &self.average, &[&group], output, false);
     }
 
     pub(super) fn targets(
@@ -159,7 +185,7 @@ impl Post {
         encoder: &mut wgpu::CommandEncoder,
         targets: &mut Targets,
         stages: &mut Stages,
-        finish: &Finish,
+        finish: &Composite,
         output: &wgpu::TextureView,
     ) {
         write_settings(
@@ -167,7 +193,7 @@ impl Post {
             &targets.settings,
             finish.background,
             finish.untouched,
-            0.0,
+            [0.0; 3],
         );
         run(
             encoder,
@@ -249,7 +275,7 @@ impl Stage for NeutralToneMap {
             &self.settings,
             context.background,
             false,
-            0.0,
+            [0.0, if context.effects.tone == Tone::Filmic { 1.0 } else { 0.0 }, 0.0],
         );
         let group = bind(
             context.device,
@@ -367,7 +393,7 @@ impl Stage for Bloom {
             &self.settings,
             context.background,
             false,
-            strength,
+            [strength, 0.0, 0.0],
         );
         for (i, level) in glow.levels.iter().enumerate() {
             let pipeline = if i == 0 { &self.extract } else { &self.shrink };

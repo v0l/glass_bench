@@ -1,7 +1,7 @@
 struct Frame {
     view_proj: mat4x4<f32>,
-    light_proj: array<mat4x4<f32>, MOST_CASCADES>,
-    cascades: array<vec4<f32>, MOST_CASCADES>,
+    light_proj: array<mat4x4<f32>, MOST_SHADOWS>,
+    cascades: array<vec4<f32>, MOST_SHADOWS>,
     eye: vec4<f32>,
     key: vec4<f32>,
     fill: vec4<f32>,

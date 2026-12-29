@@ -2,7 +2,7 @@ use super::pass::{COMMON, Shape, attachment, bind, fullscreen, module, run};
 use super::{V3, View, add, cross, dot, norm, scale, sub};
 use wgpu::BindingResource::TextureView;
 
-const COVERAGE: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
+const COVERAGE: wgpu::TextureFormat = super::pass::HDR;
 
 pub(super) struct Occlusion {
     gather: wgpu::RenderPipeline,
@@ -13,13 +13,13 @@ pub(super) struct OcclusionTargets {
     pub depth: wgpu::TextureView,
     pub smoothed: wgpu::TextureView,
     raw: wgpu::TextureView,
-    gather: [wgpu::BindGroup; 2],
+    frame: wgpu::BindGroup,
     smooth: [wgpu::BindGroup; 2],
 }
 
 pub(super) fn cascade_constants() -> String {
     format!(
-        "const MOST_CASCADES: u32 = {MOST_CASCADES}u;\nconst CASCADE_BLEND: f32 = {CASCADE_BLEND:?};"
+        "const MOST_SHADOWS: u32 = {MOST_SHADOWS}u;\nconst CASCADE_BLEND: f32 = {CASCADE_BLEND:?};"
     )
 }
 
@@ -30,6 +30,8 @@ impl Occlusion {
             COMMON,
             &cascades,
             include_str!("frame.wgsl"),
+            include_str!("depth.wgsl"),
+            include_str!("shadow.wgsl"),
             include_str!("occlusion.wgsl"),
         ];
         let shader = module(device, "scene3d occlusion", &parts);
@@ -72,7 +74,11 @@ impl Occlusion {
             ]
         };
         OcclusionTargets {
-            gather: groups(&self.gather, &[(0, TextureView(&depth))]),
+            frame: bind(
+                device,
+                &self.gather.get_bind_group_layout(0),
+                &[(0, frame.as_entire_binding())],
+            ),
             smooth: groups(
                 &self.smooth,
                 &[(0, TextureView(&depth)), (1, TextureView(&raw))],
@@ -83,11 +89,26 @@ impl Occlusion {
         }
     }
 
-    pub(super) fn gather(&self, encoder: &mut wgpu::CommandEncoder, targets: &OcclusionTargets) {
+    pub(super) fn gather(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        targets: &OcclusionTargets,
+        (shadow, sampler): (&wgpu::TextureView, &wgpu::Sampler),
+    ) {
+        let maps = bind(
+            device,
+            &self.gather.get_bind_group_layout(1),
+            &[
+                (0, TextureView(&targets.depth)),
+                (2, TextureView(shadow)),
+                (3, wgpu::BindingResource::Sampler(sampler)),
+            ],
+        );
         run(
             encoder,
             &self.gather,
-            &targets.gather.each_ref(),
+            &[&targets.frame, &maps],
             &targets.raw,
             false,
         );
@@ -102,6 +123,7 @@ impl Occlusion {
 }
 
 pub(super) const MOST_CASCADES: usize = 4;
+pub(super) const MOST_SHADOWS: usize = MOST_CASCADES + 1;
 pub(super) const CASCADE_BLEND: f32 = 0.1;
 const LOG_SHARE: f32 = 0.95;
 
@@ -235,6 +257,22 @@ fn holds(box_: &[V3; 8], p: V3) -> bool {
     })
 }
 
+pub(super) fn whole_cascade(corners: &[[V3; 8]], toward: V3, texels: u32) -> Option<Cascade> {
+    let points: Vec<V3> = corners.iter().flatten().copied().collect();
+    if points.is_empty() {
+        return None;
+    }
+    let ball = ball_around(&points);
+    Some(cascade(ball, toward, texels, depth_along(&points, toward, ball.radius)))
+}
+
+fn depth_along(points: &[V3], toward: V3, radius: f32) -> [f32; 2] {
+    let along = points.iter().map(|p| dot(toward, *p));
+    let (low, high) = along.fold((f32::MAX, f32::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)));
+    let margin = (high - low).max(radius * 1.0e-3) * 0.01;
+    [low - margin, high + margin]
+}
+
 pub(super) fn cascades(
     corners: &[[V3; 8]],
     toward: V3,
@@ -247,10 +285,7 @@ pub(super) fn cascades(
         return Vec::new();
     }
     let whole = ball_around(&points);
-    let along = points.iter().map(|p| dot(toward, *p));
-    let (low, high) = along.fold((f32::MAX, f32::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)));
-    let margin = (high - low).max(whole.radius * 1.0e-3) * 0.01;
-    let depth = [low - margin, high + margin];
+    let depth = depth_along(&points, toward, whole.radius);
     let size = sight.size.map(|v| v as f32);
     let [start, end] = visible_range(corners, sight);
     let near = if sight.ortho {

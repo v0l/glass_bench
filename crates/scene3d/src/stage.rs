@@ -2,6 +2,7 @@ use super::pass::{
     COMMON, HDR, Shape, attachment, bind, fullscreen_with, module, run, smooth_sampler,
     uniform_buffer,
 };
+use super::focus::Focus;
 use super::post::{Bloom, NeutralToneMap};
 use super::reflect::Reflections;
 use super::{DEPTH_FORMAT, Effects, FORMAT, V3, View};
@@ -218,6 +219,7 @@ impl Stages {
             scene: Vec::new(),
             hdr: vec![
                 Box::new(Reflections::new(device)),
+                Box::new(Focus::new(device)),
                 Box::new(Bloom::new(device)),
             ],
             tone: Box::new(NeutralToneMap::new(device)),

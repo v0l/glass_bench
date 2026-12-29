@@ -1,5 +1,5 @@
 use super::{Image, Surface, V3, cross, dot, norm, scale, sub};
-use std::collections::HashMap;
+use bevy_mikktspace::{Geometry, TangentSpace, generate_tangents};
 
 impl Image {
     pub fn normal_from_height(&self, strength: f32) -> Image {
@@ -30,8 +30,54 @@ impl Image {
     }
 }
 
-fn key(p: V3, n: V3, uv: [f32; 2]) -> [u32; 8] {
-    [p[0], p[1], p[2], n[0], n[1], n[2], uv[0], uv[1]].map(f32::to_bits)
+struct Corners<'a, M> {
+    surface: &'a Surface<M>,
+    found: Vec<Option<[f32; 4]>>,
+}
+
+fn normal_of<M>(s: &Surface<M>, i: usize) -> V3 {
+    norm(s.normals.get(i).copied().unwrap_or([0.0, 0.0, 1.0]))
+}
+
+impl<M> Geometry for Corners<'_, M> {
+    fn num_faces(&self) -> usize {
+        self.found.len() / 3
+    }
+
+    fn num_vertices_of_face(&self, _face: usize) -> usize {
+        3
+    }
+
+    fn position(&self, face: usize, corner: usize) -> V3 {
+        self.surface.positions[face * 3 + corner]
+    }
+
+    fn normal(&self, face: usize, corner: usize) -> V3 {
+        normal_of(self.surface, face * 3 + corner)
+    }
+
+    fn tex_coord(&self, face: usize, corner: usize) -> [f32; 2] {
+        self.surface.uvs[face * 3 + corner]
+    }
+
+    fn set_tangent(&mut self, space: Option<TangentSpace>, face: usize, corner: usize) {
+        self.found[face * 3 + corner] = space.map(|s| s.tangent_encoded());
+    }
+}
+
+pub(super) fn uv_density(corners: impl Iterator<Item = [(V3, [f32; 2]); 3]>) -> f32 {
+    let (mut across, mut mapped) = (0.0f64, 0.0f64);
+    for [(a, ua), (b, ub), (c, uc)] in corners {
+        let wide = cross(sub(b, a), sub(c, a));
+        across += dot(wide, wide).sqrt() as f64;
+        let (e, f) = ([ub[0] - ua[0], ub[1] - ua[1]], [uc[0] - ua[0], uc[1] - ua[1]]);
+        mapped += (e[0] * f[1] - e[1] * f[0]).abs() as f64;
+    }
+    if mapped > 0.0 {
+        (across / mapped).sqrt() as f32
+    } else {
+        0.0
+    }
 }
 
 pub(super) fn tangents<M>(s: &Surface<M>) -> Vec<[f32; 4]> {
@@ -39,38 +85,22 @@ pub(super) fn tangents<M>(s: &Surface<M>) -> Vec<[f32; 4]> {
     if s.uvs.len() < count {
         return vec![[0.0; 4]; count];
     }
-    let normal = |i: usize| s.normals.get(i).copied().unwrap_or([0.0, 0.0, 1.0]);
-    let mut sums: HashMap<[u32; 8], (V3, V3)> = HashMap::new();
-    let mut faces = Vec::with_capacity(count / 3);
-    for t in (0..count).step_by(3) {
-        let (p, uv) = (&s.positions[t..t + 3], &s.uvs[t..t + 3]);
-        let (e1, e2) = (sub(p[1], p[0]), sub(p[2], p[0]));
-        let (du1, dv1) = (uv[1][0] - uv[0][0], uv[1][1] - uv[0][1]);
-        let (du2, dv2) = (uv[2][0] - uv[0][0], uv[2][1] - uv[0][1]);
-        let det = du1 * dv2 - du2 * dv1;
-        let r = if det.abs() > 1.0e-20 { 1.0 / det } else { 0.0 };
-        let tangent = scale(sub(scale(e1, dv2), scale(e2, dv1)), r);
-        let bitangent = scale(sub(scale(e2, du1), scale(e1, du2)), r);
-        faces.push((tangent, bitangent));
-        for k in 0..3 {
-            let entry = sums
-                .entry(key(p[k], normal(t + k), uv[k]))
-                .or_insert(([0.0; 3], [0.0; 3]));
-            entry.0 = [0, 1, 2].map(|c| entry.0[c] + tangent[c]);
-            entry.1 = [0, 1, 2].map(|c| entry.1[c] + bitangent[c]);
-        }
+    let mut corners = Corners {
+        surface: s,
+        found: vec![None; count],
+    };
+    if generate_tangents(&mut corners).is_err() {
+        corners.found.fill(None);
     }
-    (0..count)
-        .map(|i| {
-            let n = norm(normal(i));
-            let (t, b) = sums[&key(s.positions[i], normal(i), s.uvs[i])];
-            let (t, b) = if dot(t, t) > 1.0e-24 {
-                (t, b)
-            } else {
-                faces[i / 3]
-            };
-            let mut t = sub(t, scale(n, dot(n, t)));
-            if dot(t, t) < 1.0e-24 {
+    corners
+        .found
+        .iter()
+        .enumerate()
+        .map(|(i, found)| {
+            let n = normal_of(s, i);
+            let [x, y, z, w] = found.unwrap_or_default();
+            let mut t = sub([x, y, z], scale(n, dot(n, [x, y, z])));
+            if dot(t, t) < 1.0e-12 {
                 let other = if n[0].abs() < 0.9 {
                     [1.0, 0.0, 0.0]
                 } else {
@@ -79,8 +109,7 @@ pub(super) fn tangents<M>(s: &Surface<M>) -> Vec<[f32; 4]> {
                 t = cross(other, n);
             }
             let t = norm(t);
-            let w = if dot(cross(n, t), b) < 0.0 { -1.0 } else { 1.0 };
-            [t[0], t[1], t[2], w]
+            [t[0], t[1], t[2], if w < 0.0 { -1.0 } else { 1.0 }]
         })
         .collect()
 }

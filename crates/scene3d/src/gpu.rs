@@ -1,10 +1,13 @@
 use super::deform::{DeformRoute, Deformed, Deformer};
 use super::ibl::{Ibl, SMOOTHEST_LEVEL};
-use super::maps::tangents;
+use super::finish::{Finish, pores, strand_flow};
+use super::maps::{tangents, uv_density};
+use super::scatter::{Scatter, ScatterTargets, taps};
 use super::pass::{COMMON, HDR, Shape, attachment, bind, module};
-use super::post::{Finish, Post, Targets, scene_colour};
+use super::post::{Composite, Post, Targets, scene_colour};
 use super::shade::{
-    MOST_CASCADES, Occlusion, OcclusionTargets, Sight, cascade_constants, cascades,
+    Cascade, MOST_SHADOWS, Occlusion, OcclusionTargets, Sight, cascade_constants, cascades,
+    whole_cascade,
 };
 use super::stage::{DepthTarget, ScenePrepare, StageView, Stages, SurfaceBuffers};
 use super::trace::{self, Frame, Piece, Shot, Target, Traced, Tracer};
@@ -49,13 +52,14 @@ const STRIDE: u64 = 512;
 const _: () = assert!(std::mem::size_of::<DrawUniform>() <= STRIDE as usize);
 const SETTLE: u32 = 16;
 const PENUMBRA: f32 = 0.12;
+const STRAND_CUTOFF: f32 = 0.5;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct FrameUniform {
     view_proj: [[f32; 4]; 4],
-    light_proj: [[[f32; 4]; 4]; MOST_CASCADES],
-    cascades: [[f32; 4]; MOST_CASCADES],
+    light_proj: [[[f32; 4]; 4]; MOST_SHADOWS],
+    cascades: [[f32; 4]; MOST_SHADOWS],
     eye: [f32; 4],
     key: [f32; 4],
     fill: [f32; 4],
@@ -92,6 +96,8 @@ struct DrawUniform {
     extra_maps: [f32; 4],
     uv_transform: [f32; 4],
     custom: [f32; 4],
+    finish: [f32; 4],
+    detail: [f32; 4],
 }
 
 #[repr(C)]
@@ -106,6 +112,8 @@ pub(super) struct Vertex {
 }
 
 struct Batch {
+    finish: Finish,
+    metres_per_uv: f32,
     shader: &'static str,
     shader_params: [f32; 4],
     group: usize,
@@ -160,12 +168,14 @@ struct Snapshot {
 
 struct Canvas {
     size: [u32; 2],
+    large: Option<wgpu::TextureView>,
     multisampled: wgpu::TextureView,
     depth: wgpu::TextureView,
     post: Targets,
     shadow: Option<ShadowMap>,
     surface: Option<SurfaceBuffers>,
     occlusion: Option<OcclusionTargets>,
+    scatter: Option<ScatterTargets>,
     frame: wgpu::Buffer,
     frame_group: wgpu::BindGroup,
     draws: wgpu::Buffer,
@@ -220,6 +230,7 @@ struct ShaderSet {
     surface_depth: wgpu::RenderPipeline,
     shadow_depth: wgpu::RenderPipeline,
     buffers: wgpu::RenderPipeline,
+    scatter: wgpu::RenderPipeline,
 }
 
 impl ShaderSet {
@@ -229,29 +240,32 @@ impl ShaderSet {
         surface_layout: &wgpu::PipelineLayout,
         material: &str,
     ) -> ShaderSet {
-        let levels = format!("const SMOOTHEST_LEVEL: f32 = {SMOOTHEST_LEVEL:.1};");
+        let levels = format!(
+            "const SMOOTHEST_LEVEL: f32 = {SMOOTHEST_LEVEL:.1};\nconst SCENE_SAMPLES: u32 = {SAMPLES}u;"
+        );
         let parts = [
             COMMON,
             &levels,
             &cascade_constants(),
             include_str!("frame.wgsl"),
             include_str!("shader.wgsl"),
+            include_str!("shadow.wgsl"),
+            include_str!("finish.wgsl"),
             include_str!("backdrop.wgsl"),
             material,
         ];
         let module = module(device, "scene3d", &parts);
         let depth =
             |vertex| single_sample(device, depth_layout, &module, (vertex, "depth_fragment"), 0);
+        let lit = |fragment, colours| {
+            let entries = ("surface_vertex", fragment);
+            single_sample(device, surface_layout, &module, entries, colours)
+        };
         ShaderSet {
             surface_depth: depth("surface_vertex"),
             shadow_depth: depth("shadow_vertex"),
-            buffers: single_sample(
-                device,
-                surface_layout,
-                &module,
-                ("surface_vertex", "buffers_fragment"),
-                3,
-            ),
+            buffers: lit("buffers_fragment", 3),
+            scatter: lit("scatter_fragment", 1),
             module,
         }
     }
@@ -279,8 +293,12 @@ struct State {
     ibl: Ibl,
     post: Post,
     occlusion: Occlusion,
+    scatter: Scatter,
+    pores: wgpu::TextureView,
+    clear: wgpu::TextureView,
     shadow_sampler: wgpu::Sampler,
     no_shadow: wgpu::TextureView,
+    no_depth: wgpu::TextureView,
     tracer: Option<Tracer>,
     sampler: wgpu::Sampler,
     white: wgpu::TextureView,
@@ -350,8 +368,21 @@ impl Renderer3d {
                 ibl: Ibl::new(device, queue),
                 post: Post::new(device),
                 occlusion: Occlusion::new(device),
+                scatter: Scatter::new(device),
+                pores: image_view(device, queue, &pores()),
+                clear: image_view(
+                    device,
+                    queue,
+                    &Image {
+                        width: 1,
+                        height: 1,
+                        rgba: vec![0; 4],
+                    },
+                ),
                 shadow_sampler,
                 no_shadow,
+                no_depth: attachment(device, "scene3d no depth", Shape::flat([1, 1], DEPTH))
+                    .create_view(&Default::default()),
                 tracer,
                 sampler,
                 white,
@@ -455,6 +486,15 @@ impl Renderer3d {
             return Err(error);
         }
         let size = size.map(|v| v.max(1));
+        let most = self.state.device.limits().max_texture_dimension_2d;
+        let each = match mode {
+            Mode::Raster if !viewer.mode.untouched() => viewer
+                .effects
+                .supersample
+                .clamp(1, (most / size[0].max(size[1])).max(1)),
+            _ => 1,
+        };
+        let size = size.map(|v| v * each);
         self.state.scenes.retain(|_, u| u.owner.strong_count() > 0);
         self.state.skies.retain(|_, s| s.owner.strong_count() > 0);
         if self.canvas.as_ref().is_some_and(|c| c.size != size) {
@@ -463,12 +503,17 @@ impl Renderer3d {
         let device = self.state.device.clone();
         let painted = guarded(&device, || {
             let canvas = self.canvas.get_or_insert_with(|| self.state.canvas(size));
+            if each > 1 && canvas.large.is_none() {
+                let shape = Shape::flat(size, FORMAT);
+                let large = attachment(&self.state.device, "scene3d supersampled", shape);
+                canvas.large = Some(large.create_view(&Default::default()));
+            }
             draw(
                 &mut self.state,
                 canvas,
                 &mut self.stages,
                 viewer,
-                target,
+                (target, each),
                 mode,
             )
         });
@@ -546,6 +591,7 @@ impl Pipelines {
                 texture_entry(3, true),
                 texture_entry(4, true),
                 texture_entry(5, true),
+                texture_entry(6, true),
             ],
         });
         let sky_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -585,6 +631,12 @@ impl Pipelines {
                 sampler_entry(3, wgpu::SamplerBindingType::Comparison),
                 texture_entry(4, true),
                 sampler_entry(5, wgpu::SamplerBindingType::Filtering),
+                texture_entry(6, true),
+                view_entry(
+                    7,
+                    wgpu::TextureSampleType::Depth,
+                    wgpu::TextureViewDimension::D2,
+                ),
             ],
         });
         let surface_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -679,7 +731,7 @@ impl Pipelines {
                     device,
                     &self.surface_layout,
                     &set.module,
-                    ("surface_vertex", "surface_fragment"),
+                    ("surface_vertex", fill.fragment()),
                     VERTICES,
                     fill,
                     wgpu::DepthBiasState {
@@ -782,6 +834,18 @@ enum Fill {
     SeeThrough,
     DepthOnly,
     Additive,
+    Covered,
+    Fringe,
+}
+
+impl Fill {
+    fn fragment(self) -> &'static str {
+        match self {
+            Fill::Covered => "coverage_fragment",
+            Fill::Fringe => "fringe_fragment",
+            _ => "surface_fragment",
+        }
+    }
 }
 
 fn pipeline(
@@ -799,7 +863,7 @@ fn pipeline(
         operation: wgpu::BlendOperation::Add,
     };
     let blend = match fill {
-        Fill::SeeThrough => Some(wgpu::BlendState {
+        Fill::SeeThrough | Fill::Fringe => Some(wgpu::BlendState {
             color: wgpu::BlendComponent {
                 src_factor: wgpu::BlendFactor::SrcAlpha,
                 dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
@@ -819,15 +883,15 @@ fn pipeline(
             },
             alpha: keep,
         }),
-        Fill::Opaque | Fill::DepthOnly => None,
+        Fill::Opaque | Fill::DepthOnly | Fill::Covered => None,
     };
     let write_mask = match fill {
         Fill::DepthOnly => wgpu::ColorWrites::empty(),
         _ => wgpu::ColorWrites::ALL,
     };
     let (depth_write, depth_compare) = match fill {
-        Fill::Opaque | Fill::DepthOnly => (true, wgpu::CompareFunction::Less),
-        Fill::SeeThrough => (false, wgpu::CompareFunction::Less),
+        Fill::Opaque | Fill::DepthOnly | Fill::Covered => (true, wgpu::CompareFunction::Less),
+        Fill::SeeThrough | Fill::Fringe => (false, wgpu::CompareFunction::Less),
         Fill::Additive => (false, wgpu::CompareFunction::Always),
     };
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -955,6 +1019,7 @@ fn material_group(
     views: &[wgpu::TextureView],
     maps: [Option<usize>; 5],
     explicit_lod: Option<u32>,
+    detail: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
     let view = |m: Option<usize>, blank| m.and_then(|i| views.get(i)).unwrap_or(blank);
     let [colour, normal, metal_rough, occlusion, emission] = maps;
@@ -964,6 +1029,7 @@ fn material_group(
         (3, view(metal_rough, &state.white)),
         (4, view(occlusion, &state.white)),
         (5, view(emission, &state.white)),
+        (6, detail),
     ];
     let mut bound: Vec<wgpu::BindGroupEntry> = entries
         .iter()
@@ -1028,7 +1094,7 @@ fn gather<M: Material>(scene: &Scene<M>) -> Vec<Gathered<M>> {
         let linear = |c: V3| c.map(|c| to_linear((c.clamp(0.0, 1.0) * 255.0).round() / 255.0));
         let colour = linear(s.colour);
         let painted = s.colours.len() >= s.positions.len();
-        let tangents = if key.2[1].is_some() {
+        let tangents = if key.2[1].is_some() || s.material.finish() != Finish::Plain {
             tangents(s)
         } else {
             Vec::new()
@@ -1096,6 +1162,7 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
     let mut dropped = 0usize;
     let mut full = false;
     let mut firsts = vec![None; scene.surfaces.len()];
+    let mut flows: HashMap<usize, wgpu::TextureView> = HashMap::new();
     for g in gathered {
         full = full || all.len() + g.vertices.len() > fits;
         if full {
@@ -1113,7 +1180,27 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             occlusion_map,
             emission_map,
         ] = maps;
+        let flow = texture
+            .filter(|_| material.finish().is_hair())
+            .and_then(|i| Some((i, scene.images.get(i)?)))
+            .map(|(i, image)| {
+                let made = || image_view(device, &state.queue, &strand_flow(image));
+                flows.entry(i).or_insert_with(made).clone()
+            });
+        let detail = match (&flow, material.finish()) {
+            (Some(flow), _) => flow,
+            (None, Finish::Skin { .. }) => &state.pores,
+            _ => &state.clear,
+        };
         batches.push(Batch {
+            finish: material.finish(),
+            metres_per_uv: uv_density(
+                g.vertices
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .map(|t| [0, 1, 2].map(|k| (t[k].position, t[k].uv))),
+            ),
             shader: material.shader().unwrap_or(PLAIN),
             shader_params: material.shader_params(),
             group,
@@ -1131,7 +1218,7 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
                     super::explicit_image::explicit_material_lod_with_extras(explicit)
                         .expect("validated material")
                 })
-            }),
+            }, detail),
             explicit_colour: texture.is_some_and(|i| scene.explicit_images.contains_key(&i)),
             explicit_material: maps
                 .iter()
@@ -1318,12 +1405,14 @@ impl State {
         let (draws, draw_group) = self.draw_buffer(16);
         Canvas {
             size,
+            large: None,
             post: self.post.targets(&self.device, size, &multisampled),
             multisampled,
             depth: view("scene3d depth", DEPTH),
             shadow: None,
             surface: None,
             occlusion: None,
+            scatter: None,
             frame,
             frame_group,
             draws,
@@ -1442,6 +1531,7 @@ enum Kind {
 
 struct Item {
     kind: Kind,
+    strands: bool,
     see_through: bool,
     distance: f32,
 }
@@ -1485,10 +1575,10 @@ fn draw<M: Material>(
     canvas: &mut Canvas,
     stages: &mut Stages,
     viewer: &Viewer<M>,
-    output: &wgpu::TextureView,
+    (output, each): (&wgpu::TextureView, u32),
     mode: Mode,
 ) -> Painted {
-    let ppp = viewer.line_scale;
+    let ppp = viewer.line_scale * each as f32;
     let wants = !matches!(mode, Mode::Raster);
     state.prepare(viewer, wants);
     let trace = tracing(state, viewer, &mode);
@@ -1497,6 +1587,7 @@ fn draw<M: Material>(
     let style: Style = viewer.style;
     let vw = viewer.view(point(size[0] as f32, size[1] as f32));
     let selected = rgb(style.selected);
+    let effects = viewer.effects;
     let mut draws: Vec<DrawUniform> = Vec::new();
     let mut items: Vec<Item> = Vec::new();
     let mut corners: Vec<[V3; 8]> = Vec::new();
@@ -1522,8 +1613,27 @@ fn draw<M: Material>(
         };
         let (s, p) = (batch.shading, batch.pbr);
         let flag = |on: bool| if on { 1.0 } else { 0.0 };
+        let strands = opacity >= 1.0
+            && viewer.mode == RenderMode::Shaded
+            && batch.finish.is_hair()
+            && p.alpha != super::AlphaMode::Opaque;
+        let finish = batch.finish.packed();
+        let detail = match batch.finish {
+            Finish::Skin {
+                detail,
+                detail_size,
+                ..
+            } if effects.detail && detail_size > 0.0 => {
+                let [u, v, ..] = p.uv_transform;
+                let mapped = (u * v).abs().sqrt().max(1.0e-6);
+                [batch.metres_per_uv / detail_size / mapped, detail, 0.0, 0.0]
+            }
+            _ => [0.0; 4],
+        };
         draws.push(DrawUniform {
             custom: batch.shader_params,
+            finish,
+            detail,
             uv_transform: p.uv_transform,
             model: columns(&look.placement),
             normal: normal_matrix(&look.placement),
@@ -1565,6 +1675,7 @@ fn draw<M: Material>(
             ],
             alpha: match p.alpha {
                 super::AlphaMode::Opaque => [0.0, 1.0, 0.0, 0.0],
+                super::AlphaMode::Blend if strands => [2.0, p.base_alpha, STRAND_CUTOFF, 0.0],
                 super::AlphaMode::Blend => [1.0, p.base_alpha, 0.0, 0.0],
                 super::AlphaMode::Mask { cutoff } => [2.0, p.base_alpha, cutoff, 0.0],
             },
@@ -1572,7 +1683,8 @@ fn draw<M: Material>(
         let box_ = placed(&posed_bounds(viewer, batch), &look);
         items.push(Item {
             kind: Kind::Batch(i),
-            see_through: opacity < 1.0 || p.alpha == super::AlphaMode::Blend,
+            strands,
+            see_through: opacity < 1.0 || (p.alpha == super::AlphaMode::Blend && !strands),
             distance: distance(&box_),
         });
         corners.push(box_);
@@ -1601,12 +1713,15 @@ fn draw<M: Material>(
             extra_maps: [0.0; 4],
             uv_transform: [1., 1., 0., 0.],
             custom: [0.0; 4],
+            finish: [0.0; 4],
+            detail: [0.0; 4],
             coat: [0.0; 4],
             alpha: [0.0; 4],
         });
         let box_ = placed(&stroke.aabb, &look);
         items.push(Item {
             kind: Kind::Stroke(i),
+            strands: false,
             see_through: opacity < 1.0,
             distance: distance(&box_),
         });
@@ -1628,7 +1743,6 @@ fn draw<M: Material>(
         .cut
         .map(|c| [c.normal[0], c.normal[1], c.normal[2], c.offset]);
     let lighting = &style.lighting;
-    let effects = viewer.effects;
     let untouched = viewer.mode.untouched();
     let solid: Vec<usize> = (0..items.len())
         .filter(|i| matches!(items[*i].kind, Kind::Batch(_)) && !items[*i].see_through)
@@ -1641,6 +1755,22 @@ fn draw<M: Material>(
             .clamp(64, state.device.limits().max_texture_dimension_2d)
     });
     let occluded = realtime && effects.occlusion && effects.occlusion_radius > 0.0;
+    let touching = realtime && key_lit && effects.contact_shadows > 0.0;
+    let skins: Vec<(usize, usize)> = solid
+        .iter()
+        .filter_map(|i| match items[*i].kind {
+            Kind::Batch(b) => uploaded.batches[b].finish.is_skin().then_some((*i, b)),
+            Kind::Stroke(_) => None,
+        })
+        .collect();
+    let scattering = if matches!(mode, Mode::Raster)
+        && viewer.mode == RenderMode::Shaded
+        && !skins.is_empty()
+    {
+        taps(effects.scatter)
+    } else {
+        0
+    };
     let toward = lighting.direction(&lighting.key, &vw);
     let softness = lighting.key.spread.max(0.0) * scene.radius * PENUMBRA;
     let sight = Sight {
@@ -1653,32 +1783,50 @@ fn draw<M: Material>(
     let lights = shadow_size.map_or(Vec::new(), |texels| {
         cascades(&corners, toward, texels, softness, &sight)
     });
+    let filling = lighting.fill.radiance().iter().any(|v| *v > 0.0);
+    let fill_layer = shadow_size
+        .filter(|_| effects.fill_shadows && filling)
+        .and_then(|texels| {
+            let toward = lighting.direction(&lighting.fill, &vw);
+            whole_cascade(&corners, toward, texels)
+        });
+    let key_layers = lights.len();
+    let lights: Vec<Cascade> = lights.into_iter().chain(fill_layer).collect();
+    let screening = matches!(mode, Mode::Raster)
+        && shadow_size.is_some()
+        && (effects.soft_shadows || touching);
     let frame = FrameUniform {
         light_proj: std::array::from_fn(|i| lights.get(i).map_or([[0.0; 4]; 4], |c| c.matrix)),
         cascades: std::array::from_fn(|i| {
             lights.get(i).map_or([0.0; 4], |c| {
                 let texel = 2.0 * c.radius / shadow_size.unwrap_or(1) as f32;
-                let penumbra = softness.max(texel * 1.5);
+                let light = if i < key_layers {
+                    &lighting.key
+                } else {
+                    &lighting.fill
+                };
+                let spread = light.spread.max(0.0);
+                let penumbra = (spread * scene.radius * PENUMBRA).max(texel * 1.5);
                 [
                     c.far,
                     penumbra + texel * 1.5,
                     penumbra * 0.5 / c.radius,
-                    0.0,
+                    spread,
                 ]
             })
         }),
         globals: viewer.globals,
         shadow: [
-            lights.len() as f32,
-            0.0,
-            0.0,
+            key_layers as f32,
+            if effects.soft_shadows { 1.0 } else { 0.0 },
+            if screening { 1.0 } else { 0.0 },
             scene.radius * effects.occlusion_radius,
         ],
         effects: [
             if occluded { 1.0 } else { 0.0 },
             if untouched { 1.0 } else { 0.0 },
             if effects.bloom > 0.0 { 1.0 } else { 0.0 },
-            0.0,
+            scattering as f32,
         ],
         irradiance: viewer
             .environment
@@ -1687,9 +1835,23 @@ fn draw<M: Material>(
         view_proj: view_projection(&vw, size, viewer.camera.ortho, near, far),
         eye: [vw.eye[0], vw.eye[1], vw.eye[2], 1.0],
         key: four(lighting.direction(&lighting.key, &vw), lighting.exposure),
-        fill: four(lighting.direction(&lighting.fill, &vw), 0.0),
-        key_radiance: four(lighting.key.radiance(), 0.0),
-        fill_radiance: four(lighting.fill.radiance(), 0.0),
+        fill: four(
+            lighting.direction(&lighting.fill, &vw),
+            if touching {
+                scene.radius * effects.contact_shadows
+            } else {
+                0.0
+            },
+        ),
+        key_radiance: four(lighting.key.radiance(), lighting.key.spread.max(0.0)),
+        fill_radiance: four(
+            lighting.fill.radiance(),
+            if lights.len() > key_layers {
+                lights.len() as f32
+            } else {
+                0.0
+            },
+        ),
         sky: four(viewer.ambient().0, 0.0),
         ground: four(viewer.ambient().1, 0.0),
         cap: {
@@ -1872,6 +2034,7 @@ fn draw<M: Material>(
         (true, _, _) => Fill::DepthOnly,
         (_, RenderMode::Overdraw, _) => Fill::Additive,
         (_, _, true) => Fill::SeeThrough,
+        _ if item.strands => Fill::Covered,
         _ => Fill::Opaque,
     };
     for item in &items {
@@ -1880,6 +2043,10 @@ fn draw<M: Material>(
                 state
                     .pipelines
                     .surface(&device, uploaded.batches[b].shader, fill(item), bias);
+                if fill(item) == Fill::Covered {
+                    let shader = uploaded.batches[b].shader;
+                    state.pipelines.surface(&device, shader, Fill::Fringe, bias);
+                }
             }
             Kind::Stroke(_) => {
                 state.pipelines.line(&device, item.see_through);
@@ -1902,7 +2069,9 @@ fn draw<M: Material>(
     };
     let wants_depth = !untouched && stages.need_depth(&effects);
     let wants_surface = !untouched && stages.need_surface(&effects);
-    let occluded = occluded && raster;
+    let screened = (occluded || screening) && raster;
+    let scattering = if raster { scattering } else { 0 };
+    let wants_depth = wants_depth || scattering > 0;
     let layers = if raster { lights.len() } else { 0 };
     let light_matrices: Vec<[[f32; 4]; 4]> = lights.iter().map(|c| c.matrix).collect();
     if !untouched {
@@ -1926,18 +2095,27 @@ fn draw<M: Material>(
     {
         canvas.shadow = Some(ShadowMap::new(&device, texels, layers as u32));
     }
-    if (occluded || wants_depth) && canvas.occlusion.is_none() {
+    if (screened || wants_depth) && canvas.occlusion.is_none() {
         canvas.occlusion = Some(state.occlusion.targets(&device, size, DEPTH, &canvas.frame));
+    }
+    if scattering > 0
+        && canvas.scatter.is_none()
+        && let Some(screen) = &canvas.occlusion
+    {
+        let targets = state
+            .scatter
+            .targets(&device, size, &screen.depth, &canvas.frame);
+        canvas.scatter = Some(targets);
     }
     if wants_surface && canvas.surface.is_none() {
         canvas.surface = Some(SurfaceBuffers::new(&device, size));
     }
     let shadow = canvas.shadow.as_ref().filter(|_| layers > 0);
-    let occlusion = canvas.occlusion.as_ref().filter(|_| occluded);
+    let occlusion = canvas.occlusion.as_ref().filter(|_| screened);
     let surface_depth = canvas
         .occlusion
         .as_ref()
-        .filter(|_| occluded || wants_depth)
+        .filter(|_| screened || wants_depth)
         .map(|t| &t.depth);
     let shadow_layers = shadow
         .into_iter()
@@ -1985,17 +2163,23 @@ fn draw<M: Material>(
         }
     }
     if let Some(targets) = occlusion {
-        state.occlusion.gather(&mut encoder, targets);
+        let map = shadow.map_or(&state.no_shadow, |map| &map.whole);
+        state
+            .occlusion
+            .gather(&device, &mut encoder, targets, (map, &state.shadow_sampler));
     }
     let reflections = viewer
         .environment
         .as_ref()
         .and_then(|e| state.skies.get(&e.map.id()))
         .map_or(&state.ibl.blank, |sky| &sky.reflections);
-    let light_group = bind(
+    let light_with = |spread, depth| {
+        bind(
         &device,
         &state.pipelines.light_layout,
         &[
+                (6, wgpu::BindingResource::TextureView(spread)),
+                (7, wgpu::BindingResource::TextureView(depth)),
             (0, wgpu::BindingResource::TextureView(reflections)),
             (1, wgpu::BindingResource::TextureView(&state.ibl.table)),
             (
@@ -2011,41 +2195,42 @@ fn draw<M: Material>(
             ),
             (5, wgpu::BindingResource::Sampler(&state.ibl.sampler)),
         ],
+    )
+    };
+    let unlit_group = light_with(&state.white, &state.no_depth);
+    let scatter = canvas.scatter.as_ref().filter(|_| scattering > 0);
+    let light_group = light_with(
+        scatter.map_or(&state.white, |t| &t.spread),
+        surface_depth.unwrap_or(&state.no_depth),
     );
+    if let (Some(targets), Some(depth)) = (scatter, surface_depth) {
+        {
+            let mut pass = over_depth(&mut encoder, "scene3d skin light", &[&targets.light], depth);
+            pass.set_bind_group(0, &canvas.frame_group, &[]);
+            pass.set_bind_group(3, &unlit_group, &[]);
+            pass.set_vertex_buffer(0, vertices.slice(..));
+            for (i, b) in &skins {
+                let batch = &uploaded.batches[*b];
+                pass.set_pipeline(&state.pipelines.shaders[batch.shader].scatter);
+                pass.set_bind_group(1, &canvas.draw_group, &[(*i as u64 * STRIDE) as u32]);
+                pass.set_bind_group(2, &batch.bind, &[]);
+                pass.draw(batch.first..batch.first + batch.count, 0..1);
+            }
+        }
+        state
+            .scatter
+            .spread(&queue, &mut encoder, targets, scattering);
+    }
     let surface = canvas.surface.as_ref().filter(|_| wants_surface);
     if let (Some(surface), Some(depth)) = (surface, surface_depth) {
-        let colour = |view| {
-            Some(wgpu::RenderPassColorAttachment {
-                view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    store: wgpu::StoreOp::Store,
-                },
-            })
-        };
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("scene3d surface buffers"),
-            color_attachments: &[
-                colour(&surface.normal_roughness),
-                colour(&surface.specular),
-                colour(&surface.mirrored),
-            ],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
+        let targets = [
+            &surface.normal_roughness,
+            &surface.specular,
+            &surface.mirrored,
+        ];
+        let mut pass = over_depth(&mut encoder, "scene3d surface buffers", &targets, depth);
         pass.set_bind_group(0, &canvas.frame_group, &[]);
-        pass.set_bind_group(3, &light_group, &[]);
+        pass.set_bind_group(3, &unlit_group, &[]);
         pass.set_vertex_buffer(0, vertices.slice(..));
         for i in &solid {
             if let Kind::Batch(b) = items[*i].kind {
@@ -2097,14 +2282,14 @@ fn draw<M: Material>(
         }
         let solid_count = order.iter().filter(|i| !items[**i].see_through).count();
         let (front, behind) = order.split_at(solid_count);
-        let paint = |pass: &mut wgpu::RenderPass, i: usize| {
+        let paint = |pass: &mut wgpu::RenderPass, i: usize, fill: Fill| {
             let item = &items[i];
             let offset = (i as u64 * STRIDE) as u32;
             pass.set_bind_group(1, &canvas.draw_group, &[offset]);
             match item.kind {
                 Kind::Batch(b) => {
                     let batch = &uploaded.batches[b];
-                    let key = (batch.shader, fill(item), bias);
+                    let key = (batch.shader, fill, bias);
                     pass.set_pipeline(&state.pipelines.surfaces[&key]);
                     pass.set_bind_group(2, &batch.bind, &[]);
                     pass.set_bind_group(3, &light_group, &[]);
@@ -2120,7 +2305,7 @@ fn draw<M: Material>(
             }
         };
         for i in front {
-            paint(&mut pass, *i);
+            paint(&mut pass, *i, fill(&items[*i]));
         }
         if !untouched {
             for stage in &stages.scene {
@@ -2128,11 +2313,16 @@ fn draw<M: Material>(
             }
             pass.set_bind_group(0, &canvas.frame_group, &[]);
         }
+        for i in front {
+            if fill(&items[*i]) == Fill::Covered {
+                paint(&mut pass, *i, Fill::Fringe);
+            }
+        }
         for i in behind {
-            paint(&mut pass, *i);
+            paint(&mut pass, *i, fill(&items[*i]));
         }
     }
-    let finish = Finish {
+    let finish = Composite {
         background: rgb(style.background),
         untouched,
         effects,
@@ -2140,16 +2330,58 @@ fn draw<M: Material>(
         depth: surface_depth.filter(|_| wants_depth),
         surface,
     };
+    let shown = canvas.large.as_ref().filter(|_| each > 1).unwrap_or(output);
     state.post.finish(
         (&device, &queue),
         &mut encoder,
         &mut canvas.post,
         stages,
         &finish,
-        output,
+        shown,
     );
+    if each > 1 {
+        let gpu = (&device, &queue);
+        state.post.average(gpu, &mut encoder, shown, output, each);
+    }
     queue.submit([encoder.finish()]);
     painted
+}
+
+fn over_depth<'a>(
+    encoder: &'a mut wgpu::CommandEncoder,
+    label: &str,
+    colours: &[&wgpu::TextureView],
+    depth: &wgpu::TextureView,
+) -> wgpu::RenderPass<'a> {
+    let attachments: Vec<_> = colours
+        .iter()
+        .map(|view| {
+            Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })
+        })
+        .collect();
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some(label),
+        color_attachments: &attachments,
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: depth,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Load,
+                store: wgpu::StoreOp::Store,
+            }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    })
 }
 
 const HEAT: Trace = Trace {

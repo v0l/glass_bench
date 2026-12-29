@@ -176,12 +176,25 @@ impl Environment {
     }
 
     pub fn studio() -> Environment {
+        Environment::softboxes(&[
+            (0.9, 0.22, 0.32, 0.14, [9.0; 3]),
+            (-1.9, 0.38, 0.22, 0.2, [4.0; 3]),
+            (2.6, 0.3, 0.12, 0.3, [2.5; 3]),
+        ])
+    }
+
+    pub fn portrait() -> Environment {
+        Environment::softboxes(&[
+            (-2.25, 0.62, 0.3, 0.26, [7.0, 6.7, 6.3]),
+            (-0.55, 0.1, 0.3, 0.5, [1.1, 1.12, 1.2]),
+            (0.95, 0.55, 0.14, 0.4, [3.0, 3.2, 3.5]),
+            (2.5, 0.4, 0.1, 0.5, [2.0, 2.1, 2.3]),
+            (-1.57, 1.3, 1.6, 0.12, [2.4; 3]),
+        ])
+    }
+
+    fn softboxes(boxes: &[(f32, f32, f32, f32, V3)]) -> Environment {
         let (w, h) = (512, 256);
-        let boxes: [(f32, f32, f32, f32, f32); 3] = [
-            (0.9, 0.22, 0.32, 0.14, 9.0),
-            (-1.9, 0.38, 0.22, 0.2, 4.0),
-            (2.6, 0.3, 0.12, 0.3, 2.5),
-        ];
         let rgb = (0..w * h)
             .map(|i| {
                 let (x, y) = (i % w, i / w);
@@ -194,13 +207,13 @@ impl Environment {
                 let mut c = [base; 3];
                 let phi = d[1].atan2(d[0]);
                 let elevation = d[2].asin();
-                for (az, el, half_w, half_h, power) in boxes {
+                for &(az, el, half_w, half_h, power) in boxes {
                     let da = (phi - az + PI).rem_euclid(TAU) - PI;
                     let (ex, ey) = (da.abs() / half_w, (elevation - el).abs() / half_h);
                     let edge = ex.max(ey);
                     if edge < 1.0 {
                         let soft = (1.0 - edge).min(0.15) / 0.15;
-                        c = add(c, [power * soft; 3]);
+                        c = add(c, scale(power, soft));
                     }
                 }
                 c

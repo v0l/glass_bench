@@ -11,6 +11,8 @@ struct Draw {
     extra_maps: vec4<f32>,
     uv_transform: vec4<f32>,
     custom: vec4<f32>,
+    finish: vec4<f32>,
+    detail: vec4<f32>,
 }
 
 struct MaterialPoint {
@@ -24,6 +26,7 @@ struct MaterialPoint {
     emission: vec3<f32>,
     occlusion: f32,
     opacity: f32,
+    cavity: f32,
 }
 
 fn global(index: u32) -> vec4<f32> {
@@ -43,8 +46,6 @@ fn global(index: u32) -> vec4<f32> {
 @group(3) @binding(3) var shadow_sampler: sampler_comparison;
 @group(3) @binding(4) var screen_occlusion: texture_2d<f32>;
 @group(3) @binding(5) var smooth_sampler: sampler;
-
-const SHADOW_TAPS: u32 = 16u;
 
 fn clipped(pos: vec3<f32>) -> bool {
     return frame.viewport.z > 0.5 && dot(pos, frame.clip.xyz) > frame.clip.w;
@@ -113,6 +114,10 @@ fn facing(n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
     return select(n, -n, dot(n, v) < 0.0);
 }
 
+fn turned_with(n: vec3<f32>, smooth_normal: vec3<f32>, ng: vec3<f32>) -> vec3<f32> {
+    return select(n, -n, dot(smooth_normal, ng) < 0.0);
+}
+
 fn turned(d: vec3<f32>) -> vec3<f32> {
     let c = cos(frame.env.x);
     let s = sin(frame.env.x);
@@ -149,30 +154,6 @@ fn grazing_occlusion(nv: f32, ao: f32, alpha: f32) -> f32 {
     return clamp(pow(nv + ao, exp2(-16.0 * alpha - 1.0)) - 1.0 + ao, 0.0, 1.0);
 }
 
-fn shadowed(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
-    let count = u32(frame.shadow.x);
-    if count == 0u {
-        return 1.0;
-    }
-    let noise = gradient_noise(px);
-    let away = dot(pos - frame.eye.xyz, frame.forward.xyz) * (1.0 + CASCADE_BLEND * noise);
-    var cascade = 0u;
-    while cascade + 1u < count && away > frame.cascades[cascade].x {
-        cascade++;
-    }
-    let settings = frame.cascades[cascade];
-    let c = dot(ng, frame.key.xyz);
-    let moved = pos + ng * settings.y * (sqrt(max(1.0 - c * c, 0.0)) + 0.25);
-    let at = frame.light_proj[cascade] * vec4<f32>(moved, 1.0);
-    let uv = at.xy * vec2<f32>(0.5, -0.5) + 0.5;
-    var sum = 0.0;
-    for (var i = 0u; i < SHADOW_TAPS; i++) {
-        let tap = uv + vogel(i, SHADOW_TAPS, noise * TAU) * settings.z;
-        sum += textureSampleCompareLevel(shadow_map, shadow_sampler, tap, cascade, at.z);
-    }
-    return sum / f32(SHADOW_TAPS);
-}
-
 fn mirror_weight(s: Surface, nv: f32) -> vec3<f32> {
     let ab = split_sum(nv, s.alpha);
     return s.f0 * ab.x + select(ab.y, 0.0, max(s.f0.r, max(s.f0.g, s.f0.b)) <= 0.0);
@@ -193,15 +174,15 @@ fn ambient(s: Surface, v: vec3<f32>, ao: f32) -> vec3<f32> {
     return base * (1.0 - s.coat * coat_fresnel(bv)) + s.coat * (0.04 * coat_ab.x + coat_ab.y) * coat;
 }
 
-fn lit(s: Surface, v: vec3<f32>, ao: f32, px: vec2<f32>) -> vec3<f32> {
+fn lit(s: Surface, v: vec3<f32>, ao: f32, open: vec2<f32>) -> vec3<f32> {
     let key = max(dot(s.n, frame.key.xyz), 0.0);
     let fill = max(dot(s.n, frame.fill.xyz), 0.0);
     var light = ambient(s, v, ao) + s.emission;
     if key > 0.0 {
-        light += brdf(s, v, frame.key.xyz) * frame.key_radiance.rgb * PI * key * shadowed(s.pos, s.ng, px);
+        light += brdf(s, v, frame.key.xyz) * frame.key_radiance.rgb * PI * key * open.x;
     }
     if fill > 0.0 {
-        light += brdf(s, v, frame.fill.xyz) * frame.fill_radiance.rgb * PI * fill;
+        light += brdf(s, v, frame.fill.xyz) * frame.fill_radiance.rgb * PI * fill * open.y;
     }
     return light * frame.key.w;
 }
@@ -234,7 +215,9 @@ fn material_at(in: SurfaceOut) -> MaterialPoint {
         p.colour = select(to_linear(texel.rgb), texel.rgb, draw.params.y > 1.5)
             * select(vec3<f32>(1.0), in.col, draw.extra_maps.w > 0.5);
     }
-    p.normal = mapped_normal(in, bump);
+    let pores = detail_sample(uv);
+    p.normal = detailed_normal(in, mapped_normal(in, bump), pores);
+    p.cavity = select(1.0, mix(1.0, pores.a, min(draw.detail.y, 1.0)), draw.detail.y > 0.0);
     p.roughness = draw.surface.x;
     p.metallic = draw.surface.y;
     if draw.coat.z > 0.5 {
@@ -273,8 +256,8 @@ fn layered(p: MaterialPoint, in: SurfaceOut, v: vec3<f32>, ng: vec3<f32>, bend: 
     var s: Surface;
     s.pos = in.pos;
     s.ng = ng;
-    s.n = facing(normalize(p.normal), v);
-    s.nb = facing(normalize(in.nor), v);
+    s.n = turned_with(normalize(p.normal), in.nor, ng);
+    s.nb = turned_with(normalize(in.nor), in.nor, ng);
     s.albedo = p.colour;
     s.f0 = mix(vec3<f32>(0.08 * clamp(draw.surface.z, 0.0, 2.5)), p.colour, metal);
     s.diffuse = 1.0 - metal;
@@ -288,12 +271,18 @@ fn layered(p: MaterialPoint, in: SurfaceOut, v: vec3<f32>, ng: vec3<f32>, bend: 
 
 @fragment
 fn surface_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    var p = material_at(in);
-    let edge = wire(in.bary);
-    let facet = cross(dpdx(in.pos), dpdy(in.pos));
+    let p = material_at(in);
+    let shown = shade_fragment(in, front, p);
     if clipped(in.pos) || masked_out(p) {
         discard;
     }
+    return shown;
+}
+
+fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32> {
+    var p = given;
+    let edge = wire(in.bary);
+    let facet = cross(dpdx(in.pos), dpdy(in.pos));
     let mode = u32(frame.debug.x);
     var alpha = draw.params.x;
     if draw.alpha.x > 0.5 && draw.alpha.x < 1.5 {
@@ -333,11 +322,24 @@ fn surface_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> @loca
     let ng = facing(normalize(facet), v);
     let px = in.clip.xy;
     var ao = 1.0;
-    if frame.effects.x > 0.5 && alpha > 0.999 {
-        ao = textureLoad(screen_occlusion, vec2<i32>(px), 0).r;
+    var open = vec2<f32>(1.0);
+    let screen = textureLoad(screen_occlusion, vec2<i32>(px), 0);
+    let on_screen = seen_on_screen(in.clip);
+    if frame.effects.x > 0.5 && alpha > 0.999 && on_screen {
+        ao = screen.r;
+    }
+    if screened() && alpha > 0.999 && on_screen && finish_kind() != HAIR_FINISH {
+        open = screen.gb;
+    } else if finish_kind() == HAIR_FINISH {
+        open = vec2<f32>(
+            shadowed(in.pos, facing(ng, frame.key.xyz), px),
+            fill_shadowed(in.pos, facing(ng, frame.fill.xyz), px),
+        );
+    } else {
+        open = vec2<f32>(shadowed(in.pos, ng, px), fill_shadowed(in.pos, ng, px));
     }
     if capped_mode && cap_shows(front) && alpha > 0.999 {
-        return vec4<f32>(lit(cut_face(in, v), v, 1.0, px), 1.0);
+        return vec4<f32>(lit(cut_face(in, v), v, 1.0, open), 1.0);
     }
     if mode == GROUPS || mode == BATCHES {
         p.colour = draw.colour.rgb;
@@ -346,7 +348,22 @@ fn surface_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> @loca
     } else if mode == FACETS {
         p.normal = facet;
     }
-    var colour = lit(layered(p, in, v, ng, bend), v, ao * p.occlusion, px);
+    let s = layered(p, in, v, ng, bend);
+    var colour = vec3<f32>(0.0);
+    switch select(PLAIN_FINISH, finish_kind(), mode == SHADED || mode == TRIANGLES) {
+        case SKIN_FINISH: {
+            colour = lit_skin(s, v, ao * p.occlusion, open, px, p.cavity);
+        }
+        case EYE_FINISH: {
+            colour = lit(wet_eye(s, v), v, ao * p.occlusion, open);
+        }
+        case HAIR_FINISH: {
+            colour = lit_hair(s, in, v, ao * p.occlusion, open, p.uv);
+        }
+        default: {
+            colour = lit(s, v, ao * p.occlusion, open);
+        }
+    }
     if mode == TRIANGLES {
         colour = mix(colour, vec3<f32>(0.005, 0.006, 0.007), edge * 0.85);
     }
@@ -396,6 +413,9 @@ fn buffers_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Buffe
         return Buffers(vec4<f32>(cut_face(in, v).n, 1.0), vec4<f32>(0.0), vec4<f32>(0.0));
     }
     let s = layered(p, in, v, facing(normalize(facet), v), bend);
+    if finish_kind() != PLAIN_FINISH {
+        return Buffers(vec4<f32>(s.n, sqrt(s.alpha)), vec4<f32>(0.0), vec4<f32>(0.0));
+    }
     let nv = clamp(dot(s.n, v), 1.0e-3, 1.0);
     let under = 1.0 - s.coat * coat_fresnel(max(dot(s.nb, v), 1.0e-3));
     var ao = p.occlusion;

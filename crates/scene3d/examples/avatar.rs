@@ -1,6 +1,6 @@
 use glasswork_3d::{
-    Camera, Effects, FORMAT, Light, Lighting, LoadOptions, Mixer, Model, ModelMaterial, Playback,
-    Pose, Renderer3d, SpringSim, Style, Viewer,
+    Camera, Effects, Environment, EnvironmentLight, FORMAT, Light, Lighting, LoadOptions, Mixer,
+    Model, ModelMaterial, Playback, Pose, Renderer3d, SpringSim, Style, Tone, Viewer, view,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -10,10 +10,11 @@ const TIMED_FRAMES: usize = 120;
 const SETTLE_SECONDS: f32 = 2.0;
 const TURN_SECONDS: f32 = 0.2;
 const STILLS: [[u32; 2]; 4] = [[1280, 720], [1920, 1080], [390, 844], [412, 900]];
-const USAGE: &str = "avatar MODEL [--out DIR] [--expression NAME=WEIGHT]... [--clip NAME] [--at SECONDS] [--span METRES] [--relight] [--cpu] [--turn DEGREES [--after SECONDS] [--reduced]]
+const USAGE: &str = "avatar MODEL [--out DIR] [--expression NAME=WEIGHT]... [--clip NAME] [--at SECONDS] [--span METRES] [--view full|studio|close] [--quality low|medium|high] [--without EFFECT]... [--plain] [--stills-only] [--aperture METRES] [--yaw RADIANS] [--relight] [--cpu] [--turn DEGREES [--after SECONDS] [--reduced]]
 
 Loads a glTF, GLB or VRM model without a window, prints what was read, writes stills to DIR
-and times frames with and without the rig.";
+and times frames with and without the rig, then each quality and each effect.
+--plain draws with the old key light and default effects. The camera and lights go to DIR/view.json.";
 
 #[derive(Default)]
 struct Args {
@@ -25,6 +26,13 @@ struct Args {
     span: Option<f32>,
     relight: bool,
     cpu: bool,
+    framing: Option<String>,
+    quality: Option<String>,
+    without: Vec<String>,
+    plain: bool,
+    stills_only: bool,
+    aperture: f32,
+    yaw: Option<f32>,
     turn: Option<f32>,
     after: f32,
     reduced: bool,
@@ -44,6 +52,13 @@ fn parsed() -> Result<Option<Args>, String> {
             "--span" => args.span = Some(number(&value()?)?),
             "--relight" => args.relight = true,
             "--cpu" => args.cpu = true,
+            "--view" => args.framing = Some(value()?),
+            "--quality" => args.quality = Some(value()?),
+            "--without" => args.without.push(value()?),
+            "--stills-only" => args.stills_only = true,
+            "--plain" => args.plain = true,
+            "--aperture" => args.aperture = number(&value()?)?,
+            "--yaw" => args.yaw = Some(number(&value()?)?),
             "--turn" => args.turn = Some(number(&value()?)?.to_radians()),
             "--after" => args.after = number(&value()?)?,
             "--reduced" => args.reduced = true,
@@ -71,9 +86,13 @@ fn posed(model: &Model, args: &Args) -> Result<Pose, String> {
         mixer.advance(args.at);
         mixer.apply(&mut pose);
     } else {
-        for (bone, angle) in [("leftUpperArm", 1.2), ("rightUpperArm", -1.2)] {
-            if let Some(node) = model.bones.get(bone) {
-                pose.turn(&model.rig, *node, [0.0, 1.0, 0.0], angle);
+        for (bone, name, angle) in [
+            ("leftUpperArm", "LeftArm", 1.2),
+            ("rightUpperArm", "RightArm", -1.2),
+        ] {
+            let node = model.bones.get(bone).copied();
+            if let Some(node) = node.or_else(|| model.rig.node(name)) {
+                pose.turn(&model.rig, node, [0.0, 1.0, 0.0], angle);
             }
         }
     }
@@ -150,6 +169,14 @@ fn describe(model: &Model) {
         model.images.len()
     );
     println!("bounds: {:?}", model.bounds());
+    for (name, surface) in model.materials.iter().zip(&model.surfaces) {
+        println!(
+            "material {name:?}: {:?}, {:?}, normal map {}",
+            surface.material.finish,
+            surface.material.pbr.alpha,
+            surface.normal_map.is_some()
+        );
+    }
     println!("bones: {}", model.bones.len());
     let springs = rig.springs();
     println!(
@@ -171,6 +198,70 @@ fn describe(model: &Model) {
     for note in &model.notes {
         println!("note: {note}");
     }
+}
+
+type Switch = (&'static str, fn(&mut Effects));
+
+const SWITCHES: [Switch; 11] = [
+    ("supersample", |e| e.supersample = 1),
+    ("fill_shadows", |e| e.fill_shadows = false),
+    ("shadows", |e| e.shadows = false),
+    ("soft_shadows", |e| e.soft_shadows = false),
+    ("contact_shadows", |e| e.contact_shadows = 0.0),
+    ("occlusion", |e| e.occlusion = false),
+    ("scatter", |e| e.scatter = 0),
+    ("detail", |e| e.detail = false),
+    ("reflections", |e| e.reflections = false),
+    ("bloom", |e| e.bloom = 0.0),
+    ("focus", |e| e.aperture = 0.0),
+];
+
+fn chosen(args: &Args, focus: f32) -> Result<Effects, String> {
+    let name = args.quality.as_deref().unwrap_or("high");
+    let mut effects = if args.plain {
+        Effects {
+            scatter: 0,
+            detail: false,
+            ..Effects::default()
+        }
+    } else {
+        let level = Effects::LEVELS.iter().find(|(level, _)| *level == name);
+        level.ok_or(format!("no quality {name:?}"))?.1
+    };
+    if args.aperture > 0.0 {
+        effects = effects.focused(args.aperture, focus);
+    }
+    for name in &args.without {
+        match SWITCHES.iter().find(|(effect, _)| effect == name) {
+            Some((_, off)) => off(&mut effects),
+            None if name == "tone" => effects.tone = Tone::Neutral,
+            None => return Err(format!("no effect {name:?}")),
+        }
+    }
+    Ok(effects)
+}
+
+fn eye_height(model: &Model) -> Option<[f32; 3]> {
+    let named = |wanted: &[&str]| {
+        model
+            .materials
+            .iter()
+            .zip(&model.surfaces)
+            .filter(move |(name, _)| {
+                let name = name.to_lowercase();
+                wanted.iter().any(|w| name.contains(w)) && !name.contains("brow")
+            })
+            .flat_map(|(_, s)| &s.positions)
+            .fold(None, |held: Option<([f32; 3], [f32; 3])>, p| {
+                let (low, high) = held.unwrap_or((*p, *p));
+                Some((
+                    [0, 1, 2].map(|k| low[k].min(p[k])),
+                    [0, 1, 2].map(|k| high[k].max(p[k])),
+                ))
+            })
+            .map(|(low, high)| [0, 1, 2].map(|k| (low[k] + high[k]) * 0.5))
+    };
+    named(&["eye", "lash"])
 }
 
 struct Clock {
@@ -275,34 +366,75 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let scene = Arc::new(model.scene());
     let (low, high) = model.bounds();
-    let span = args.span.unwrap_or((high[2] - low[2]) * 1.15);
-    let focus = match (args.span, model.bones.get("head")) {
-        (Some(_), Some(head)) => {
-            let m = model.rig.solve(&pose).node(*head).expect("a node");
-            [m[12], m[13], m[14]]
+    let head = || {
+        let node = model.bones.get("head").copied();
+        let node = node.or_else(|| ["Head", "head"].iter().find_map(|n| model.rig.node(n)))?;
+        let m = model.rig.solve(&pose).node(node)?;
+        Some([m[12], m[13], m[14]])
+    };
+    let eyes = || eye_height(&model).or_else(head).unwrap_or(scene.centre);
+    let (focus, span) = match args.framing.as_deref() {
+        Some("close") => (eyes(), 0.3),
+        Some("studio") => {
+            let [x, y, z] = eyes();
+            ([x, y, z - 0.16], 0.72)
         }
-        _ => scene.centre,
+        None if args.span.is_some() => (head().unwrap_or(scene.centre), 0.42),
+        None | Some("full") => (scene.centre, (high[2] - low[2]) * 1.15),
+        Some(other) => return Err(format!("no view {other:?}").into()),
     };
     let camera = Camera {
-        yaw: 0.25,
+        yaw: args.yaw.unwrap_or(0.25),
         pitch: 0.05,
+        ortho: args.framing.is_none(),
         ..Camera::default()
     }
-    .framed(&scene, focus, span);
-    let lighting = Lighting {
-        key: Light {
-            azimuth: -2.2,
-            elevation: 0.7,
-            intensity: 1.0,
-            ..Light::KEY
-        },
-        follow: false,
-        ..Lighting::STUDIO
+    .framed(&scene, focus, args.span.unwrap_or(span));
+    let lighting = if args.plain {
+        Lighting {
+            key: Light {
+                azimuth: -2.2,
+                elevation: 0.7,
+                intensity: 1.0,
+                ..Light::KEY
+            },
+            follow: false,
+            ..Lighting::STUDIO
+        }
+    } else {
+        Lighting::PORTRAIT
     };
-    let still: Viewer<ModelMaterial> = Viewer::new(scene, camera).style(Style {
-        lighting,
-        ..Style::default()
+    let environment = (!args.plain).then(|| EnvironmentLight {
+        strength: 0.45,
+        backdrop: args.aperture > 0.0,
+        ..EnvironmentLight::new(Arc::new(Environment::portrait()))
     });
+    let seen = view(&*scene, &camera, glasswork_core::input::Point { x: 1920.0, y: 1080.0 });
+    let effects = chosen(&args, seen.dist)?;
+    println!("effects: {effects:?}");
+    if let Some(out) = &args.out {
+        std::fs::create_dir_all(out)?;
+        let light = |l: &Light| {
+            serde_json::json!({"toward": lighting.direction(l, &seen), "radiance": l.radiance(), "spread": l.spread})
+        };
+        let sky = environment.as_ref().map(|e| {
+            serde_json::json!({"width": e.map.width(), "strength": e.strength, "rgb": e.map.rgb()})
+        });
+        let written = serde_json::json!({
+            "eye": seen.eye, "target": seen.target, "ortho": camera.ortho, "dist": seen.dist,
+            "focal_1080": seen.focal, "aperture": effects.aperture,
+            "key": light(&lighting.key), "fill": light(&lighting.fill),
+            "ambient": lighting.sky(), "sky": sky, "exposure": lighting.exposure,
+        });
+        std::fs::write(out.join("view.json"), written.to_string())?;
+    }
+    let still: Viewer<ModelMaterial> = Viewer::new(scene, camera)
+        .style(Style {
+            lighting,
+            ..Style::default()
+        })
+        .environment(environment)
+        .effects(effects);
     let live = still.clone().rigs([model.rig.solve(&pose)]);
     if let Some(out) = &args.out {
         std::fs::create_dir_all(out)?;
@@ -315,6 +447,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    if args.stills_only {
+        return Ok(());
+    }
     let clock = Clock::new(&device, &queue);
     for size @ [width, height] in [[1280, 720], [1920, 1080]] {
         let target = device
@@ -333,11 +468,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 view_formats: &[],
             })
             .create_view(&Default::default());
-        for (effect, effects) in [
-            ("no effects", Effects::NONE),
-            ("all effects", Effects::default()),
-        ] {
-            for rigged in [false, true] {
+        let mut runs = vec![
+            ("no effects".to_string(), Effects::NONE, false),
+            ("no effects".to_string(), Effects::NONE, true),
+            ("chosen effects".to_string(), effects, false),
+            ("chosen effects".to_string(), effects, true),
+        ];
+        for (name, level) in Effects::LEVELS {
+            runs.push((format!("quality {name}"), level, true));
+        }
+        for (name, off) in SWITCHES {
+            let mut without = effects;
+            off(&mut without);
+            if without != effects {
+                runs.push((format!("without {name}"), without, true));
+            }
+        }
+        let mut whole = 0.0;
+        for (effect, effects, rigged) in runs {
+            {
                 let (mut gpu, mut cpu) = (Vec::new(), Vec::new());
                 for frame in 0..TIMED_FRAMES {
                     let began = Instant::now();
@@ -367,10 +516,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
+                let spent = median(gpu);
+                if effect == "chosen effects" {
+                    whole = spent;
+                }
+                let cost = if effect.starts_with("without") {
+                    format!(", so it costs {:.3} ms", whole - spent)
+                } else {
+                    String::new()
+                };
                 println!(
-                    "{width}x{height} {effect}, {}: gpu {:.3} ms, cpu {:.3} ms ({})",
+                    "{width}x{height} {effect}, {}: gpu {spent:.3} ms, cpu {:.3} ms ({}){cost}",
                     if rigged { "rigged" } else { "still" },
-                    median(gpu),
                     median(cpu),
                     if clock.is_some() {
                         "timestamps"

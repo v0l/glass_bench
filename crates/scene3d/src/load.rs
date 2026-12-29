@@ -4,7 +4,9 @@ use super::rig::{
     Constraint, Expression, Follow, Joint, Morph, MorphTarget, Node, Rig, RigSource, Skin,
     Transform, solving_order,
 };
-use super::{AlphaMode, IDENTITY, Image, Pbr, Placement, Surface, V3, cross, norm, sub, to_srgb};
+use super::{
+    AlphaMode, Finish, IDENTITY, Image, Pbr, Placement, Surface, V3, cross, norm, sub, to_srgb,
+};
 use gltf::animation::util::ReadOutputs;
 use gltf::mesh::Mode;
 use serde_json::Value;
@@ -31,6 +33,8 @@ const Y_UP_TURNED: Placement = [
     -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
 ];
 const MATTE: f32 = 0.9;
+const SKIN_ROUGHNESS: f32 = 0.45;
+const EYE_ROUGHNESS: f32 = 0.4;
 const VRM0_FULL_WEIGHT: f32 = 100.0;
 
 #[derive(Debug)]
@@ -81,6 +85,7 @@ struct Loader<'a> {
     options: LoadOptions,
     source: RigSource,
     surfaces: Vec<Surface<ModelMaterial>>,
+    materials: Vec<String>,
     images: Vec<Image>,
     loaded: HashMap<(usize, bool), Option<usize>>,
     morphs: HashMap<usize, Range<usize>>,
@@ -421,6 +426,21 @@ impl<'a> Loader<'a> {
         let [red, green, blue, alpha] = pbr.base_color_factor();
         let relit = material.unlit() && (self.options.relight_unlit || self.toon(material));
         let strength = material.emissive_strength().unwrap_or(1.0);
+        let finish = if relit || material.unlit() || self.document.skins().len() == 0 {
+            Finish::Plain
+        } else {
+            let texture = pbr.base_color_texture().map(|t| t.texture());
+            let image = texture.and_then(|t| t.source().name());
+            match Finish::of_name(material.name().unwrap_or_default()) {
+                Finish::Plain => image.map_or(Finish::Plain, Finish::of_name),
+                named => named,
+            }
+        };
+        let roughest = match finish {
+            Finish::Skin { .. } if pbr.metallic_roughness_texture().is_none() => SKIN_ROUGHNESS,
+            Finish::Eye { .. } => EYE_ROUGHNESS,
+            _ => 1.0,
+        };
         let [texture, metal_rough_map, emission_map] = [
             pbr.base_color_texture(),
             pbr.metallic_roughness_texture().filter(|_| !relit),
@@ -448,17 +468,26 @@ impl<'a> Loader<'a> {
                         },
                     },
                     base_alpha: alpha.clamp(0.0, 1.0),
-                    roughness: if relit { MATTE } else { pbr.roughness_factor() },
+                    roughness: if relit {
+                        MATTE
+                    } else {
+                        pbr.roughness_factor().min(roughest)
+                    },
                     metallic: if relit { 0.0 } else { pbr.metallic_factor() },
                     emission: material.emissive_factor().map(|c| c * strength),
                     occlusion_strength: material
                         .occlusion_texture()
                         .map_or(1.0, |t| t.strength().clamp(0.0, 1.0)),
                     normal_scale: material.normal_texture().map_or(1.0, |t| t.scale()),
+                    specular: material.specular().map_or(0.5, |s| {
+                        let tint = s.specular_color_factor().into_iter().fold(0.0, f32::max);
+                        0.5 * s.specular_factor() * tint
+                    }),
                     ..Pbr::default()
                 },
                 unlit: material.unlit() && !relit,
                 tinted: coloured || [red, green, blue] != [1.0; 3],
+                finish,
             },
             ..Default::default()
         }
@@ -548,6 +577,8 @@ impl<'a> Loader<'a> {
             skin = flat(&skin);
         }
         self.surfaces.push(surface);
+        self.materials
+            .push(material.name().unwrap_or_default().into());
         self.source.skins.push(skin);
         Ok(())
     }
@@ -842,6 +873,7 @@ fn build(gltf: gltf::Gltf, base: Option<&Path>, options: LoadOptions) -> Result<
         options,
         source: RigSource::default(),
         surfaces: Vec::new(),
+        materials: Vec::new(),
         images: Vec::new(),
         loaded: HashMap::new(),
         morphs: HashMap::new(),
@@ -872,6 +904,7 @@ fn build(gltf: gltf::Gltf, base: Option<&Path>, options: LoadOptions) -> Result<
     Ok(Model {
         rig,
         surfaces,
+        materials: loader.materials,
         images: loader.images,
         clips,
         expressions,

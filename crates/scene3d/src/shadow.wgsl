@@ -1,0 +1,121 @@
+const SHADOW_TAPS: u32 = 16u;
+const BLOCKER_TAPS: u32 = 12u;
+const THICKNESS_TAPS: u32 = 4u;
+
+fn cascade_at(pos: vec3<f32>, px: vec2<f32>) -> u32 {
+    let count = u32(frame.shadow.x);
+    let away = dot(pos - frame.eye.xyz, frame.forward.xyz) * (1.0 + CASCADE_BLEND * gradient_noise(px));
+    var cascade = 0u;
+    while cascade + 1u < count && away > frame.cascades[cascade].x {
+        cascade++;
+    }
+    return cascade;
+}
+
+fn shadowed(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
+    let count = u32(frame.shadow.x);
+    if count == 0u {
+        return 1.0;
+    }
+    let noise = gradient_noise(px);
+    let cascade = cascade_at(pos, px);
+    if frame.shadow.y > 0.5 {
+        return contact_hardened(pos, ng, cascade, noise * TAU);
+    }
+    let settings = frame.cascades[cascade];
+    let c = dot(ng, frame.key.xyz);
+    let moved = pos + ng * settings.y * (sqrt(max(1.0 - c * c, 0.0)) + 0.25);
+    let at = frame.light_proj[cascade] * vec4<f32>(moved, 1.0);
+    let uv = at.xy * vec2<f32>(0.5, -0.5) + 0.5;
+    var sum = 0.0;
+    for (var i = 0u; i < SHADOW_TAPS; i++) {
+        let tap = uv + vogel(i, SHADOW_TAPS, noise * TAU) * settings.z;
+        sum += textureSampleCompareLevel(shadow_map, shadow_sampler, tap, cascade, at.z);
+    }
+    return sum / f32(SHADOW_TAPS);
+}
+
+fn buried(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
+    if frame.shadow.x < 0.5 {
+        return 0.0;
+    }
+    let cascade = cascade_at(pos, px);
+    let texel = 1.0 / f32(textureDimensions(shadow_map).x);
+    let s = shade_at(pos, ng, cascade);
+    let turn = gradient_noise(px) * TAU;
+    var sum = 0.0;
+    for (var i = 0u; i < THICKNESS_TAPS; i++) {
+        let at = s.at.xy + vogel(i, THICKNESS_TAPS, turn) * texel * 2.0;
+        sum += max(s.at.z - map_depth(at, cascade), 0.0) * s.range;
+    }
+    return sum / f32(THICKNESS_TAPS);
+}
+
+fn fill_shadowed(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
+    let layer = u32(frame.fill_radiance.w);
+    if layer == 0u || dot(ng, frame.fill.xyz) <= 0.0 {
+        return 1.0;
+    }
+    return contact_hardened(pos, ng, layer - 1u, gradient_noise(px + 17.0) * TAU);
+}
+
+struct Shade {
+    cascade: u32,
+    at: vec3<f32>,
+    per_world: f32,
+    range: f32,
+    slope: vec2<f32>,
+}
+
+fn shade_at(pos: vec3<f32>, ng: vec3<f32>, cascade: u32) -> Shade {
+    let m = frame.light_proj[cascade];
+    let x = vec3<f32>(m[0].x, m[1].x, m[2].x);
+    let y = vec3<f32>(m[0].y, m[1].y, m[2].y);
+    let z = vec3<f32>(m[0].z, m[1].z, m[2].z);
+    let deep = length(z);
+    let wide = length(x);
+    let at = m * vec4<f32>(pos, 1.0);
+    let lean = -max(-dot(ng, z) / deep, 0.3);
+    var out: Shade;
+    out.cascade = cascade;
+    out.at = vec3<f32>(at.xy * vec2<f32>(0.5, -0.5) + 0.5, at.z);
+    out.per_world = wide * 0.5;
+    out.range = 1.0 / deep;
+    out.slope = -vec2<f32>(dot(ng, x), -dot(ng, y)) / (wide * lean) * deep / out.per_world;
+    return out;
+}
+
+fn map_depth(uv: vec2<f32>, cascade: u32) -> f32 {
+    let size = vec2<f32>(textureDimensions(shadow_map));
+    let texel = clamp(vec2<i32>(uv * size), vec2<i32>(0), vec2<i32>(size) - 1);
+    return textureLoad(shadow_map, texel, cascade, 0);
+}
+
+fn contact_hardened(pos: vec3<f32>, ng: vec3<f32>, cascade: u32, turn: f32) -> f32 {
+    let texel = 1.0 / f32(textureDimensions(shadow_map).x);
+    let s = shade_at(pos, ng, cascade);
+    let lifted = s.at.z - texel / s.per_world / s.range * 1.5;
+    let reach = max(frame.cascades[cascade].z, texel * 3.0);
+    var blockers = 0.0;
+    var found = 0.0;
+    for (var i = 0u; i < BLOCKER_TAPS; i++) {
+        let offset = vogel(i, BLOCKER_TAPS, turn) * reach;
+        let depth = map_depth(s.at.xy + offset, cascade);
+        if depth < lifted + dot(s.slope, offset) {
+            blockers += depth;
+            found += 1.0;
+        }
+    }
+    if found < 0.5 {
+        return 1.0;
+    }
+    let gap = max(s.at.z - blockers / found, 0.0) * s.range;
+    let width = clamp(gap * frame.cascades[cascade].w * s.per_world, texel * 1.5, reach * 2.0);
+    var sum = 0.0;
+    for (var i = 0u; i < SHADOW_TAPS; i++) {
+        let offset = vogel(i, SHADOW_TAPS, turn) * width;
+        let level = lifted + dot(s.slope, offset);
+        sum += textureSampleCompareLevel(shadow_map, shadow_sampler, s.at.xy + offset, cascade, level);
+    }
+    return sum / f32(SHADOW_TAPS);
+}
