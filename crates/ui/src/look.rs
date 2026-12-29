@@ -1,5 +1,3 @@
-#[cfg(not(feature = "std"))]
-use glass_bench_core::prelude::*;
 use glass_bench_core::{Color, Rect};
 use glass_bench_paint::{Painter, Quality};
 
