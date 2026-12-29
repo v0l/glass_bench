@@ -64,6 +64,9 @@ pub trait WindowApp {
     fn needs_redraw(&self) -> bool {
         false
     }
+    fn wanted_size(&mut self) -> Option<(u32, u32)> {
+        None
+    }
     fn wait_ms(&self) -> u64 {
         0
     }

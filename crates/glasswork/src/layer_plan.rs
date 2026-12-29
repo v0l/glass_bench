@@ -77,7 +77,7 @@ impl LayerOptions {
             (Anchor::TOP, Anchor::BOTTOM, bleed.top, bleed.bottom),
             (Anchor::LEFT, Anchor::RIGHT, bleed.left, bleed.right),
         ];
-        if matches!(self.zone, Zone::Own | Zone::Fixed(_)) {
+        if matches!(self.zone, Zone::Fixed(_)) {
             let size = self.exclusive_zone(self.size);
             let side = edges
                 .iter()
@@ -180,6 +180,25 @@ impl LayerOptions {
         )
     }
 
+    pub fn resized(&self, wanted: (u32, u32), output: Option<(u32, u32)>) -> (u32, u32) {
+        let b = self.bleed;
+        let grown = |size: u32, near: i32, far: i32| match size {
+            0 => 0,
+            size => size
+                .saturating_add(near.max(0).unsigned_abs())
+                .saturating_add(far.max(0).unsigned_abs()),
+        };
+        let size = (
+            grown(wanted.0, b.left, b.right),
+            grown(wanted.1, b.top, b.bottom),
+        );
+        LayerOptions {
+            size,
+            ..self.clone()
+        }
+        .request_size(output)
+    }
+
     pub fn exclusive_zone(&self, size: (u32, u32)) -> i32 {
         let signed = |v: u32| i32::try_from(v).unwrap_or(i32::MAX);
         match self.zone {
@@ -191,9 +210,17 @@ impl LayerOptions {
                 let one_of = |x: Anchor, y: Anchor| a.contains(x) != a.contains(y);
                 let vertical = one_of(Anchor::TOP, Anchor::BOTTOM);
                 let horizontal = one_of(Anchor::LEFT, Anchor::RIGHT);
+                let past = |near: Anchor, before: i32, after: i32| {
+                    if a.contains(near) {
+                        after.max(0)
+                    } else {
+                        before.max(0)
+                    }
+                };
+                let b = self.bleed;
                 match (vertical, horizontal) {
-                    (true, false) => signed(size.1),
-                    (false, true) => signed(size.0),
+                    (true, false) => signed(size.1) - past(Anchor::TOP, b.top, b.bottom),
+                    (false, true) => signed(size.0) - past(Anchor::LEFT, b.left, b.right),
                     _ => 0,
                 }
             }
@@ -342,6 +369,43 @@ mod tests {
             ..Margins::default()
         });
         assert_eq!(fixed.exclusive_zone(fixed.size) + fixed.margins.top, 30);
+    }
+
+    #[test]
+    fn a_resize_keeps_the_bleed_and_stays_on_the_output() {
+        let bleed = Margins {
+            top: 6,
+            right: 4,
+            bottom: 16,
+            left: 2,
+        };
+        for anchor in [
+            Anchor::empty(),
+            Anchor::BOTTOM | Anchor::RIGHT,
+            Anchor::TOP | Anchor::LEFT,
+            Anchor::TOP,
+        ] {
+            let layer = |size| LayerOptions {
+                anchor,
+                size,
+                ..LayerOptions::default()
+            };
+            let open = layer((300, 100)).with_bleed(bleed);
+            let want = layer((300, 250)).with_bleed(bleed).size;
+            assert_eq!(open.resized((300, 250), None), want, "{anchor:?}");
+            assert_eq!(open.resized((300, 100), None), open.size, "{anchor:?}");
+            assert!(open.resized((300, 5000), Some((1280, 720))).1 <= 720 + 16);
+        }
+        let spanning = LayerOptions {
+            anchor: Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
+            size: (0, 24),
+            zone: Zone::Own,
+            ..LayerOptions::default()
+        }
+        .with_bleed(bleed);
+        let taller = spanning.resized((0, 40), None);
+        assert_eq!(taller.0, 0);
+        assert_eq!(spanning.exclusive_zone(taller) + spanning.margins.top, 40);
     }
 
     #[test]

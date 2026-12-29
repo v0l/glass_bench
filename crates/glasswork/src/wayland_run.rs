@@ -133,6 +133,9 @@ pub(crate) trait Role: Sized + 'static {
         outputs: Vec<wl_output::WlOutput>,
     ) -> Result<()>;
     fn refit(_: &mut State<Self>, _: usize, _: &wl_output::WlOutput) {}
+    fn resize_to(_: &mut State<Self>, _: usize, _: (u32, u32)) -> bool {
+        false
+    }
     fn plan_alpha(
         modes: &[wgpu::CompositeAlphaMode],
         formats: &[wgpu::TextureFormat],
@@ -163,10 +166,11 @@ pub(crate) struct Win<A, S> {
     fractional: Option<WpFractionalScaleV1>,
     pub(crate) shell: S,
     pub(crate) output: Option<wl_output::WlOutput>,
-    shown_on: Option<wl_output::WlOutput>,
+    pub(crate) shown_on: Option<wl_output::WlOutput>,
     pub(crate) app: Option<A>,
     logical: (u32, u32),
     pub(crate) requested: (u32, u32),
+    pub(crate) wanted: Option<(u32, u32)>,
     pub(crate) scale: SurfaceScale,
     pub(crate) pacer: Pacer,
     pub(crate) keyboard: Option<KeyboardHint>,
@@ -390,6 +394,7 @@ impl<R: Role> State<R> {
             app: None,
             logical: (0, 0),
             requested,
+            wanted: None,
             scale: SurfaceScale::Integer(scale),
             pacer: Pacer::default(),
             frame_pending: false,
@@ -485,6 +490,8 @@ impl<R: Role> State<R> {
             }
         } else if !same {
             self.resize(i);
+        } else if w.wanted.is_some() {
+            w.pacer.dirty = true;
         }
     }
 
@@ -652,12 +659,17 @@ impl<R: Role> State<R> {
         let mut again = false;
         for i in 0..self.wins.len() {
             let w = &mut self.wins[i];
-            let Some(app) = &w.app else { continue };
+            let Some(app) = &mut w.app else { continue };
             if w.frame_pending {
                 continue;
             }
             match w.pacer.step(now, app.needs_redraw(), app.wait_ms()) {
                 Next::Redraw => {
+                    if let Some(size) = app.wanted_size()
+                        && R::resize_to(self, i, size)
+                    {
+                        continue;
+                    }
                     if let Err(e) = self.render(qh, i) {
                         self.fail(e);
                     }
