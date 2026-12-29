@@ -400,7 +400,7 @@ pub struct Renderer {
 const TEXT_BLEED: f32 = 0.5;
 
 fn quad_pad(inst: &Instance) -> f32 {
-    if inst.misc[2] == glass_bench_paint::KIND_SHADOW {
+    if inst.misc[2] == glass_bench_paint::KIND_SHADOW && !inst.is_inset_shadow() {
         inst.misc[1] * glass_bench_paint::SHADOW_REACH_SIGMAS + 2.0
     } else {
         1.5
