@@ -245,6 +245,89 @@ fn glass_stack_has_blur_fill_border_in_order() {
 }
 
 #[test]
+fn no_theme_lights_a_rim_or_sinks_a_field_until_asked() {
+    for theme in [Theme::cinema(), Theme::daylight()] {
+        let look = Look::from_theme(theme);
+        let all = [Surface::Panel, Surface::Overlay, Surface::Field].map(|s| *look.style(s));
+        for style in all {
+            assert!(
+                !style
+                    .rest
+                    .as_slice()
+                    .iter()
+                    .any(|f| matches!(f, Fx::Rim { .. } | Fx::Inset { .. }))
+            );
+        }
+    }
+}
+
+#[test]
+fn glass_tokens_add_the_rim_to_panels_and_the_shade_to_every_field_state() {
+    let mut theme = Theme::cinema();
+    theme.glass.rim_top_alpha = 0.7;
+    theme.glass.rim_bottom_alpha = 0.2;
+    theme.glass.inner_shadow_alpha = 0.3;
+    let look = Look::from_theme(theme);
+    let last = |s: &Stack| *s.as_slice().last().unwrap();
+    for s in [Surface::Panel, Surface::Overlay] {
+        assert!(matches!(
+            last(&look.style(s).rest),
+            Fx::Rim { from_a, to_a, .. } if from_a == 0.7 && to_a == 0.2
+        ));
+    }
+    let field = look.style(Surface::Field);
+    for stack in [
+        Some(field.rest),
+        field.hover,
+        field.focus,
+        field.pointer_focus,
+        field.active,
+    ] {
+        assert!(matches!(last(&stack.unwrap()), Fx::Inset { a, .. } if a == 0.3));
+    }
+    let cmds = {
+        let mut out = Vec::new();
+        expand_stack(
+            &field.rest,
+            rect(),
+            8.0,
+            2.0,
+            &look.colors(),
+            Quality::High,
+            &mut out,
+        );
+        out
+    };
+    assert!(matches!(
+        cmds.last(),
+        Some(Cmd::InnerShadow { blur, dy, .. }) if *blur == 8.0 && *dy == 2.0
+    ));
+    theme.high_contrast = true;
+    let plain = Look::from_theme(theme);
+    assert!(
+        !plain
+            .style(Surface::Field)
+            .rest
+            .as_slice()
+            .iter()
+            .any(|f| matches!(f, Fx::Inset { .. }))
+    );
+}
+
+#[test]
+fn rim_and_inset_load_from_a_look_file() {
+    let look = Look::from_text(
+        Look::cinema(),
+        "[panel.rest]\nfx = \"rim white white 1 0.7 0.2 180\" \"inset black 0.3 4 0 1 0\"\n",
+    )
+    .unwrap();
+    assert!(matches!(
+        look.style(Surface::Panel).rest.as_slice(),
+        [Fx::Rim { .. }, Fx::Inset { .. }]
+    ));
+}
+
+#[test]
 fn look_wash_is_an_ink_fill_at_the_given_alpha() {
     let look = Look::from_theme(Theme::cinema());
     let mut p = Painter::new(500.0, 300.0);

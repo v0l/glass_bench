@@ -64,7 +64,7 @@ pub use keyboard::*;
 pub use levels::*;
 pub use list::*;
 pub use lit_glow::*;
-pub use look::{Look, PRESETS, SURFACES, Surface, glass_row_style};
+pub use look::{Look, PRESETS, SURFACES, Surface, glass_rim, glass_row_style, recessed};
 pub use meter::*;
 #[cfg(feature = "qr")]
 pub use qr::*;

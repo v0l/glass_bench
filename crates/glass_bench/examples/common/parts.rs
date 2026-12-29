@@ -9,13 +9,13 @@ use glass_bench::core::settings::{Category, Row, SettingsModel};
 use glass_bench::core::text_field::TextField;
 use glass_bench::render::{Painter, Renderer, TextStyle};
 use glass_bench::ui::{
-    BarColumns, CardArt, CardLook, ColumnWidth, GLYPHS, Glow, Hint, ListMetrics, ListView,
+    BarColumns, CardArt, CardLook, ColumnWidth, GLYPHS, Glow, Hint, ListMetrics, ListView, Look,
     ScrollController, ScrollViewStyle, Segment, SegmentedConfig, SegmentedState, SettingsView,
-    SliderSpec, SliderState, TextInputState, ThemedText, ToastConfig, ToastSpec, ToastStack,
-    back_pill, back_pill_layout, backdrop_gradient, bar_columns, card, dialog, dialog_layout,
-    focus_key, glowing_backdrop, glyph_badge, hint_bar, hint_bar_layout, keyboard_layout,
-    layout_segments, layout_toasts, list_view, measure_segments, measure_toasts, panel,
-    panel_frame_with, scroll_view, segmented_control, signal_bars, skeleton_row, slider,
+    SliderSpec, SliderState, Surface, TextInputState, ThemedText, ToastConfig, ToastSpec,
+    ToastStack, back_pill, back_pill_layout, backdrop_gradient, bar_columns, card, dialog,
+    dialog_layout, focus_key, glowing_backdrop, glyph_badge, hint_bar, hint_bar_layout,
+    keyboard_layout, layout_segments, layout_toasts, list_view, measure_segments, measure_toasts,
+    panel, panel_frame_with, scroll_view, segmented_control, signal_bars, skeleton_row, slider,
     slider_layout, text_input, text_input_layout, themed_text, toast_stack,
 };
 use glass_bench::{Rect, Scale, Skin};
@@ -530,6 +530,113 @@ pub fn levels_scene(_r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
             lines: 1,
             align: glass_bench::render::TextAlign::Left,
         },
+    );
+    p
+}
+
+pub fn glass_scene(_r: &mut Renderer, skin: &Skin, w: f32, h: f32) -> Painter {
+    let mut th = skin.theme;
+    th.glass.rim_top_alpha = 0.7;
+    th.glass.rim_bottom_alpha = 0.25;
+    th.glass.inner_shadow_alpha = 0.35;
+    let look = Look::from_theme(th);
+    let skin = Skin::new(th);
+    let mut p = Painter::new(w, h);
+    glowing_backdrop(
+        &mut p,
+        Rect::new(0.0, 0.0, w, h),
+        th.ink,
+        th.accent.alpha(0.3),
+        160.0,
+        &[Glow {
+            rect: Rect::new(0.0, 0.0, w, h * 0.6),
+            color: th.accent.alpha(0.3),
+        }],
+    );
+    let surface = |p: &mut Painter, s: Surface, r: Rect, radius: f32| {
+        look.paint_fx(p, r, radius, look.style(s).rest.as_slice());
+    };
+    let label = |p: &mut Painter, skin: &Skin, at: (f32, f32), width: f32, text: &str| {
+        themed_text(
+            p,
+            skin,
+            at,
+            text,
+            ThemedText {
+                size: 16.0,
+                weight: 500,
+                alpha: 0.9,
+                width,
+                lines: 1,
+                align: glass_bench::render::TextAlign::Left,
+            },
+        );
+    };
+    let pw = (w - 32.0).min(560.0);
+    let panel = Rect::new((w - pw) * 0.5, 24.0, pw, 440.0);
+    surface(&mut p, Surface::Panel, panel, 24.0);
+    let inner = Rect::new(panel.x + 16.0, panel.y + 16.0, pw - 32.0, 408.0);
+    let search = Rect::new(inner.x, inner.y, inner.w, 44.0);
+    surface(&mut p, Surface::Field, search, search.h * 0.5);
+    label(
+        &mut p,
+        &skin,
+        (search.x + 20.0, search.y + 12.0),
+        200.0,
+        "Pill field",
+    );
+    let halves = |y: f32, height: f32| {
+        grid(
+            Rect::new(inner.x, y, inner.w, height),
+            &GridStyle::new(repeat(2, Track::Fr(1.0)))
+                .auto_row(Track::Px(height))
+                .gap(12.0, 12.0),
+            &[GridItem::new(Item::auto(0.0, 0.0), Placement::auto()); 2],
+        )
+    };
+    for (tile, name) in halves(inner.y + 56.0, 72.0)
+        .into_iter()
+        .zip(["Tile", "Tile"])
+    {
+        surface(&mut p, Surface::Field, tile, 16.0);
+        label(
+            &mut p,
+            &skin,
+            (tile.x + 14.0, tile.y + 26.0),
+            tile.w - 28.0,
+            name,
+        );
+    }
+    let capsule_w = 44.0;
+    let body_y = inner.y + 140.0;
+    let body_h = inner.y + inner.h - body_y;
+    let columns_w = inner.w - capsule_w - 12.0;
+    let columns = grid(
+        Rect::new(inner.x, body_y, columns_w, body_h),
+        &GridStyle::new(repeat(2, Track::Fr(1.0)))
+            .auto_row(Track::Px(body_h))
+            .gap(8.0, 8.0),
+        &[GridItem::new(Item::auto(0.0, 0.0), Placement::auto()); 2],
+    );
+    for (column, name) in columns.into_iter().zip(["Left", "Right"]) {
+        surface(&mut p, Surface::Field, column, 12.0);
+        for i in 0..4 {
+            let at = (column.x + 12.0, column.y + 12.0 + i as f32 * 32.0);
+            label(&mut p, &skin, at, column.w - 24.0, name);
+        }
+    }
+    let capsule = Rect::new(inner.x + inner.w - capsule_w, body_y, capsule_w, body_h);
+    surface(&mut p, Surface::Field, capsule, capsule_w * 0.5);
+    bar_columns(
+        &mut p,
+        Rect::new(capsule.x + 18.0, capsule.y + 20.0, 8.0, capsule.h - 40.0),
+        &[0.45],
+        BarColumns {
+            gap: 0.0,
+            radius: 4.0,
+            min_width: 8.0,
+        },
+        &mut |_| th.accent,
     );
     p
 }

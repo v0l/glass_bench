@@ -794,6 +794,7 @@ fn main() {
                 ("scroll", parts::scroll_scene(&mut r, &skin, w, h)),
                 ("key-hints", parts::key_hints_scene(&mut r, &skin, w, h)),
                 ("levels", parts::levels_scene(&mut r, &skin, w, h)),
+                ("glass", parts::glass_scene(&mut r, &skin, w, h)),
                 (
                     "end-row-before",
                     parts::end_row_scene(&mut r, &skin, w, h, false),

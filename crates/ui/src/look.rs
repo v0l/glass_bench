@@ -68,7 +68,7 @@ fn paper(a: f32) -> Fx {
 
 pub fn glass_stack(theme: &Theme, dark: f32) -> Stack {
     let g = &theme.glass;
-    Stack::new()
+    let mut stack = Stack::new()
         .with(Fx::Blur {
             amount: g.blur,
             tone: Tone::Ink,
@@ -80,7 +80,49 @@ pub fn glass_stack(theme: &Theme, dark: f32) -> Stack {
             w: g.ring_width,
             a: g.ring_alpha,
             grow: 0.0,
-        })
+        });
+    if let Some(rim) = glass_rim(theme) {
+        stack.push(rim);
+    }
+    stack
+}
+
+pub fn glass_rim(theme: &Theme) -> Option<Fx> {
+    let g = &theme.glass;
+    let lit = g.rim_top_alpha > 0.0 || g.rim_bottom_alpha > 0.0;
+    (lit && !theme.high_contrast).then_some(Fx::Rim {
+        from: Tone::White,
+        to: Tone::White,
+        w: g.rim_width,
+        from_a: g.rim_top_alpha,
+        to_a: g.rim_bottom_alpha,
+        angle: 180.0,
+    })
+}
+
+pub fn recessed(theme: &Theme, style: SurfaceStyle) -> SurfaceStyle {
+    let g = &theme.glass;
+    if g.inner_shadow_alpha <= 0.0 || theme.high_contrast {
+        return style;
+    }
+    let shade = Fx::Inset {
+        tone: Tone::Black,
+        a: g.inner_shadow_alpha,
+        blur: g.inner_shadow_blur,
+        dx: 0.0,
+        dy: g.inner_shadow_dy,
+        spread: 0.0,
+    };
+    let sink = |s: Stack| s.with(shade);
+    SurfaceStyle {
+        rest: sink(style.rest),
+        hover: style.hover.map(sink),
+        focus: style.focus.map(sink),
+        pointer_focus: style.pointer_focus.map(sink),
+        pressed: style.pressed.map(sink),
+        active: style.active.map(sink),
+        disabled: style.disabled.map(sink),
+    }
 }
 
 pub fn selected_stack(theme: &Theme, look: SelectedLook) -> Stack {
@@ -231,10 +273,13 @@ impl Look {
                         ring: c.halo_ring_width,
                     }),
             );
-        let field = pill_style(
+        let field = recessed(
             &theme,
-            theme.text_input.rest_alpha,
-            theme.text_input.glow_blur,
+            pill_style(
+                &theme,
+                theme.text_input.rest_alpha,
+                theme.text_input.glow_blur,
+            ),
         );
         let row = pill_style(&theme, theme.list.zebra_alpha, theme.list.focus_glow);
         let pill = pill_style(&theme, 0.0, theme.focus.tab_glow_blur);
@@ -753,6 +798,22 @@ fn parse_fx(s: &str, palette: &Palette) -> Result<Fx, String> {
             blur: num(&mut w)?,
             grow: num(&mut w)?,
             ring: num(&mut w)?,
+        },
+        "rim" => Fx::Rim {
+            from: tone(&mut w, palette)?,
+            to: tone(&mut w, palette)?,
+            w: num(&mut w)?,
+            from_a: num(&mut w)?,
+            to_a: num(&mut w)?,
+            angle: num(&mut w)?,
+        },
+        "inset" => Fx::Inset {
+            tone: tone(&mut w, palette)?,
+            a: num(&mut w)?,
+            blur: num(&mut w)?,
+            dx: num(&mut w)?,
+            dy: num(&mut w)?,
+            spread: num(&mut w)?,
         },
         other => return Err(format!("unknown effect {other}")),
     })

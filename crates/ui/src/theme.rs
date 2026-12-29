@@ -957,6 +957,12 @@ pub struct GlassTokens {
     pub high_contrast_fill: f32,
     pub high_contrast_ring_alpha: f32,
     pub high_contrast_ring_width: f32,
+    pub rim_width: f32,
+    pub rim_top_alpha: f32,
+    pub rim_bottom_alpha: f32,
+    pub inner_shadow_alpha: f32,
+    pub inner_shadow_blur: f32,
+    pub inner_shadow_dy: f32,
 }
 }
 
@@ -1957,6 +1963,12 @@ impl Theme {
                 high_contrast_fill: 0.96,
                 high_contrast_ring_alpha: 0.7,
                 high_contrast_ring_width: 2.5,
+                rim_width: 1.0,
+                rim_top_alpha: 0.0,
+                rim_bottom_alpha: 0.0,
+                inner_shadow_alpha: 0.0,
+                inner_shadow_blur: 4.0,
+                inner_shadow_dy: 1.0,
             },
             focus: FocusTokens {
                 fill: 0.96,

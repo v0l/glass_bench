@@ -225,9 +225,7 @@ pub fn draw_quad(
                     cov = clamp01(0.5 - ((d + param * 0.5).abs() - param * 0.5));
                     if q.c0 != q.c1 {
                         let t = if span_g > 0.0 {
-                            clamp01(
-                                ((pxf - cx) * q.grad[0] + (py - cy) * q.grad[1]) / span_g + 0.5,
-                            )
+                            clamp01(((pxf - cx) * q.grad[0] + (py - cy) * q.grad[1]) / span_g + 0.5)
                         } else {
                             0.0
                         };
