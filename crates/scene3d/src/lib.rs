@@ -26,7 +26,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use environment::{Environment, EnvironmentLight};
-pub use gpu::{DEPTH as DEPTH_FORMAT, FORMAT, Renderer3d, SAMPLES as SCENE_SAMPLES};
+pub use gpu::{
+    DEPTH as DEPTH_FORMAT, FORMAT, OUT_OF_MEMORY, Renderer3d, SAMPLES as SCENE_SAMPLES, guarded,
+};
 pub use pass::HDR as SCENE_FORMAT;
 pub use post::{Bloom, NeutralToneMap};
 pub use reflect::Reflections;
@@ -792,7 +794,7 @@ pub fn rgb(c: Color) -> V3 {
     [c.r, c.g, c.b]
 }
 
-fn to_linear(c: f32) -> f32 {
+pub fn to_linear(c: f32) -> f32 {
     if c <= 0.04045 {
         c / 12.92
     } else {

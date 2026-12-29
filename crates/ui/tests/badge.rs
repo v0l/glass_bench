@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::{Color, Rect};
@@ -29,26 +27,21 @@ fn scaled(base: &Theme) -> BadgeMetrics {
     }
 }
 
-fn styled_toml(base: &Theme) -> String {
-    let s = scaled(base);
-    format!(
-        "[tokens.badge]\ninset = {}\npad_x = {}\npad_y = {}\ntext = {}\nmark = {}\ndot = {}\ngap = {}\nradius = {}\nfill_alpha = {}\nhalo = {}\nhalo_alpha = {}\n",
-        s.inset,
-        s.pad_x,
-        s.pad_y,
-        s.text,
-        s.mark,
-        s.dot,
-        s.gap,
-        s.radius,
-        s.fill_alpha,
-        s.halo,
-        s.halo_alpha
-    )
-}
-
 fn styled(base: Theme) -> Theme {
-    Theme::from_toml(base, &styled_toml(&base)).unwrap()
+    let s = scaled(&base);
+    let mut t = base;
+    t.badge.inset = Some(s.inset);
+    t.badge.pad_x = Some(s.pad_x);
+    t.badge.pad_y = Some(s.pad_y);
+    t.badge.text = Some(s.text);
+    t.badge.mark = Some(s.mark);
+    t.badge.dot = Some(s.dot);
+    t.badge.gap = Some(s.gap);
+    t.badge.radius = Some(s.radius);
+    t.badge.fill_alpha = Some(s.fill_alpha);
+    t.badge.halo = Some(s.halo);
+    t.badge.halo_alpha = Some(s.halo_alpha);
+    t
 }
 
 fn renderer() -> Renderer {
@@ -186,7 +179,7 @@ fn a_pair_never_overlaps_and_the_start_badge_gives_way() {
 }
 
 #[test]
-fn defaults_follow_the_theme_scale_and_toml_overrides_each_key() {
+fn defaults_follow_the_theme_scale_and_each_token_overrides() {
     let t = Theme::cinema();
     let m = t.badge_metrics();
     assert_eq!(m.text, t.type_scale.caption);
@@ -196,11 +189,8 @@ fn defaults_follow_the_theme_scale_and_toml_overrides_each_key() {
     assert!(m.halo <= m.pad_x, "the default halo stays inside the fill");
     for base in [Theme::cinema(), Theme::daylight()] {
         assert_eq!(styled(base).badge_metrics(), scaled(&base));
-        let back = Theme::from_toml(base, &styled(base).to_toml()).unwrap();
-        assert_eq!(back.badge_metrics(), scaled(&base));
         assert_eq!(base.badge.inset, None);
     }
-    assert!(Theme::from_toml(Theme::cinema(), "[tokens.badge]\nnope = 1.0\n").is_err());
 }
 
 const CLIENT_SET: [f32; 11] = [10.0, 8.0, 2.0, 13.0, 12.0, 7.0, 6.0, 6.0, 0.8, 4.0, 0.22];

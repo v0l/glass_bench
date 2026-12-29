@@ -83,6 +83,10 @@ impl Stage for Reflections {
         effects.reflections
     }
 
+    fn release(&mut self) {
+        self.blurred = None;
+    }
+
     fn needs_surface(&self) -> bool {
         true
     }

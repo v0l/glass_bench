@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::{Rect, Scale};
@@ -49,17 +47,18 @@ fn draw(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> (RoomTileLayout, u32,
     (layout, rw, px)
 }
 
-fn derived(base: &Theme) -> String {
-    let alpha = base.room_tile.name_alpha * 0.5;
-    let epsilon = (base.room_tile.focus_epsilon + 0.55).min(1.0);
-    format!("[tokens.room_tile]\nname_alpha = {alpha}\nfocus_epsilon = {epsilon}\n")
+fn derived(base: &Theme) -> Theme {
+    let mut t = *base;
+    t.room_tile.name_alpha *= 0.5;
+    t.room_tile.focus_epsilon = (t.room_tile.focus_epsilon + 0.55).min(1.0);
+    t
 }
 
 #[test]
-fn a_toml_room_tile_sets_name_alpha_and_focus_epsilon_at_two_sizes() {
+fn a_themed_room_tile_sets_name_alpha_and_focus_epsilon_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, &derived(&base)).unwrap();
+        let styled = derived(&base);
         assert_eq!(styled.room_tile.name_alpha, base.room_tile.name_alpha * 0.5);
         for (w, h) in SIZES {
             let (l, bw, ppx) = draw(&mut r, base, w, h);

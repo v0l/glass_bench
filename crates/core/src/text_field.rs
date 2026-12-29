@@ -181,11 +181,11 @@ impl TextField {
     }
 
     pub fn is_secret(&self) -> bool {
-        self.secret
+        self.secret || self.keyboard == KeyboardHint::Password
     }
 
     pub fn masked(&self) -> bool {
-        self.secret && !self.reveal
+        self.is_secret() && !self.reveal
     }
 
     pub fn set_text(&mut self, text: &str) {

@@ -3,6 +3,8 @@ use crate::prelude::*;
 
 const REST_PX: f32 = 0.05;
 const REST_PX_PER_S: f32 = 1.0;
+const WHEEL_QUIET_SECS: f32 = 0.15;
+const WHEEL_PAGE_DP: f32 = 40.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Axis {
@@ -191,6 +193,45 @@ pub struct ScrollSnapshot {
     pub offset: f32,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct PageWheel {
+    travel: f32,
+    last: f32,
+    quiet: f32,
+}
+
+impl Default for PageWheel {
+    fn default() -> Self {
+        Self {
+            travel: 0.0,
+            last: 0.0,
+            quiet: f32::INFINITY,
+        }
+    }
+}
+
+impl PageWheel {
+    fn turn(&mut self, delta: f32, settled: bool) -> i32 {
+        let fresh = self.quiet >= WHEEL_QUIET_SECS || delta * self.last < 0.0;
+        let coasting = !fresh && delta.abs() < self.last.abs();
+        self.quiet = 0.0;
+        self.last = delta;
+        if fresh {
+            self.travel = 0.0;
+        }
+        if !settled || coasting {
+            return 0;
+        }
+        self.travel += delta;
+        if self.travel.abs() < WHEEL_PAGE_DP {
+            return 0;
+        }
+        let step = self.travel.signum() as i32;
+        self.travel = 0.0;
+        step
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Scroller {
     cfg: ScrollConfig,
@@ -204,6 +245,9 @@ pub struct Scroller {
     over: Spring,
     samples: Vec<(f32, f32)>,
     drag_total: f32,
+    page: Option<f32>,
+    drag_page: usize,
+    wheel: PageWheel,
 }
 
 impl Scroller {
@@ -220,7 +264,48 @@ impl Scroller {
             over: Spring::new(0.0, cfg.snap_back),
             samples: Vec::new(),
             drag_total: 0.0,
+            page: None,
+            drag_page: 0,
+            wheel: PageWheel::default(),
         }
+    }
+
+    pub fn set_page(&mut self, pitch: Option<f32>) {
+        let pitch = pitch.filter(|p| *p > 0.0);
+        if pitch == self.page {
+            return;
+        }
+        let kept = self.page_index();
+        self.page = pitch;
+        if let (Some(index), Some(p)) = (kept, pitch) {
+            self.glide = None;
+            self.timed = None;
+            self.offset = index as f32 * p;
+        }
+    }
+
+    pub fn page_index(&self) -> Option<usize> {
+        self.page.map(|p| (self.target() / p).round() as usize)
+    }
+
+    pub fn page_to(&mut self, index: usize) -> bool {
+        let Some(p) = self.page else { return false };
+        let to = (index as f32 * p).min(self.max());
+        let moved = to != self.target();
+        self.scroll_to(to);
+        moved
+    }
+
+    pub fn page_by(&mut self, pages: i32) -> bool {
+        let Some(at) = self.page_index() else {
+            return false;
+        };
+        self.page_to(at.saturating_add_signed(pages as isize))
+    }
+
+    pub fn start_at(&mut self, offset: f32) {
+        self.set_extent(offset + self.viewport, self.viewport);
+        self.restore(ScrollSnapshot { offset });
     }
 
     pub fn config(&self) -> &ScrollConfig {
@@ -286,7 +371,10 @@ impl Scroller {
     }
 
     pub fn max(&self) -> f32 {
-        self.cfg.insets.max(self.content, self.viewport)
+        match self.page {
+            Some(p) => ((self.content / p).round() - 1.0).max(0.0) * p,
+            None => self.cfg.insets.max(self.content, self.viewport),
+        }
     }
 
     pub fn offset(&self) -> f32 {
@@ -333,6 +421,13 @@ impl Scroller {
     pub fn scroll_by(&mut self, source: ScrollSource, delta: f32) -> bool {
         if !source.may_scroll() || self.max() <= 0.0 {
             return false;
+        }
+        if self.page.is_some() {
+            let settled = self.glide.is_none() && self.timed.is_none();
+            return match self.wheel.turn(delta, settled) {
+                0 => false,
+                step => self.page_by(step),
+            };
         }
         self.glide = None;
         self.timed = None;
@@ -395,6 +490,9 @@ impl Scroller {
     }
 
     pub fn focus_item(&mut self, start: f32, size: f32, via: FocusVia) -> bool {
+        if self.page.is_some() {
+            return false;
+        }
         let to = match via {
             FocusVia::Hover => return false,
             FocusVia::Key => self.cfg.target.offset_for_insets(
@@ -416,6 +514,7 @@ impl Scroller {
     }
 
     pub fn drag_start(&mut self) {
+        self.drag_page = self.page_index().unwrap_or(0);
         self.dragging = true;
         self.glide = None;
         self.timed = None;
@@ -445,6 +544,10 @@ impl Scroller {
         }
         let wanted = self.offset + delta;
         self.offset = wanted.clamp(0.0, max);
+        if let Some(p) = self.page {
+            let from = self.drag_page as f32 * p;
+            self.offset = self.offset.clamp((from - p).max(0.0), (from + p).min(max));
+        }
         if allowed {
             self.pull += wanted - self.offset;
         } else {
@@ -470,7 +573,24 @@ impl Scroller {
             self.over.set_target(0.0);
             return;
         }
+        if let Some(p) = self.page {
+            self.page_to(self.landing_page(p, v));
+            return;
+        }
         self.fling(v);
+    }
+
+    fn landing_page(&self, pitch: f32, velocity: f32) -> usize {
+        let moved = self.offset - self.drag_page as f32 * pitch;
+        let flung = velocity.abs() >= self.cfg.fling_min * self.viewport;
+        let step = if flung && velocity * moved > 0.0 {
+            moved.signum() as isize
+        } else if flung {
+            0
+        } else {
+            (moved / pitch).round() as isize
+        };
+        self.drag_page.saturating_add_signed(step)
     }
 
     pub fn drag_cancel(&mut self) {
@@ -510,6 +630,7 @@ impl Scroller {
 
     pub fn step(&mut self, dt: f32) {
         let max = self.max();
+        self.wheel.quiet += dt;
         if let Some(t) = &mut self.timed {
             t.step(dt);
             self.offset = t.value().clamp(0.0, max);
@@ -593,6 +714,88 @@ mod tests {
             self.0 ^= self.0 << 17;
             self.0
         }
+    }
+
+    fn pager(pages: usize) -> Scroller {
+        let mut s = Scroller::new(ScrollConfig::default());
+        s.set_page(Some(720.0));
+        s.set_extent(pages as f32 * 720.0 - 16.0, 744.0);
+        s
+    }
+
+    #[test]
+    fn a_wheel_notch_turns_one_page_and_waits_for_the_slide() {
+        let mut s = pager(5);
+        assert!(s.scroll_by(ScrollSource::Wheel, 80.0));
+        s.step(1.0 / 60.0);
+        assert!(!s.scroll_by(ScrollSource::Wheel, 80.0));
+        settle(&mut s);
+        assert_eq!(s.offset(), 720.0);
+        assert!(s.scroll_by(ScrollSource::Wheel, 80.0));
+        settle(&mut s);
+        assert_eq!(s.page_index(), Some(2));
+        assert!(s.scroll_by(ScrollSource::Wheel, -80.0));
+        settle(&mut s);
+        assert_eq!(s.page_index(), Some(1));
+    }
+
+    #[test]
+    fn the_coasting_tail_of_a_touchpad_swipe_turns_one_page() {
+        let mut s = pager(5);
+        let mut delta = 60.0;
+        while delta > 0.1 {
+            s.scroll_by(ScrollSource::Wheel, delta);
+            s.step(1.0 / 60.0);
+            delta *= 0.97;
+        }
+        settle(&mut s);
+        assert_eq!(s.page_index(), Some(1));
+    }
+
+    #[test]
+    fn a_drag_lands_on_the_next_page_by_distance_or_by_a_flick() {
+        let drag = |step: f32, moves: usize, hold: bool| {
+            let mut s = pager(5);
+            s.page_to(2);
+            settle(&mut s);
+            s.drag_start();
+            for i in 0..moves {
+                s.drag_move(step, i as f32 / 60.0);
+            }
+            s.drag_end(moves as f32 / 60.0 + if hold { 1.0 } else { 0.0 });
+            settle(&mut s);
+            assert_eq!(s.offset() % 720.0, 0.0);
+            s.page_index()
+        };
+        assert_eq!(drag(10.0, 10, true), Some(2));
+        assert_eq!(drag(10.0, 10, false), Some(3));
+        assert_eq!(drag(-10.0, 10, false), Some(1));
+        assert_eq!(drag(10.0, 50, true), Some(3));
+        assert_eq!(drag(100.0, 30, false), Some(3));
+    }
+
+    #[test]
+    fn pages_stop_at_both_ends_and_survive_a_resize() {
+        let mut s = pager(3);
+        assert!(!s.page_by(-1));
+        assert!(s.page_to(9));
+        settle(&mut s);
+        assert_eq!(s.offset(), 1440.0);
+        assert!(!s.page_by(1));
+        s.set_page(Some(844.0));
+        s.set_extent(3.0 * 844.0, 844.0);
+        assert_eq!((s.page_index(), s.offset()), (Some(2), 1688.0));
+    }
+
+    #[test]
+    fn a_scroller_can_start_at_an_offset_before_its_content_is_known() {
+        let mut s = Scroller::new(ScrollConfig::default());
+        s.start_at(900.0);
+        assert_eq!(s.offset(), 900.0);
+        s.set_extent(2000.0, 400.0);
+        assert_eq!(s.offset(), 900.0);
+        s.set_extent(1000.0, 400.0);
+        assert_eq!(s.offset(), 600.0);
     }
 
     #[test]

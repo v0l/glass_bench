@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::Scale;
@@ -36,16 +34,18 @@ fn pixel(px: &[u8], w: u32, x: f32, y: f32) -> [u8; 3] {
     [px[i], px[i + 1], px[i + 2]]
 }
 
-fn derived(base: &Theme) -> String {
-    let ratio = base.back_pill.pad_ratio * 2.0;
-    format!("[tokens.back_pill]\npad_ratio = {ratio}\nfill_alpha = 0.0\n")
+fn derived(base: &Theme) -> Theme {
+    let mut t = *base;
+    t.back_pill.pad_ratio *= 2.0;
+    t.back_pill.fill_alpha = 0.0;
+    t
 }
 
 #[test]
-fn a_toml_back_pill_sets_padding_and_fill_at_two_sizes() {
+fn a_themed_back_pill_sets_padding_and_fill_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, &derived(&base)).unwrap();
+        let styled = derived(&base);
         for (w, h) in SIZES {
             let (plain, pw, ppx) = draw(&mut r, base, w, h);
             let (l, sw, spx) = draw(&mut r, styled, w, h);

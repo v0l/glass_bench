@@ -1,38 +1,46 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::{Color, Rect};
 use glass_bench_render::{Gpu, Painter, Renderer};
 use glass_bench_ui::*;
 
-const PROOF: &str = r##"
-[colors]
-paper = "#f4efe6"
-ink = "#22303c"
-accent = "#c2410c"
-
-[tokens.type_scale]
-display = 91.0
-title = 47.0
-hint = 21.0
-caption = 15.0
-
-[card.frame]
-radius = 0
-border = 5
-
-[text_input.frame]
-radius = 4
-min_height = 90
-pad = 30
-
-[panel.frame]
-pad = 33
-
-[tokens.icons]
-stroke = 7.0
-"##;
+fn proof(base: Theme) -> Theme {
+    let mut t = base;
+    t.paper = Color::hex(0xf4efe6);
+    t.ink = Color::hex(0x22303c);
+    t.accent = Color::hex(0xc2410c);
+    let mut t = t
+        .with_frame_override(
+            Framed::Card,
+            FrameStyleOverride {
+                radius: Some(0.0),
+                border: Some(5.0),
+                ..FrameStyleOverride::NONE
+            },
+        )
+        .with_frame_override(
+            Framed::TextInput,
+            FrameStyleOverride {
+                radius: Some(4.0),
+                min_height: Some(90.0),
+                pad: Some(Insets::all(30.0)),
+                ..FrameStyleOverride::NONE
+            },
+        )
+        .with_frame_override(
+            Framed::Panel,
+            FrameStyleOverride {
+                pad: Some(Insets::all(33.0)),
+                ..FrameStyleOverride::NONE
+            },
+        );
+    t.type_scale.display = 91.0;
+    t.type_scale.title = 47.0;
+    t.type_scale.hint = 21.0;
+    t.type_scale.caption = 15.0;
+    t.icons.stroke = 7.0;
+    t
+}
 
 fn renderer() -> Renderer {
     Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap()
@@ -87,10 +95,10 @@ fn corner_pixel(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> [u8; 3] {
 }
 
 #[test]
-fn a_toml_only_theme_restyles_card_input_panel_and_type_scale() {
+fn a_theme_restyles_card_input_panel_and_type_scale() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let t = Theme::from_toml(base, PROOF).unwrap();
+        let t = proof(base);
         assert_eq!(t.radii.card, 0.0);
         assert_eq!(t.frames.card.border, Some(5.0));
         assert_eq!(t.text_input.radius, 4.0);
@@ -117,9 +125,9 @@ fn a_toml_only_theme_restyles_card_input_panel_and_type_scale() {
 }
 
 #[test]
-fn a_toml_panel_pad_moves_the_panel_inner_rect_at_two_sizes() {
+fn a_themed_panel_pad_moves_the_panel_inner_rect_at_two_sizes() {
     for base in [Theme::cinema(), Theme::daylight()] {
-        let t = Theme::from_toml(base, PROOF).unwrap();
+        let t = proof(base);
         for (w, h) in [(390.0, 844.0), (1280.0, 800.0)] {
             let area = Rect::new(0.0, 0.0, w, h);
             let width = (w * 0.7).max(300.0);

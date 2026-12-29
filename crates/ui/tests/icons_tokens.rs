@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::{Color, Rect};
@@ -15,8 +13,9 @@ fn renderer() -> Renderer {
 }
 
 fn doubled(base: Theme) -> Theme {
-    let stroke = base.icons.stroke * 2.0;
-    Theme::from_toml(base, &format!("[tokens.icons]\nstroke = {stroke}\n")).unwrap()
+    let mut t = base;
+    t.icons.stroke = base.icons.stroke * 2.0;
+    t
 }
 
 fn draw(r: &mut Renderer, theme: Theme, which: Icon, w: f32, h: f32) -> (u32, Vec<u8>) {
@@ -47,12 +46,6 @@ fn pixel(px: &(u32, Vec<u8>), x: i32, y: i32) -> [u8; 4] {
 
 fn centre(w: f32, h: f32) -> (i32, i32) {
     ((w * 0.5) as i32, (h * 0.5) as i32)
-}
-
-#[test]
-fn every_new_icon_token_loads_from_a_theme_file() {
-    let t = Theme::from_toml(Theme::cinema(), "[tokens.icons]\nstroke = 5.0\n").unwrap();
-    assert_eq!(t.icons.stroke, 5.0);
 }
 
 #[test]

@@ -18,5 +18,5 @@ default = ["std"]
 std = ["glass_bench_core/std"]
 
 [dependencies]
-glass_bench_core = { version = "0.1.0", path = "../core", default-features = false }
+glass_bench_core = { version = "0.2.0", path = "../core", default-features = false }
 bytemuck = { version = "1", default-features = false, features = ["derive"] }

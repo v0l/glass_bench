@@ -52,16 +52,16 @@ fn the_caret_reaches_three_to_one_against_the_focused_fill_in_every_theme() {
     }
 }
 
-#[cfg(feature = "toml")]
+#[path = "themes/fixtures.rs"]
+mod fixtures;
+
 #[test]
 fn paper_and_ink_are_opaque_in_every_shipped_theme() {
-    let flat = include_str!("themes/flat.toml");
-    let rounded = include_str!("themes/rounded.toml");
     for t in [
         Theme::cinema(),
         Theme::daylight(),
-        Theme::from_toml(Theme::cinema(), flat).unwrap(),
-        Theme::from_toml(Theme::cinema(), rounded).unwrap(),
+        fixtures::flat(Theme::cinema()),
+        fixtures::rounded(Theme::cinema()),
     ] {
         assert_eq!(t.paper.a, 1.0, "{}", t.name);
         assert_eq!(t.ink.a, 1.0, "{}", t.name);

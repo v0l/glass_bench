@@ -55,6 +55,9 @@ pub trait WindowApp {
     fn paste_requested(&mut self) -> bool {
         false
     }
+    fn primary_paste_requested(&mut self) -> bool {
+        false
+    }
     fn paste(&mut self, _text: &str) {}
     fn frame(&mut self, r: &mut Renderer, dt: f32, width: f32, height: f32) -> Painter;
     fn after(&mut self, _r: &mut Renderer, _times: FrameTimes) {}

@@ -9,9 +9,9 @@ use smithay_client_toolkit::reexports::protocols::wp::text_input::zv3::client::{
 };
 use smithay_client_toolkit::seat::touch::TouchHandler;
 
+use crate::clipboard::Clipboard;
 use crate::wayland_input::{Composition, Wanted, content_type, surrounding};
 use crate::wayland_run::{Role, State, Unused};
-use crate::window::WindowApp;
 
 pub(crate) struct TextInput {
     pub(crate) seat: wl_seat::WlSeat,
@@ -159,26 +159,9 @@ impl<R: Role> State<R> {
     pub(crate) fn clipboard(&mut self, i: usize) {
         let w = &mut self.wins[i];
         let Some(app) = &mut w.app else { return };
-        let (copied, paste) = (app.copied(), app.paste_requested());
-        let Some(clipboard) = &self.clipboard else {
-            if copied.is_some() || paste {
-                log::warn!("{} surfaces have no clipboard", R::NAME);
-            }
-            return;
-        };
-        if let Some(text) = copied {
-            log::info!("copied {} bytes", text.len());
-            clipboard.store(text);
-        }
-        if paste {
-            match clipboard.load() {
-                Ok(text) => {
-                    log::info!("pasting {} bytes", text.len());
-                    app.paste(&text);
-                    w.pacer.dirty = true;
-                }
-                Err(e) => log::warn!("nothing to paste: {e}"),
-            }
+        let board = self.clipboard.as_mut().map(|c| c as &mut dyn Clipboard);
+        if crate::clipboard::pump(app, board) {
+            w.pacer.dirty = true;
         }
     }
 

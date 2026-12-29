@@ -1,20 +1,19 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::{Color, Rect};
 use glass_bench_render::{Gpu, Painter, Renderer};
 use glass_bench_ui::*;
 
-const STYLED: &str = r##"
-[tokens.card]
-art_angle = 90.0
-art_tint_mix = 0.6
-fade_angle = 0.0
-chip_text_slack = 9.0
-hero_title_grow = 10.0
-hero_inset_extra = 12.0
-"##;
+fn styled(base: Theme) -> Theme {
+    let mut t = base;
+    t.card.art_angle = 90.0;
+    t.card.art_tint_mix = 0.6;
+    t.card.fade_angle = 0.0;
+    t.card.chip_text_slack = 9.0;
+    t.card.hero_title_grow = 10.0;
+    t.card.hero_inset_extra = 12.0;
+    t
+}
 
 fn renderer() -> Renderer {
     Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap()
@@ -41,17 +40,6 @@ fn draw(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> Vec<u8> {
 }
 
 #[test]
-fn every_new_card_token_loads_from_a_theme_file() {
-    let t = Theme::from_toml(Theme::cinema(), STYLED).unwrap();
-    assert_eq!(t.card.art_angle, 90.0);
-    assert_eq!(t.card.art_tint_mix, 0.6);
-    assert_eq!(t.card.fade_angle, 0.0);
-    assert_eq!(t.card.chip_text_slack, 9.0);
-    assert_eq!(t.card.hero_title_grow, 10.0);
-    assert_eq!(t.card.hero_inset_extra, 12.0);
-}
-
-#[test]
 fn both_themes_default_to_the_old_card_numbers() {
     for t in [Theme::cinema(), Theme::daylight()] {
         assert_eq!(t.card.art_angle, 160.0);
@@ -70,8 +58,7 @@ fn the_gradient_angle_token_changes_pixels_at_phone_and_desktop_size() {
         for base in [Theme::cinema(), Theme::daylight()] {
             let same = draw(&mut r, base, w, h);
             assert_eq!(same, draw(&mut r, base, w, h));
-            let styled = Theme::from_toml(base, STYLED).unwrap();
-            assert_ne!(same, draw(&mut r, styled, w, h));
+            assert_ne!(same, draw(&mut r, styled(base), w, h));
         }
     }
 }

@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::Rect;
@@ -49,21 +47,21 @@ fn pixel(px: &[u8], w: u32, x: f32, y: f32) -> [u8; 3] {
     [px[i], px[i + 1], px[i + 2]]
 }
 
-fn derived(base: &Theme) -> String {
-    let k = &base.key_hints;
-    format!(
-        "[tokens.key_hints]\ncap_h = {}\nbar_h = {}\ncap_gap = {}\ncap_radius = 0.0\ncap_alpha = 1.0\n",
-        k.cap_h * 1.5,
-        k.bar_h * 1.5,
-        k.cap_gap * 2.0,
-    )
+fn derived(base: &Theme) -> Theme {
+    let mut t = *base;
+    t.key_hints.cap_h *= 1.5;
+    t.key_hints.bar_h *= 1.5;
+    t.key_hints.cap_gap *= 2.0;
+    t.key_hints.cap_radius = 0.0;
+    t.key_hints.cap_alpha = 1.0;
+    t
 }
 
 #[test]
-fn a_toml_key_hint_bar_sets_height_gap_and_cap_look_at_two_sizes() {
+fn a_themed_key_hint_bar_sets_height_gap_and_cap_look_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, &derived(&base)).unwrap();
+        let styled = derived(&base);
         for (w, h) in SIZES {
             let (plain, ..) = draw(&mut r, base, w, h);
             let (l, pw, px) = draw(&mut r, styled, w, h);

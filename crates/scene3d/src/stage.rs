@@ -127,6 +127,8 @@ pub trait Stage: Send + Sync {
     }
 
     fn render(&mut self, context: &mut StageContext);
+
+    fn release(&mut self) {}
 }
 
 pub trait SceneStage: Send + Sync {
@@ -165,6 +167,12 @@ impl<S: Stage> Stage for Arc<Mutex<S>> {
             .unwrap_or_else(PoisonError::into_inner)
             .render(context);
     }
+
+    fn release(&mut self) {
+        self.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .release();
+    }
 }
 
 impl<S: SceneStage> SceneStage for Arc<Mutex<S>> {
@@ -199,6 +207,12 @@ pub struct Stages {
 }
 
 impl Stages {
+    pub(super) fn release(&mut self) {
+        self.hdr.iter_mut().for_each(|s| s.release());
+        self.tone.release();
+        self.display.iter_mut().for_each(|s| s.release());
+    }
+
     pub fn standard(device: &wgpu::Device) -> Stages {
         Stages {
             scene: Vec::new(),

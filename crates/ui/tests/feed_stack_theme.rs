@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::Rect;
@@ -50,17 +48,18 @@ fn draw(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> (FeedLayout, u32, Vec
     (l, rw, px)
 }
 
-fn derived(base: &Theme) -> String {
-    let dark = base.feed_stack.glass_dark * 2.0;
-    let fade = base.feed_stack.initial_fade * 0.5;
-    format!("[tokens.feed_stack]\nglass_dark = {dark}\ninitial_fade = {fade}\n")
+fn derived(base: &Theme) -> Theme {
+    let mut t = *base;
+    t.feed_stack.glass_dark *= 2.0;
+    t.feed_stack.initial_fade *= 0.5;
+    t
 }
 
 #[test]
-fn a_toml_feed_stack_sets_glass_dark_and_initial_fade_at_two_sizes() {
+fn a_themed_feed_stack_sets_glass_dark_and_initial_fade_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, &derived(&base)).unwrap();
+        let styled = derived(&base);
         assert_eq!(
             styled.feed_stack.glass_dark,
             base.feed_stack.glass_dark * 2.0

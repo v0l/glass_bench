@@ -505,6 +505,25 @@ impl Ui {
         Some(self.tree.parts.resolve(name, self.part_state(i)))
     }
 
+    pub(crate) fn flat_track(&self, i: u32) -> Option<PartStyle> {
+        let name = self.tree.part_of(&self.tree.nodes[i as usize])?;
+        self.tree.parts.get(&format!("{name}_done"))
+    }
+
+    pub(crate) fn paint_flat_track(&mut self, i: u32) {
+        let Some(done) = self.flat_track(i) else {
+            return;
+        };
+        let n = self.tree.nodes[i as usize];
+        let share = ((n.value - n.lo) / (n.hi - n.lo).max(f32::EPSILON)).clamp(0.0, 1.0);
+        let rect = Rect::new(n.rect.x, n.rect.y, n.rect.w * share, n.rect.h);
+        if let Some(c) = done.fill
+            && rect.w > 0.0
+        {
+            self.fill_op(rect, done.radius.unwrap_or(0.0).min(rect.w * 0.5), c);
+        }
+    }
+
     pub(crate) fn part_ink(&self, i: u32) -> Color {
         let mut at = i;
         while at != NIL {

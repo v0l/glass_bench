@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::Rect;
@@ -36,17 +34,18 @@ fn draw(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> (Rect, u32, Vec<u8>) 
     (rect, rw, px)
 }
 
-fn derived(base: &Theme) -> String {
-    let pad = base.epg.block_pad * 2.0;
-    let ring = base.epg.ring_focus * 0.5;
-    format!("[tokens.epg]\nblock_pad = {pad}\nring_focus = {ring}\n")
+fn derived(base: &Theme) -> Theme {
+    let mut t = *base;
+    t.epg.block_pad *= 2.0;
+    t.epg.ring_focus *= 0.5;
+    t
 }
 
 #[test]
-fn a_toml_epg_sets_block_pad_and_ring_alpha_at_two_sizes() {
+fn a_themed_epg_sets_block_pad_and_ring_alpha_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, &derived(&base)).unwrap();
+        let styled = derived(&base);
         assert_eq!(styled.epg.block_pad, base.epg.block_pad * 2.0);
         for (w, h) in SIZES {
             let (rect, bw, ppx) = draw(&mut r, base, w, h);
