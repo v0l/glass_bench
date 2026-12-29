@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `WindowApp::wanted_size` lets a running app resize its `layer_run` surface without opening it again. The size is logical and leaves the bleed out. With bleed, `Zone::Own` now stays `Zone::Own` so the reserved space follows the size.
 - A passive list row stays hovered when the pointer is over its text or icons, not only its free space.
 
 ## 0.3.0
