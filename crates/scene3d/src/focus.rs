@@ -7,7 +7,7 @@ pub struct Focus {
 
 impl Focus {
     pub fn new(device: &wgpu::Device) -> Focus {
-        let source = include_str!("focus.wgsl");
+        let source = concat!(include_str!("common.wgsl"), include_str!("focus.wgsl"));
         Focus {
             blur: ShaderStage::new(device, "scene3d focus", source, &[[0.0; 4]]).with_depth(),
         }

@@ -1,10 +1,10 @@
 use super::deform::{DeformRoute, Deformed, Deformer};
-use super::ibl::{Ibl, SMOOTHEST_LEVEL};
 use super::finish::{Finish, pores, strand_flow};
+use super::ibl::{Ibl, SMOOTHEST_LEVEL};
 use super::maps::{tangents, uv_density};
-use super::scatter::{Scatter, ScatterTargets, taps};
 use super::pass::{COMMON, HDR, Shape, attachment, bind, module};
 use super::post::{Composite, Post, Targets, scene_colour};
+use super::scatter::{Scatter, ScatterTargets, taps};
 use super::shade::{
     Cascade, MOST_SHADOWS, Occlusion, OcclusionTargets, Sight, cascade_constants, cascades,
     whole_cascade,
@@ -1180,6 +1180,11 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             occlusion_map,
             emission_map,
         ] = maps;
+        let explicit = maps.map(|i| i.and_then(|i| scene.explicit_images.get(&i)));
+        let lod = explicit.iter().any(Option::is_some).then(|| {
+            super::explicit_image::explicit_material_lod_with_extras(explicit)
+                .expect("validated material")
+        });
         let flow = texture
             .filter(|_| material.finish().is_hair())
             .and_then(|i| Some((i, scene.images.get(i)?)))
@@ -1212,13 +1217,7 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             metal_rough_map,
             occlusion_map,
             emission_map,
-            bind: material_group(state, &views, maps, {
-                let explicit = maps.map(|i| i.and_then(|i| scene.explicit_images.get(&i)));
-                explicit.iter().any(Option::is_some).then(|| {
-                    super::explicit_image::explicit_material_lod_with_extras(explicit)
-                        .expect("validated material")
-                })
-            }, detail),
+            bind: material_group(state, &views, maps, lod, detail),
             explicit_colour: texture.is_some_and(|i| scene.explicit_images.contains_key(&i)),
             explicit_material: maps
                 .iter()
@@ -1763,14 +1762,12 @@ fn draw<M: Material>(
             Kind::Stroke(_) => None,
         })
         .collect();
-    let scattering = if matches!(mode, Mode::Raster)
-        && viewer.mode == RenderMode::Shaded
-        && !skins.is_empty()
-    {
-        taps(effects.scatter)
-    } else {
-        0
-    };
+    let scattering =
+        if matches!(mode, Mode::Raster) && viewer.mode == RenderMode::Shaded && !skins.is_empty() {
+            taps(effects.scatter)
+        } else {
+            0
+        };
     let toward = lighting.direction(&lighting.key, &vw);
     let softness = lighting.key.spread.max(0.0) * scene.radius * PENUMBRA;
     let sight = Sight {
@@ -1792,9 +1789,8 @@ fn draw<M: Material>(
         });
     let key_layers = lights.len();
     let lights: Vec<Cascade> = lights.into_iter().chain(fill_layer).collect();
-    let screening = matches!(mode, Mode::Raster)
-        && shadow_size.is_some()
-        && (effects.soft_shadows || touching);
+    let mapped = shadow_size.is_some() && effects.soft_shadows;
+    let screening = matches!(mode, Mode::Raster) && (mapped || touching);
     let frame = FrameUniform {
         light_proj: std::array::from_fn(|i| lights.get(i).map_or([[0.0; 4]; 4], |c| c.matrix)),
         cascades: std::array::from_fn(|i| {
@@ -2173,29 +2169,24 @@ fn draw<M: Material>(
         .as_ref()
         .and_then(|e| state.skies.get(&e.map.id()))
         .map_or(&state.ibl.blank, |sky| &sky.reflections);
+    let shadow_view = shadow.map_or(&state.no_shadow, |map| &map.whole);
+    let screen_view = occlusion.map_or(&state.white, |t| &t.smoothed);
     let light_with = |spread, depth| {
+        use wgpu::BindingResource::{Sampler, TextureView};
         bind(
-        &device,
-        &state.pipelines.light_layout,
-        &[
-                (6, wgpu::BindingResource::TextureView(spread)),
-                (7, wgpu::BindingResource::TextureView(depth)),
-            (0, wgpu::BindingResource::TextureView(reflections)),
-            (1, wgpu::BindingResource::TextureView(&state.ibl.table)),
-            (
-                2,
-                wgpu::BindingResource::TextureView(
-                    shadow.map_or(&state.no_shadow, |map| &map.whole),
-                ),
-            ),
-            (3, wgpu::BindingResource::Sampler(&state.shadow_sampler)),
-            (
-                4,
-                wgpu::BindingResource::TextureView(occlusion.map_or(&state.white, |t| &t.smoothed)),
-            ),
-            (5, wgpu::BindingResource::Sampler(&state.ibl.sampler)),
-        ],
-    )
+            &device,
+            &state.pipelines.light_layout,
+            &[
+                (0, TextureView(reflections)),
+                (1, TextureView(&state.ibl.table)),
+                (2, TextureView(shadow_view)),
+                (3, Sampler(&state.shadow_sampler)),
+                (4, TextureView(screen_view)),
+                (5, Sampler(&state.ibl.sampler)),
+                (6, TextureView(spread)),
+                (7, TextureView(depth)),
+            ],
+        )
     };
     let unlit_group = light_with(&state.white, &state.no_depth);
     let scatter = canvas.scatter.as_ref().filter(|_| scattering > 0);

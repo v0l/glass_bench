@@ -70,7 +70,8 @@ pub(super) fn uv_density(corners: impl Iterator<Item = [(V3, [f32; 2]); 3]>) -> 
     for [(a, ua), (b, ub), (c, uc)] in corners {
         let wide = cross(sub(b, a), sub(c, a));
         across += dot(wide, wide).sqrt() as f64;
-        let (e, f) = ([ub[0] - ua[0], ub[1] - ua[1]], [uc[0] - ua[0], uc[1] - ua[1]]);
+        let edge = |to: [f32; 2]| [to[0] - ua[0], to[1] - ua[1]];
+        let (e, f) = (edge(ub), edge(uc));
         mapped += (e[0] * f[1] - e[1] * f[0]).abs() as f64;
     }
     if mapped > 0.0 {

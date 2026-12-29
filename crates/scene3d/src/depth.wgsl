@@ -2,13 +2,7 @@
 
 fn distance_at(px: vec2<i32>) -> f32 {
     let size = vec2<i32>(textureDimensions(depth_map));
-    let z = textureLoad(depth_map, clamp(px, vec2<i32>(0), size - 1), 0);
-    let near = frame.debug.y;
-    let far = frame.debug.z;
-    if orthographic() {
-        return near + z * (far - near);
-    }
-    return far * near / max(far - z * (far - near), 1.0e-12);
+    return distance_of(textureLoad(depth_map, clamp(px, vec2<i32>(0), size - 1), 0));
 }
 
 fn covered(px: vec2<i32>) -> bool {

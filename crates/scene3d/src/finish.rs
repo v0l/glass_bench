@@ -255,13 +255,14 @@ mod tests {
                 / (PORE_SIDE * PORE_SIDE) as f32
         };
         assert!((mean(0) - 127.5).abs() < 1.5 && (mean(1) - 127.5).abs() < 1.5);
-        let step = |a: &[u8], b: &[u8]| a[3].abs_diff(b[3]) as u32;
-        let seam: u32 = (0..PORE_SIDE)
-            .map(|y| step(texel(0, y), texel(PORE_SIDE - 1, y)))
-            .sum();
-        let inside: u32 = (0..PORE_SIDE)
-            .map(|y| step(texel(100, y), texel(101, y)))
-            .sum();
-        assert!(seam < inside * 2, "seam {seam} inside {inside}");
+        let steps = |x: usize| -> u32 {
+            let next = (x + 1) % PORE_SIDE;
+            (0..PORE_SIDE)
+                .map(|y| texel(x, y)[3].abs_diff(texel(next, y)[3]) as u32)
+                .sum()
+        };
+        let seam = steps(PORE_SIDE - 1);
+        let inside = (0..PORE_SIDE - 1).map(steps).max().unwrap();
+        assert!(seam <= inside, "seam {seam} inside {inside}");
     }
 }

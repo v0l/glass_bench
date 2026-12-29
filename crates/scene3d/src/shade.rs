@@ -263,7 +263,8 @@ pub(super) fn whole_cascade(corners: &[[V3; 8]], toward: V3, texels: u32) -> Opt
         return None;
     }
     let ball = ball_around(&points);
-    Some(cascade(ball, toward, texels, depth_along(&points, toward, ball.radius)))
+    let depth = depth_along(&points, toward, ball.radius);
+    Some(cascade(ball, toward, texels, depth))
 }
 
 fn depth_along(points: &[V3], toward: V3, radius: f32) -> [f32; 2] {

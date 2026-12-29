@@ -1,0 +1,372 @@
+use super::*;
+use crate::gpu_tests::renderer;
+
+const SIZE: u32 = 128;
+
+fn material(finish: Finish, roughness: f32) -> ModelMaterial {
+    ModelMaterial {
+        finish,
+        pbr: Pbr {
+            roughness,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn ball(centre: V3, radius: f32, colour: V3, material: ModelMaterial) -> Surface<ModelMaterial> {
+    let (rows, columns) = (48, 96);
+    let turn = |r: usize, c: usize| [c as f32 / columns as f32, r as f32 / rows as f32];
+    let uvs: Vec<[f32; 2]> = (0..rows)
+        .flat_map(|r| (0..columns).map(move |c| (r, c)))
+        .flat_map(|(r, c)| {
+            [(0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)].map(|(y, x)| turn(r + y, c + x))
+        })
+        .collect();
+    let normals: Vec<V3> = uvs
+        .iter()
+        .map(|[u, v]| {
+            let (st, ct) = (v * std::f32::consts::PI).sin_cos();
+            let (sp, cp) = (u * std::f32::consts::TAU).sin_cos();
+            [st * cp, st * sp, ct]
+        })
+        .collect();
+    Surface {
+        positions: normals
+            .iter()
+            .map(|n| add(centre, scale(*n, radius)))
+            .collect(),
+        normals,
+        uvs,
+        colour,
+        material,
+        ..Default::default()
+    }
+}
+
+fn card(half: f32, z: f32, colour: V3, material: ModelMaterial) -> Surface<ModelMaterial> {
+    let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    let picked = [0, 1, 2, 0, 2, 3].map(|i| corners[i]);
+    Surface {
+        positions: picked.map(|(x, y)| [x * half, y * half, z]).to_vec(),
+        normals: vec![[0.0, 0.0, 1.0]; 6],
+        uvs: picked.map(|(x, y)| [x * 0.5 + 0.5, 0.5 - y * 0.5]).to_vec(),
+        colour,
+        material,
+        ..Default::default()
+    }
+}
+
+fn viewer(surfaces: Vec<Surface<ModelMaterial>>, images: Vec<Image>) -> Viewer<ModelMaterial> {
+    let scene = Scene {
+        surfaces,
+        images,
+        radius: 1.0,
+        ..Default::default()
+    };
+    let camera = Camera {
+        pitch: 1.5699,
+        yaw: 0.0,
+        ..Camera::default()
+    };
+    Viewer::new(Arc::new(scene), camera)
+}
+
+fn lamp(elevation: f32, spread: f32) -> Style {
+    let mut lighting = Lighting {
+        ambient: 0.05,
+        follow: false,
+        ..Lighting::STUDIO
+    };
+    lighting.key = Light {
+        azimuth: 0.0,
+        elevation,
+        intensity: 0.8,
+        spread,
+        ..Light::KEY
+    };
+    lighting.fill.intensity = 0.0;
+    Style {
+        lighting,
+        ..Style::default()
+    }
+}
+
+fn shot(viewer: &Viewer<ModelMaterial>) -> Vec<[u8; 4]> {
+    let bytes = renderer().render_rgba(viewer, SIZE, SIZE).unwrap();
+    bytes.as_chunks::<4>().0.to_vec()
+}
+
+fn row(image: &[[u8; 4]]) -> Vec<[u8; 4]> {
+    let first = (SIZE / 2 * SIZE) as usize;
+    image[first..first + SIZE as usize].to_vec()
+}
+
+fn changed(a: &[[u8; 4]], b: &[[u8; 4]]) -> usize {
+    a.iter()
+        .zip(b)
+        .filter(|(a, b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 3))
+        .count()
+}
+
+#[test]
+fn scattered_light_softens_and_reddens_the_edge_of_the_dark_side() {
+    let skin = material(
+        Finish::Skin {
+            scatter: 0.5,
+            detail: 0.0,
+            detail_size: 1.0,
+        },
+        0.6,
+    );
+    let lit = viewer(vec![ball([0.0; 3], 1.0, [0.8; 3], skin)], vec![]).style(lamp(0.0, 0.05));
+    let with = |scatter| {
+        row(&shot(&lit.clone().effects(Effects {
+            scatter,
+            ..Effects::NONE
+        })))
+    };
+    let (hard, soft) = (with(0), with(25));
+    let bleed = |row: &[[u8; 4]]| {
+        row.iter()
+            .map(|p| p[0].saturating_sub(p[2]) as u32)
+            .max()
+            .unwrap()
+    };
+    assert!(bleed(&hard) < 3, "{}", bleed(&hard));
+    assert!(bleed(&soft) > 12, "{}", bleed(&soft));
+}
+
+#[test]
+fn a_plain_surface_ignores_every_skin_setting() {
+    let plain = material(Finish::Plain, 0.4);
+    let ball = ball([0.0; 3], 1.0, [0.8, 0.5, 0.4], plain);
+    let plain = viewer(vec![ball], vec![]).style(lamp(0.6, 0.05));
+    let with = |scatter, detail| {
+        shot(&plain.clone().effects(Effects {
+            scatter,
+            detail,
+            ..Effects::NONE
+        }))
+    };
+    assert_eq!(with(0, false), with(25, true));
+}
+
+#[test]
+fn skin_detail_breaks_up_the_highlight() {
+    let skin = material(
+        Finish::Skin {
+            scatter: 0.0,
+            detail: 1.0,
+            detail_size: 0.5,
+        },
+        0.4,
+    );
+    let lit = viewer(vec![ball([0.0; 3], 1.0, [0.6; 3], skin)], vec![]).style(lamp(0.9, 0.05));
+    let with = |detail| {
+        shot(&lit.clone().effects(Effects {
+            detail,
+            ..Effects::NONE
+        }))
+    };
+    assert!(changed(&with(false), &with(true)) > 400);
+}
+
+#[test]
+fn an_eye_carries_a_small_bright_glint_a_rough_ball_does_not() {
+    let brightest = |finish| {
+        let eye = ball([0.0; 3], 1.0, [0.1; 3], material(finish, 0.8));
+        let lit = viewer(vec![eye], vec![]).style(lamp(1.1, 0.02));
+        let image = shot(&lit.effects(Effects::NONE));
+        image.iter().map(|p| p[1]).max().unwrap()
+    };
+    let (rough, wet) = (brightest(Finish::Plain), brightest(Finish::EYE));
+    assert!(wet > rough.saturating_add(60), "wet {wet} rough {rough}");
+}
+
+#[test]
+fn the_hair_highlight_turns_with_the_strands() {
+    let with = |strand| {
+        let hair = material(Finish::Hair { strand }, 0.35);
+        let ball = ball([0.0; 3], 1.0, [0.12, 0.07, 0.05], hair);
+        let lit = viewer(vec![ball], vec![]).style(lamp(1.0, 0.05));
+        shot(&lit.effects(Effects::NONE))
+    };
+    assert!(changed(&with([0.0, 1.0]), &with([1.0, 0.0])) > 1000);
+}
+
+fn fading() -> Image {
+    Image {
+        width: 64,
+        height: 64,
+        rgba: (0..64 * 64)
+            .flat_map(|i| [255, 255, 255, ((i % 64) * 4) as u8])
+            .collect(),
+    }
+}
+
+#[test]
+fn blended_hair_cards_hide_what_is_behind_them_in_any_order() {
+    let red = Surface {
+        texture: Some(0),
+        ..card(
+            1.0,
+            0.5,
+            [1.0; 3],
+            ModelMaterial {
+                pbr: Pbr {
+                    alpha: AlphaMode::Blend,
+                    roughness: 0.6,
+                    ..Default::default()
+                },
+                tinted: true,
+                finish: Finish::HAIR,
+                ..Default::default()
+            },
+        )
+    };
+    let behind = Surface {
+        colour: [0.0, 0.9, 0.0],
+        positions: red.positions.iter().map(|p| [p[0], p[1], 0.0]).collect(),
+        ..red.clone()
+    };
+    let front = Surface {
+        colour: [0.9, 0.0, 0.0],
+        ..red
+    };
+    let style = lamp(1.2, 0.05);
+    let picture = |surfaces| {
+        let hair = viewer(surfaces, vec![fading()]);
+        row(&shot(&hair.style(style).effects(Effects::NONE)))
+    };
+    let near_first = picture(vec![front.clone(), behind.clone()]);
+    let far_first = picture(vec![behind, front]);
+    let x = SIZE as usize * 3 / 4;
+    for shown in [near_first[x], far_first[x]] {
+        assert!(shown[0] > shown[1].saturating_add(20), "{shown:?}");
+    }
+    let levels: std::collections::BTreeSet<u8> = near_first.iter().map(|p| p[0]).collect();
+    assert!(levels.len() > 8, "the edge fades over {levels:?}");
+}
+
+fn penumbra(height: f32) -> usize {
+    let grey = material(Finish::Plain, 1.0);
+    let mut blocker = card(0.5, height, [0.8; 3], grey);
+    for p in &mut blocker.positions {
+        p[0] += 0.9 + height;
+    }
+    let lit = viewer(vec![card(3.0, 0.0, [0.8; 3], grey), blocker], vec![]);
+    let effects = Effects {
+        shadows: true,
+        soft_shadows: true,
+        ..Effects::NONE
+    };
+    let style = lamp(std::f32::consts::FRAC_PI_4, 0.25);
+    let line = row(&shot(&lit.style(style).effects(effects)));
+    let open = line[2][0];
+    let dark = line.iter().map(|p| p[0]).min().unwrap();
+    let span = (open - dark) as f32;
+    let left = &line[..line.iter().position(|p| p[0] == dark).unwrap()];
+    left.iter()
+        .filter(|p| {
+            let share = (p[0] - dark) as f32 / span;
+            (0.1..0.9).contains(&share)
+        })
+        .count()
+}
+
+#[test]
+fn a_shadow_is_sharp_at_the_contact_and_soft_far_from_it() {
+    let (near, far) = (penumbra(0.05), penumbra(0.6));
+    assert!(far > near + 3, "near {near} px, far {far} px");
+}
+
+#[test]
+fn a_contact_shadow_darkens_only_near_the_touching_edge() {
+    let grey = material(Finish::Plain, 1.0);
+    let lit = viewer(
+        vec![
+            card(3.0, 0.0, [0.8; 3], grey),
+            ball([0.0, 0.0, 0.1], 0.2, [0.8; 3], grey),
+        ],
+        vec![],
+    )
+    .style(lamp(0.5, 0.05));
+    let with = |contact_shadows| {
+        shot(&lit.clone().effects(Effects {
+            contact_shadows,
+            ..Effects::NONE
+        }))
+    };
+    let (without, touching) = (with(0.0), with(0.2));
+    let darker = touching
+        .iter()
+        .zip(&without)
+        .filter(|(a, b)| a[1].saturating_add(10) < b[1])
+        .count();
+    let most = (SIZE * SIZE) as usize / 8;
+    assert!((20..most).contains(&darker), "{darker}");
+}
+
+#[test]
+fn a_lens_keeps_its_focus_sharp_and_blurs_the_rest() {
+    let grey = material(Finish::Plain, 1.0);
+    let edge = |z: f32, focus: f32| {
+        let mut half = card(1.0, z, [0.9; 3], grey);
+        for p in &mut half.positions {
+            p[0] += 1.0;
+        }
+        let mut lit = viewer(vec![half], vec![]).style(lamp(1.4, 0.05));
+        lit.camera.ortho = false;
+        let line = row(&shot(&lit.effects(Effects::NONE.focused(0.4, focus))));
+        let (low, high) = (line[4][0], line[SIZE as usize * 3 / 4][0]);
+        line.iter()
+            .filter(|p| p[0] > low + 8 && p[0] < high - 8)
+            .count()
+    };
+    let distance = DISTANCE;
+    let (sharp, blurred) = (edge(0.0, distance), edge(-1.0, distance * 0.4));
+    assert!(sharp <= 4, "{sharp}");
+    assert!(blurred >= sharp + 4, "sharp {sharp} blurred {blurred}");
+}
+
+#[test]
+fn the_filmic_curve_keeps_the_asked_background_and_every_level_draws() {
+    let skin = ball([0.0; 3], 0.5, [0.8, 0.6, 0.5], material(Finish::SKIN, 0.5));
+    let lit = viewer(vec![skin], vec![]).style(lamp(0.8, 0.1));
+    let wanted = rgb(BACKGROUND).map(|c| (c * 255.0).round() as u8);
+    let mut seen = Vec::new();
+    for (name, effects) in Effects::LEVELS {
+        assert_eq!(effects.tone, Tone::Filmic);
+        let image = shot(&lit.clone().effects(effects));
+        let corner = image[0];
+        for k in 0..3 {
+            assert!(corner[k].abs_diff(wanted[k]) <= 1, "{name}: {corner:?}");
+        }
+        let middle = image[(SIZE * SIZE / 2 + SIZE / 2) as usize];
+        assert!(middle[0] > 80, "{name}: {middle:?}");
+        seen.push(image);
+    }
+    assert!(changed(&seen[0], &seen[2]) > 100);
+}
+
+#[test]
+fn supersampling_keeps_the_size_and_adds_steps_to_an_edge() {
+    let wheel = viewer(
+        vec![ball([0.0; 3], 0.8, [0.9; 3], material(Finish::Plain, 1.0))],
+        vec![],
+    )
+    .style(lamp(1.5, 0.05));
+    let levels = |supersample| {
+        let image = shot(&wheel.clone().effects(Effects {
+            supersample,
+            ..Effects::NONE
+        }));
+        assert_eq!(image.len(), (SIZE * SIZE) as usize);
+        image
+    };
+    let (one, two) = (levels(1), levels(2));
+    assert!(changed(&one, &two) > 40);
+    let middle = (SIZE * SIZE / 2 + SIZE / 2) as usize;
+    assert!(one[middle][0].abs_diff(two[middle][0]) <= 2);
+}

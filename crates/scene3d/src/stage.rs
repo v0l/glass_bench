@@ -1,8 +1,8 @@
+use super::focus::Focus;
 use super::pass::{
     COMMON, HDR, Shape, attachment, bind, fullscreen_with, module, run, smooth_sampler,
     uniform_buffer,
 };
-use super::focus::Focus;
 use super::post::{Bloom, NeutralToneMap};
 use super::reflect::Reflections;
 use super::{DEPTH_FORMAT, Effects, FORMAT, V3, View};

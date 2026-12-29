@@ -1,6 +1,6 @@
 use glasswork_3d::{
-    Camera, Effects, Environment, EnvironmentLight, FORMAT, Light, Lighting, LoadOptions, Mixer,
-    Model, ModelMaterial, Playback, Pose, Renderer3d, SpringSim, Style, Tone, Viewer, view,
+    Camera, Effects, Environment, EnvironmentLight, FORMAT, Finish, Light, Lighting, LoadOptions,
+    Mixer, Model, ModelMaterial, Playback, Pose, Renderer3d, SpringSim, Style, Tone, Viewer, view,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -348,12 +348,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let options = LoadOptions {
         relight_unlit: args.relight,
     };
-    let model = Model::open(&args.model, options)?;
+    let mut model = Model::open(&args.model, options)?;
+    if args.plain {
+        model.set_finish("", Finish::Plain);
+    }
     println!("loaded in {:?}", began.elapsed());
     describe(&model);
     let pose = swung(&model, posed(&model, &args)?, &args)?;
 
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle().with_env());
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
@@ -409,13 +413,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         backdrop: args.aperture > 0.0,
         ..EnvironmentLight::new(Arc::new(Environment::portrait()))
     });
-    let seen = view(&*scene, &camera, glasswork_core::input::Point { x: 1920.0, y: 1080.0 });
+    let full_hd = glasswork_core::input::Point {
+        x: 1920.0,
+        y: 1080.0,
+    };
+    let seen = view(&*scene, &camera, full_hd);
     let effects = chosen(&args, seen.dist)?;
     println!("effects: {effects:?}");
     if let Some(out) = &args.out {
         std::fs::create_dir_all(out)?;
         let light = |l: &Light| {
-            serde_json::json!({"toward": lighting.direction(l, &seen), "radiance": l.radiance(), "spread": l.spread})
+            serde_json::json!({
+                "toward": lighting.direction(l, &seen),
+                "radiance": l.radiance(),
+                "spread": l.spread,
+            })
         };
         let sky = environment.as_ref().map(|e| {
             serde_json::json!({"width": e.map.width(), "strength": e.strength, "rgb": e.map.rgb()})
@@ -486,56 +498,54 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let mut whole = 0.0;
         for (effect, effects, rigged) in runs {
-            {
-                let (mut gpu, mut cpu) = (Vec::new(), Vec::new());
-                for frame in 0..TIMED_FRAMES {
-                    let began = Instant::now();
-                    let viewer = if rigged {
-                        let mut moved = pose.clone();
-                        if let Some(first) = moved.morphs.first_mut() {
-                            *first = frame as f32 / TIMED_FRAMES as f32;
-                        }
-                        still.clone().rigs([model.rig.solve(&moved)])
-                    } else {
-                        still.clone()
+            let (mut gpu, mut cpu) = (Vec::new(), Vec::new());
+            for frame in 0..TIMED_FRAMES {
+                let began = Instant::now();
+                let viewer = if rigged {
+                    let mut moved = pose.clone();
+                    if let Some(first) = moved.morphs.first_mut() {
+                        *first = frame as f32 / TIMED_FRAMES as f32;
                     }
-                    .effects(effects);
-                    if let Some(clock) = &clock {
-                        clock.mark(&device, &queue, 0);
-                    }
-                    renderer.render(&viewer, &target, size)?;
-                    if let Some(clock) = &clock {
-                        clock.mark(&device, &queue, 1);
-                    }
-                    cpu.push(began.elapsed().as_secs_f64() * 1.0e3);
-                    match &clock {
-                        Some(clock) => gpu.push(clock.milliseconds(&device)?),
-                        None => {
-                            device.poll(wgpu::PollType::wait_indefinitely())?;
-                            gpu.push(began.elapsed().as_secs_f64() * 1.0e3);
-                        }
-                    }
-                }
-                let spent = median(gpu);
-                if effect == "chosen effects" {
-                    whole = spent;
-                }
-                let cost = if effect.starts_with("without") {
-                    format!(", so it costs {:.3} ms", whole - spent)
+                    still.clone().rigs([model.rig.solve(&moved)])
                 } else {
-                    String::new()
-                };
-                println!(
-                    "{width}x{height} {effect}, {}: gpu {spent:.3} ms, cpu {:.3} ms ({}){cost}",
-                    if rigged { "rigged" } else { "still" },
-                    median(cpu),
-                    if clock.is_some() {
-                        "timestamps"
-                    } else {
-                        "gpu is frame wall time"
+                    still.clone()
+                }
+                .effects(effects);
+                if let Some(clock) = &clock {
+                    clock.mark(&device, &queue, 0);
+                }
+                renderer.render(&viewer, &target, size)?;
+                if let Some(clock) = &clock {
+                    clock.mark(&device, &queue, 1);
+                }
+                cpu.push(began.elapsed().as_secs_f64() * 1.0e3);
+                match &clock {
+                    Some(clock) => gpu.push(clock.milliseconds(&device)?),
+                    None => {
+                        device.poll(wgpu::PollType::wait_indefinitely())?;
+                        gpu.push(began.elapsed().as_secs_f64() * 1.0e3);
                     }
-                );
+                }
             }
+            let spent = median(gpu);
+            if effect == "chosen effects" {
+                whole = spent;
+            }
+            let cost = if effect.starts_with("without") {
+                format!(", so it costs {:.3} ms", whole - spent)
+            } else {
+                String::new()
+            };
+            println!(
+                "{width}x{height} {effect}, {}: gpu {spent:.3} ms, cpu {:.3} ms ({}){cost}",
+                if rigged { "rigged" } else { "still" },
+                median(cpu),
+                if clock.is_some() {
+                    "timestamps"
+                } else {
+                    "gpu is frame wall time"
+                }
+            );
         }
     }
     println!("deform route: {:?}", renderer.deform_route(live.scene()));

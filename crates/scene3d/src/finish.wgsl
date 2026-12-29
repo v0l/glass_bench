@@ -17,15 +17,6 @@ const MIP_THINNING: f32 = 0.25;
 @group(3) @binding(6) var scattered: texture_2d<f32>;
 @group(3) @binding(7) var screen_depth: texture_depth_2d;
 
-fn distance_of(z: f32) -> f32 {
-    let near = frame.debug.y;
-    let far = frame.debug.z;
-    if orthographic() {
-        return near + z * (far - near);
-    }
-    return far * near / max(far - z * (far - near), 1.0e-12);
-}
-
 fn seen_on_screen(at: vec4<f32>) -> bool {
     let front = distance_of(textureLoad(screen_depth, vec2<i32>(at.xy), 0));
     return abs(distance_of(at.z) - front) < frame.shadow.w * 0.1;
@@ -211,7 +202,7 @@ fn strand_light(
         * (1.0 - inside) * (1.0 - inside) * inside * pow(dye, vec3<f32>(0.8 / cos_d));
     let facing_light = normalize(vp + 1.0e-5);
     let wrapped = clamp((dot(facing_light, l) + 1.0) * 0.25, 0.0, 1.0);
-    let many = 1.2 * dye * wrapped / PI;
+    let many = 0.9 * dye * wrapped / PI;
     return (first * smoothstep(-0.4, 0.4, front) + through + second + many) * shade;
 }
 

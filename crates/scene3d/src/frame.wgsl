@@ -28,3 +28,12 @@ struct Frame {
 fn orthographic() -> bool {
     return frame.up.w > 0.0;
 }
+
+fn distance_of(z: f32) -> f32 {
+    let near = frame.debug.y;
+    let far = frame.debug.z;
+    if orthographic() {
+        return near + z * (far - near);
+    }
+    return far * near / max(far - z * (far - near), 1.0e-12);
+}

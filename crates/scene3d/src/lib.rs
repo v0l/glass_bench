@@ -10,6 +10,8 @@ mod clip;
 mod deform;
 mod environment;
 mod finish;
+#[cfg(test)]
+mod finish_tests;
 mod focus;
 mod gpu;
 mod ibl;

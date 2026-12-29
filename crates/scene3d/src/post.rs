@@ -85,6 +85,7 @@ pub(super) struct Post {
     resolve: wgpu::RenderPipeline,
     copy: wgpu::RenderPipeline,
     average: wgpu::RenderPipeline,
+    shares: wgpu::Buffer,
 }
 
 pub(super) struct Targets {
@@ -109,6 +110,7 @@ impl Post {
     pub(super) fn new(device: &wgpu::Device) -> Post {
         let shader = shader(device);
         Post {
+            shares: settings_buffer(device),
             resolve: fullscreen(
                 device,
                 &shader,
@@ -141,12 +143,20 @@ impl Post {
         output: &wgpu::TextureView,
         each: u32,
     ) {
-        let settings = settings_buffer(device);
-        write_settings(queue, &settings, [0.0; 3], false, [0.0, 0.0, each as f32]);
+        write_settings(
+            queue,
+            &self.shares,
+            [0.0; 3],
+            false,
+            [0.0, 0.0, each as f32],
+        );
         let group = bind(
             device,
             &self.average.get_bind_group_layout(0),
-            &[(0, settings.as_entire_binding()), (2, TextureView(large))],
+            &[
+                (0, self.shares.as_entire_binding()),
+                (2, TextureView(large)),
+            ],
         );
         run(encoder, &self.average, &[&group], output, false);
     }
@@ -270,12 +280,13 @@ impl NeutralToneMap {
 
 impl Stage for NeutralToneMap {
     fn render(&mut self, context: &mut StageContext) {
+        let filmic = (context.effects.tone == Tone::Filmic) as u32 as f32;
         write_settings(
             context.queue,
             &self.settings,
             context.background,
             false,
-            [0.0, if context.effects.tone == Tone::Filmic { 1.0 } else { 0.0 }, 0.0],
+            [0.0, filmic, 0.0],
         );
         let group = bind(
             context.device,

@@ -1,6 +1,8 @@
 use super::clip::Clip;
 use super::rig::{Expression, Rig};
-use super::{AlphaMode, EMPTY, Finish, Image, Material, Pbr, Scene, Surface, V3, add, grow, scale, sub};
+use super::{
+    AlphaMode, EMPTY, Finish, Image, Material, Pbr, Scene, Surface, V3, add, grow, scale, sub,
+};
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -94,7 +96,11 @@ impl Material for ModelMaterial {
     }
 
     fn finish(&self) -> Finish {
-        if self.unlit { Finish::Plain } else { self.finish }
+        if self.unlit {
+            Finish::Plain
+        } else {
+            self.finish
+        }
     }
 }
 

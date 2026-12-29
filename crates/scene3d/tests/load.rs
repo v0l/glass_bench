@@ -1,6 +1,6 @@
 use glasswork_3d::{
-    AlphaMode, Camera, Effects, LoadOptions, Material, Mixer, Model, Playback, Pose, Renderer3d,
-    SpringSim, Viewer,
+    AlphaMode, Camera, Effects, Finish, LoadOptions, Material, Mixer, Model, Playback, Pose,
+    Renderer3d, SpringSim, Viewer,
 };
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -272,6 +272,39 @@ fn material_settings_come_across_and_toon_or_asked_for_unlit_is_lit() {
     let asked = Model::load(&painted(false), relight).unwrap();
     assert!(!asked.surfaces[0].material.unlit);
     assert!(!load(&painted(true)).surfaces[0].material.unlit);
+}
+
+#[test]
+fn a_rigged_material_gets_its_finish_from_its_name_and_its_specular_from_the_file() {
+    for (name, expected) in [
+        ("Face_Skin", Finish::SKIN),
+        ("Eye_Left", Finish::EYE),
+        ("Long_Hair", Finish::HAIR),
+        ("Jacket", Finish::Plain),
+    ] {
+        let mut document: Value = serde_json::from_slice(SKIN).unwrap();
+        document["materials"] = serde_json::json!([{
+            "name": name,
+            "extensions": { "KHR_materials_specular": { "specularFactor": 0.5 } },
+        }]);
+        document["meshes"][0]["primitives"][0]["material"] = 0.into();
+        let mut model = load(document.to_string().as_bytes());
+        assert_eq!(model.materials, [name]);
+        assert_eq!(model.surfaces[0].material.finish, expected, "{name}");
+        assert_eq!(model.surfaces[0].material.pbr.specular, 0.25);
+        assert_eq!(model.set_finish(name, Finish::Plain), 1);
+        assert_eq!(model.surfaces[0].material.finish, Finish::Plain);
+        assert_eq!(model.set_finish("no such material", Finish::SKIN), 0);
+    }
+    let mut still: Value = serde_json::from_slice(SKIN).unwrap();
+    still["materials"] = serde_json::json!([{ "name": "Skin" }]);
+    still["meshes"][0]["primitives"][0]["material"] = 0.into();
+    still.as_object_mut().unwrap().remove("skins");
+    for node in still["nodes"].as_array_mut().unwrap() {
+        node.as_object_mut().unwrap().remove("skin");
+    }
+    let model = load(still.to_string().as_bytes());
+    assert_eq!(model.surfaces[0].material.finish, Finish::Plain);
 }
 
 #[test]

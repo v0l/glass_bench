@@ -14,13 +14,13 @@ fn circle(px: vec2<f32>) -> vec2<f32> {
 fn stage(uv: vec2<f32>, px: vec2<f32>) -> vec4<f32> {
     let own = circle(px);
     let widest = view.size.y * WIDEST;
-    let turn = fract(52.9829189 * fract(dot(px, vec2<f32>(0.06711056, 0.00583715)))) * 6.2831853;
+    let turn = gradient_noise(px) * TAU;
     var sum = textureLoad(input, vec2<i32>(px), 0);
     var total = 1.0;
     for (var i = 0u; i < TAPS; i++) {
-        let r = sqrt((f32(i) + 0.5) / f32(TAPS)) * widest;
-        let phi = f32(i) * 2.39996323 + turn;
-        let at = clamp(px + r * vec2<f32>(cos(phi), sin(phi)), vec2<f32>(0.5), view.size - 0.5);
+        let offset = vogel(i, TAPS, turn) * widest;
+        let r = length(offset);
+        let at = clamp(px + offset, vec2<f32>(0.5), view.size - 0.5);
         var other = circle(at);
         if other.y > own.y {
             other.x = min(other.x, own.x * 2.0);
