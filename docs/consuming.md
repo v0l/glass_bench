@@ -15,7 +15,7 @@ In a member crate:
 
 ```toml
 glass_bench_core = { workspace = true }
-glass_bench_ui = { workspace = true, features = ["toml"] }
+glass_bench_ui = { workspace = true }
 glass_bench_render = { workspace = true, features = ["bundled-fonts", "kit"] }
 ```
 
@@ -25,30 +25,16 @@ glass_bench_render = { workspace = true, features = ["bundled-fonts", "kit"] }
 
 ## Theme and icons from the app
 
-The app owns its theme and its marks. A theme is a TOML text loaded over a base:
-
-```toml
-[colors]
-paper = "#dcebf5"
-ink = "#1b1230"
-accent = "#2bb673"
-
-[tokens]
-name = "scaled"
-
-[tokens.type_scale]
-title = 42.5
-
-[panel.frame]
-radius = 88.0
-
-[card.frame]
-radius = 40.0
-pad = 10.0
-```
+The app owns its theme and its marks. A theme is Rust code over a base:
 
 ```rust
-let theme = Theme::from_toml(Theme::cinema(), include_str!("warm.toml"))?;
+let mut theme = Theme::cinema().with_frame_override(Framed::Card, FrameStyleOverride {
+    radius: Some(40.0),
+    pad: Some(Insets::all(10.0)),
+    ..FrameStyleOverride::NONE
+});
+theme.accent = Color::hex(0x2bb673);
+theme.type_scale.title = 42.5;
 set_default_theme(theme);
 let mark = Icon::custom("brand", "M0 0H10V6H0Z", 10.0, 6.0)?;
 icon(&mut painter, rect, mark, "", 700, tint);

@@ -321,6 +321,8 @@ pub struct Ui {
     keyboard_raised: bool,
     pub clipboard_out: Option<String>,
     pub want_paste: bool,
+    pub want_primary_paste: bool,
+    pasted_into: Option<Id>,
     pub ops: Vec<DrawOp>,
     pub ops_text: String,
     pub info: FrameInfo,
@@ -341,6 +343,8 @@ pub struct Ui {
     fades: Vec<Fade>,
     indicator_drag: Option<IndicatorDrag>,
     finger: Option<Point>,
+    touching: bool,
+    touch_slider: Option<Id>,
     fields: Vec<FieldEntry>,
     step_widths: Vec<(Id, u32, f32)>,
     frame_no: u32,
@@ -429,6 +433,8 @@ impl Ui {
             keyboard_raised: false,
             clipboard_out: None,
             want_paste: false,
+            want_primary_paste: false,
+            pasted_into: None,
             ops: Vec::new(),
             ops_text: String::new(),
             info: FrameInfo::default(),
@@ -449,6 +455,8 @@ impl Ui {
             fades: Vec::new(),
             indicator_drag: None,
             finger: None,
+            touching: false,
+            touch_slider: None,
             fields: Vec::new(),
             step_widths: Vec::new(),
             frame_no: 0,
@@ -551,6 +559,20 @@ impl Ui {
             .find(|e| e.id == id)
             .map(|e| e.sc.offset())
             .unwrap_or(0.0)
+    }
+
+    pub fn start_scroll(&mut self, id: Id, offset: f32) {
+        self.scroller_mut(id).start_at(offset);
+    }
+
+    pub fn page(&self, id: Id) -> Option<usize> {
+        self.scroller(id)
+            .filter(|s| !s.is_dragging())
+            .and_then(|s| s.page_index())
+    }
+
+    pub fn page_by(&mut self, id: Id, pages: i32) -> bool {
+        self.scroller_mut(id).page_by(pages)
     }
 
     pub fn set_end_anchor(&mut self, list: Id, on: bool) {
@@ -1105,6 +1127,11 @@ impl Ui {
             f.state.step(dt);
         }
         self.responses.clear_events();
+        if let Some(id) = self.pasted_into.take()
+            && let Some(r) = self.event(id)
+        {
+            r.changed = true;
+        }
 
         self.build_pass(meas, build);
         self.info.builds = 1;
@@ -1121,6 +1148,13 @@ impl Ui {
         let cmds = self.collect_commands(events, dt);
         for c in &cmds {
             self.route(nav, c);
+        }
+        if !self.touching {
+            self.touch_slider = None;
+            let clock = self.clock;
+            for e in &mut self.scrolls {
+                e.sc.drag_end(clock);
+            }
         }
 
         if (self.responses.any_event() || self.grids_behind() || self.tiles_behind())
@@ -1242,12 +1276,10 @@ impl Ui {
                         0.0
                     };
                     let anchor = self.look.theme.spacing.scroll_anchor;
-                    let from_end = self
-                        .tree
-                        .boxes
-                        .get(n.bx as usize)
-                        .is_some_and(|b| b.from_end);
+                    let boxed = self.tree.boxes.get(n.bx as usize).copied();
+                    let from_end = boxed.is_some_and(|b| b.from_end);
                     let sc = self.scroller_mut(id);
+                    sc.set_page(boxed.and_then(|b| b.page));
                     let pinned = from_end && at_end(sc);
                     sc.set_target(ScrollTarget::new(anchor));
                     sc.set_extent(content, view);
@@ -1607,6 +1639,16 @@ impl Ui {
         for e in events {
             let mut e = e.clone();
             self.to_dp(&mut e);
+            if let Event::Touch { phase, at, .. } = e {
+                self.touching = matches!(phase, TouchPhase::Started | TouchPhase::Moved);
+                if phase == TouchPhase::Started {
+                    self.touch_slider = self
+                        .hit(at, true)
+                        .map(|i| self.tree.nodes[i as usize])
+                        .filter(|n| n.kind == Kind::Slider && !n.disabled())
+                        .map(|n| n.id);
+                }
+            }
             match e {
                 Event::Touch {
                     phase: TouchPhase::Cancelled,
@@ -1901,18 +1943,36 @@ impl Ui {
                 }
             }
             Command::Paste => self.want_paste = true,
+            Command::PastePrimary { at } => {
+                if let Some(i) = self.hit(*at, true)
+                    && self.tree.nodes[i as usize].kind == Kind::Field
+                    && !self.tree.nodes[i as usize].disabled()
+                {
+                    self.click(*at);
+                    self.want_primary_paste = true;
+                }
+            }
             _ => {}
         }
     }
 
     pub fn paste(&mut self, s: &str) {
         self.want_paste = false;
+        self.want_primary_paste = false;
         self.edit(Edit::Paste(s.to_string()));
+        self.pasted_into = self
+            .text
+            .owner()
+            .and_then(|o| self.fields.iter().find(|f| f.id.0 as u64 == o))
+            .map(|f| f.id);
     }
 
     fn slide(&mut self, i: u32, x: f32) {
         let n = self.tree.nodes[i as usize];
-        let inset = self.look.theme.slider.thumb_d * 0.5;
+        let inset = match self.flat_track(i) {
+            Some(_) => 0.0,
+            None => self.look.theme.slider.thumb_d * 0.5,
+        };
         let track = (n.rect.w - inset * 2.0).max(1.0);
         let t = ((x - n.rect.x - inset) / track).clamp(0.0, 1.0);
         let v = snap(n.lo + (n.hi - n.lo) * t, n.lo, n.hi, n.step);
@@ -2521,6 +2581,14 @@ impl Ui {
         let (x, y) = self.pt(at);
         let (lo, hi) = self.scope();
         let across = dx.abs() > dy.abs();
+        if touch
+            && across
+            && self.touching
+            && let Some(i) = self.touch_slider.and_then(|id| self.find_node(id))
+        {
+            self.slide(i, x);
+            return;
+        }
         let found = (lo..hi).rev().find(|&i| {
             let n = &self.tree.nodes[i];
             matches!(n.kind, Kind::Scroll | Kind::VList)
@@ -2534,8 +2602,16 @@ impl Ui {
             } else {
                 ScrollSource::Wheel
             };
-            self.scroller_mut(id)
-                .scroll_by(src, if across { dx } else { dy });
+            let delta = if across { dx } else { dy };
+            let (held, clock) = (self.touching, self.clock);
+            let sc = self.scroller_mut(id);
+            match (touch && sc.page_index().is_some(), held) {
+                (true, true) => sc.drag_move(delta, clock),
+                (true, false) => {}
+                (false, _) => {
+                    sc.scroll_by(src, delta);
+                }
+            }
         }
     }
 
@@ -3100,6 +3176,9 @@ impl Ui {
                     let mut tw2 = w;
                     tw2.active = 0.0;
                     self.surface(&th, thumb, &tw2);
+                }
+                Kind::Slider if self.flat_track(i as u32).is_some() => {
+                    self.paint_flat_track(i as u32)
                 }
                 Kind::Slider => {
                     let v = self.anim_val(n.id, 0.0).clamp(0.0, 1.0);
@@ -3707,7 +3786,7 @@ impl Ui {
             );
             let thumb = match n.kind {
                 Kind::Toggle => Some(self.toggle_thumb(n.rect, self.anim_val(n.id, n.value))),
-                Kind::Slider => {
+                Kind::Slider if self.flat_track(i as u32).is_none() => {
                     let v = self.anim_val(n.id, 0.0).clamp(0.0, 1.0);
                     Some(self.slider_thumb(n.rect, v))
                 }

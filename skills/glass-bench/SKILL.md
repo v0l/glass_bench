@@ -21,7 +21,7 @@ Dependencies point down: widgets over ui over render and core. An app takes the 
 | `glass_bench_soft` | CPU rasteriser | no GPU targets |
 | `glass_bench_uefi` | firmware entry | boot screens |
 
-Facade features: `bundled-fonts` (off by default, no font is bundled otherwise), `hdr`, `dolby_vision`, `kit` (stills and headless capture), `check`, `toml` (themes from text), `winit` (window and key helpers), `layer-shell` (Wayland bars and overlays through `layer_run`, with touch, IME and clipboard through `WindowApp`; a process that opens popups on demand keeps one `layer_run::Warm` and passes it to `run_warm`), `session-lock` (lock screens through `lock_run`), `noop` (a renderer with no GPU), `serde`.
+Facade features: `bundled-fonts` (off by default, no font is bundled otherwise), `hdr`, `dolby_vision`, `kit` (stills and headless capture), `check`, `winit` (window and key helpers), `layer-shell` (Wayland bars and overlays through `layer_run`, with touch, IME and clipboard through `WindowApp`; a process that opens popups on demand keeps one `layer_run::Warm` and passes it to `run_warm`), `session-lock` (lock screens through `lock_run`), `noop` (a renderer with no GPU), `serde`.
 
 Default: build the screen as a `Tree` each frame from your model and read `Responses` back. Drop a layer only for content that is not UI: a painted area inside a widgets screen is `Tree::custom(id, w_dp, h_dp)` and you paint into the rect it returns with the `Painter`. Never run a second UI beside the tree.
 
@@ -140,9 +140,9 @@ Every public module of core, ui and widgets has a row. The scene is where the ga
 
 ## 5. Theming
 
-- `Theme::cinema()` is the dark default, `Theme::daylight()` the light one. `Look` presets (`Look::cinema`, `Look::flat`, `Look::neon`) pick surface slots; `Look::from_text` and, with the `toml` feature, `from_toml` read a theme from text.
+- `Theme::cinema()` is the dark default, `Theme::daylight()` the light one. `Look` presets (`Look::cinema`, `Look::flat`, `Look::neon`) pick surface slots. Themes are Rust only: set `Theme` fields, `theme.palette`, `theme.parts`, frame overrides and `look.set`.
 - `theme.frame` (`FrameStyle`) and the `Framed` overrides are the one place radius, padding and gap come from. A new component adds a `Framed` entry.
-- Colours come from the theme: the `[colors]` and `[palette]` tables, read with `theme.color("error")`. Never a `Color` literal for chrome or text.
+- Colours come from the theme: the theme colours and `theme.palette`, read with `theme.color("error")`. Never a `Color` literal for chrome or text.
 - The global default is `set_default_theme`. Tests use `with_default_theme` so they do not leak.
 - Quality ladder: `Quality` levels, stepped by `governor::Ladder` from frame times. Every part honours reduced motion and the low power path, so use the parts rather than your own animation.
 - HDR is the `hdr` feature; do not branch on it in a screen.

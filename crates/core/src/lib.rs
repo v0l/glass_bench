@@ -7,6 +7,7 @@ extern crate std;
 pub mod prelude;
 
 pub mod control;
+pub mod crawl;
 pub mod dialog;
 pub mod flow;
 pub mod focus;

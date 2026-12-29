@@ -64,7 +64,7 @@ fn every_control_names_a_real_token() {
             let ok = match parts.as_slice() {
                 ["accent"] => true,
                 ["frame", part, field] => {
-                    Framed::parse(part).is_some()
+                    Framed::ALL.iter().any(|f| f.name() == *part)
                         && ["radius", "pad", "gap", "border", "min_height"].contains(field)
                 }
                 [section, key] => theme

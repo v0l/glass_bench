@@ -5,6 +5,9 @@ use glass_bench_ui::theme::{
     FrameStyle, Insets, Theme, default_theme, set_default_frame, with_default_theme,
 };
 
+#[path = "themes/fixtures.rs"]
+mod fixtures;
+
 fn flat() -> FrameStyle {
     FrameStyle {
         radius: 0.0,
@@ -16,19 +19,17 @@ fn flat() -> FrameStyle {
 }
 
 #[test]
-#[cfg(feature = "toml")]
 fn shipped_themes_already_match_their_resolved_frames() {
-    let scaled = Theme::from_toml(Theme::cinema(), include_str!("themes/scaled.toml")).unwrap();
+    let scaled = fixtures::scaled();
     for t in [Theme::cinema(), Theme::daylight(), scaled] {
         assert_eq!(t.resolve(), t, "{}", t.name);
     }
 }
 
 #[test]
-#[cfg(feature = "toml")]
 fn the_scaled_fixture_is_cinema_with_sizes_times_1_25_and_radii_doubled() {
     let base = Theme::cinema();
-    let t = Theme::from_toml(base, include_str!("themes/scaled.toml")).unwrap();
+    let t = fixtures::scaled();
     let sizes = |t: &Theme| {
         [
             t.type_scale.tab,

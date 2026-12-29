@@ -1,4 +1,6 @@
 mod common;
+#[path = "../../ui/tests/themes/fixtures.rs"]
+mod fixtures;
 #[path = "common/menu_scene.rs"]
 mod menu_scene;
 #[path = "common/parts.rs"]
@@ -238,6 +240,39 @@ fn controls_scene(skin: &Skin, w: f32, h: f32) -> Painter {
         let l = stepper_layout(&th.slider, *area);
         let s = StepperState::new(&th, SliderSpec::new(16.0, 30.0, 0.5), value);
         stepper(&mut p, skin, &l, &s, focus, label);
+    }
+    p
+}
+
+fn crawl_scene(skin: &Skin, r: &mut Renderer, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    let words = [
+        "Trains run again",
+        "Rain by evening",
+        "Library opens late on Friday",
+    ];
+    let style = TextStyle::new(th.type_scale.title, 500, skin.txt(1.0)).lines(1);
+    let gap = th.type_scale.title * 2.0;
+    let bar = th.type_scale.title * 3.0;
+    let steps = [0.0, 60.0, 400.0, 900.0];
+    for (row, distance) in steps.into_iter().enumerate() {
+        let mut turn = words.iter().cycle();
+        let mut next = || {
+            let text = *turn.next()?;
+            Some((text, r.measure_text(text, &style).width + gap))
+        };
+        let mut crawl = glass_bench::core::crawl::Crawl::new();
+        crawl.step(w, 0.0, &mut next);
+        crawl.step(w, distance, &mut next);
+        let band = Rect::new(0.0, bar * (row as f32 * 1.5 + 0.5), w, bar);
+        p.fill(band, 0.0, th.accent.alpha(0.35));
+        p.push_clip(band);
+        for (x, text) in crawl.placed() {
+            p.text(x, band.y + bar * 0.25, text, style);
+        }
+        p.pop_clip();
     }
     p
 }
@@ -594,12 +629,7 @@ fn main() {
     }
     let out = PathBuf::from(args.first().cloned().unwrap_or("out/gallery".into()));
     let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
-    let scaled = Theme::from_toml(
-        Theme::cinema(),
-        include_str!("../../ui/tests/themes/scaled.toml"),
-    )
-    .unwrap();
-    for theme in [Theme::cinema(), Theme::daylight(), scaled] {
+    for theme in [Theme::cinema(), Theme::daylight(), fixtures::scaled()] {
         let p = gallery(&mut r, &Skin::new(theme), 960.0, 540.0);
         r.render(&p).unwrap();
         let (w, h, rgba) = r.read_rgba().unwrap();
@@ -700,6 +730,17 @@ fn main() {
     ];
     for (name, theme, w, h, overflow) in segmented {
         let p = segmented_scene(&Skin::new(theme), &mut r, w, h, overflow);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    for (name, theme, w, h) in [
+        ("crawl-cinema", Theme::cinema(), 1280.0, 720.0),
+        ("crawl-phone", Theme::daylight(), 390.0, 844.0),
+    ] {
+        let p = crawl_scene(&Skin::new(theme), &mut r, w, h);
         r.render(&p).unwrap();
         let (pw, ph, rgba) = r.read_rgba().unwrap();
         let path = out.join(format!("{name}.png"));
@@ -845,15 +886,11 @@ fn main() {
             println!("{}", path.display());
         }
     }
-    for (name, text) in [
-        ("flat", include_str!("../../ui/tests/themes/flat.toml")),
-        (
-            "rounded",
-            include_str!("../../ui/tests/themes/rounded.toml"),
-        ),
-        ("cinema", ""),
+    for (name, mut theme) in [
+        ("flat", fixtures::flat(Theme::cinema())),
+        ("rounded", fixtures::rounded(Theme::cinema())),
+        ("cinema", Theme::cinema()),
     ] {
-        let mut theme = Theme::from_toml(Theme::cinema(), text).unwrap();
         theme.name = name;
         let skin = Skin::new(theme);
         for (size, w, h) in [("1280x720", 1280.0, 720.0), ("412x900", 412.0, 900.0)] {
@@ -920,6 +957,12 @@ fn main() {
             r.render(&p).unwrap();
             let (pw, ph, rgba) = r.read_rgba().unwrap();
             let path = out.join(format!("widgets-components-{name}-{size}.png"));
+            write_png(&path, pw, ph, &rgba).unwrap();
+            println!("{}", path.display());
+            let p = widgets_scene::paged_scene(&mut r, look, w, h);
+            r.render(&p).unwrap();
+            let (pw, ph, rgba) = r.read_rgba().unwrap();
+            let path = out.join(format!("widgets-paged-{name}-{size}.png"));
             write_png(&path, pw, ph, &rgba).unwrap();
             println!("{}", path.display());
             let p = widgets_scene::browse_scene(&mut r, look, w, h);

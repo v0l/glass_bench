@@ -1,7 +1,6 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
+use glass_bench_core::Color;
 use glass_bench_render::{Gpu, Painter, Renderer};
 use glass_bench_ui::*;
 
@@ -26,11 +25,14 @@ fn close(a: [u8; 3], b: [u8; 3]) -> bool {
     (0..3).all(|i| a[i].abs_diff(b[i]) <= 3)
 }
 
-fn derived(base: &Theme) -> String {
-    let h = base.spacing.button_height * 0.75;
-    format!(
-        "[tokens.spacing]\nbutton_height = {h}\n[tokens.button]\nradius = 12.0\nfill = [0.9, 0.1, 0.1, 1.0]\nfill_alpha = 1.0\nring_alpha = 0.0\n"
-    )
+fn derived(base: &Theme) -> Theme {
+    let mut t = *base;
+    t.spacing.button_height *= 0.75;
+    t.button.radius = 12.0;
+    t.button.fill = Some(Color::new(0.9, 0.1, 0.1, 1.0));
+    t.button.fill_alpha = 1.0;
+    t.button.ring_alpha = 0.0;
+    t
 }
 
 fn draw(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> ((u32, Vec<u8>), f32) {
@@ -57,10 +59,10 @@ fn blank(r: &mut Renderer, w: f32, h: f32) -> (u32, Vec<u8>) {
 }
 
 #[test]
-fn a_toml_button_sets_height_radius_and_fill_at_two_sizes() {
+fn a_themed_button_sets_height_radius_and_fill_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, &derived(&base)).unwrap();
+        let styled = derived(&base);
         let h = base.spacing.button_height * 0.75;
         for (w, hh) in SIZES {
             let bg = blank(&mut r, w, hh);

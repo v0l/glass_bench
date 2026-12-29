@@ -3,6 +3,7 @@ use glass_bench::core::settings::{Category, Row, SettingsModel};
 use glass_bench::render::{Painter, Renderer};
 use glass_bench::ui::{
     ChartAxisStyle, ChartData, ChartSeries, ChartTipStyle, Glyph, Theme, backdrop_gradient, glyph,
+    parts::PartStyle,
 };
 use glass_bench::widgets::components::{
     CoverCard, Hero, MediaCard, NavItem, StatPanel, StatRow, Tag,
@@ -125,78 +126,6 @@ fn paint_media_over_backdrop(ui: &mut Ui, w: f32, h: f32, media: &mut dyn Media)
     p
 }
 
-const PARTS: &str = r##"
-[parts]
-app_bar = { pad = [8, 16], gap = 12, fill = "ink 0.7" }
-icon_button = { width = 28, height = 28, hit = 44 }
-icon_button_icon = { width = 20, height = 20 }
-search = { pad = [8, 12], gap = 8, line = "paper 0.4", line_width = 1, radius = 8 }
-"search:focus" = { line = "accent" }
-search_field = { size = 16 }
-search_icon = { width = 20, height = 20, hit = 44 }
-nav_list = { width = 200, pad = 8, gap = 4 }
-nav_item = { pad = [12, 12], gap = 12, radius = 8, hit = 44 }
-"nav_item:selected" = { fill = "paper 0.1", bar = "accent", bar_width = 3 }
-nav_icon = { width = 20, height = 20 }
-nav_text = { size = 16 }
-tab_strip = { height = 44 }
-tab_rule = { height = 1, fill = "paper 0.3" }
-tab_row = { gap = 8 }
-tab = { pad = [10, 12], hit = 44 }
-"tab:selected" = { line = "accent", line_edges = [0, 0, 2, 0] }
-tab_text = { size = 16 }
-hero = { radius = 12 }
-hero_picture = { fill = "ink 0.7", radius = 12 }
-hero_body = { pad = 24, gap = 16 }
-hero_body_small = { pad = 12, gap = 12 }
-hero_flag = { gap = 6 }
-hero_dot = { width = 8, height = 8, radius = 4, fill = "accent" }
-hero_flag_text = { size = 14 }
-hero_title = { size = 24, lines = 2, weight = 700 }
-hero_meta = { gap = 12 }
-hero_meta_text = { size = 14 }
-hero_button = { pad = [12, 16], radius = 8, fill = "accent", color = "ink", hit = 44 }
-hero_button_text = { size = 16 }
-section_title = { pad = [8, 0] }
-section_title_text = { size = 20, weight = 700 }
-card = { gap = 8, radius = 10 }
-card_picture = { fill = "paper 0.1", radius = 10 }
-card_placeholder = { width = 40 }
-card_tags = { pad = 8 }
-tag = { pad = [3, 8], gap = 6, radius = 6, fill = "ink" }
-tag_dot = { width = 8, height = 8, radius = 4, fill = "accent" }
-tag_icon = { width = 14, height = 14 }
-tag_text = { size = 13 }
-card_title = { size = 16, lines = 2 }
-card_by = { size = 13 }
-card_note = { size = 13, margin = [0, 0, 0, 8] }
-rich_body = { size = 16, lines = 4 }
-rich_link = { color = "accent_text", weight = 700 }
-person_row = { pad = 10, gap = 10, radius = 8, fill = "paper 0.1", hit = 44 }
-person_picture = { width = 32, height = 32, radius = 16, fill = "ink" }
-person_text = { size = 16 }
-person_dot = { width = 8, height = 8, radius = 4, fill = "accent" }
-stat_panel_short = { pad = 16, gap = 8, radius = 10, fill = "paper 0.1" }
-stat_total = { gap = 6 }
-stat_label = { size = 14 }
-stat_total_text = { size = 30, weight = 700 }
-stat_unit = { size = 14 }
-stat_row = { pad = [6, 0], line = "paper 0.3", line_edges = [0, 0, 1, 0] }
-stat_row_last = { pad = [6, 0] }
-stat_line = { gap = 12 }
-stat_who = { size = 15 }
-stat_value = { size = 15 }
-stat_note = { size = 13 }
-cover_card = { gap = 6, width = 150 }
-plain_cover = { fill = "paper 0.1", radius = 8 }
-cover_tags = { pad = 6 }
-cover_title = { size = 15 }
-cover_note = { size = 13 }
-code = { width = 200, height = 200 }
-plot = { height = 200 }
-drop = { height = 120, pad = 16, radius = 12, line = "paper 0.5", line_width = 2, line_dash = [6, 4] }
-"##;
-
 struct Icons;
 
 impl Media for Icons {
@@ -217,6 +146,210 @@ impl Media for Icons {
     }
 }
 
+macro_rules! style {
+    ($($f:ident: $v:expr),*) => {
+        PartStyle { $($f: Some($v),)* ..PartStyle::default() }
+    };
+}
+
+fn set(theme: &mut Theme, name: &str, style: PartStyle) {
+    theme.parts.set(name, style);
+}
+
+fn component_parts(theme: &mut Theme) {
+    let base = *theme;
+    set(
+        theme,
+        "app_bar",
+        style!(pad: [8.0, 16.0, 8.0, 16.0], gap: [12.0, 12.0], fill: base.ink.alpha(0.7)),
+    );
+    set(
+        theme,
+        "icon_button",
+        style!(width: 28.0, height: 28.0, hit: 44.0),
+    );
+    set(theme, "icon_button_icon", style!(width: 20.0, height: 20.0));
+    set(
+        theme,
+        "search",
+        style!(pad: [8.0, 12.0, 8.0, 12.0], gap: [8.0, 8.0], line: base.paper.alpha(0.4), line_width: 1.0, radius: 8.0),
+    );
+    set(theme, "search:focus", style!(line: base.accent));
+    set(theme, "search_field", style!(size: 16.0));
+    set(
+        theme,
+        "search_icon",
+        style!(width: 20.0, height: 20.0, hit: 44.0),
+    );
+    set(
+        theme,
+        "nav_list",
+        style!(width: 200.0, pad: [8.0, 8.0, 8.0, 8.0], gap: [4.0, 4.0]),
+    );
+    set(
+        theme,
+        "nav_item",
+        style!(pad: [12.0, 12.0, 12.0, 12.0], gap: [12.0, 12.0], radius: 8.0, hit: 44.0),
+    );
+    set(
+        theme,
+        "nav_item:selected",
+        style!(fill: base.paper.alpha(0.1), bar: base.accent, bar_width: 3.0),
+    );
+    set(theme, "nav_icon", style!(width: 20.0, height: 20.0));
+    set(theme, "nav_text", style!(size: 16.0));
+    set(theme, "tab_strip", style!(height: 44.0));
+    set(
+        theme,
+        "tab_rule",
+        style!(height: 1.0, fill: base.paper.alpha(0.3)),
+    );
+    set(theme, "tab_row", style!(gap: [8.0, 8.0]));
+    set(
+        theme,
+        "tab",
+        style!(pad: [10.0, 12.0, 10.0, 12.0], hit: 44.0),
+    );
+    set(
+        theme,
+        "tab:selected",
+        style!(line: base.accent, line_edges: [0.0, 0.0, 2.0, 0.0]),
+    );
+    set(theme, "tab_text", style!(size: 16.0));
+    set(theme, "hero", style!(radius: 12.0));
+    set(
+        theme,
+        "hero_picture",
+        style!(fill: base.ink.alpha(0.7), radius: 12.0),
+    );
+    set(
+        theme,
+        "hero_body",
+        style!(pad: [24.0, 24.0, 24.0, 24.0], gap: [16.0, 16.0]),
+    );
+    set(
+        theme,
+        "hero_body_small",
+        style!(pad: [12.0, 12.0, 12.0, 12.0], gap: [12.0, 12.0]),
+    );
+    set(theme, "hero_flag", style!(gap: [6.0, 6.0]));
+    set(
+        theme,
+        "hero_dot",
+        style!(width: 8.0, height: 8.0, radius: 4.0, fill: base.accent),
+    );
+    set(theme, "hero_flag_text", style!(size: 14.0));
+    set(
+        theme,
+        "hero_title",
+        style!(size: 24.0, lines: 2, weight: 700),
+    );
+    set(theme, "hero_meta", style!(gap: [12.0, 12.0]));
+    set(theme, "hero_meta_text", style!(size: 14.0));
+    set(
+        theme,
+        "hero_button",
+        style!(pad: [12.0, 16.0, 12.0, 16.0], radius: 8.0, fill: base.accent, color: base.ink, hit: 44.0),
+    );
+    set(theme, "hero_button_text", style!(size: 16.0));
+    set(theme, "section_title", style!(pad: [8.0, 0.0, 8.0, 0.0]));
+    set(theme, "section_title_text", style!(size: 20.0, weight: 700));
+    set(theme, "card", style!(gap: [8.0, 8.0], radius: 10.0));
+    set(
+        theme,
+        "card_picture",
+        style!(fill: base.paper.alpha(0.1), radius: 10.0),
+    );
+    set(theme, "card_placeholder", style!(width: 40.0));
+    set(theme, "card_tags", style!(pad: [8.0, 8.0, 8.0, 8.0]));
+    set(
+        theme,
+        "tag",
+        style!(pad: [3.0, 8.0, 3.0, 8.0], gap: [6.0, 6.0], radius: 6.0, fill: base.ink),
+    );
+    set(
+        theme,
+        "tag_dot",
+        style!(width: 8.0, height: 8.0, radius: 4.0, fill: base.accent),
+    );
+    set(theme, "tag_icon", style!(width: 14.0, height: 14.0));
+    set(theme, "tag_text", style!(size: 13.0));
+    set(theme, "card_title", style!(size: 16.0, lines: 2));
+    set(theme, "card_by", style!(size: 13.0));
+    set(
+        theme,
+        "card_note",
+        style!(size: 13.0, margin: [0.0, 0.0, 0.0, 8.0]),
+    );
+    set(theme, "rich_body", style!(size: 16.0, lines: 4));
+    set(
+        theme,
+        "rich_link",
+        style!(color: base.accent_text(), weight: 700),
+    );
+    set(
+        theme,
+        "person_row",
+        style!(pad: [10.0, 10.0, 10.0, 10.0], gap: [10.0, 10.0], radius: 8.0, fill: base.paper.alpha(0.1), hit: 44.0),
+    );
+    set(
+        theme,
+        "person_picture",
+        style!(width: 32.0, height: 32.0, radius: 16.0, fill: base.ink),
+    );
+    set(theme, "person_text", style!(size: 16.0));
+    set(
+        theme,
+        "person_dot",
+        style!(width: 8.0, height: 8.0, radius: 4.0, fill: base.accent),
+    );
+    set(
+        theme,
+        "stat_panel_short",
+        style!(pad: [16.0, 16.0, 16.0, 16.0], gap: [8.0, 8.0], radius: 10.0, fill: base.paper.alpha(0.1)),
+    );
+    set(theme, "stat_total", style!(gap: [6.0, 6.0]));
+    set(theme, "stat_label", style!(size: 14.0));
+    set(theme, "stat_total_text", style!(size: 30.0, weight: 700));
+    set(theme, "stat_unit", style!(size: 14.0));
+    set(
+        theme,
+        "stat_row",
+        style!(pad: [6.0, 0.0, 6.0, 0.0], line: base.paper.alpha(0.3), line_edges: [0.0, 0.0, 1.0, 0.0]),
+    );
+    set(theme, "stat_row_last", style!(pad: [6.0, 0.0, 6.0, 0.0]));
+    set(theme, "stat_line", style!(gap: [12.0, 12.0]));
+    set(theme, "stat_who", style!(size: 15.0));
+    set(theme, "stat_value", style!(size: 15.0));
+    set(theme, "stat_note", style!(size: 13.0));
+    set(theme, "cover_card", style!(gap: [6.0, 6.0], width: 150.0));
+    set(
+        theme,
+        "plain_cover",
+        style!(fill: base.paper.alpha(0.1), radius: 8.0),
+    );
+    set(theme, "cover_tags", style!(pad: [6.0, 6.0, 6.0, 6.0]));
+    set(theme, "cover_title", style!(size: 15.0));
+    set(theme, "cover_note", style!(size: 13.0));
+    set(theme, "code", style!(width: 200.0, height: 200.0));
+    set(theme, "plot", style!(height: 200.0));
+    set(
+        theme,
+        "drop",
+        style!(height: 120.0, pad: [16.0, 16.0, 16.0, 16.0], radius: 12.0, line: base.paper.alpha(0.5), line_width: 2.0, line_dash: [6.0, 4.0]),
+    );
+}
+
+fn page_parts(theme: &mut Theme) {
+    let base = *theme;
+    set(
+        theme,
+        "seek",
+        style!(height: 4.0, hit: 44.0, fill: base.paper.alpha(0.2)),
+    );
+    set(theme, "seek_done", style!(fill: base.accent));
+}
+
 pub fn components_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {
     let sc = if w < 700.0 {
         Scale::fit(w, h, h, w)
@@ -224,7 +357,7 @@ pub fn components_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter
         Scale::fit(w, h, 1080.0, 1500.0)
     };
     let mut look = look;
-    look.theme = Theme::from_toml(look.theme, PARTS).expect("gallery parts");
+    component_parts(&mut look.theme);
     let mut ui = Ui::new(look, sc);
     let mut nav = NavStack::new(0u32);
     let narrow = sc.width_dp < 700.0;
@@ -403,6 +536,40 @@ pub fn components_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter
         ui.frame(&mut nav, &[], 1.0 / 60.0, r, &mut build);
     }
     paint_media_over_backdrop(&mut ui, w, h, &mut Icons)
+}
+
+pub fn paged_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {
+    let sc = if w < 700.0 {
+        Scale::fit(w, h, h, w)
+    } else {
+        Scale::fit(w, h, 1080.0, 1500.0)
+    };
+    let mut look = look;
+    page_parts(&mut look.theme);
+    let mut ui = Ui::new(look, sc);
+    let mut nav = NavStack::new(0u32);
+    let (pages, page) = (Id::new("pages"), sc.height_dp * 0.8);
+    let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+        t.scroll(pages).expand().paged(page);
+        t.col().align(Align::Stretch);
+        for i in 0..4u32 {
+            t.col().h(page).pad(Space::Md).align(Align::Stretch);
+            t.panel().expand();
+            t.label("One page per swipe").role(Role::Title);
+            t.end();
+            t.slider(Id::new("seek").index(i), 0.4, 0.0, 1.0, 0.0)
+                .part("seek");
+            t.end();
+        }
+        t.end();
+        t.end();
+    };
+    ui.frame(&mut nav, &[], 1.0 / 60.0, r, &mut build);
+    ui.page_by(pages, 1);
+    for _ in 0..120 {
+        ui.frame(&mut nav, &[], 1.0 / 60.0, r, &mut build);
+    }
+    paint_over_backdrop(&mut ui, w, h)
 }
 
 pub fn browse_scene(r: &mut Renderer, look: Look, w: f32, h: f32) -> Painter {

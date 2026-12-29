@@ -223,7 +223,7 @@ painter.surface(rect, Radius::Panel, Surface::Panel, &state);
 
 ### Effect stack
 
-A theme maps `(Surface, state)` to an ordered `EffectStack`. Plain data, serde derived, dp units and theme colour names, so a theme file restyles an app with no recompile.
+A theme maps `(Surface, state)` to an ordered `EffectStack`. Plain data, dp units and theme colour names, set from Rust.
 
 ```rust
 pub enum Effect {
@@ -241,19 +241,6 @@ pub struct SurfaceStyle { pub rest: EffectStack, pub hover: Option<EffectStack>,
 ```
 
 A missing state stack inherits rest. Between two stacks of the same shape the surface pass interpolates every numeric field with the widget's spring (snapped under reduced motion). Stacks of different shape cross fade per effect, so a theme can add a glow only on focus.
-
-```toml
-[surface.panel.rest]
-effects = [
-  { backdrop_blur = { radius_dp = 24, tint = "ink", tint_alpha = 0.35 } },
-  { fill = { color = "paper", alpha = 0.06 } },
-  { border = { color = "paper", width_dp = 1, alpha = 0.12 } },
-]
-[surface.pill.focus]
-effects = [ { glow = { color = "accent", blur_dp = 24, alpha = 0.5 } }, { fill = { color = "paper", alpha = 0.9 } } ]
-```
-
-`Theme::from_toml(&str)` and `Theme::from_json`. A test loads two files and renders both.
 
 ### Overrides
 
@@ -341,7 +328,7 @@ The rows get `Surface::Row`, cards `Surface::Raised`, the dialog `Surface::Panel
 * a recorded draw list for every widget: blur, shadow, glow and gradient commands appear only through `surface`
 * quality Low removes the blur command, keeps the tint fill and all content commands
 * a state change from rest to focus interpolates over steps under a fake clock, and snaps under reduced motion
-* two theme files load through `Theme::from_toml` and render different stacks
+* two looks built in code render different stacks
 * cinema parity: `expand` of the cinema stacks equals the command list of today's `glass` and `pill_focus`
 * stills of one screen in cinema, flat and the glow theme at 1280x720 and 390x844
 
@@ -357,7 +344,7 @@ The crate is `glass_bench_widgets` (re-exported as `glass_bench::widgets`). It d
 | `Ui::frame` | build, measure, place, route input over the placed rects, rebuild once if a Response changed, animate |
 | routing | `core::input::Input` classifies events, focus moves with `core::focus::FocusGrid` over placed rects, Back with `NavStack::back` and `TextFocus`, scroll with `Scroller`, text with `TextField` |
 | effects | `Stack` of up to 6 `Fx` (fixed array, no heap), `SurfaceStyle` per state, `expand_stack` into a reused Vec, quality fallbacks |
-| looks | `Look::cinema()`, `Look::flat()`, `Look::neon()`, `Look::from_text` |
+| looks | `Look::cinema()`, `Look::flat()`, `Look::neon()` |
 | harness | `Harness` with scripted keys, taps, wheel, text, IME, Back and a fake clock |
 
 Existing public items wrapped: `core::input::Input`, `core::focus::FocusGrid`, `core::nav::NavStack`, `core::text_focus::TextFocus`, `core::text_field::TextField`, `core::scroll::Scroller`, `core::motion::Spring`, `core::scale::Scale`, `ui::Theme`, `render::Painter`, `render::Quality`. Nothing existing changed except one added method `Painter::dump`.
@@ -381,7 +368,7 @@ Existing public items wrapped: `core::input::Input`, `core::focus::FocusGrid`, `
 | two looks, identical layout and Responses, different effects | `same_screen_under_two_looks_has_identical_layout_and_different_effects`, `responses_are_identical_under_two_looks` |
 | overrides per instance and per subtree | `a_per_instance_override_changes_one_widget_without_touching_the_rest`, `scope_override_applies_to_a_subtree` |
 | stack interpolation, frame rate independence, reduced motion | `focus_stack_interpolates_over_frames_under_the_fake_clock`, `animation_is_frame_rate_independent`, `reduced_motion_snaps_to_the_target_in_one_frame` |
-| a theme text file loads and changes the look | `theme_text_loads_two_looks_that_differ` |
+| two looks render different stacks | `two_looks_render_different_stacks` |
 
 Duplicate ids: the tree names both node indices in a `Collision` and panics in debug builds. A virtual list keys rows by `list.index(row)` so rows never collide.
 
@@ -393,35 +380,9 @@ A widget zoo (menus, tabs, trees, colour pickers, plots, drag and drop, docking,
 
 Cut from the first draft: `InnerHighlight` and `Noise` effects, trait objects for custom widgets (a custom node is `Tree::custom`, a rectangle in layout, focus and Responses that the app paints itself), `FocusRing` and `Scrim` surfaces.
 
-### Theme files
+### Looks in code
 
-Two loaders, same effect grammar (`parse_fx`), so a file can move between them unchanged:
-
-* `Look::from_text`, always available, no dependency: a line format.
-* `Look::from_toml`, behind the cargo feature `toml` (off by default, adds `toml`, `serde_core`, `winnow` and three small crates only when enabled; the default tree has none of them, checked with `cargo tree`). It reads a table per surface and state with an `fx` array of effect strings.
-
-The effect strings stay one short line each (`glow accent 0.5 24 0`) instead of nested TOML tables, because a stack is read by eye and diffed as a list, and the same string works in both loaders. A stricter schema (one TOML table per effect, typed fields) would catch more typos at load time but triples the file length and needs serde derive on every effect. Not chosen: low end apps pay for it and the load errors already name the surface, state and line.
-
-Line format:
-
-```
-[panel.rest]
-fx = "blur 1 ink 0.4" "fill paper 0.05"
-[pill.focus]
-fx = "glow accent 0.5 24 0" "fill paper 0.9"
-```
-
-The same in TOML:
-
-```toml
-[panel.rest]
-fx = ["blur 1 ink 0.4", "fill paper 0.05"]
-
-[pill.focus]
-fx = ["glow accent 0.5 24 0", "fill paper 0.9"]
-```
-
-Tests: `crates/ui/tests/toml_themes.rs` loads two themes from text, renders both and checks the stacks differ and that TOML and the line format give identical commands (run with `cargo test -p glass_bench_ui --features toml`).
+`look.set(Surface::Panel, SurfaceStyle { rest: Stack::new().with(Fx::Fill { tone: Tone::Paper, a: 0.05 }), ..SurfaceStyle::default() })` replaces one surface. `crates/ui/tests/look_surfaces.rs` builds two looks, renders both and checks the stacks differ.
 
 ### Quality ladder
 

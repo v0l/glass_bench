@@ -1,5 +1,5 @@
 use super::*;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 struct Device {
     adapter: wgpu::Adapter,
@@ -50,6 +50,47 @@ impl<M: Material> Offscreen for Viewer<M> {
             pixels: image.as_chunks::<4>().0.to_vec(),
         })
     }
+}
+
+struct Greedy {
+    on: bool,
+}
+
+impl Stage for Greedy {
+    fn active(&self, _effects: &Effects) -> bool {
+        self.on
+    }
+
+    fn render(&mut self, context: &mut StageContext) {
+        let limits = context.device.limits();
+        let _ = context.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("more than any GPU has"),
+            size: wgpu::Extent3d {
+                width: limits.max_texture_dimension_2d,
+                height: limits.max_texture_dimension_2d,
+                depth_or_array_layers: limits.max_texture_array_layers,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba32Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+    }
+}
+
+#[test]
+fn running_out_of_gpu_memory_is_an_error_and_the_next_frame_draws() {
+    let mut r = renderer();
+    let greedy = Arc::new(Mutex::new(Greedy { on: false }));
+    r.stages_mut().hdr.push(Box::new(greedy.clone()));
+    let viewer = Viewer::new(triangle(), Camera::default());
+    let before = r.render_rgba(&viewer, 64, 64).unwrap();
+    greedy.lock().unwrap().on = true;
+    assert_eq!(r.render_rgba(&viewer, 64, 64).err(), Some(OUT_OF_MEMORY));
+    greedy.lock().unwrap().on = false;
+    assert_eq!(r.render_rgba(&viewer, 64, 64).unwrap(), before);
 }
 
 fn triangle() -> Arc<Scene> {
@@ -131,6 +172,63 @@ fn the_target_size_can_change_between_frames() {
         let image = r.render_rgba(&viewer, w, h).unwrap();
         assert_eq!(image.len(), (w.max(1) * h.max(1) * 4) as usize);
     }
+}
+
+#[test]
+fn a_live_trace_starts_again_when_the_environment_or_the_view_mode_changes() {
+    let mut r = renderer();
+    if !r.traces() {
+        return;
+    }
+    let d = device();
+    let target = d
+        .device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: 32,
+                height: 32,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: crate::FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        })
+        .create_view(&Default::default());
+    let trace = Trace {
+        samples: 16,
+        bounces: 2,
+        per_frame: 16,
+    };
+    let plain = Viewer::new(triangle(), top()).trace(Some(trace));
+    let studio = std::sync::Arc::new(crate::Environment::studio());
+    let lit = plain
+        .clone()
+        .environment(Some(crate::EnvironmentLight::new(studio)));
+    let short = lit.clone().trace(Some(Trace {
+        samples: 4,
+        bounces: 1,
+        per_frame: 4,
+    }));
+    let heat = short.clone().mode(crate::RenderMode::Traversal);
+    let mut stamps = Vec::new();
+    for (name, viewer) in [
+        ("plain", &plain),
+        ("environment", &lit),
+        ("length", &short),
+        ("mode", &heat),
+        ("mode back", &short),
+    ] {
+        for _ in 0..3 {
+            r.render(viewer, &target, [32, 32]).unwrap();
+        }
+        stamps.push((name, r.trace_restarts()));
+    }
+    let restarts: Vec<u32> = stamps.iter().map(|(_, n)| *n).collect();
+    assert_eq!(restarts, [1, 2, 3, 4, 5], "{stamps:?}");
 }
 
 #[test]

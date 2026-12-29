@@ -1,42 +1,4 @@
-#![cfg(feature = "toml")]
-
 use glass_bench_ui::theme::Theme;
-
-const GENERIC: &str = r##"
-[colors]
-paper = "#dcebf5"
-ink = [0.05, 0.05, 0.06]
-accent = "#2bb673"
-
-[tokens]
-name = "fixture"
-
-[tokens.radii]
-card = 10.0
-
-[tokens.type_scale]
-title = 20.0
-bold = 700
-
-[tokens.spacing]
-button_height = 48.0
-
-[tokens.text_input]
-caret = "ink"
-min_height = 46.0
-
-[tokens.plan]
-alarm_color = "#ff0000"
-
-[tokens.chart]
-target_ticks = 7
-
-[tokens.icons]
-stroke = 4.0
-
-[segmented.frame]
-pad = [10.0]
-"##;
 
 const STRUCTS: [(&str, &str); 35] = [
     ("menu", "MenuTokens"),
@@ -102,31 +64,7 @@ fn rust_fields(src: &str, name: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_toml_theme_sets_tokens_in_every_section() {
-    let t = Theme::from_toml(Theme::cinema(), GENERIC).unwrap();
-    assert_eq!(t.name, "fixture");
-    assert_eq!(t.radii.card, 10.0);
-    assert_eq!(t.radii.panel, Theme::cinema().radii.panel);
-    assert_eq!(t.type_scale.bold, 700);
-    assert_eq!(t.spacing.button_height, 48.0);
-    assert_eq!(t.chart.target_ticks, 7);
-    assert_eq!(t.icons.stroke, 4.0);
-    assert!((t.accent.b - 0.451).abs() < 0.01);
-    assert_eq!(t.segmented.pad, 10.0);
-}
-
-#[test]
-fn unknown_token_keys_name_the_key() {
-    let e = Theme::from_toml(Theme::cinema(), "[tokens.radii]\nbogus = 1.0\n").unwrap_err();
-    assert!(e.contains("tokens.radii.bogus"), "{e}");
-    let e = Theme::from_toml(Theme::cinema(), "[tokens.nothing]\nx = 1.0\n").unwrap_err();
-    assert!(e.contains("nothing"), "{e}");
-    let e = Theme::from_toml(Theme::cinema(), "[tokens]\nwat = 1.0\n").unwrap_err();
-    assert!(e.contains("wat"), "{e}");
-}
-
-#[test]
-fn every_theme_field_has_a_key() {
+fn every_theme_field_has_a_section() {
     let src = include_str!("../src/theme.rs");
     let theme = Theme::cinema();
     let known: Vec<&str> = STRUCTS.iter().map(|(k, _)| *k).collect();
@@ -138,7 +76,7 @@ fn every_theme_field_has_a_key() {
     for f in rust_fields(src, "Theme") {
         assert!(
             known.contains(&f.as_str()) || OTHER_FIELDS.contains(&f.as_str()),
-            "Theme.{f} has no toml key"
+            "Theme.{f} has no section"
         );
     }
     for (name, struct_name) in STRUCTS {
@@ -151,15 +89,4 @@ fn every_theme_field_has_a_key() {
             .collect();
         assert_eq!(keys, rust_fields(src, struct_name), "{name}");
     }
-}
-
-#[test]
-fn a_theme_survives_a_round_trip_through_toml() {
-    for theme in [Theme::cinema(), Theme::daylight()] {
-        let back = Theme::from_toml(Theme::cinema(), &theme.to_toml()).unwrap();
-        assert_eq!(back, theme.resolve(), "{}", theme.name);
-    }
-    let t = Theme::from_toml(Theme::cinema(), GENERIC).unwrap();
-    let back = Theme::from_toml(Theme::daylight(), &t.to_toml()).unwrap();
-    assert_eq!(back, t);
 }

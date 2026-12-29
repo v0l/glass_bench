@@ -460,7 +460,10 @@ fn line_fragment(in: LineOut) -> @location(0) vec4<f32> {
     if clipped(in.pos) {
         discard;
     }
-    let colour = select(neutral_inverse(to_linear(draw.colour.rgb)), draw.colour.rgb, frame.effects.y > 0.5);
+    let asked = to_linear(draw.colour.rgb);
+    let brightest = max(asked.r, max(asked.g, asked.b));
+    let calm = select(1.0, min(1.0, NEUTRAL_START / max(brightest, 1.0e-4)), frame.effects.z > 0.5);
+    let colour = select(neutral_inverse(asked * calm), draw.colour.rgb, frame.effects.y > 0.5);
     return vec4<f32>(colour, draw.params.x);
 }
 

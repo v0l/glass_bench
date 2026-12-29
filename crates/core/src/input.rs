@@ -225,6 +225,9 @@ pub enum Command {
     LongSelect {
         at: Point,
     },
+    PastePrimary {
+        at: Point,
+    },
     Back,
     Scroll {
         at: Point,
@@ -568,6 +571,7 @@ impl Input {
                 out
             }
             (Button::Right | Button::Back, true) => vec![Command::Back],
+            (Button::Middle, true) => vec![Command::PastePrimary { at }],
             _ => Vec::new(),
         }
     }

@@ -1,11 +1,9 @@
-#![cfg(feature = "toml")]
-
 use glass_bench_core::Rect;
 use glass_bench_core::dialog::Dialog;
 use glass_bench_ui::*;
 
-const FLAT: &str = include_str!("themes/flat.toml");
-const ROUNDED: &str = include_str!("themes/rounded.toml");
+#[path = "themes/fixtures.rs"]
+mod fixtures;
 
 struct Fake;
 
@@ -13,10 +11,6 @@ impl TextMeasure for Fake {
     fn width(&mut self, text: &str, size: f32, _weight: u16) -> f32 {
         text.chars().count() as f32 * size * 0.5
     }
-}
-
-fn load(text: &str) -> Theme {
-    Theme::from_toml(Theme::cinema(), text).unwrap()
 }
 
 fn tokens(t: &Theme, part: Framed) -> Vec<f32> {
@@ -46,19 +40,10 @@ fn tokens(t: &Theme, part: Framed) -> Vec<f32> {
 }
 
 #[test]
-fn an_empty_file_keeps_the_base_theme() {
-    assert_eq!(load(""), Theme::cinema());
-    assert_eq!(
-        Theme::from_toml(Theme::daylight(), "").unwrap(),
-        Theme::daylight()
-    );
-}
-
-#[test]
 fn one_frame_table_changes_every_framed_component() {
     let cinema = Theme::cinema();
-    let flat = load(FLAT);
-    let rounded = load(ROUNDED);
+    let flat = fixtures::flat(cinema);
+    let rounded = fixtures::rounded(cinema);
     for part in Framed::ALL {
         let (c, f, r) = (
             tokens(&cinema, part),
@@ -72,8 +57,8 @@ fn one_frame_table_changes_every_framed_component() {
 }
 
 #[test]
-fn a_component_table_overrides_only_its_own_fields() {
-    let r = load(ROUNDED);
+fn a_component_override_changes_only_its_own_fields() {
+    let r = fixtures::rounded(Theme::cinema());
     assert_eq!(r.frame.radius, 28.0);
     assert_eq!(r.radii.card, 36.0);
     assert_eq!(r.card.chip_inset, 40.0);
@@ -83,10 +68,10 @@ fn a_component_table_overrides_only_its_own_fields() {
 }
 
 #[test]
-fn layouts_follow_the_loaded_frame() {
+fn layouts_follow_the_theme_frame() {
     let area = Rect::new(0.0, 0.0, 1280.0, 720.0);
-    let flat = load(FLAT);
-    let rounded = load(ROUNDED);
+    let flat = fixtures::flat(Theme::cinema());
+    let rounded = fixtures::rounded(Theme::cinema());
     for (t, pad) in [(&flat, 6.0), (&rounded, 40.0)] {
         let f = panel_frame_with(&t.panel, area, 400.0, 300.0, 40.0);
         assert!(f.pad >= pad && f.pad <= pad + t.panel.pad_grow);
@@ -103,16 +88,4 @@ fn layouts_follow_the_loaded_frame() {
         assert!(d.frame.inner.x - d.frame.outer.x >= pad);
     }
     assert!(toast_height(&rounded) > toast_height(&flat));
-}
-
-#[test]
-fn bad_frame_values_name_the_place() {
-    let e = Theme::from_toml(Theme::cinema(), "[frame]\nradius = \"big\"\n").unwrap_err();
-    assert!(e.contains("frame.radius"), "{e}");
-    let e = Theme::from_toml(Theme::cinema(), "[nope.frame]\nradius = 1\n").unwrap_err();
-    assert!(e.contains("nope"), "{e}");
-    let e = Theme::from_toml(Theme::cinema(), "[card.frame]\nwobble = 1\n").unwrap_err();
-    assert!(e.contains("wobble"), "{e}");
-    let e = Theme::from_toml(Theme::cinema(), "[frame]\npad = [1, 2, 3]\n").unwrap_err();
-    assert!(e.contains("frame.pad"), "{e}");
 }

@@ -214,18 +214,42 @@ fn state_stacks_inherit_rest_when_missing() {
 }
 
 #[test]
-fn theme_text_loads_two_looks_that_differ() {
-    let a = "[panel.rest]\nfx = \"fill ink 0.9\" \"border paper 1 0.3 0\"\n";
-    let b = "[panel.rest]\nfx = \"blur 1 ink 0.4\" \"fill paper 0.05\"\n";
-    let la = Look::from_text(Look::cinema(), a).unwrap();
-    let lb = Look::from_text(Look::cinema(), b).unwrap();
+fn two_panel_stacks_make_two_looks_that_differ() {
+    let panel = |stack: Stack| {
+        let mut look = Look::cinema();
+        look.set(Surface::Panel, SurfaceStyle::new(stack));
+        look
+    };
+    let la = panel(
+        Stack::new()
+            .with(Fx::Fill {
+                tone: Tone::Ink,
+                a: 0.9,
+            })
+            .with(Fx::Border {
+                tone: Tone::Paper,
+                w: 1.0,
+                a: 0.3,
+                grow: 0.0,
+            }),
+    );
+    let lb = panel(
+        Stack::new()
+            .with(Fx::Blur {
+                amount: 1.0,
+                tone: Tone::Ink,
+                tint: 0.4,
+            })
+            .with(Fx::Fill {
+                tone: Tone::Paper,
+                a: 0.05,
+            }),
+    );
     let ca = run(&la, Surface::Panel, &Weights::rest(), 10.0);
     let cb = run(&lb, Surface::Panel, &Weights::rest(), 10.0);
     assert_ne!(ca, cb);
     assert_eq!(Cost::of(&ca).blur, 0);
     assert_eq!(Cost::of(&cb).blur, 1);
-    assert!(Look::from_text(Look::cinema(), "[nope.rest]\n").is_err());
-    assert!(Look::from_text(Look::cinema(), "[panel.rest]\nfx = \"bogus 1\"\n").is_err());
 }
 
 #[test]
@@ -312,19 +336,6 @@ fn glass_tokens_add_the_rim_to_panels_and_the_shade_to_every_field_state() {
             .iter()
             .any(|f| matches!(f, Fx::Inset { .. }))
     );
-}
-
-#[test]
-fn rim_and_inset_load_from_a_look_file() {
-    let look = Look::from_text(
-        Look::cinema(),
-        "[panel.rest]\nfx = \"rim white white 1 0.7 0.2 180\" \"inset black 0.3 4 0 1 0\"\n",
-    )
-    .unwrap();
-    assert!(matches!(
-        look.style(Surface::Panel).rest.as_slice(),
-        [Fx::Rim { .. }, Fx::Inset { .. }]
-    ));
 }
 
 #[test]

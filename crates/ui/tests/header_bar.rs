@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::Rect;
@@ -61,10 +59,11 @@ fn draw(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> (HeaderBarLayout, u32
 }
 
 #[test]
-fn a_toml_fill_alpha_tints_the_bar_at_two_sizes() {
+fn a_theme_fill_alpha_tints_the_bar_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, "[tokens.header_bar]\nfill_alpha = 0.8\n").unwrap();
+        let mut styled = base;
+        styled.header_bar.fill_alpha = Some(0.8);
         assert_eq!(styled.header_bar_metrics().fill_alpha, 0.8);
         for (w, h) in SIZES {
             let (l, bw, bpx) = draw(&mut r, base, w, h);

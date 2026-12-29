@@ -16,6 +16,7 @@ pub struct BoxStyle {
     pub min_column: Option<f32>,
     pub min_share: Option<f32>,
     pub from_end: bool,
+    pub page: Option<f32>,
 }
 
 impl BoxStyle {
@@ -38,6 +39,7 @@ impl Default for BoxStyle {
             min_column: None,
             min_share: None,
             from_end: false,
+            page: None,
         }
     }
 }
@@ -88,6 +90,10 @@ impl B<'_> {
 
     pub fn from_end(self) -> Self {
         self.boxed(|b| b.from_end = true)
+    }
+
+    pub fn paged(self, pitch_dp: f32) -> Self {
+        self.boxed(|b| b.page = Some(pitch_dp))
     }
 
     pub fn shrinks(self) -> Self {

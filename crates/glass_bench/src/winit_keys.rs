@@ -88,9 +88,13 @@ fn latin_of(code: KeyCode) -> Option<char> {
 }
 
 pub fn mods_of(m: ModifiersState) -> Mods {
+    mods_with_command(m, cfg!(target_os = "macos"))
+}
+
+fn mods_with_command(m: ModifiersState, super_commands: bool) -> Mods {
     Mods {
         shift: m.shift_key(),
-        ctrl: m.control_key(),
+        ctrl: m.control_key() || super_commands && m.super_key(),
         alt: m.alt_key(),
     }
 }
@@ -98,6 +102,13 @@ pub fn mods_of(m: ModifiersState) -> Mods {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_command_key_is_the_shortcut_modifier_where_the_platform_says_so() {
+        assert!(mods_with_command(ModifiersState::SUPER, true).ctrl);
+        assert!(!mods_with_command(ModifiersState::SUPER, false).ctrl);
+        assert!(mods_with_command(ModifiersState::CONTROL, true).ctrl);
+    }
 
     #[test]
     fn named_keys_and_media_keys_map_to_key_names() {
