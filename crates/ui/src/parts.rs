@@ -241,13 +241,6 @@ fn put(all: &mut Vec<Entry>, name: &str, style: PartStyle) {
     }
 }
 
-
-
-
-
-
-
-
 #[cfg(test)]
 mod tests {
     use super::*;

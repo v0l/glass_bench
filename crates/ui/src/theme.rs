@@ -15,15 +15,6 @@ pub trait TokenSection {
     fn keys(&self) -> &'static [&'static str];
 }
 
-
-
-
-
-
-
-
-
-
 macro_rules! token_struct {
     ($(#[$m:meta])* pub struct $name:ident { $(pub $f:ident: $t:ty,)* }) => {
         $(#[$m])*
@@ -372,13 +363,6 @@ impl FrameStyleOverride {
     }
 }
 
-
-
-
-
-
-
-
 impl Theme {
     pub fn colors(&self) -> Colors {
         Colors {
@@ -388,7 +372,6 @@ impl Theme {
             palette: self.palette,
         }
     }
-
 
     pub fn color(&self, name: &str) -> Option<Color> {
         self.palette
@@ -411,8 +394,6 @@ impl Theme {
             .find(|c| crate::contrast_ratio(*c, panel) >= READABLE_TEXT)
             .unwrap_or(self.paper)
     }
-
-
 }
 
 pub fn corner(radius: f32, pill: f32) -> f32 {
@@ -1167,7 +1148,6 @@ pub enum ChipShape {
     Pill,
     Rounded,
 }
-
 
 token_struct! {
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -2384,9 +2364,6 @@ impl Theme {
             _ => return None,
         })
     }
-
-
-
 
     pub fn resolve(mut self) -> Theme {
         let f = |p: Framed| self.frame_for(p);

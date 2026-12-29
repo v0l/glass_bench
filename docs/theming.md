@@ -6,7 +6,7 @@ A `Theme` holds every colour, size and motion number the components read. Two th
 
 `theme.frame` is a `FrameStyle`: radius, pad (an `Insets` per side), gap, border width and min height, all in dp. It is the default for every framed component. `theme.frames` holds one `FrameStyleOverride` per `Framed` part (panel, card, skeleton, list_row, text_input, segmented, slider_track, toast, settings, chart_bar, plan_tile). Each field is an `Option`, and a part with nothing set reads `theme.frame` as it is.
 
-`Theme::resolve` writes the resolved frames into the component tokens the painters read (`radii.panel`, `list.row_radius`, `text_input.pad` and the rest), so drawing reads plain numbers and never looks at the frame tables per draw call. `with_frame` and `with_frame_override` resolve for you. A radius of `PILL` (in TOML, `"pill"`) means half the height of the shape.
+`Theme::resolve` writes the resolved frames into the component tokens the painters read (`radii.panel`, `list.row_radius`, `text_input.pad` and the rest), so drawing reads plain numbers and never looks at the frame tables per draw call. `with_frame` and `with_frame_override` resolve for you. A radius of `PILL` (`glass_bench_ui::PILL`) means half the height of the shape.
 
 ```rust
 let theme = Theme::cinema()
@@ -16,34 +16,32 @@ let theme = Theme::cinema()
 
 The cinema overrides carry the numbers each component used before the frame existed, so cinema and daylight draw exactly as before. `with_frame` clears every override, so one frame changes every framed component.
 
-## From a file
+## Partial overrides
 
-With the `toml` feature, `Theme::from_toml(base, text)` reads a `[frame]` table and one `[part.frame]` table per part. A key in `[frame]` clears the same key in every part override of the base, then the part tables apply on top. `pad` takes one number, `[vertical, horizontal]` or `[top, right, bottom, left]`.
+`with_frame_override(part, o)` sets the given keys on one part. `with_frame_override_all(o)` sets them on the global frame and clears the same keys in every part override. Apply frame overrides before setting tokens by hand, because resolving rewrites the tokens a frame feeds.
 
-```toml
-[frame]
-radius = 28
-pad = 40
-gap = 24
-border = 3
-min_height = 72
-
-[card.frame]
-radius = 36
-
-[toast.frame]
-radius = "pill"
+```rust
+let theme = Theme::cinema()
+    .with_frame_override_all(FrameStyleOverride {
+        radius: Some(28.0),
+        pad: Some(Insets::all(40.0)),
+        ..FrameStyleOverride::NONE
+    })
+    .with_frame_override(Framed::Toast, FrameStyleOverride {
+        radius: Some(PILL),
+        ..FrameStyleOverride::NONE
+    });
 ```
 
 The two fixtures in `crates/ui/tests/themes/` (flat and rounded) are drawn by the gallery as `theme-flat-*` and `theme-rounded-*` stills at 1280x720 and 412x900.
 
 ## Colours and the palette
 
-`[colors]` sets `paper`, `ink` and `accent`. `[palette]` names any colour an app needs (an error red, a live dot, a brand tint) so the app reads `theme.color("error")` instead of writing a literal. A value is `"#rrggbb"`, `"#rrggbbaa"`, `[r, g, b]`, `[r, g, b, a]`, a tone (`paper`, `ink`, `accent`, `black`, `white`), or `"mix A B t"`, each with an optional alpha after it (`"#3b4f8a 0.26"`, `"mix ink paper 0.5 0.25"`). Tones and mixes resolve at read time against the theme's own colours, so a palette entry written as `ink` follows a look that changes ink. Text in the accent colour, such as a link, takes `accent_text` in a part's colour (or `Skin::accent_text`), which reads on a panel where `accent` may not. The palette is a shared slice, so a `Theme` stays small and `Copy`; loading a file allocates it once.
+`theme.paper`, `theme.ink` and `theme.accent` are fields. `theme.palette.set` names any colour an app needs (an error red, a live dot, a brand tint) so the app reads `theme.color("error")` instead of writing a literal. `set_swatch` takes a `Swatch`, whose tones and mixes resolve at read time against the theme's own colours, so a palette entry of `Paint::Tone(Tone::Ink)` follows a look that changes ink. Text in the accent colour, such as a link, takes `accent_text` in a part's colour (or `Skin::accent_text`), which reads on a panel where `accent` may not. The palette is a shared slice, so a `Theme` stays small and `Copy`.
 
-## Looks from one file
+## Looks
 
-`Look::load_toml(base, text)` reads the theme tables above and a `[look.<surface>.<state>]` table of effect stacks from the same file. `Look::restyle(name)` swaps a whole preset in (`PRESETS`: cinema, flat, neon) while keeping the app's palette, frames and quality: the preset's paper, ink, accent and surface stacks win, and flat also takes `FLAT_FRAME`. `Look::load_styled(base, text, name)` loads the file, restyles to `name`, then applies a `[style.<name>]` table (the same tables again, such as `[style.flat.palette]`) so an app can tune a palette entry per preset.
+`look.set(surface, SurfaceStyle)` replaces the effect stacks of one surface, built with `Stack::new().with(Fx::..)`. `Look::restyle(name)` swaps a whole preset in (`PRESETS`: cinema, flat, neon) while keeping the app's palette, frames and quality: the preset's paper, ink, accent and surface stacks win, and flat also takes `FLAT_FRAME`.
 
 ## The global default
 
