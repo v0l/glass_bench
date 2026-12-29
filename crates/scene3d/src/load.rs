@@ -22,6 +22,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
+mod spring;
+
 const Y_UP: Placement = [
     1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
 ];
@@ -660,6 +662,10 @@ impl<'a> Loader<'a> {
 
     fn part<T: serde::de::DeserializeOwned>(&mut self, extension: &Value, name: &str) -> Option<T> {
         let value = extension.get(name).filter(|v| !v.is_null())?;
+        self.whole(value, name)
+    }
+
+    fn whole<T: serde::de::DeserializeOwned>(&mut self, value: &Value, name: &str) -> Option<T> {
         match serde_json::from_value(value.clone()) {
             Ok(part) => Some(part),
             Err(error) => {
@@ -856,7 +862,8 @@ fn build(gltf: gltf::Gltf, base: Option<&Path>, options: LoadOptions) -> Result<
     loader.constraints();
     let bones = loader.bones();
     let expressions = loader.expressions();
-    let rig = Arc::new(Rig::new(loader.source)?);
+    let springs = loader.springs();
+    let rig = Arc::new(Rig::new(loader.source)?.with_springs(springs)?);
     let rest = rig.solve(&rig.rest());
     let mut surfaces = loader.surfaces;
     for (i, surface) in surfaces.iter_mut().enumerate() {

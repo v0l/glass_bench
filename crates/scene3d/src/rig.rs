@@ -1,3 +1,7 @@
+mod spring;
+
+pub use spring::{ColliderShape, SpringChain, SpringCollider, SpringLink, SpringSet, SpringSim};
+
 use super::maps::tangents;
 use super::{Aabb, EMPTY, IDENTITY, Placement, Scene, Surface, V3, grow};
 use glam::{Mat3, Mat4, Quat, Vec3, Vec4};
@@ -24,7 +28,7 @@ impl Default for Transform {
 }
 
 impl Transform {
-    fn matrix(&self) -> Mat4 {
+    pub(super) fn matrix(&self) -> Mat4 {
         Mat4::from_scale_rotation_translation(
             Vec3::from(self.scale),
             Quat::from_array(self.rotation).normalize(),
@@ -172,6 +176,7 @@ pub struct Rig {
     nodes: Vec<Node>,
     order: Vec<usize>,
     constraints: BTreeMap<usize, Constraint>,
+    springs: SpringSet,
     joints: Vec<Joint>,
     morphs: Vec<Morph>,
     pub(super) vertices: Vec<SourceVertex>,
@@ -301,6 +306,7 @@ impl Rig {
             nodes: source.nodes,
             order,
             constraints: source.constraints.iter().map(|c| (c.node, *c)).collect(),
+            springs: SpringSet::default(),
             joints: source.joints,
             morphs: source.morphs,
             vertices: Vec::new(),
@@ -312,6 +318,21 @@ impl Rig {
             rig.add(skin);
         }
         Ok(rig)
+    }
+
+    pub fn with_springs(mut self, springs: SpringSet) -> Result<Rig, &'static str> {
+        self.set_springs(springs)?;
+        Ok(self)
+    }
+
+    pub(super) fn set_springs(&mut self, springs: SpringSet) -> Result<(), &'static str> {
+        springs.check(self.nodes.len())?;
+        self.springs = springs;
+        Ok(())
+    }
+
+    pub fn springs(&self) -> &SpringSet {
+        &self.springs
     }
 
     fn add(&mut self, skin: Skin) {
@@ -412,6 +433,14 @@ impl Rig {
     }
 
     fn worlds(&self, pose: &Pose) -> Vec<Mat4> {
+        self.worlds_with(pose, |_, _, _| ())
+    }
+
+    fn worlds_with(
+        &self,
+        pose: &Pose,
+        mut adjust: impl FnMut(usize, &Mat4, &mut Transform),
+    ) -> Vec<Mat4> {
         let mut worlds = vec![Mat4::IDENTITY; self.nodes.len()];
         let mut locals: Vec<Transform> = (0..self.nodes.len())
             .map(|i| pose.nodes.get(i).copied().unwrap_or(self.nodes[i].rest))
@@ -428,6 +457,7 @@ impl Rig {
                     .rotation(rest, turned(&locals[from]), parent, [here, there])
                     .to_array();
             }
+            adjust(i, &parent, &mut locals[i]);
             worlds[i] = parent * locals[i].matrix();
         }
         worlds

@@ -45,6 +45,7 @@ pub use model::{Model, ModelMaterial};
 pub use pass::HDR as SCENE_FORMAT;
 pub use post::{Bloom, NeutralToneMap};
 pub use reflect::Reflections;
+pub use rig::{ColliderShape, SpringChain, SpringCollider, SpringLink, SpringSet, SpringSim};
 pub use rig::{
     Constraint, Expression, Follow, Joint, Morph, MorphTarget, Node, Pose, Posed, Rig, RigSource,
     Skin, Transform,

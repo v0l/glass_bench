@@ -1,6 +1,6 @@
 use glasswork_3d::{
     AlphaMode, Camera, Effects, LoadOptions, Material, Mixer, Model, Playback, Pose, Renderer3d,
-    Viewer,
+    SpringSim, Viewer,
 };
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -88,6 +88,57 @@ fn a_morph_glb_keeps_its_names_and_follows_its_weights() {
     );
     let middle = at(&model, model.clips[0].duration() * 0.5);
     assert!(middle.morphs.iter().any(|w| *w > 0.1), "{middle:?}");
+}
+
+#[test]
+fn both_vrm_versions_fill_spring_chains_and_colliders_that_swing() {
+    let with = |name: &str, extension: Value| {
+        let mut document: Value = serde_json::from_slice(SKIN).unwrap();
+        document["extensionsUsed"] = json!([name]);
+        document["extensions"][name] = extension;
+        load(&serde_json::to_vec(&document).unwrap())
+    };
+    let new = with(
+        "VRMC_springBone",
+        json!({
+            "specVersion": "1.0",
+            "colliders": [
+                {"node": 0, "shape": {"sphere": {"radius": 0.1}}},
+                {"node": 0, "shape": {"capsule": {"radius": 0.1, "tail": [0.0, 1.0, 0.0]}}}
+            ],
+            "colliderGroups": [{"colliders": [0, 1]}],
+            "springs": [{"joints": [{"node": 1}, {"node": 2}], "colliderGroups": [0]}]
+        }),
+    );
+    let old = with(
+        "VRM",
+        json!({"secondaryAnimation": {
+            "colliderGroups": [{"node": 0, "colliders": [
+                {"offset": {"x": 0.0, "y": 0.0, "z": 0.2}, "radius": 0.1}
+            ]}],
+            "boneGroups": [{"stiffiness": 0.8, "bones": [1], "colliderGroups": [0]}]
+        }}),
+    );
+    for (model, links, colliders) in [(&new, 1, 2), (&old, 2, 1)] {
+        assert!(model.notes.is_empty(), "{:?}", model.notes);
+        let springs = model.rig.springs();
+        assert_eq!(springs.chains.len(), 1);
+        assert_eq!(springs.chains[0].links.len(), links);
+        assert_eq!(springs.chains[0].colliders.len(), colliders);
+        assert_eq!(springs.colliders.len(), colliders);
+        let mut sim = SpringSim::new(&model.rig);
+        sim.step(&mut model.rig.rest(), 0.016, false);
+        let mut pose = model.rig.rest();
+        pose.turn(&model.rig, 1, [0.0, 1.0, 0.0], 1.2);
+        let rigid = shape(model, &pose);
+        sim.step(&mut pose, 0.016, false);
+        assert!(
+            rigid
+                .iter()
+                .zip(shape(model, &pose))
+                .any(|(a, b)| !near(*a, b))
+        );
+    }
 }
 
 #[test]

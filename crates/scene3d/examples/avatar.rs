@@ -1,14 +1,16 @@
 use glasswork_3d::{
     Camera, Effects, FORMAT, Light, Lighting, LoadOptions, Mixer, Model, ModelMaterial, Playback,
-    Pose, Renderer3d, Style, Viewer,
+    Pose, Renderer3d, SpringSim, Style, Viewer,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
 const TIMED_FRAMES: usize = 120;
+const SETTLE_SECONDS: f32 = 2.0;
+const TURN_SECONDS: f32 = 0.2;
 const STILLS: [[u32; 2]; 4] = [[1280, 720], [1920, 1080], [390, 844], [412, 900]];
-const USAGE: &str = "avatar MODEL [--out DIR] [--expression NAME=WEIGHT]... [--clip NAME] [--at SECONDS] [--span METRES] [--relight] [--cpu]
+const USAGE: &str = "avatar MODEL [--out DIR] [--expression NAME=WEIGHT]... [--clip NAME] [--at SECONDS] [--span METRES] [--relight] [--cpu] [--turn DEGREES [--after SECONDS] [--reduced]]
 
 Loads a glTF, GLB or VRM model without a window, prints what was read, writes stills to DIR
 and times frames with and without the rig.";
@@ -23,6 +25,9 @@ struct Args {
     span: Option<f32>,
     relight: bool,
     cpu: bool,
+    turn: Option<f32>,
+    after: f32,
+    reduced: bool,
 }
 
 fn parsed() -> Result<Option<Args>, String> {
@@ -39,6 +44,9 @@ fn parsed() -> Result<Option<Args>, String> {
             "--span" => args.span = Some(number(&value()?)?),
             "--relight" => args.relight = true,
             "--cpu" => args.cpu = true,
+            "--turn" => args.turn = Some(number(&value()?)?.to_radians()),
+            "--after" => args.after = number(&value()?)?,
+            "--reduced" => args.reduced = true,
             "--expression" => {
                 let text = value()?;
                 let (name, weight) = text.split_once('=').ok_or("expected NAME=WEIGHT")?;
@@ -79,6 +87,58 @@ fn posed(model: &Model, args: &Args) -> Result<Pose, String> {
     Ok(pose)
 }
 
+fn swung(model: &Model, pose: Pose, args: &Args) -> Result<Pose, String> {
+    let Some(angle) = args.turn else {
+        return Ok(pose);
+    };
+    let head = *model
+        .bones
+        .get("head")
+        .ok_or("the model has no head bone")?;
+    let rate = 60.0;
+    let dt = 1.0 / rate;
+    let mut sim = SpringSim::new(&model.rig);
+    for _ in 0..(SETTLE_SECONDS * rate) as u32 {
+        sim.step(&mut pose.clone(), dt, args.reduced);
+    }
+    let turning = (TURN_SECONDS * rate) as u32;
+    let frames = turning + (args.after.max(0.0) * rate) as u32;
+    let mut spent = Vec::new();
+    let (mut rigid, mut sprung) = (pose.clone(), pose.clone());
+    for frame in 1..=frames {
+        rigid = pose.clone();
+        let share = (frame as f32 / turning as f32).min(1.0);
+        rigid.turn(&model.rig, head, [0.0, 0.0, 1.0], angle * share);
+        sprung = rigid.clone();
+        let began = Instant::now();
+        sim.step(&mut sprung, dt, args.reduced);
+        spent.push(began.elapsed().as_secs_f64() * 1.0e3);
+    }
+    let (a, b) = (model.rig.solve(&rigid), model.rig.solve(&sprung));
+    let lag = model
+        .rig
+        .springs()
+        .chains
+        .iter()
+        .flat_map(|chain| &chain.links)
+        .filter_map(|link| {
+            let tip = |m: [f32; 16]| {
+                let [x, y, z] = link.tail;
+                [0, 1, 2].map(|r| m[r] * x + m[4 + r] * y + m[8 + r] * z + m[12 + r])
+            };
+            let (a, b) = (tip(a.node(link.node)?), tip(b.node(link.node)?));
+            Some((0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f32>().sqrt())
+        })
+        .fold(0.0, f32::max);
+    println!(
+        "head turned {:.0} degrees: spring tips up to {:.3} m from rigid, {:.3} ms a step",
+        angle.to_degrees(),
+        lag,
+        median(spent)
+    );
+    Ok(sprung)
+}
+
 fn describe(model: &Model) {
     let rig = &model.rig;
     println!(
@@ -91,6 +151,13 @@ fn describe(model: &Model) {
     );
     println!("bounds: {:?}", model.bounds());
     println!("bones: {}", model.bones.len());
+    let springs = rig.springs();
+    println!(
+        "springs: {} chains, {} joints, {} colliders",
+        springs.chains.len(),
+        springs.chains.iter().map(|c| c.links.len()).sum::<usize>(),
+        springs.colliders.len()
+    );
     let names: Vec<_> = model.expressions.iter().map(|e| &e.name).collect();
     println!("expressions: {names:?}");
     for clip in &model.clips {
@@ -193,7 +260,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let model = Model::open(&args.model, options)?;
     println!("loaded in {:?}", began.elapsed());
     describe(&model);
-    let pose = posed(&model, &args)?;
+    let pose = swung(&model, posed(&model, &args)?, &args)?;
 
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter =
