@@ -1,5 +1,5 @@
-use glass_bench_core::input::{Event, KeyName, Point, TouchPhase};
-use glass_bench_widgets::{Harness, Id, Look, Query, Responses, Tree, row_window};
+use glasswork_core::input::{Event, KeyName, Point, TouchPhase};
+use glasswork_widgets::{Harness, Id, Look, Query, Responses, Tree, row_window};
 
 fn list_build(list: Id) -> impl FnMut(&mut Tree, &Responses, &Query) {
     move |t: &mut Tree, _: &Responses, q: &Query| {
@@ -29,10 +29,8 @@ fn padding_inside_a_scroll_area_adds_top_clearance_and_end_room() {
     let mut h = Harness::new(Look::cinema(), 600.0, 400.0);
     let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
         t.scroll(s);
-        t.col().pad_xy(
-            glass_bench_widgets::Space::None,
-            glass_bench_widgets::Space::Lg,
-        );
+        t.col()
+            .pad_xy(glasswork_widgets::Space::None, glasswork_widgets::Space::Lg);
         t.custom(first, 100.0, 100.0);
         for i in 0..20u32 {
             t.custom(Id::new("mid").index(i), 100.0, 100.0);
@@ -56,10 +54,8 @@ fn padding_on_a_virtual_list_gives_top_clearance() {
     let mut h = Harness::new(Look::cinema(), 600.0, 400.0);
     let mut build = |t: &mut Tree, _: &Responses, q: &Query| {
         let (lo, hi) = q.window(list, 100, 60.0);
-        t.vlist(list, 100, 60.0, (lo, hi)).pad_xy(
-            glass_bench_widgets::Space::None,
-            glass_bench_widgets::Space::Lg,
-        );
+        t.vlist(list, 100, 60.0, (lo, hi))
+            .pad_xy(glasswork_widgets::Space::None, glasswork_widgets::Space::Lg);
         for i in lo..hi {
             t.button(list.index(i as u32), "row");
         }
@@ -80,10 +76,8 @@ fn a_virtual_list_with_padding_can_scroll_its_last_row_clear_of_the_edge() {
     let mut h = Harness::new(Look::cinema(), 600.0, 400.0);
     let mut build = |t: &mut Tree, _: &Responses, q: &Query| {
         let (lo, hi) = q.window(list, 30, 60.0);
-        t.vlist(list, 30, 60.0, (lo, hi)).pad_xy(
-            glass_bench_widgets::Space::None,
-            glass_bench_widgets::Space::Lg,
-        );
+        t.vlist(list, 30, 60.0, (lo, hi))
+            .pad_xy(glasswork_widgets::Space::None, glasswork_widgets::Space::Lg);
         for i in lo..hi {
             t.button(list.index(i as u32), "row");
         }

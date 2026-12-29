@@ -1,5 +1,5 @@
-use glass_bench_widgets::effects::Cmd;
-use glass_bench_widgets::{DrawOp, Harness, Id, Look, Query, Responses, Tree};
+use glasswork_widgets::effects::Cmd;
+use glasswork_widgets::{DrawOp, Harness, Id, Look, Query, Responses, Tree};
 
 const ROW: Id = Id::new("row");
 const OTHER: Id = Id::new("other");

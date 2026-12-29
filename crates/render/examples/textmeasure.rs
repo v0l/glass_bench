@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use glass_bench_render::aa::{crop_zoom, text_error_aligned, text_scene};
-use glass_bench_render::frames::{Frame, downscale};
-use glass_bench_render::image_out::write_png;
-use glass_bench_render::{Gpu, Renderer};
+use glasswork_render::aa::{crop_zoom, text_error_aligned, text_scene};
+use glasswork_render::frames::{Frame, downscale};
+use glasswork_render::image_out::write_png;
+use glasswork_render::{Gpu, Renderer};
 
 fn main() {
     let crops = std::env::args().nth(1).map(PathBuf::from);

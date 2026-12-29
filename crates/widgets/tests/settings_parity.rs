@@ -1,13 +1,13 @@
-use glass_bench_core::Rect;
-use glass_bench_core::Scale;
-use glass_bench_core::focus::Key;
-use glass_bench_core::input::KeyName;
-use glass_bench_core::settings::{Category, Row, SettingsModel, Value};
-use glass_bench_core::text_focus::TextFocus;
-use glass_bench_render::Painter;
-use glass_bench_ui::{SettingsEvent, SettingsView, Skin, Theme};
-use glass_bench_widgets::settings::{PITCH_DP, Page, ROW_DP, SettingsScreen, row_id};
-use glass_bench_widgets::{Harness, Look, Query, Responses, SettingsChange, Tree};
+use glasswork_core::Rect;
+use glasswork_core::Scale;
+use glasswork_core::focus::Key;
+use glasswork_core::input::KeyName;
+use glasswork_core::settings::{Category, Row, SettingsModel, Value};
+use glasswork_core::text_focus::TextFocus;
+use glasswork_render::Painter;
+use glasswork_ui::{SettingsEvent, SettingsView, Skin, Theme};
+use glasswork_widgets::settings::{PITCH_DP, Page, ROW_DP, SettingsScreen, row_id};
+use glasswork_widgets::{Harness, Look, Query, Responses, SettingsChange, Tree};
 
 fn model() -> SettingsModel {
     SettingsModel::new(vec![
@@ -284,7 +284,7 @@ fn category_page_lists_one_row_per_category_and_a_tap_opens_it() {
         h.step(1.0 / 60.0, &mut build);
     }
     assert_eq!(s.row_count(), 2);
-    let r = h.rect(glass_bench_widgets::settings::category_id(1));
+    let r = h.rect(glasswork_widgets::settings::category_id(1));
     h.touch_tap(r.x + 4.0, r.y + 4.0);
     for _ in 0..2 {
         let sc = &mut s;

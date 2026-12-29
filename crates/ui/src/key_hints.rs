@@ -1,6 +1,6 @@
-use glass_bench_core::Rect;
-use glass_bench_core::prelude::*;
-use glass_bench_paint::Painter;
+use glasswork_core::Rect;
+use glasswork_core::prelude::*;
+use glasswork_paint::Painter;
 
 use crate::components::glass;
 use crate::input::TextMeasure;

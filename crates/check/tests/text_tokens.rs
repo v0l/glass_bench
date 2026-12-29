@@ -1,6 +1,6 @@
-use glass_bench_check::{ContrastKind, Fill, contrast, effective_background};
-use glass_bench_core::Color;
-use glass_bench_ui::{Look, PRESETS, Skin, Theme};
+use glasswork_check::{ContrastKind, Fill, contrast, effective_background};
+use glasswork_core::Color;
+use glasswork_ui::{Look, PRESETS, Skin, Theme};
 
 fn themes() -> [Theme; 2] {
     [Theme::cinema(), Theme::daylight()]

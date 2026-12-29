@@ -22,7 +22,7 @@ The parts in `core` and `ui` are free functions. Each screen does its own layout
 | `ui::theme` | style slots |
 | `ui::card`, `list`, `segmented`, `slider`, `settings_list`, `toast`, `dialog`, `scroll_view`, `input` | painters and geometry the widgets call. The free functions stay and keep working. |
 
-Everything is additive. The new code lives in a new crate `glass_bench_widgets` (depends on core and ui, no toolkit), re-exported from the facade as `glass_bench::widgets`.
+Everything is additive. The new code lives in a new crate `glasswork_widgets` (depends on core and ui, no toolkit), re-exported from the facade as `glasswork::widgets`.
 
 ## Requirements that shape every option
 
@@ -334,7 +334,7 @@ The rows get `Surface::Row`, cards `Surface::Raised`, the dialog `Surface::Panel
 
 ## What was built (design C, reduced)
 
-The crate is `glass_bench_widgets` (re-exported as `glass_bench::widgets`). It depends on core, render and ui only: `cargo tree` shows zero new crates.
+The crate is `glasswork_widgets` (re-exported as `glasswork::widgets`). It depends on core, render and ui only: `cargo tree` shows zero new crates.
 
 | piece | what it does |
 |---|---|
@@ -390,10 +390,10 @@ The tier rules are not a second copy. `expand_stack` reads `Quality::profile()` 
 
 ## Cost, measured
 
-Release build, one core pinned with taskset, 200 frames, noop GPU, host busy with other work, so treat times as an upper bound. The counting allocator and the series helpers are the ones from `frame_bench` (`crates/glass_bench/examples/common/counting.rs`, included by both examples). Run it yourself:
+Release build, one core pinned with taskset, 200 frames, noop GPU, host busy with other work, so treat times as an upper bound. The counting allocator and the series helpers are the ones from `frame_bench` (`crates/glasswork/examples/common/counting.rs`, included by both examples). Run it yourself:
 
 ```
-cargo run --release -p glass_bench --example widget_cost
+cargo run --release -p glasswork --example widget_cost
 ```
 
 Settings screen from `SettingsScreen` (5 rows, 19 nodes) and the 2000 row virtual list (24 nodes built), per tier:
@@ -413,7 +413,7 @@ Deterministic instruction counts (callgrind, release, measured again after the a
 
 Text measurement goes through a 1024 slot cache keyed by text, size, weight and width (`Cached` in `ui.rs`), so a steady frame calls the real text engine zero times. That cache is why the settings frame fell from 8.1 us to 2.0 us once measurement was cached.
 
-The widget path costs about 2 us more per frame than calling the painter with hand placed rects. `cargo check -p glass_bench_widgets --target armv7-unknown-linux-gnueabi` passes. No low end CPU was used for timing (the Pi 5 and the TV were not touched), so there are no armv7 times, only these host instruction counts. Ids are 32 bit and the hot paths have no atomics, f64 or 64 bit hashes.
+The widget path costs about 2 us more per frame than calling the painter with hand placed rects. `cargo check -p glasswork_widgets --target armv7-unknown-linux-gnueabi` passes. No low end CPU was used for timing (the Pi 5 and the TV were not touched), so there are no armv7 times, only these host instruction counts. Ids are 32 bit and the hot paths have no atomics, f64 or 64 bit hashes.
 
 Binary size: the stripped release `minimal` example (58 lines, widget layer) is 16.5 MB and `hello` (free functions) is 18.8 MB; the two draw different things so this only shows the widget layer is not the dominant cost. The widgets rlib is 0.96 MB unstripped in release. Cold compile of the crate on a busy host: about 25 s.
 
@@ -485,13 +485,13 @@ What the app keeps: the screen enum and the `NavStack` itself (the layer calls `
 2. Give it a size in `Layout::content` in `layout.rs` using `Metrics` (dp tokens, never raw numbers).
 3. Route its input in `Ui::activate`, `Ui::click` and `Ui::key` in `ui.rs`: set `changed`, `value` and `activated` on its Response.
 4. Paint it in `Ui::paint_ops` by asking for surfaces (`self.surface(..)`) and text. Never call blur, glow or shadow there.
-5. Add a harness test in `crates/widgets/tests/input.rs`, a row in the settings scene in `crates/glass_bench/examples/common/widgets_scene.rs` and a row in `docs/parts.md`.
+5. Add a harness test in `crates/widgets/tests/input.rs`, a row in the settings scene in `crates/glasswork/examples/common/widgets_scene.rs` and a row in `docs/parts.md`.
 
 For one off visuals use `Tree::custom(id, w_dp, h_dp)`: it takes part in layout, focus and Responses, and the app paints inside its placed rect.
 
 ## Two apps on the layer only
 
-`crates/glass_bench/examples/kiosk.rs` (a clock and a 120 row list on remote keys and touch, 1280x720 and 1920x1080) and `crates/glass_bench/examples/phone.rs` (a settings screen with a text field at 390 and 412 wide) are built only on `glass_bench::widgets`. `crates/glass_bench/tests/kiosk.rs` and `crates/glass_bench/tests/phone.rs` run the scripted journeys headless on the harness clock: move focus, activate, scroll, pick, type, Back, plus a still at each size. `examples/minimal.rs` stays the 58 line starting point.
+`crates/glasswork/examples/kiosk.rs` (a clock and a 120 row list on remote keys and touch, 1280x720 and 1920x1080) and `crates/glasswork/examples/phone.rs` (a settings screen with a text field at 390 and 412 wide) are built only on `glasswork::widgets`. `crates/glasswork/tests/kiosk.rs` and `crates/glasswork/tests/phone.rs` run the scripted journeys headless on the harness clock: move focus, activate, scroll, pick, type, Back, plus a still at each size. `examples/minimal.rs` stays the 58 line starting point.
 
 ## Migrating an app that wires the free functions by hand
 

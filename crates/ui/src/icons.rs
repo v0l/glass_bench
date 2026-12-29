@@ -1,8 +1,8 @@
 use alloc::string::String;
 use alloc::vec::Vec;
-use glass_bench_core::prelude::F32Math;
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, Path, Polyline, TextAlign};
+use glasswork_core::prelude::F32Math;
+use glasswork_core::{Color, Rect};
+use glasswork_paint::{Painter, Path, Polyline, TextAlign};
 
 use crate::theme::{IconTokens, read_default_theme};
 
@@ -56,7 +56,7 @@ impl Icon {
         path: &str,
         grid_w: f32,
         grid_h: f32,
-    ) -> Result<Icon, glass_bench_paint::PathError> {
+    ) -> Result<Icon, glasswork_paint::PathError> {
         let parsed = Path::parse(path)?;
         let mut all = CUSTOM_ICONS.write();
         let index = match all.iter().position(|e| e.name == name) {
@@ -402,8 +402,8 @@ pub fn icon_with(
 mod tests {
     use std::sync::Arc;
 
-    use glass_bench_core::prelude::*;
-    use glass_bench_render::{Gpu, Renderer};
+    use glasswork_core::prelude::*;
+    use glasswork_render::{Gpu, Renderer};
 
     use super::*;
 

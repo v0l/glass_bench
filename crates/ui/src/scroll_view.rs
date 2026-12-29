@@ -1,11 +1,11 @@
-use glass_bench_core::Rect;
-use glass_bench_core::gestures::Gesture;
-use glass_bench_core::motion::SpringConfig;
-use glass_bench_core::scroll::{
+use glasswork_core::Rect;
+use glasswork_core::gestures::Gesture;
+use glasswork_core::motion::SpringConfig;
+use glasswork_core::scroll::{
     Axis, FocusVia, ScrollConfig, ScrollKey, ScrollSnapshot, ScrollSource, ScrollTarget, Scroller,
     TimedGlide,
 };
-use glass_bench_paint::Painter;
+use glasswork_paint::Painter;
 
 use crate::theme::{ListTokens, Skin, Theme, read_default_theme};
 

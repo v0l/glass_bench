@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glass_bench_render::{Color, Gpu, Painter, Quality, Rect, Renderer};
+use glasswork_render::{Color, Gpu, Painter, Quality, Rect, Renderer};
 
 fn scene() -> Painter {
     let mut p = Painter::new(320.0, 180.0);

@@ -1,11 +1,11 @@
 [package]
-name = "glass_bench_core"
-description = "Geometry, motion, focus grid, input routing and text field for glass_bench UIs"
+name = "glasswork_core"
+description = "Geometry, motion, focus grid, input routing and text field for glasswork UIs"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
 rust-version.workspace = true
-repository = "https://github.com/v0l/glass_bench"
+repository = "https://github.com/v0l/glasswork"
 keywords = ["ui", "focus", "animation", "tv", "input"]
 categories = ["gui", "game-development"]
 readme = "README.md"

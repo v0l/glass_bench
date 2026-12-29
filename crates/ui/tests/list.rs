@@ -1,9 +1,9 @@
-use glass_bench_core::Rect;
-use glass_bench_core::focus::FocusGrid;
-use glass_bench_core::focus::{Align, Key, RowSpec};
-use glass_bench_core::input::{Command, Point};
-use glass_bench_render::Painter;
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_core::focus::FocusGrid;
+use glasswork_core::focus::{Align, Key, RowSpec};
+use glasswork_core::input::{Command, Point};
+use glasswork_render::Painter;
+use glasswork_ui::*;
 
 const SIZES: [(f32, f32); 8] = [
     (1280.0, 720.0),
@@ -382,7 +382,7 @@ fn focus_follow_jump_to_last_reaches_the_end() {
     let mut s = ScrollState::new(&theme().with_reduced_motion(true));
     s.set_extent(m.content_height(), vh);
     let mut g = grid(ROWS, 3);
-    g.jump(glass_bench_core::focus::Jump::Last);
+    g.jump(glasswork_core::focus::Jump::Last);
     s.follow_focus(&m, &g, vh, 8.0);
     assert_eq!(s.offset(), m.max_offset(vh));
 }
@@ -584,7 +584,7 @@ fn timed_glide_reaches_the_target_after_its_duration_without_overshoot() {
     s.set_extent(10000.0, 300.0);
     s.scroll_to_with(
         400.0,
-        Some(glass_bench_core::scroll::TimedGlide::ease_out(0.13)),
+        Some(glasswork_core::scroll::TimedGlide::ease_out(0.13)),
     );
     let mut last = 0.0;
     for _ in 0..13 {
@@ -599,7 +599,7 @@ fn timed_glide_reaches_the_target_after_its_duration_without_overshoot() {
 
 #[test]
 fn timed_glide_default_applies_to_scroll_to_and_spring_stays_the_default() {
-    let timed = glass_bench_core::scroll::TimedGlide::ease_out(0.12);
+    let timed = glasswork_core::scroll::TimedGlide::ease_out(0.12);
     let mut t = ScrollState::new(&theme()).with_timed_glide(Some(timed));
     t.set_extent(10000.0, 300.0);
     t.scroll_to(300.0);

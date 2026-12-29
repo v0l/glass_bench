@@ -1,8 +1,8 @@
-use glass_bench_core::Scale;
-use glass_bench_core::input::{Button, Event, KeyName, Mods, Point};
-use glass_bench_core::nav::NavStack;
-use glass_bench_core::text_focus::KeyboardHint;
-use glass_bench_widgets::{Align, FixedMeasure, Id, Look, Query, Responses, Tree, Ui};
+use glasswork_core::Scale;
+use glasswork_core::input::{Button, Event, KeyName, Mods, Point};
+use glasswork_core::nav::NavStack;
+use glasswork_core::text_focus::KeyboardHint;
+use glasswork_widgets::{Align, FixedMeasure, Id, Look, Query, Responses, Tree, Ui};
 
 fn field() -> Id {
     Id::new("key")

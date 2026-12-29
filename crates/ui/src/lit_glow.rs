@@ -1,9 +1,9 @@
 use core::f32::consts::TAU;
 
-use glass_bench_core::Rect;
+use glasswork_core::Rect;
 #[cfg(not(feature = "std"))]
-use glass_bench_core::prelude::F32Math;
-use glass_bench_paint::{Painter, QualityProfile};
+use glasswork_core::prelude::F32Math;
+use glasswork_paint::{Painter, QualityProfile};
 
 use crate::theme::Skin;
 
@@ -48,7 +48,7 @@ pub fn lit_glow(
 mod tests {
     use super::*;
     use crate::theme::Theme;
-    use glass_bench_paint::Quality;
+    use glasswork_paint::Quality;
 
     fn skin() -> Skin {
         Skin::new(Theme::cinema())

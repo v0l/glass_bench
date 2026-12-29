@@ -1,12 +1,12 @@
 mod common;
 
 use common::*;
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::Painter;
-use glass_bench_paint::Quality;
-use glass_bench_paint::TextMeasurer;
-use glass_bench_paint::TextStyle;
-use glass_bench_soft::Soft;
+use glasswork_core::{Color, Rect};
+use glasswork_paint::Painter;
+use glasswork_paint::Quality;
+use glasswork_paint::TextMeasurer;
+use glasswork_paint::TextStyle;
+use glasswork_soft::Soft;
 
 const SHAPES_MAX_LEVELS: u32 = 2;
 const SHAPES_MEAN: f64 = 0.05;
@@ -170,7 +170,7 @@ fn soft_widgets_match_wgpu_in_mean() {
 
 #[test]
 fn soft_text_measures_like_wgpu_within_a_pixel_per_word() {
-    use glass_bench_paint::{TextMeasurer, TextStyle};
+    use glasswork_paint::{TextMeasurer, TextStyle};
     let mut r = wgpu_renderer(Some(1));
     let mut soft = Soft::new(W, H, Quality::Low, fonts());
     for (text, size, weight) in [
@@ -178,7 +178,7 @@ fn soft_text_measures_like_wgpu_within_a_pixel_per_word() {
         ("hello world", 22.0, 400),
         ("Dashboard", 40.0, 500),
     ] {
-        let st = TextStyle::new(size, weight, glass_bench_paint::Color::WHITE)
+        let st = TextStyle::new(size, weight, glasswork_paint::Color::WHITE)
             .width(100000.0)
             .lines(1);
         let a = TextMeasurer::measure_text(&mut r, text, &st).width;
@@ -192,14 +192,14 @@ fn soft_text_measures_like_wgpu_within_a_pixel_per_word() {
 
 #[test]
 fn present_writes_every_pixel_format_and_only_the_dirty_rect() {
-    use glass_bench_paint::Painter;
-    use glass_bench_soft::PixelFormat;
+    use glasswork_paint::Painter;
+    use glasswork_soft::PixelFormat;
     let mut soft = Soft::new(64, 32, Quality::Low, fonts());
     let mut p = Painter::new(64.0, 32.0);
     p.fill(
-        glass_bench_paint::Rect::new(0.0, 0.0, 64.0, 32.0),
+        glasswork_paint::Rect::new(0.0, 0.0, 64.0, 32.0),
         0.0,
-        glass_bench_paint::Color::new(1.0, 0.0, 0.0, 1.0),
+        glasswork_paint::Color::new(1.0, 0.0, 0.0, 1.0),
     );
     soft.render(&p);
     let mut out = vec![0u32; 70 * 32];
@@ -208,9 +208,9 @@ fn present_writes_every_pixel_format_and_only_the_dirty_rect() {
     soft.render(&p);
     assert!(soft.present(&mut out, 70, PixelFormat::Rgb).is_none());
     p.fill(
-        glass_bench_paint::Rect::new(8.0, 4.0, 10.0, 6.0),
+        glasswork_paint::Rect::new(8.0, 4.0, 10.0, 6.0),
         0.0,
-        glass_bench_paint::Color::new(0.0, 1.0, 0.0, 1.0),
+        glasswork_paint::Color::new(0.0, 1.0, 0.0, 1.0),
     );
     soft.render(&p);
     let r = soft.present(&mut out, 70, PixelFormat::Bgr).unwrap();

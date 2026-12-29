@@ -1,5 +1,5 @@
-use glass_bench_core::Color;
-use glass_bench_widgets::{Align, DrawOp, Harness, Look, Query, Responses, Role, Space, Tree};
+use glasswork_core::Color;
+use glasswork_widgets::{Align, DrawOp, Harness, Look, Query, Responses, Role, Space, Tree};
 
 fn run(accent_tint: Option<u32>) -> Harness {
     let mut h = Harness::new(Look::cinema(), 900.0, 300.0);
@@ -17,11 +17,11 @@ fn run(accent_tint: Option<u32>) -> Harness {
     h
 }
 
-fn node_rect(h: &Harness, n: usize) -> glass_bench_core::Rect {
+fn node_rect(h: &Harness, n: usize) -> glasswork_core::Rect {
     h.ui.tree
         .nodes
         .iter()
-        .filter(|x| x.kind == glass_bench_widgets::Kind::Label)
+        .filter(|x| x.kind == glasswork_widgets::Kind::Label)
         .nth(n)
         .unwrap()
         .rect

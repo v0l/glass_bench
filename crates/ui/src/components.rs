@@ -1,11 +1,11 @@
 use alloc::collections::BTreeMap;
-use glass_bench_core::prelude::*;
+use glasswork_core::prelude::*;
 
-use glass_bench_core::Color;
-use glass_bench_core::Rect;
-use glass_bench_core::focus::{Focus, FocusGrid};
-use glass_bench_core::motion::{Spring, SpringConfig, curve, spring_cfg, time};
-use glass_bench_paint::{Painter, TextAlign, TextMeasurer};
+use glasswork_core::Color;
+use glasswork_core::Rect;
+use glasswork_core::focus::{Focus, FocusGrid};
+use glasswork_core::motion::{Spring, SpringConfig, curve, spring_cfg, time};
+use glasswork_paint::{Painter, TextAlign, TextMeasurer};
 
 use crate::theme::{ChipShape, SelectedLook, Skin, Theme, corner};
 
@@ -28,7 +28,7 @@ pub fn glass(p: &mut Painter, s: &Skin, rect: Rect, radius: f32, dark: f32) {
         radius,
         1.0,
         &s.theme.colors(),
-        glass_bench_paint::Quality::High,
+        glasswork_paint::Quality::High,
     );
 }
 
@@ -58,7 +58,7 @@ pub fn selected_fill(
         radius,
         1.0,
         &s.theme.colors(),
-        glass_bench_paint::Quality::High,
+        glasswork_paint::Quality::High,
     );
     p.pop_alpha();
 }

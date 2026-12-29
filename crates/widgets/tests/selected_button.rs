@@ -1,4 +1,4 @@
-use glass_bench_widgets::{Harness, Id, Look, Query, Responses, Tree};
+use glasswork_widgets::{Harness, Id, Look, Query, Responses, Tree};
 
 fn weights_of(on: bool) -> f32 {
     let mut h = Harness::new(Look::cinema(), 400.0, 300.0);

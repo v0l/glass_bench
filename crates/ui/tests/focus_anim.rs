@@ -1,7 +1,7 @@
-use glass_bench_core::Color;
-use glass_bench_core::focus::{FocusGrid, Key, RowSpec};
-use glass_bench_render::Quality;
-use glass_bench_ui::{FocusAnim, Theme};
+use glasswork_core::Color;
+use glasswork_core::focus::{FocusGrid, Key, RowSpec};
+use glasswork_render::Quality;
+use glasswork_ui::{FocusAnim, Theme};
 
 fn grid() -> FocusGrid {
     FocusGrid::new(vec![RowSpec::strip(4), RowSpec::strip(4)])

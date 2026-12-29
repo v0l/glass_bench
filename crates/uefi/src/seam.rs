@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 
-use glass_bench_core::input::Event;
-use glass_bench_soft::PixelFormat;
+use glasswork_core::input::Event;
+use glasswork_soft::PixelFormat;
 
 pub trait FrameSink {
     fn write(&mut self, pixels: &[u32], x: usize, y: usize, w: usize, h: usize);

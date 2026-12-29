@@ -1,4 +1,4 @@
-use glass_bench_core::geom::Rect;
+use glasswork_core::geom::Rect;
 
 const SHADER: &str = "
 @vertex

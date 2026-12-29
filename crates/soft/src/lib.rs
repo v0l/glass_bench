@@ -11,7 +11,7 @@ use alloc::collections::BTreeMap;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use glass_bench_paint::{
+use glasswork_paint::{
     Item, Painter, Quality, TextMeasurer, TextMetrics, TextStyle, TextureId, TextureUpload,
 };
 

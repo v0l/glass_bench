@@ -1,6 +1,6 @@
-use glass_bench_core::input::KeyName;
-use glass_bench_render::Quality;
-use glass_bench_widgets::{
+use glasswork_core::input::KeyName;
+use glasswork_render::Quality;
+use glasswork_widgets::{
     Align, BackKind, Cmd, DrawOp, Drawer, DrawerSpec, Harness, Id, Look, Query, Responses, Space,
     Tree, drawer_width,
 };
@@ -62,7 +62,7 @@ impl Rig {
         self.frames(40);
     }
 
-    fn panel(&self) -> glass_bench_core::Rect {
+    fn panel(&self) -> glasswork_core::Rect {
         self.h.rect(self.d.panel_id())
     }
 }
@@ -88,7 +88,7 @@ fn drawer_is_a_full_height_left_column_at_every_width() {
             first.x >= p.x && first.right() <= p.right(),
             "{w} {first:?}"
         );
-        assert!(first.h >= glass_bench_core::scale::MIN_TOUCH_DP);
+        assert!(first.h >= glasswork_core::scale::MIN_TOUCH_DP);
     }
 }
 
@@ -276,7 +276,7 @@ fn header_shows_title_sub_line_and_meter() {
             .tree
             .nodes
             .iter()
-            .filter(|n| n.kind == glass_bench_widgets::Kind::Progress)
+            .filter(|n| n.kind == glasswork_widgets::Kind::Progress)
             .count();
     assert_eq!(progress, 1);
 }

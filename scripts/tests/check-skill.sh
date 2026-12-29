@@ -23,13 +23,13 @@ expect_caught() {
   fi
 }
 
-fresh() { cp skills/glass-bench/SKILL.md "$tmp/SKILL.md"; }
+fresh() { cp skills/glasswork/SKILL.md "$tmp/SKILL.md"; }
 
 fresh
 expect_pass "clean skill"
 
 fresh
-grep -v '^| `ui::toast` ' skills/glass-bench/SKILL.md >"$tmp/SKILL.md"
+grep -v '^| `ui::toast` ' skills/glasswork/SKILL.md >"$tmp/SKILL.md"
 expect_caught "module row missing from the table" "module not in the component table: ui::toast"
 
 fresh

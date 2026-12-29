@@ -1,5 +1,5 @@
-use glass_bench_core::input::{KeyName, Mods};
-use glass_bench_widgets::{Align, Harness, Id, Look, Query, Responses, Tree};
+use glasswork_core::input::{KeyName, Mods};
+use glasswork_widgets::{Align, Harness, Id, Look, Query, Responses, Tree};
 
 fn field_screen(t: &mut Tree) {
     t.col().align(Align::Start);
@@ -168,7 +168,7 @@ fn ime_preedit_is_drawn_underlined_and_measured_then_commit_inserts() {
     h.ui.paint_ops();
     assert!(h.ui.ops.iter().any(|o| matches!(
         o,
-        glass_bench_widgets::DrawOp::Rect { rect, .. } if (rect.w - under.w).abs() < 0.01 && (rect.y - under.y).abs() < 0.01
+        glasswork_widgets::DrawOp::Rect { rect, .. } if (rect.w - under.w).abs() < 0.01 && (rect.y - under.y).abs() < 0.01
     )));
     h.ime_commit("かな");
     step(&mut h);
@@ -208,9 +208,9 @@ fn typing_letters_in_a_field_never_triggers_type_ahead_focus() {
 
 mod caret_token {
     use super::*;
-    use glass_bench_core::Color;
-    use glass_bench_ui::CaretColour;
-    use glass_bench_widgets::DrawOp;
+    use glasswork_core::Color;
+    use glasswork_ui::CaretColour;
+    use glasswork_widgets::DrawOp;
 
     fn caret_colour(caret: CaretColour) -> (Color, Color, Color) {
         let mut look = Look::cinema();

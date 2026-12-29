@@ -1,7 +1,7 @@
-use glass_bench_core::flow::{Align, Dim, Edges, FlexStyle, Item, Justify, flex};
-use glass_bench_core::prelude::*;
-use glass_bench_core::{Rect, Scale};
-use glass_bench_paint::{Painter, QualityProfile};
+use glasswork_core::flow::{Align, Dim, Edges, FlexStyle, Item, Justify, flex};
+use glasswork_core::prelude::*;
+use glasswork_core::{Rect, Scale};
+use glasswork_paint::{Painter, QualityProfile};
 
 use crate::lit_glow::lit_glow;
 use crate::theme::Skin;
@@ -213,7 +213,7 @@ pub fn room_tile(
 mod tests {
     use super::*;
     use crate::theme::Theme;
-    use glass_bench_paint::Quality;
+    use glasswork_paint::Quality;
 
     const SIZES: [(f32, f32); 3] = [(800.0, 480.0), (1280.0, 800.0), (390.0, 844.0)];
     const SPACE: PlanSpace = PlanSpace {

@@ -1,4 +1,4 @@
-use glass_bench_core::Rect;
+use glasswork_core::Rect;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Labelled<T> {

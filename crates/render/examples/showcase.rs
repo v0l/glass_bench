@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use glass_bench_render::image_out::write_png;
-use glass_bench_render::showcase::showcase;
-use glass_bench_render::{Gpu, Renderer};
+use glasswork_render::image_out::write_png;
+use glasswork_render::showcase::showcase;
+use glasswork_render::{Gpu, Renderer};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

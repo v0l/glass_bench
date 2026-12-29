@@ -1,4 +1,4 @@
-use glass_bench_ui::theme::{FrameStyle, FrameStyleOverride, Insets};
+use glasswork_ui::theme::{FrameStyle, FrameStyleOverride, Insets};
 
 #[test]
 fn an_override_applies_only_the_fields_it_sets() {

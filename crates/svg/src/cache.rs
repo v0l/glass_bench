@@ -3,11 +3,11 @@ use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use glass_bench_paint::{TextureId, TextureUpload};
+use glasswork_paint::{TextureId, TextureUpload};
 
 use crate::image::{SvgError, SvgImage};
 use crate::paint::{SvgFit, SvgPlan};
-use glass_bench_paint::Rect;
+use glasswork_paint::Rect;
 
 #[derive(Default)]
 struct KeyHasher(u64);

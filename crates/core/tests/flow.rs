@@ -1,5 +1,5 @@
-use glass_bench_core::Rect;
-use glass_bench_core::flow::*;
+use glasswork_core::Rect;
+use glasswork_core::flow::*;
 
 fn close(a: Rect, x: f32, y: f32, w: f32, h: f32) {
     let ok = (a.x - x).abs() < 1e-3

@@ -1,7 +1,7 @@
-use glass_bench_check::*;
-use glass_bench_core::{Color, Rect, Scale};
-use glass_bench_paint::{Halo, Painter, Quality, TextStyle};
-use glass_bench_render::TextEngine;
+use glasswork_check::*;
+use glasswork_core::{Color, Rect, Scale};
+use glasswork_paint::{Halo, Painter, Quality, TextStyle};
+use glasswork_render::TextEngine;
 
 const NIGHT: Color = Color::new(0.04, 0.06, 0.09, 1.0);
 const PAPER: Color = Color::new(0.95, 0.93, 0.9, 1.0);
@@ -187,7 +187,7 @@ fn a_picture_needs_a_ring_because_its_own_colour_is_unknown() {
     let shot = |ring: bool| {
         let mut p = page();
         p.image(
-            glass_bench_paint::TextureId(9),
+            glasswork_paint::TextureId(9),
             ROW,
             12.0,
             Rect::new(0.0, 0.0, 1.0, 1.0),
@@ -302,7 +302,7 @@ fn a_glow_counts_by_its_colour_just_outside_the_edge_and_only_where_it_is_drawn(
         let mut p = page();
         p.glow(ROW.inflate(4.0), 28.0, blur, PAPER.alpha(alpha));
         p.image(
-            glass_bench_paint::TextureId(9),
+            glasswork_paint::TextureId(9),
             ROW,
             12.0,
             Rect::new(0.0, 0.0, 1.0, 1.0),
@@ -329,7 +329,7 @@ fn a_ring_inside_a_picture_does_not_count_because_the_picture_is_unknown() {
     let mut p = page();
     p.fill(ROW, 12.0, PAPER);
     p.image(
-        glass_bench_paint::TextureId(9),
+        glasswork_paint::TextureId(9),
         ROW,
         12.0,
         Rect::new(0.0, 0.0, 1.0, 1.0),

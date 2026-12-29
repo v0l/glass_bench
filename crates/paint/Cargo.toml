@@ -1,11 +1,11 @@
 [package]
-name = "glass_bench_paint"
-description = "The glass_bench command list: Painter, TextStyle, quality tiers and text measuring, with no GPU and no std"
+name = "glasswork_paint"
+description = "The glasswork command list: Painter, TextStyle, quality tiers and text measuring, with no GPU and no std"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
 rust-version.workspace = true
-repository = "https://github.com/v0l/glass_bench"
+repository = "https://github.com/v0l/glasswork"
 keywords = ["ui", "painter", "no_std", "renderer"]
 categories = ["gui", "no-std"]
 readme = "README.md"
@@ -15,8 +15,8 @@ workspace = true
 
 [features]
 default = ["std"]
-std = ["glass_bench_core/std"]
+std = ["glasswork_core/std"]
 
 [dependencies]
-glass_bench_core = { version = "0.2.0", path = "../core", default-features = false }
+glasswork_core = { version = "0.3.0", path = "../core", default-features = false }
 bytemuck = { version = "1", default-features = false, features = ["derive"] }

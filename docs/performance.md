@@ -43,8 +43,8 @@ SIZES=1280x720 scripts/instr-frames.sh
 Counted work gate, no GPU needed:
 
 ```
-cargo run --release -p glass_bench --example frame_bench -- --noop --check --no-gpu
-cargo run --release -p glass_bench --example frame_bench -- --noop --write-baseline scripts/frame-baseline.txt --no-gpu
+cargo run --release -p glasswork --example frame_bench -- --noop --check --no-gpu
+cargo run --release -p glasswork --example frame_bench -- --noop --write-baseline scripts/frame-baseline.txt --no-gpu
 ```
 
 `--check` fails when any counted value (draws, passes, instances, pipeline and bind group sets, bytes uploaded, buffers and bind groups created, target bytes, sampled bytes, overdraw, allocations) is above `scripts/frame-baseline.txt`. The baseline file must change in the same commit as any increase. CI runs the check on the noop backend, so it covers counted work only. GPU time cannot run on a hosted runner. The CPU time gate (`--spread FRACTION`) is off in CI until the A/A spread is measured on the boards.
@@ -52,8 +52,8 @@ cargo run --release -p glass_bench --example frame_bench -- --noop --write-basel
 Cross builds (all self contained, one binary, no network, a table on stdout):
 
 ```
-cargo build --release --target aarch64-unknown-linux-gnu -p glass_bench --example frame_bench
-cargo build --release --target armv7-unknown-linux-gnueabi -p glass_bench --example frame_bench
+cargo build --release --target aarch64-unknown-linux-gnu -p glasswork --example frame_bench
+cargo build --release --target armv7-unknown-linux-gnueabi -p glasswork --example frame_bench
 ```
 
 with `CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc` and `CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABI_LINKER=arm-linux-gnueabi-gcc` (the soft float TV target, same linker as the app's webOS build). Both built here. The hard float Pi 2 target `armv7-unknown-linux-gnueabihf` needs `arm-linux-gnueabihf-gcc`, which is not installed on this desktop. A static musl hard float binary was built instead (`armv7-unknown-linux-musleabihf`, `RUSTFLAGS="-C link-self-contained=yes -L <dir with an empty libdl.a>"`, linker `rust-lld`).
@@ -71,7 +71,7 @@ Not done yet: a scene with a video hole for the TV acceptance test, and the rend
 
 ## Baseline
 
-Scenes are in `crates/glass_bench/examples/common/bench_scenes.rs`: card_grid (18 cards, one focused), settings, long_list, dialog (dialog over a blurred backdrop), text_heavy, toasts, anim_cards (32 moving cards with shine and focus). Quality tiers as defined in `crates/render/src/renderer.rs`: Low blur divisor 16 with 1 blur pass, Medium divisor 8 with 1 pass, High divisor 4 with 2 passes. All tiers keep shadows, glows, and analytic AA. Glass off turns the backdrop blur off for the run.
+Scenes are in `crates/glasswork/examples/common/bench_scenes.rs`: card_grid (18 cards, one focused), settings, long_list, dialog (dialog over a blurred backdrop), text_heavy, toasts, anim_cards (32 moving cards with shine and focus). Quality tiers as defined in `crates/render/src/renderer.rs`: Low blur divisor 16 with 1 blur pass, Medium divisor 8 with 1 pass, High divisor 4 with 2 passes. All tiers keep shadows, glows, and analytic AA. Glass off turns the backdrop blur off for the run.
 
 Milliseconds below are p50 over 60 frames with a fixed scene clock. cpu is thread CPU time for scene build plus render (encode and submit), gpu is the summed pass timestamps, total is cpu plus gpu, share is of 2.0 ms. Full per scene, per tier tables for all three sizes and the percentiles are printed by the bench; the rows here are the ones that decide the plan.
 

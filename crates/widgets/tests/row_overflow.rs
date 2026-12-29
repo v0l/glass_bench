@@ -1,5 +1,5 @@
-use glass_bench_core::Rect;
-use glass_bench_widgets::{DrawOp, Harness, Id, Look, MenuRow, Query, Responses, Space, Tree};
+use glasswork_core::Rect;
+use glasswork_widgets::{DrawOp, Harness, Id, Look, MenuRow, Query, Responses, Space, Tree};
 
 const LONG: &str = "a row label that is far too long to fit on one line of a narrow window at all";
 const ROW: &str = "row";

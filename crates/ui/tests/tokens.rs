@@ -1,5 +1,5 @@
-use glass_bench_core::Rect;
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_ui::*;
 
 #[test]
 fn toast_width_cap_follows_the_theme_token() {

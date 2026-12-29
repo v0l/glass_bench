@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use glass_bench_render::showcase::showcase;
-use glass_bench_render::{Gpu, Renderer, request_gpu_timestamps};
+use glasswork_render::showcase::showcase;
+use glasswork_render::{Gpu, Renderer, request_gpu_timestamps};
 
 fn arg(name: &str, default: &str) -> String {
     let a: Vec<String> = std::env::args().collect();

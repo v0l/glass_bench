@@ -1,7 +1,7 @@
-use glass_bench_core::Rect;
-use glass_bench_core::Scale;
-use glass_bench_core::nav::NavStack;
-use glass_bench_paint::Painter;
+use glasswork_core::Rect;
+use glasswork_core::Scale;
+use glasswork_core::nav::NavStack;
+use glasswork_paint::Painter;
 
 use crate::components::pill_focus;
 use crate::input::TextMeasure;

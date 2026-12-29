@@ -1,5 +1,5 @@
-use glass_bench_ui::styling::{Aspect, COMPONENTS};
-use glass_bench_ui::theme::{Framed, Theme};
+use glasswork_ui::styling::{Aspect, COMPONENTS};
+use glasswork_ui::theme::{Framed, Theme};
 use std::collections::BTreeSet;
 use std::path::Path;
 

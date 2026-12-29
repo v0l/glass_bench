@@ -4,8 +4,8 @@ use alloc::vec::Vec;
 use core::arch::x86_64::_rdtsc;
 use core::time::Duration;
 
-use glass_bench_core::input::{Button, Event, KeyName, Mods, Point};
-use glass_bench_soft::PixelFormat;
+use glasswork_core::input::{Button, Event, KeyName, Mods, Point};
+use glasswork_soft::PixelFormat;
 use uefi::boot::{self, OpenProtocolAttributes, OpenProtocolParams, ScopedProtocol};
 use uefi::proto::console::gop::{
     BltOp, BltPixel, BltRegion, GraphicsOutput, Mode, PixelFormat as GopFormat,

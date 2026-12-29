@@ -1,6 +1,6 @@
-use glass_bench_paint::Quality;
-use glass_bench_render::image_out::write_png;
-use glass_bench_soft::Soft;
+use glasswork_paint::Quality;
+use glasswork_render::image_out::write_png;
+use glasswork_soft::Soft;
 use uefi_demo::dashboard::*;
 
 fn main() {
@@ -26,7 +26,7 @@ fn main() {
     let mut out_px = vec![0u32; w * h];
     let t = std::time::Instant::now();
     soft.invalidate();
-    soft.present(&mut out_px, w, glass_bench_soft::PixelFormat::Bgr);
+    soft.present(&mut out_px, w, glasswork_soft::PixelFormat::Bgr);
     let pack_ms = t.elapsed().as_secs_f64() * 1000.0;
     eprintln!(
         "host {w}x{h}: render {ms:.2} ms per frame, full pack {pack_ms:.2} ms, {} quads {} texts",

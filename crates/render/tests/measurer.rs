@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use glass_bench_render::{Gpu, Renderer, TextMeasurer, TextStyle};
+use glasswork_render::{Gpu, Renderer, TextMeasurer, TextStyle};
 
 fn width_through_the_trait(m: &mut dyn TextMeasurer, text: &str) -> f32 {
-    let style = TextStyle::new(24.0, 400, glass_bench_render::Color::WHITE)
+    let style = TextStyle::new(24.0, 400, glasswork_render::Color::WHITE)
         .width(1000.0)
         .lines(1);
     m.measure_text(text, &style).width

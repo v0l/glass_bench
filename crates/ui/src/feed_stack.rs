@@ -1,11 +1,11 @@
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use glass_bench_core::Rect;
-use glass_bench_core::motion::{Spring, spring_cfg};
+use glasswork_core::Rect;
+use glasswork_core::motion::{Spring, spring_cfg};
 #[cfg(not(feature = "std"))]
-use glass_bench_core::prelude::F32Math;
-use glass_bench_paint::{Painter, TextAlign, TextureId};
+use glasswork_core::prelude::F32Math;
+use glasswork_paint::{Painter, TextAlign, TextureId};
 
 use crate::components::glass;
 use crate::input::TextMeasure;
@@ -353,7 +353,7 @@ pub fn feed_stack(
                         r,
                         side * 0.5,
                         (0.5, 0.5),
-                        glass_bench_core::Color::new(1.0, 1.0, 1.0, 1.0),
+                        glasswork_core::Color::new(1.0, 1.0, 1.0, 1.0),
                     );
                 }
                 FeedImage::Initial => {

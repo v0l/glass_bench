@@ -1,9 +1,9 @@
-use glass_bench_core::Rect;
-use glass_bench_core::focus::Key;
-use glass_bench_core::keyboard::{Cell, Keyboard, Outcome};
-use glass_bench_core::router::{Hits, Target};
-use glass_bench_render::Painter;
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_core::focus::Key;
+use glasswork_core::keyboard::{Cell, Keyboard, Outcome};
+use glasswork_core::router::{Hits, Target};
+use glasswork_render::Painter;
+use glasswork_ui::*;
 
 fn kb() -> Keyboard {
     Keyboard::qwerty(false, "Next")
@@ -132,14 +132,14 @@ fn the_keyboard_draws_each_key_through_the_single_key_part() {
 
 struct Soft;
 
-impl glass_bench_paint::TextMeasurer for Soft {
+impl glasswork_paint::TextMeasurer for Soft {
     fn measure_text(
         &mut self,
         text: &str,
-        style: &glass_bench_paint::TextStyle,
-    ) -> glass_bench_paint::TextMetrics {
+        style: &glasswork_paint::TextStyle,
+    ) -> glasswork_paint::TextMetrics {
         let mut g = Glyphs;
-        glass_bench_paint::TextMetrics {
+        glasswork_paint::TextMetrics {
             width: TextMeasure::width(&mut g, text, style.size, style.weight),
             height: style.size,
             lines: 1,
@@ -150,7 +150,7 @@ impl glass_bench_paint::TextMeasurer for Soft {
 
 #[test]
 fn a_digit_layout_lays_out_with_the_same_function() {
-    let k = Keyboard::new(glass_bench_core::keyboard::KeyLayout::digits(), false, "Go");
+    let k = Keyboard::new(glasswork_core::keyboard::KeyLayout::digits(), false, "Go");
     let l = keyboard_layout(&k, Rect::new(0.0, 0.0, 390.0, 400.0), 96.0, 28.0);
     assert_eq!(l.keys.len(), 12 + 2);
 }
@@ -251,11 +251,11 @@ fn keyboard_fitted_measures_through_a_text_measurer() {
     assert_eq!(p.text_runs().len(), 55);
 }
 
-fn text_style<'a>(p: &'a Painter, text: &str) -> &'a glass_bench_paint::TextStyle {
+fn text_style<'a>(p: &'a Painter, text: &str) -> &'a glasswork_paint::TextStyle {
     p.items
         .iter()
         .find_map(|i| match i {
-            glass_bench_paint::Item::Text(t) if t.text == text => Some(&t.style),
+            glasswork_paint::Item::Text(t) if t.text == text => Some(&t.style),
             _ => None,
         })
         .unwrap()

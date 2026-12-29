@@ -1,5 +1,5 @@
 use crate::fmath::{ceil, exp, floor, sqrt};
-use glass_bench_paint::{
+use glasswork_paint::{
     Instance, KIND_FILL, KIND_IMAGE, KIND_LINE, KIND_RADIAL, KIND_RING, KIND_SHADOW, KIND_SHINE,
     QualityProfile, rrect_sd,
 };

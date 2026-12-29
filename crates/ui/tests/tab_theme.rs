@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_render::{Gpu, Painter, Renderer};
-use glass_bench_ui::*;
+use glasswork_render::{Gpu, Painter, Renderer};
+use glasswork_ui::*;
 
 const SIZES: [(f32, f32); 2] = [(390.0, 844.0), (1280.0, 800.0)];
 
@@ -33,7 +33,7 @@ fn draw_tabs(
     theme: Theme,
     w: f32,
     h: f32,
-) -> ((u32, Vec<u8>), Vec<glass_bench_core::Rect>) {
+) -> ((u32, Vec<u8>), Vec<glasswork_core::Rect>) {
     let skin = Skin::new(theme);
     let mut p = Painter::new(w, h);
     let anim = FocusAnim::default();

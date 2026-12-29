@@ -1,9 +1,7 @@
-use glass_bench_core::input::KeyName;
-use glass_bench_core::settings::{Category, Row, Section, SettingsModel, Value};
-use glass_bench_widgets::settings::{
-    PITCH_DP, Page, SettingsScreen, category_id, option_id, row_id,
-};
-use glass_bench_widgets::{Harness, Id, Look, Query, Responses, SettingsChange, Tree};
+use glasswork_core::input::KeyName;
+use glasswork_core::settings::{Category, Row, Section, SettingsModel, Value};
+use glasswork_widgets::settings::{PITCH_DP, Page, SettingsScreen, category_id, option_id, row_id};
+use glasswork_widgets::{Harness, Id, Look, Query, Responses, SettingsChange, Tree};
 
 fn model() -> SettingsModel {
     SettingsModel::new(vec![
@@ -203,7 +201,7 @@ fn a_live_value_is_drawn_dim_before_a_drawn_chevron_not_a_text_glyph() {
             .tree
             .nodes
             .iter()
-            .filter(|n| n.kind == glass_bench_widgets::Kind::Glyph)
+            .filter(|n| n.kind == glasswork_widgets::Kind::Glyph)
             .count();
     assert!(glyphs >= 2);
 }

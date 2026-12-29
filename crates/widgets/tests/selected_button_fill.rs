@@ -1,5 +1,5 @@
-use glass_bench_core::Rect;
-use glass_bench_widgets::{Cmd, DrawOp, Harness, Id, Look, Query, Responses, Tree};
+use glasswork_core::Rect;
+use glasswork_widgets::{Cmd, DrawOp, Harness, Id, Look, Query, Responses, Tree};
 
 fn button_fill_alpha(on: bool) -> f32 {
     strongest(on, |c, r| match c {

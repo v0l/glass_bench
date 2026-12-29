@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use glass_bench_render::image_out::diff;
-use glass_bench_render::showcase::{checker_texture, showcase};
-use glass_bench_render::{Color, Gpu, Painter, Rect, Renderer};
+use glasswork_render::image_out::diff;
+use glasswork_render::showcase::{checker_texture, showcase};
+use glasswork_render::{Color, Gpu, Painter, Rect, Renderer};
 
 const TOLERANCE: u8 = 2;
 const BAD_FRACTION: f64 = 0.0005;

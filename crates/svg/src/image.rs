@@ -52,7 +52,7 @@ impl std::fmt::Display for SvgError {
             SvgError::Parse(e) => write!(f, "svg parse failed: {e}"),
             SvgError::Text => write!(
                 f,
-                "svg has a text element: glass_bench_svg loads no fonts, convert the text to paths"
+                "svg has a text element: glasswork_svg loads no fonts, convert the text to paths"
             ),
             SvgError::Image => write!(
                 f,

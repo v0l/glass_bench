@@ -1,5 +1,5 @@
-use glass_bench_core::Rect;
-use glass_bench_core::prelude::*;
+use glasswork_core::Rect;
+use glasswork_core::prelude::*;
 
 use crate::id::Id;
 

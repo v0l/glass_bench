@@ -1,11 +1,11 @@
 [package]
-name = "glass_bench_svg"
-description = "SVG icons for glass_bench: parse once, rasterise with resvg at the drawn pixel size, cache the texture, draw through Painter::image"
+name = "glasswork_svg"
+description = "SVG icons for glasswork: parse once, rasterise with resvg at the drawn pixel size, cache the texture, draw through Painter::image"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
 rust-version.workspace = true
-repository = "https://github.com/v0l/glass_bench"
+repository = "https://github.com/v0l/glasswork"
 keywords = ["svg", "ui", "icons", "resvg", "glass"]
 categories = ["gui", "rendering"]
 readme = "README.md"
@@ -14,9 +14,9 @@ readme = "README.md"
 workspace = true
 
 [dependencies]
-glass_bench_paint = { version = "0.2.0", path = "../paint" }
+glasswork_paint = { version = "0.3.0", path = "../paint" }
 resvg = { version = "0.51", default-features = false }
 log = "0.4"
 
 [dev-dependencies]
-glass_bench_soft = { path = "../soft" }
+glasswork_soft = { path = "../soft" }

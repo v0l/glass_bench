@@ -1,6 +1,6 @@
-use glass_bench_core::input::{Event, KeyName, Mods};
-use glass_bench_paint::Quality;
-use glass_bench_soft::Soft;
+use glasswork_core::input::{Event, KeyName, Mods};
+use glasswork_paint::Quality;
+use glasswork_soft::Soft;
 use uefi_demo::dashboard::*;
 
 fn key(k: KeyName) -> [Event; 2] {

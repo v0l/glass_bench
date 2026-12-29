@@ -1,8 +1,8 @@
-use glass_bench_core::Rect;
-use glass_bench_core::flow;
-use glass_bench_core::prelude::*;
-use glass_bench_paint::{TextMeasurer, TextMetrics, TextStyle};
-use glass_bench_ui::{HeaderBarMetrics, Theme};
+use glasswork_core::Rect;
+use glasswork_core::flow;
+use glasswork_core::prelude::*;
+use glasswork_paint::{TextMeasurer, TextMetrics, TextStyle};
+use glasswork_ui::{HeaderBarMetrics, Theme};
 
 use crate::boxes::{BoxStyle, auto_fill_columns};
 use crate::id::Id;
@@ -40,7 +40,7 @@ pub trait Measurer {
 }
 
 pub(crate) fn plain_style(size: f32, weight: u16, max_w: f32) -> TextStyle {
-    let style = TextStyle::new(size, weight, glass_bench_core::Color::WHITE);
+    let style = TextStyle::new(size, weight, glasswork_core::Color::WHITE);
     if max_w.is_finite() {
         style.width(max_w)
     } else {
@@ -58,11 +58,11 @@ impl<T: TextMeasurer> Measurer for T {
     }
 
     fn measure_editing(&mut self, text: &str, size: f32, weight: u16) -> f32 {
-        glass_bench_ui::TextMeasure::width(self, text, size, weight)
+        glasswork_ui::TextMeasure::width(self, text, size, weight)
     }
 
     fn measure_editing_digits(&mut self, text: &str, size: f32, weight: u16, tabular: bool) -> f32 {
-        glass_bench_ui::TextMeasure::width_digits(self, text, size, weight, tabular)
+        glasswork_ui::TextMeasure::width_digits(self, text, size, weight, tabular)
     }
 
     fn measure_styled(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
@@ -100,7 +100,7 @@ impl Measurer for FixedMeasure {
 
 pub struct MeasureAdapter<'a>(pub &'a mut dyn Measurer);
 
-impl glass_bench_ui::TextMeasure for MeasureAdapter<'_> {
+impl glasswork_ui::TextMeasure for MeasureAdapter<'_> {
     fn width(&mut self, text: &str, size: f32, weight: u16) -> f32 {
         self.0.measure_editing(text, size, weight)
     }
@@ -226,7 +226,7 @@ impl Metrics {
 }
 
 pub(crate) fn field_text(tree: &Tree, m: &Metrics, n: &Node) -> (f32, f32, f32) {
-    let dressed = tree.part_text(n, glass_bench_core::Color::WHITE);
+    let dressed = tree.part_text(n, glasswork_core::Color::WHITE);
     let size = dressed.map_or(if n.lo > 0.0 { n.lo } else { m.text_body }, |d| d.size);
     let line_h = size * dressed.map_or(m.line, |d| d.line_height);
     let pad = if dressed.is_some() { 0.0 } else { m.md };
@@ -561,12 +561,12 @@ impl<'a> Layout<'a> {
             Kind::Label
                 if self
                     .tree
-                    .part_text(n, glass_bench_core::Color::WHITE)
+                    .part_text(n, glasswork_core::Color::WHITE)
                     .is_some() =>
             {
                 let style = self
                     .tree
-                    .part_text(n, glass_bench_core::Color::WHITE)
+                    .part_text(n, glasswork_core::Color::WHITE)
                     .expect("checked");
                 crate::parted::label_size(self.tree, i, style, iw, self.meas)
             }
@@ -713,7 +713,7 @@ impl<'a> Layout<'a> {
             return ((full / TEXT_FIT + 0.5).min(avail), size * self.m.line);
         }
         let text = self.tree.text[orig.0 as usize..(orig.0 + orig.1) as usize].to_string();
-        let lines = glass_bench_ui::break_lines(
+        let lines = glasswork_ui::break_lines(
             &mut MeasureAdapter(self.meas),
             &text,
             size,
@@ -1283,7 +1283,7 @@ mod at_tests {
         t.end();
         t.end();
         t.finish();
-        let theme = glass_bench_ui::Theme::cinema();
+        let theme = glasswork_ui::Theme::cinema();
         Layout {
             tree: &mut t,
             m: &Metrics::of(&theme),

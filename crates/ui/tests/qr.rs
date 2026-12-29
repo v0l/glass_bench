@@ -1,7 +1,7 @@
 #![cfg(feature = "qr")]
 
-use glass_bench_render::Painter;
-use glass_bench_ui::{QUIET_MODULES, QrModules, paint_qr, qr_size};
+use glasswork_render::Painter;
+use glasswork_ui::{QUIET_MODULES, QrModules, paint_qr, qr_size};
 
 fn decode(qr: &QrModules, scale: usize) -> Vec<String> {
     let (w, h, px) = qr.luma(scale);

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glass_bench_render::{Color, Gpu, Painter, Rect, Renderer, hole_scissor};
+use glasswork_render::{Color, Gpu, Painter, Rect, Renderer, hole_scissor};
 
 const W: u32 = 200;
 const H: u32 = 120;

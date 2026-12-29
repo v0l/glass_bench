@@ -1,25 +1,25 @@
-use glass_bench_core::Rect;
-use glass_bench_core::focus::{Align as FocusAlign, FocusGrid, Jump, Key, RowSpec};
-use glass_bench_core::input::{Command, Context, Event, Input as CoreInput, Point, TouchPhase};
-use glass_bench_core::motion::{Spring, SpringConfig};
-use glass_bench_core::nav::{BackOutcome, NavStack};
-use glass_bench_core::prelude::*;
-use glass_bench_core::scale::COMPACT_WIDTH_DP;
-use glass_bench_core::scroll::{
+use glasswork_core::Rect;
+use glasswork_core::focus::{Align as FocusAlign, FocusGrid, Jump, Key, RowSpec};
+use glasswork_core::input::{Command, Context, Event, Input as CoreInput, Point, TouchPhase};
+use glasswork_core::motion::{Spring, SpringConfig};
+use glasswork_core::nav::{BackOutcome, NavStack};
+use glasswork_core::prelude::*;
+use glasswork_core::scale::COMPACT_WIDTH_DP;
+use glasswork_core::scroll::{
     FocusVia, ScrollConfig, ScrollKey, ScrollSource, ScrollTarget, Scroller,
 };
-use glass_bench_core::text_field::{Edit, TextField, TextState};
-use glass_bench_core::text_focus::{KeyboardHint, TextFocus};
-use glass_bench_core::{Color, Control, SafeArea, Scale};
-use glass_bench_paint::{Painter, TextAlign, TextMetrics, TextStyle};
+use glasswork_core::text_field::{Edit, TextField, TextState};
+use glasswork_core::text_focus::{KeyboardHint, TextFocus};
+use glasswork_core::{Color, Control, SafeArea, Scale};
+use glasswork_paint::{Painter, TextAlign, TextMetrics, TextStyle};
 
 use crate::id::Id;
 use crate::layout::{Layout, Measurer, Metrics, Offsets};
 use crate::response::{Response, Responses};
 use crate::tree::{Kind, NIL, Node, Tree};
-use glass_bench_ui::effects::{Cmd, Colors, Cost, SurfaceStyle, Tone, Weights, expand_stack};
-use glass_bench_ui::look::{Look, Surface};
-use glass_bench_ui::{Icon, Skin, Sparkline, header_bar_fills, sparkline_area, sparkline_points};
+use glasswork_ui::effects::{Cmd, Colors, Cost, SurfaceStyle, Tone, Weights, expand_stack};
+use glasswork_ui::look::{Look, Surface};
+use glasswork_ui::{Icon, Skin, Sparkline, header_bar_fills, sparkline_area, sparkline_points};
 
 #[derive(Clone, Copy, Debug)]
 struct Anim {
@@ -56,7 +56,7 @@ struct FieldEntry {
     id: Id,
     f: TextField,
     seen: u32,
-    state: glass_bench_ui::TextInputState,
+    state: glasswork_ui::TextInputState,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -211,7 +211,7 @@ pub enum DrawOp {
     },
     Glyph {
         rect: Rect,
-        glyph: glass_bench_ui::Glyph,
+        glyph: glasswork_ui::Glyph,
         color: Color,
     },
     Stops {
@@ -545,7 +545,7 @@ impl Ui {
                     id,
                     f: TextField::new(256),
                     seen: self.frame_no,
-                    state: glass_bench_ui::TextInputState::new(&self.look.theme),
+                    state: glasswork_ui::TextInputState::new(&self.look.theme),
                 });
                 self.fields.len() - 1
             }
@@ -1117,7 +1117,7 @@ impl Ui {
         self.info = FrameInfo::default();
         self.pointer = self.pointer_override.unwrap_or(matches!(
             self.input.device(),
-            glass_bench_core::input::Device::Pointer
+            glasswork_core::input::Device::Pointer
         ));
         for e in &mut self.scrolls {
             e.sc.set_reduced(self.reduced);
@@ -1284,7 +1284,7 @@ impl Ui {
                     sc.set_target(ScrollTarget::new(anchor));
                     sc.set_extent(content, view);
                     if pinned && sc.offset() < sc.max() {
-                        sc.restore(glass_bench_core::scroll::ScrollSnapshot { offset: sc.max() });
+                        sc.restore(glasswork_core::scroll::ScrollSnapshot { offset: sc.max() });
                     }
                     if let Some(e) = self.scrolls.iter_mut().find(|e| e.id == id) {
                         if e.end_anchor {
@@ -1409,7 +1409,7 @@ impl Ui {
                     line_h,
                 )
             };
-            let layout = glass_bench_ui::TextInputLayout {
+            let layout = glasswork_ui::TextInputLayout {
                 bounds: n.rect,
                 text,
                 size,
@@ -1427,13 +1427,8 @@ impl Ui {
             }
             self.fields[pos].state = state;
             let geo = if lines > 0 {
-                let wrap = glass_bench_ui::text_input_wrap(
-                    &mut adapter,
-                    &theme,
-                    &layout,
-                    &display,
-                    &state,
-                );
+                let wrap =
+                    glasswork_ui::text_input_wrap(&mut adapter, &theme, &layout, &display, &state);
                 let bounds = display.boundaries();
                 let mut field_lines = Vec::with_capacity(wrap.lines.len());
                 for (k, l) in wrap.lines.iter().enumerate() {
@@ -1447,7 +1442,7 @@ impl Ui {
                         if b < l.start || b > l.end {
                             continue;
                         }
-                        let w = glass_bench_ui::TextMeasure::width(
+                        let w = glasswork_ui::TextMeasure::width(
                             &mut adapter,
                             &display.text[l.start..b],
                             size,
@@ -1467,7 +1462,7 @@ impl Ui {
                     lines: field_lines,
                 })
             } else {
-                let g = glass_bench_ui::text_input_geometry(
+                let g = glasswork_ui::text_input_geometry(
                     &mut adapter,
                     &theme,
                     &layout,
@@ -1475,7 +1470,7 @@ impl Ui {
                     &state,
                 );
                 for b in display.boundaries() {
-                    let w = glass_bench_ui::TextMeasure::width(
+                    let w = glasswork_ui::TextMeasure::width(
                         &mut adapter,
                         &display.text[..b],
                         size,
@@ -2508,7 +2503,7 @@ impl Ui {
         grid.set_focus(ri, ci);
         let action = grid.press(k);
         if matches!(k, Key::Left | Key::Right)
-            && matches!(action, glass_bench_core::focus::Action::Blocked(_))
+            && matches!(action, glasswork_core::focus::Action::Blocked(_))
             && self.hop_group(from, k)
         {
             return;
@@ -2961,7 +2956,7 @@ impl Ui {
         let dressed = n.kind == Kind::Field
             && self
                 .tree
-                .part_text(n, glass_bench_core::Color::WHITE)
+                .part_text(n, glasswork_core::Color::WHITE)
                 .is_some();
         n.surface.filter(|_| !dressed)
     }
@@ -3053,7 +3048,7 @@ impl Ui {
                         self.ops.push(DrawOp::Rect {
                             rect,
                             radius: 0.0,
-                            color: glass_bench_ui::dialog::scrim_colour(&self.look.theme, n.value),
+                            color: glasswork_ui::dialog::scrim_colour(&self.look.theme, n.value),
                         });
                         if blur {
                             self.ops.push(DrawOp::Snapshot);
@@ -3725,7 +3720,7 @@ impl Ui {
                 };
                 let drawn = (n.count as usize)
                     .checked_sub(1)
-                    .and_then(|i| glass_bench_ui::GLYPHS.get(i));
+                    .and_then(|i| glasswork_ui::GLYPHS.get(i));
                 if let Some(&glyph) = drawn {
                     self.ops.push(DrawOp::Glyph {
                         rect: r,
@@ -3951,7 +3946,7 @@ pub fn replay_ops_with(
             DrawOp::Area { bottom, look } => {
                 sparkline_area(p, core::mem::take(&mut points), bottom, &look)
             }
-            DrawOp::Fx(c) => glass_bench_ui::effects::replay(core::slice::from_ref(&c), p),
+            DrawOp::Fx(c) => glasswork_ui::effects::replay(core::slice::from_ref(&c), p),
             DrawOp::Text { x, y, style, s } => {
                 p.text(x, y, &text[s.0 as usize..(s.0 + s.1) as usize], style);
             }
@@ -3961,10 +3956,10 @@ pub fn replay_ops_with(
                 color,
             } => p.fill(rect, radius, color),
             DrawOp::Glyph { rect, glyph, color } => {
-                glass_bench_ui::glyph(p, rect, glyph, color);
+                glasswork_ui::glyph(p, rect, glyph, color);
             }
             DrawOp::Icon { rect, icon, color } => {
-                glass_bench_ui::icon_fit(p, rect, icon, color);
+                glasswork_ui::icon_fit(p, rect, icon, color);
             }
             DrawOp::Stops {
                 rect,

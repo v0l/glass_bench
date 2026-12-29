@@ -1,4 +1,4 @@
-use glass_bench_widgets::{Align, Harness, Id, Look, Query, Responses, Space, Tree};
+use glasswork_widgets::{Align, Harness, Id, Look, Query, Responses, Space, Tree};
 use std::time::Instant;
 
 fn build(t: &mut Tree, wobble: f32) {

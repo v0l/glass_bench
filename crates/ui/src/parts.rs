@@ -1,9 +1,9 @@
 use alloc::vec::Vec;
 
 #[cfg(not(feature = "std"))]
-use glass_bench_core::prelude::*;
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{TextAlign, TextStyle};
+use glasswork_core::prelude::*;
+use glasswork_core::{Color, Rect};
+use glasswork_paint::{TextAlign, TextStyle};
 
 use crate::intern::{self, Slices};
 

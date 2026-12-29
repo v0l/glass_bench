@@ -1,7 +1,7 @@
-use glass_bench_core::Rect;
-use glass_bench_core::input::{Command, Point};
-use glass_bench_render::Painter;
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_core::input::{Command, Point};
+use glasswork_render::Painter;
+use glasswork_ui::*;
 
 fn theme(reduced: bool) -> Theme {
     let mut t = Theme::cinema();
@@ -242,7 +242,7 @@ fn painted_lines_equal_broken_lines_for_awkward_text() {
             let views = st.views();
             let m = measure_toasts_with(&mut Fake, &skin, &views);
             let bounds = Rect::new(0.0, 0.0, w, h);
-            let l = glass_bench_ui::toast::layout_toasts_broken(
+            let l = glasswork_ui::toast::layout_toasts_broken(
                 &mut Fake, &skin, &cfg, &views, &m, bounds,
             );
             let item = &l.items[0];

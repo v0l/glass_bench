@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glass_bench_render::{Color, Gpu, Painter, Rect, Renderer, TextStyle, VideoLayer};
+use glasswork_render::{Color, Gpu, Painter, Rect, Renderer, TextStyle, VideoLayer};
 
 fn scene(x: f32, label: &str) -> Painter {
     let mut p = Painter::new(320.0, 180.0);
@@ -32,7 +32,7 @@ fn the_same_scene_has_the_same_frame_key_and_any_change_moves_it() {
     r.render_scale = 0.5;
     let scaled = r.frame_key(&scene(10.0, "a")).unwrap();
     assert_ne!(scaled, base);
-    r.quality = glass_bench_render::Quality::Low;
+    r.quality = glasswork_render::Quality::Low;
     let low = r.frame_key(&scene(10.0, "a")).unwrap();
     assert_ne!(low, scaled);
     let tex = r.create_texture(1, 1, &[1, 2, 3, 255]);

@@ -1,10 +1,10 @@
-use glass_bench_core::gestures::{Gesture, Gestures, Pointer, PointerEvent};
-use glass_bench_core::input::Point;
-use glass_bench_core::nav::NavStack;
-use glass_bench_core::scroll::{Axis, FocusVia};
-use glass_bench_core::{Rect, Scale};
-use glass_bench_render::Painter;
-use glass_bench_ui::*;
+use glasswork_core::gestures::{Gesture, Gestures, Pointer, PointerEvent};
+use glasswork_core::input::Point;
+use glasswork_core::nav::NavStack;
+use glasswork_core::scroll::{Axis, FocusVia};
+use glasswork_core::{Rect, Scale};
+use glasswork_render::Painter;
+use glasswork_ui::*;
 
 struct Fake;
 
@@ -45,7 +45,7 @@ fn every_pushed_state_gets_the_pill_unless_it_opts_out() {
         nav.push(s);
         assert!(back_pill_for(&nav, &mut Fake, &skin, &sc, 0.0, 0.0).is_some());
     }
-    nav.push_with("quiet", glass_bench_core::nav::BackPill::OptOut);
+    nav.push_with("quiet", glasswork_core::nav::BackPill::OptOut);
     assert!(back_pill_for(&nav, &mut Fake, &skin, &sc, 0.0, 0.0).is_none());
 }
 
@@ -216,7 +216,7 @@ fn scroll_view_clips_and_shifts_the_content() {
     let skin = Skin::new(Theme::cinema());
     let mut c = ctl(Axis::Vertical);
     c.scroller_mut()
-        .scroll_by(glass_bench_core::scroll::ScrollSource::Wheel, 250.0);
+        .scroll_by(glasswork_core::scroll::ScrollSource::Wheel, 250.0);
     let area = Rect::new(20.0, 30.0, 300.0, 400.0);
     let mut p = Painter::new(400.0, 500.0);
     let mut seen = None;
@@ -240,7 +240,7 @@ fn a_bar_can_be_drawn_over_content_the_app_paints_itself() {
     let skin = Skin::new(Theme::cinema());
     let mut c = ctl(Axis::Vertical);
     c.scroller_mut()
-        .scroll_by(glass_bench_core::scroll::ScrollSource::Wheel, 250.0);
+        .scroll_by(glasswork_core::scroll::ScrollSource::Wheel, 250.0);
     let area = Rect::new(0.0, 0.0, 300.0, 400.0);
     let mut shown = Painter::new(400.0, 500.0);
     scroll_bar(&mut shown, &skin, area, Axis::Vertical, c.scroller(), 1.0);
@@ -314,7 +314,7 @@ fn the_list_draws_from_either_scroll_owner() {
 
 #[test]
 fn controller_timed_glide_lands_on_target_after_the_duration() {
-    use glass_bench_core::scroll::TimedGlide;
+    use glasswork_core::scroll::TimedGlide;
     let mut c = ScrollController::new(&Theme::cinema(), Axis::Vertical);
     c.set_extent(5000.0, 400.0);
     c.scroll_to_with(600.0, Some(TimedGlide::ease_out(0.14)));

@@ -4,12 +4,12 @@ use anyhow::{Context, Result};
 use glyphon::{Cache, ColorMode, SwashCache, TextAtlas, TextRenderer, Viewport};
 use wgpu::util::DeviceExt;
 
-use glass_bench_core::geom::Rect;
+use glasswork_core::geom::Rect;
 
 use crate::gpu_timer::{GpuTimer, PassTime};
 use crate::hole::HoleLayer;
 use crate::text::TextEngine;
-use glass_bench_paint::{Instance, Item, Painter, Quality, QualityProfile, TextItem, TextureId};
+use glasswork_paint::{Instance, Item, Painter, Quality, QualityProfile, TextItem, TextureId};
 
 pub const SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
@@ -30,12 +30,12 @@ pub trait VideoLayer {
     }
 }
 
-impl glass_bench_paint::TextMeasurer for Renderer {
+impl glasswork_paint::TextMeasurer for Renderer {
     fn measure_text(
         &mut self,
         text: &str,
-        style: &glass_bench_paint::TextStyle,
-    ) -> glass_bench_paint::TextMetrics {
+        style: &glasswork_paint::TextStyle,
+    ) -> glasswork_paint::TextMetrics {
         Renderer::measure_text(self, text, style)
     }
 }
@@ -179,7 +179,7 @@ impl Gpu {
         };
         let (device, queue) = crate::timed("device", || {
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-                label: Some("glass_bench"),
+                label: Some("glasswork"),
                 required_limits: limits.clone(),
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
                 required_features: if GPU_TIMESTAMPS.load(std::sync::atomic::Ordering::Relaxed) {
@@ -400,8 +400,8 @@ pub struct Renderer {
 const TEXT_BLEED: f32 = 0.5;
 
 fn quad_pad(inst: &Instance) -> f32 {
-    if inst.misc[2] == glass_bench_paint::KIND_SHADOW {
-        inst.misc[1] * glass_bench_paint::SHADOW_REACH_SIGMAS + 2.0
+    if inst.misc[2] == glasswork_paint::KIND_SHADOW {
+        inst.misc[1] * glasswork_paint::SHADOW_REACH_SIGMAS + 2.0
     } else {
         1.5
     }
@@ -492,8 +492,8 @@ fn covers(outer: &Rect, inner: &Rect) -> bool {
 fn lean_pipeline(inst: &Instance, texture_opaque: bool, screen: Rect, scale: f32) -> Option<usize> {
     let kind = inst.misc[2];
     let (fill, image) = (
-        kind == glass_bench_paint::KIND_FILL,
-        kind == glass_bench_paint::KIND_IMAGE,
+        kind == glasswork_paint::KIND_FILL,
+        kind == glasswork_paint::KIND_IMAGE,
     );
     if !(fill || image) || inst.mid_stop().is_some() || inst.rect[2] <= 0.0 || inst.rect[3] <= 0.0 {
         return None;
@@ -898,11 +898,11 @@ impl Renderer {
 
     pub fn measured_text_boxes(
         &mut self,
-        p: &glass_bench_paint::Painter,
+        p: &glasswork_paint::Painter,
     ) -> Vec<(String, f32, f32, f32, f32)> {
         let mut out = Vec::new();
         for item in &p.items {
-            let glass_bench_paint::Item::Text(t) = item else {
+            let glasswork_paint::Item::Text(t) = item else {
                 continue;
             };
             if !t.visible() {
@@ -915,10 +915,10 @@ impl Renderer {
         out
     }
 
-    pub fn truncated_texts(&mut self, p: &glass_bench_paint::Painter) -> Vec<String> {
+    pub fn truncated_texts(&mut self, p: &glasswork_paint::Painter) -> Vec<String> {
         let mut out = Vec::new();
         for item in &p.items {
-            let glass_bench_paint::Item::Text(t) = item else {
+            let glasswork_paint::Item::Text(t) = item else {
                 continue;
             };
             if !t.inked() {
@@ -934,8 +934,8 @@ impl Renderer {
     pub fn measure_text(
         &mut self,
         text: &str,
-        style: &glass_bench_paint::TextStyle,
-    ) -> glass_bench_paint::TextMetrics {
+        style: &glasswork_paint::TextStyle,
+    ) -> glasswork_paint::TextMetrics {
         self.text.measure(text, style)
     }
 
@@ -2060,7 +2060,7 @@ impl Renderer {
     }
 }
 
-impl glass_bench_paint::TextureUpload for Renderer {
+impl glasswork_paint::TextureUpload for Renderer {
     fn create_texture(&mut self, w: u32, h: u32, rgba: &[u8]) -> TextureId {
         Renderer::create_texture(self, w, h, rgba)
     }

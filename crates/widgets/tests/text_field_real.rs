@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use glass_bench_core::Scale;
-use glass_bench_core::input::{Event, KeyName, Mods};
-use glass_bench_core::nav::NavStack;
-use glass_bench_render::{Gpu, Renderer};
-use glass_bench_widgets::{Align, Id, Look, Measurer, Query, Responses, Tree, Ui};
+use glasswork_core::Scale;
+use glasswork_core::input::{Event, KeyName, Mods};
+use glasswork_core::nav::NavStack;
+use glasswork_render::{Gpu, Renderer};
+use glasswork_widgets::{Align, Id, Look, Measurer, Query, Responses, Tree, Ui};
 
 fn field_screen(t: &mut Tree) {
     t.col().align(Align::Start);

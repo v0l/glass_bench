@@ -1,6 +1,6 @@
-use glass_bench_core::prelude::F32Math;
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, TextMeasurer, TextStyle};
+use glasswork_core::prelude::F32Math;
+use glasswork_core::{Color, Rect};
+use glasswork_paint::{Painter, TextMeasurer, TextStyle};
 
 use crate::icons::{ICON_EXTENT_W, Icon, icon};
 use crate::theme::{BadgeMetrics, Skin};

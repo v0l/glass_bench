@@ -1,4 +1,4 @@
-use glass_bench_ui::theme::Theme;
+use glasswork_ui::theme::Theme;
 
 const STRUCTS: [(&str, &str); 35] = [
     ("menu", "MenuTokens"),

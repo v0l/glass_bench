@@ -1,11 +1,11 @@
 [package]
-name = "glass_bench_ui"
-description = "Themeable glass components for glass_bench: panel, pill focus, tabs, button, message, skeleton, toast"
+name = "glasswork_ui"
+description = "Themeable glass components for glasswork: panel, pill focus, tabs, button, message, skeleton, toast"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
 rust-version.workspace = true
-repository = "https://github.com/v0l/glass_bench"
+repository = "https://github.com/v0l/glasswork"
 keywords = ["ui", "theme", "glass", "tv", "wgpu"]
 categories = ["gui"]
 readme = "README.md"
@@ -14,20 +14,20 @@ readme = "README.md"
 workspace = true
 
 [dependencies]
-glass_bench_core = { version = "0.2.0", path = "../core", default-features = false }
-glass_bench_paint = { version = "0.2.0", path = "../paint", default-features = false }
+glasswork_core = { version = "0.3.0", path = "../core", default-features = false }
+glasswork_paint = { version = "0.3.0", path = "../paint", default-features = false }
 qrcode = { version = "0.14", optional = true, default-features = false }
 spin = { version = "0.10", default-features = false, features = ["rwlock", "lazy", "once"] }
 
 [features]
 default = ["std", "qr"]
-std = ["glass_bench_core/std", "glass_bench_paint/std"]
+std = ["glasswork_core/std", "glasswork_paint/std"]
 qr = ["std", "dep:qrcode"]
 
 [dev-dependencies]
 rqrr = "0.11"
-glass_bench_render = { path = "../render", features = ["bundled-fonts", "kit"] }
-glass_bench_check = { path = "../check" }
+glasswork_render = { path = "../render", features = ["bundled-fonts", "kit"] }
+glasswork_check = { path = "../check" }
 
 [package.metadata.docs.rs]
 all-features = true

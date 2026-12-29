@@ -22,8 +22,8 @@ pub mod dovi;
 pub mod tonemap;
 
 pub use emoji::{ColourFormat, EmojiPlan, Facts, Rejection, judge};
-pub use glass_bench_core::geom::{Color, Rect};
-pub use glass_bench_paint::{
+pub use glasswork_core::geom::{Color, Rect};
+pub use glasswork_paint::{
     ImageDraw, Item, Painter, Quality, QualityProfile, TextAlign, TextMeasurer, TextMetrics,
     TextStyle, TextureId, TextureUpload, contain_rect, cover_uv,
 };

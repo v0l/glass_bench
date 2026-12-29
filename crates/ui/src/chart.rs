@@ -1,8 +1,8 @@
-use glass_bench_core::focus::{Jump, Key};
-use glass_bench_core::input::Command;
-use glass_bench_core::prelude::*;
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, Polyline, TextAlign};
+use glasswork_core::focus::{Jump, Key};
+use glasswork_core::input::Command;
+use glasswork_core::prelude::*;
+use glasswork_core::{Color, Rect};
+use glasswork_paint::{Painter, Polyline, TextAlign};
 
 use crate::theme::{ChartTokens, Skin, Theme};
 
@@ -795,11 +795,11 @@ fn readout(
     );
 }
 
-fn dot(p: &mut Painter, x: f32, y: f32, d: f32, c: glass_bench_core::Color) {
+fn dot(p: &mut Painter, x: f32, y: f32, d: f32, c: glasswork_core::Color) {
     p.fill(Rect::new(x - d * 0.5, y - d * 0.5, d, d), d * 0.5, c);
 }
 
-fn segment(p: &mut Painter, a: (f32, f32), b: (f32, f32), w: f32, c: glass_bench_core::Color) {
+fn segment(p: &mut Painter, a: (f32, f32), b: (f32, f32), w: f32, c: glasswork_core::Color) {
     p.line(a, b, w, c);
 }
 

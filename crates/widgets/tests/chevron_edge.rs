@@ -1,5 +1,5 @@
-use glass_bench_core::Rect;
-use glass_bench_widgets::{Align, FixedMeasure, Id, Layout, Look, Metrics, Space, Tree};
+use glasswork_core::Rect;
+use glasswork_widgets::{Align, FixedMeasure, Id, Layout, Look, Metrics, Space, Tree};
 
 fn row_rects(summary: bool) -> (Rect, Rect) {
     let m = Metrics::of(&Look::cinema().theme);

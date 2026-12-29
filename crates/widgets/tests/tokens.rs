@@ -1,5 +1,5 @@
-use glass_bench_widgets::ui::DrawOp;
-use glass_bench_widgets::{Harness, Id, Look, Query, Responses, Tree};
+use glasswork_widgets::ui::DrawOp;
+use glasswork_widgets::{Harness, Id, Look, Query, Responses, Tree};
 
 fn ops_for(inset: f32, small_radius: f32) -> Vec<DrawOp> {
     let mut look = Look::cinema();
@@ -23,8 +23,8 @@ fn control_inset_token_moves_toggle_and_segmented() {
 
 #[test]
 fn value_slider_width_follows_the_token() {
-    use glass_bench_core::settings::{Category, Row, SettingsModel};
-    use glass_bench_widgets::settings::{SettingsScreen, row_id};
+    use glasswork_core::settings::{Category, Row, SettingsModel};
+    use glasswork_widgets::settings::{SettingsScreen, row_id};
     let width = |w: f32| {
         let mut look = Look::cinema();
         look.theme.spacing.value_slider_w = w;

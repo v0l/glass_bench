@@ -1,6 +1,6 @@
-use glass_bench_core::input::KeyName;
-use glass_bench_render::Quality;
-use glass_bench_widgets::{
+use glasswork_core::input::KeyName;
+use glasswork_render::Quality;
+use glasswork_widgets::{
     Align, Cmd, DrawOp, Harness, Id, Look, Query, Responses, Role, Space, Surface, Tree,
 };
 
@@ -95,7 +95,7 @@ fn effects_only_come_from_surface_requests_and_quality_low_drops_blur_keeps_cont
 
 #[test]
 fn a_per_instance_override_changes_one_widget_without_touching_the_rest() {
-    use glass_bench_widgets::{Fx, Stack, SurfaceStyle, Tone};
+    use glasswork_widgets::{Fx, Stack, SurfaceStyle, Tone};
     let flat = SurfaceStyle::new(Stack::new().with(Fx::Fill {
         tone: Tone::Accent,
         a: 1.0,
@@ -120,7 +120,7 @@ fn a_per_instance_override_changes_one_widget_without_touching_the_rest() {
 
 #[test]
 fn scope_override_applies_to_a_subtree() {
-    use glass_bench_widgets::{Fx, Stack, SurfaceStyle, Tone};
+    use glasswork_widgets::{Fx, Stack, SurfaceStyle, Tone};
     let solid = SurfaceStyle::new(Stack::new().with(Fx::Fill {
         tone: Tone::Ink,
         a: 1.0,

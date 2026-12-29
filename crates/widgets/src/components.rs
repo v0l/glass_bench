@@ -1,6 +1,6 @@
-use glass_bench_core::flow::{Inset, Justify};
-use glass_bench_core::prelude::*;
-use glass_bench_core::text_focus::KeyboardHint;
+use glasswork_core::flow::{Inset, Justify};
+use glasswork_core::prelude::*;
+use glasswork_core::text_focus::KeyboardHint;
 
 use crate::Id;
 use crate::tree::{Align, B, Tree};

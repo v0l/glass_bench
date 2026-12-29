@@ -2,13 +2,13 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use glass_bench_core::Rect;
-use glass_bench_core::frame_clock::{FrameClock, FrameTimes};
-use glass_bench_core::input::{Event, KeyName};
-use glass_bench_core::repaint::Repaint;
-use glass_bench_paint::{Painter, Quality};
-use glass_bench_soft::{PixelFormat, Soft};
-use glass_bench_ui::{Skin, Theme, fps_overlay};
+use glasswork_core::Rect;
+use glasswork_core::frame_clock::{FrameClock, FrameTimes};
+use glasswork_core::input::{Event, KeyName};
+use glasswork_core::repaint::Repaint;
+use glasswork_paint::{Painter, Quality};
+use glasswork_soft::{PixelFormat, Soft};
+use glasswork_ui::{Skin, Theme, fps_overlay};
 
 use crate::seam::{FrameSink, KeySource, LogSink, PointerSource, Ticks};
 

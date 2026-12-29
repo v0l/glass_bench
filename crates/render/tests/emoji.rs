@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use glass_bench_render::{Color, FontSet, Gpu, Painter, Rect, Renderer, TextStyle};
+use glasswork_render::{Color, FontSet, Gpu, Painter, Rect, Renderer, TextStyle};
 use glyphon::cosmic_text::fontdb::Database;
 
 const NOTO: &str = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf";
@@ -132,7 +132,7 @@ fn colour_glyphs_hold_at_one_and_two_times_scale() {
             if let Some(dir) = &still_dir {
                 let rgba: Vec<u8> = px.iter().flatten().copied().collect();
                 let path = Path::new(dir).join(format!("emoji{i}_{scale}x.png"));
-                glass_bench_render::image_out::write_png(&path, 240, 80, &rgba).unwrap();
+                glasswork_render::image_out::write_png(&path, 240, 80, &rgba).unwrap();
             }
         }
     }

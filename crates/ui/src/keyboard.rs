@@ -1,8 +1,8 @@
-use glass_bench_core::Rect;
-use glass_bench_core::keyboard::{Cell, Keyboard};
-use glass_bench_core::prelude::*;
-use glass_bench_core::router::Hits;
-use glass_bench_paint::{Painter, TextAlign};
+use glasswork_core::Rect;
+use glasswork_core::keyboard::{Cell, Keyboard};
+use glasswork_core::prelude::*;
+use glasswork_core::router::Hits;
+use glasswork_paint::{Painter, TextAlign};
 
 use crate::components::{pill_focus, selected_fill};
 use crate::input::TextMeasure;

@@ -1,7 +1,7 @@
-use glass_bench_core::input::{
+use glasswork_core::input::{
     Button, Command, Context, Device, Event, Ime, Input, KeyName, Mods, Point,
 };
-use glass_bench_core::text_field::TextField;
+use glasswork_core::text_field::TextField;
 
 #[derive(Default)]
 struct FakeClipboard {
@@ -60,8 +60,7 @@ impl Rig {
                 }
                 Command::Paste => {
                     if let Some(t) = self.clipboard.get() {
-                        self.field
-                            .apply(glass_bench_core::text_field::Edit::Paste(t));
+                        self.field.apply(glasswork_core::text_field::Edit::Paste(t));
                     }
                 }
                 Command::Submit => self.submitted += 1,

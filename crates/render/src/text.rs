@@ -6,7 +6,7 @@ use glyphon::{
     cosmic_text::{Align, fontdb},
 };
 
-use glass_bench_paint::{TextAlign, TextItem, TextMetrics, TextStyle};
+use glasswork_paint::{TextAlign, TextItem, TextMetrics, TextStyle};
 use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Clone, Debug, Default)]
@@ -37,8 +37,8 @@ impl FontSet {
 
     #[cfg(feature = "bundled-fonts")]
     pub fn bundled() -> FontSet {
-        let mut set = FontSet::new(glass_bench_fonts::FAMILY);
-        for f in glass_bench_fonts::all() {
+        let mut set = FontSet::new(glasswork_fonts::FAMILY);
+        for f in glasswork_fonts::all() {
             set = set.with_face(f);
         }
         set
@@ -292,7 +292,7 @@ impl TextEngine {
             lines += 1;
         }
         let shown_height = lines as f32 * leading;
-        let truncated = glass_bench_paint::is_truncated(text, &lines_vec, width, style.max_width);
+        let truncated = glasswork_paint::is_truncated(text, &lines_vec, width, style.max_width);
         self.cache.entry(key).or_default().insert(
             text.to_string(),
             Entry {
@@ -407,7 +407,7 @@ fn natural_width(fs: &mut FontSystem, text: &str, style: &TextStyle) -> f32 {
     b.layout_runs().map(|r| r.line_w).fold(0.0, f32::max)
 }
 
-impl glass_bench_paint::TextMeasurer for TextEngine {
+impl glasswork_paint::TextMeasurer for TextEngine {
     fn measure_text(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
         self.measure(text, style)
     }
@@ -415,14 +415,14 @@ impl glass_bench_paint::TextMeasurer for TextEngine {
 
 struct Natural<'a>(&'a mut FontSystem);
 
-impl glass_bench_paint::LineWidth for Natural<'_> {
+impl glasswork_paint::LineWidth for Natural<'_> {
     fn line_width(&mut self, text: &str, style: &TextStyle) -> f32 {
         natural_width(self.0, text, style)
     }
 }
 
 fn break_lines(fs: &mut FontSystem, text: &str, style: &TextStyle) -> Vec<String> {
-    glass_bench_paint::break_lines(&mut Natural(fs), text, style)
+    glasswork_paint::break_lines(&mut Natural(fs), text, style)
 }
 
 #[cfg(test)]
@@ -431,10 +431,10 @@ mod tests {
 
     #[test]
     fn a_boundless_width_has_a_cache_key() {
-        let style = TextStyle::new(14.0, 400, glass_bench_core::geom::Color::WHITE);
+        let style = TextStyle::new(14.0, 400, glasswork_core::geom::Color::WHITE);
         assert_eq!(key_for(&style.width(f32::MAX)).width, u32::MAX);
     }
-    use glass_bench_core::geom::Color;
+    use glasswork_core::geom::Color;
 
     #[test]
     fn a_label_that_fits_its_box_is_not_truncated() {
@@ -482,7 +482,7 @@ mod tests {
     #[test]
     fn a_named_family_and_tracking_change_the_measured_width() {
         let mut t = TextEngine::new(false);
-        let face = glass_bench_fonts::all()[0].to_vec();
+        let face = glasswork_fonts::all()[0].to_vec();
         assert!(t.add_family("Second", face));
         let base = TextStyle::new(20.0, 400, Color::WHITE);
         let plain = t.measure("Twelve chars", &base).width;
@@ -495,8 +495,8 @@ mod tests {
     #[test]
     fn an_optical_family_uses_the_face_drawn_nearest_the_size() {
         let mut t = TextEngine::new(false);
-        t.add_optical("Shown", 16.0, glass_bench_fonts::all()[0].to_vec());
-        t.add_optical("Shown", 40.0, glass_bench_fonts::all()[2].to_vec());
+        t.add_optical("Shown", 16.0, glasswork_fonts::all()[0].to_vec());
+        t.add_optical("Shown", 40.0, glasswork_fonts::all()[2].to_vec());
         let style = |size| TextStyle::new(size, 400, Color::WHITE).family("Shown");
         assert_eq!(t.at_optical_size(&style(20.0)).family, Some("Shown 16"));
         assert_eq!(t.at_optical_size(&style(46.0)).family, Some("Shown 40"));

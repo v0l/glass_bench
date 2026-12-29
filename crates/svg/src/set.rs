@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use glass_bench_paint::{Color, Painter, Rect, TextureUpload};
+use glasswork_paint::{Color, Painter, Rect, TextureUpload};
 
 use crate::cache::SvgCache;
 use crate::image::{SvgColor, SvgError, SvgImage};

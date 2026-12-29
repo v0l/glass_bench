@@ -1,5 +1,5 @@
-use glass_bench_core::Rect;
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_ui::*;
 
 fn styled(base: Theme) -> Theme {
     let mut t = base;

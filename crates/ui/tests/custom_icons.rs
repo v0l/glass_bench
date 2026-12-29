@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use glass_bench_core::{Color, Rect};
-use glass_bench_render::{Gpu, Painter, Renderer};
-use glass_bench_ui::{Icon, icon};
+use glasswork_core::{Color, Rect};
+use glasswork_render::{Gpu, Painter, Renderer};
+use glasswork_ui::{Icon, icon};
 
 const BLOB: &str = "M0 0H10V6H0Z";
 

@@ -1,4 +1,4 @@
-use glass_bench_core::scroll::{FocusVia, ScrollConfig, ScrollTarget, Scroller};
+use glasswork_core::scroll::{FocusVia, ScrollConfig, ScrollTarget, Scroller};
 
 const ROW: f32 = 50.0;
 const VIEW: f32 = 400.0;

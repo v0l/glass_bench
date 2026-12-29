@@ -1,6 +1,6 @@
-use glass_bench_render::Gpu;
+use glasswork_render::Gpu;
 
-const CHILD: &str = "GLASS_BENCH_SOFTWARE_ICD_CHILD";
+const CHILD: &str = "GLASSWORK_SOFTWARE_ICD_CHILD";
 
 fn nvidia_installed() -> bool {
     ["/usr/share/vulkan/icd.d", "/etc/vulkan/icd.d"]

@@ -1,4 +1,4 @@
-use glass_bench_core::Transfer;
+use glasswork_core::Transfer;
 use wgpu::util::DeviceExt;
 
 pub const SDR_REFERENCE_WHITE_NITS: f64 = 203.0;

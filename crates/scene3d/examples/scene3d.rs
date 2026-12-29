@@ -1,4 +1,4 @@
-use glass_bench_3d::{
+use glasswork_3d::{
     Camera, Effects, Environment, EnvironmentLight, FORMAT, Light, Lighting, Material, Pbr,
     Renderer3d, Scene, Style, Surface, Trace, Viewer,
 };
@@ -172,7 +172,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .environment(Some(light));
     let write = |name: &str, [w, h]: [u32; 2], image: &[u8]| {
-        glass_bench_render::image_out::write_png(
+        glasswork_render::image_out::write_png(
             &out.join(format!("scene3d-{name}.png")),
             w,
             h,

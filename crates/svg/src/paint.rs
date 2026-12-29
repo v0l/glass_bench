@@ -1,4 +1,4 @@
-use glass_bench_paint::{Color, Painter, Rect, TextureUpload, cover_uv};
+use glasswork_paint::{Color, Painter, Rect, TextureUpload, cover_uv};
 
 use crate::cache::{SvgCache, SvgSlot};
 use crate::image::{SvgError, SvgImage};

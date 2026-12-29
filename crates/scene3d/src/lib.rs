@@ -19,8 +19,8 @@ mod shade;
 mod stage;
 mod trace;
 
-use glass_bench_core::geom::{Color, Rect};
-use glass_bench_core::input::Point;
+use glasswork_core::geom::{Color, Rect};
+use glasswork_core::input::Point;
 use std::hash::Hash;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};

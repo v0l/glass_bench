@@ -1,14 +1,14 @@
-use glass_bench_core::Scale;
-use glass_bench_core::input::{Button, Event, Ime, KeyName, Mods, Point};
-use glass_bench_core::nav::NavStack;
-use glass_bench_core::prelude::*;
+use glasswork_core::Scale;
+use glasswork_core::input::{Button, Event, Ime, KeyName, Mods, Point};
+use glasswork_core::nav::NavStack;
+use glasswork_core::prelude::*;
 
 use crate::id::Id;
 use crate::layout::{FixedMeasure, Measurer};
 use crate::response::Response;
 use crate::tree::Tree;
 use crate::ui::{FrameInfo, Ui};
-use glass_bench_ui::look::Look;
+use glasswork_ui::look::Look;
 
 pub struct Harness<M: Measurer = FixedMeasure> {
     pub ui: Ui,
@@ -121,7 +121,7 @@ impl<M: Measurer> Harness<M> {
     }
 
     pub fn touch_tap(&mut self, x: f32, y: f32) {
-        use glass_bench_core::input::TouchPhase;
+        use glasswork_core::input::TouchPhase;
         let at = Point { x, y };
         self.queue.push(Event::Touch {
             id: 1,
@@ -160,7 +160,7 @@ impl<M: Measurer> Harness<M> {
         self.ui.responses.get(id)
     }
 
-    pub fn rect(&self, id: Id) -> glass_bench_core::Rect {
+    pub fn rect(&self, id: Id) -> glasswork_core::Rect {
         self.ui.responses.get(id).rect
     }
 

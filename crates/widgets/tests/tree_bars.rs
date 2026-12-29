@@ -1,7 +1,7 @@
-use glass_bench_core::{Rect, SafeArea};
-use glass_bench_ui::look::Look;
-use glass_bench_ui::{Icon, Theme};
-use glass_bench_widgets::{DrawOp, Harness, Id, Ui};
+use glasswork_core::{Rect, SafeArea};
+use glasswork_ui::look::Look;
+use glasswork_ui::{Icon, Theme};
+use glasswork_widgets::{DrawOp, Harness, Id, Ui};
 
 const SIZES: [(f32, f32); 2] = [(390.0, 844.0), (1280.0, 800.0)];
 const MARKS: [Icon; 3] = [Icon::Signal, Icon::Grid, Icon::Film];
@@ -24,8 +24,8 @@ fn built(w: f32, h: f32, marks: &[Icon]) -> Ui {
     let mut hn = Harness::new(Look::from_theme(theme()), w, h);
     hn.settle(&mut |t, _, _| {
         t.col().align_self(
-            glass_bench_widgets::Align::Stretch,
-            glass_bench_widgets::Align::Stretch,
+            glasswork_widgets::Align::Stretch,
+            glasswork_widgets::Align::Stretch,
         );
         t.header_bar(Id::new("head"));
         t.button(Id::new("lead"), "").size(44.0, 44.0);
@@ -57,8 +57,8 @@ fn a_phone_tab_bar_and_filter_tabs_are_touch_sized_inside_the_safe_area() {
         hn.ui.safe = safe;
         hn.settle(&mut |t, _, _| {
             t.col().align_self(
-                glass_bench_widgets::Align::Stretch,
-                glass_bench_widgets::Align::Stretch,
+                glasswork_widgets::Align::Stretch,
+                glasswork_widgets::Align::Stretch,
             );
             t.segmented(Id::new("filter"), "All\nMovies\nShows\nLive", 0);
             t.spacer();

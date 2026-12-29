@@ -1,7 +1,7 @@
-use glass_bench_core::Scale;
-use glass_bench_core::input::{Event, KeyName, Mods};
-use glass_bench_core::nav::NavStack;
-use glass_bench_widgets::{Align, DrawOp, FixedMeasure, Id, Look, Query, Responses, Tree, Ui};
+use glasswork_core::Scale;
+use glasswork_core::input::{Event, KeyName, Mods};
+use glasswork_core::nav::NavStack;
+use glasswork_widgets::{Align, DrawOp, FixedMeasure, Id, Look, Query, Responses, Tree, Ui};
 
 fn screen(t: &mut Tree) {
     t.col().align(Align::Start);
@@ -19,7 +19,7 @@ fn key(k: KeyName) -> Event {
     }
 }
 
-fn lum(c: glass_bench_core::Color) -> f32 {
+fn lum(c: glasswork_core::Color) -> f32 {
     0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
 }
 
@@ -37,7 +37,7 @@ fn frames(ui: &mut Ui, nav: &mut NavStack<u32>, n: usize, first: &[Event]) {
     }
 }
 
-fn ink_of(ui: &Ui, text: &str) -> glass_bench_core::Color {
+fn ink_of(ui: &Ui, text: &str) -> glasswork_core::Color {
     ui.ops
         .iter()
         .find_map(|op| match op {
@@ -53,8 +53,8 @@ fn ink_of(ui: &Ui, text: &str) -> glass_bench_core::Color {
 
 #[test]
 fn typed_text_in_a_part_styled_field_stays_paper_on_the_unpainted_surface() {
-    let mut theme = glass_bench_ui::Theme::cinema();
-    let style = glass_bench_ui::parts::PartStyle {
+    let mut theme = glasswork_ui::Theme::cinema();
+    let style = glasswork_ui::parts::PartStyle {
         size: Some(16.0),
         ..Default::default()
     };

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.3.0
+
+- Breaking: the project is now glasswork. Every `glass_bench*` crate is `glasswork*` (`glass_bench_3d` is `glasswork_3d`), the Android class is `org.glasswork.text.TextBridge`, and `GLASS_BENCH_BLESS` is `GLASSWORK_BLESS`. Consumers repin and rename their imports.
+
 - `glass_bench_3d`: running out of GPU memory is an error from `render`, not a crash, and `Renderer3d::release` frees everything sized to the window. A new `Stage::release` does the same for custom stages.
 - `Gpu` asks wgpu for small memory blocks, so less GPU memory sits unused.
 - `showcase_3d` example: six 3D scenes in a window, with a panel that switches each effect.

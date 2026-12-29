@@ -1,6 +1,6 @@
 use alloc::vec::Vec;
 
-use glass_bench_core::Rect;
+use glasswork_core::Rect;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Target {

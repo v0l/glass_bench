@@ -1,6 +1,6 @@
-use glass_bench_core::prelude::*;
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Halo, Painter, TextAlign, TextMeasurer, TextureId};
+use glasswork_core::prelude::*;
+use glasswork_core::{Color, Rect};
+use glasswork_paint::{Halo, Painter, TextAlign, TextMeasurer, TextureId};
 
 use crate::components::pill;
 use crate::theme::Skin;

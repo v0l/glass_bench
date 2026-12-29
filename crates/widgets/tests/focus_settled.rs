@@ -1,4 +1,4 @@
-use glass_bench_widgets::{Harness, Id, Look, Query, Responses, Tree};
+use glasswork_widgets::{Harness, Id, Look, Query, Responses, Tree};
 
 const BTN: Id = Id::new("pill");
 

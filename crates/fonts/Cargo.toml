@@ -1,11 +1,11 @@
 [package]
-name = "glass_bench_fonts"
-description = "Inter and Noto Sans subsets as bytes for glass_bench"
+name = "glasswork_fonts"
+description = "Inter and Noto Sans subsets as bytes for glasswork"
 edition.workspace = true
 version.workspace = true
 license = "OFL-1.1"
 rust-version.workspace = true
-repository = "https://github.com/v0l/glass_bench"
+repository = "https://github.com/v0l/glasswork"
 keywords = ["font", "inter", "noto", "ui"]
 categories = ["gui"]
 readme = "README.md"

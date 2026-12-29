@@ -1,5 +1,5 @@
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, Quality};
+use glasswork_core::{Color, Rect};
+use glasswork_paint::{Painter, Quality};
 
 use crate::effects::{Colors, Fx, Stack, SurfaceStyle, Tone};
 use crate::theme::{SelectedLook, Theme};
@@ -338,7 +338,7 @@ impl Look {
     pub fn neon() -> Look {
         let mut theme = Theme::cinema();
         theme.name = "neon";
-        theme.accent = glass_bench_core::Color::new(0.2, 0.95, 0.75, 1.0);
+        theme.accent = glasswork_core::Color::new(0.2, 0.95, 0.75, 1.0);
         let mut look = Look::from_theme(theme);
         let glow = |a: f32, blur: f32| {
             Stack::new()

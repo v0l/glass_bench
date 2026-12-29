@@ -1,9 +1,9 @@
-use glass_bench_core::Transfer;
-use glass_bench_render::tonemap::*;
+use glasswork_core::Transfer;
+use glasswork_render::tonemap::*;
 use wgpu::util::DeviceExt;
 
-pub fn gpu() -> glass_bench_render::Gpu {
-    glass_bench_render::Gpu::software().unwrap()
+pub fn gpu() -> glasswork_render::Gpu {
+    glasswork_render::Gpu::software().unwrap()
 }
 
 pub struct Frame {
@@ -99,7 +99,7 @@ impl Frame {
 }
 
 fn upload(
-    g: &glass_bench_render::Gpu,
+    g: &glasswork_render::Gpu,
     w: u32,
     h: u32,
     format: wgpu::TextureFormat,
@@ -126,7 +126,7 @@ fn upload(
     )
 }
 
-pub fn render_gpu(g: &glass_bench_render::Gpu, f: &Frame, p: &ToneParams) -> Vec<u8> {
+pub fn render_gpu(g: &glasswork_render::Gpu, f: &Frame, p: &ToneParams) -> Vec<u8> {
     let luma = upload(g, f.w, f.h, wgpu::TextureFormat::R8Unorm, &f.y);
     let chroma = upload(g, f.w / 2, f.h / 2, wgpu::TextureFormat::Rg8Unorm, &f.uv);
     let target = g.device.create_texture(&wgpu::TextureDescriptor {
@@ -633,8 +633,8 @@ fn tone_mapped_hdr_is_not_washed_out_and_matches_golden() {
     );
     assert!(a_sd > b_sd * 1.5, "tone mapping must restore contrast");
     let path = golden_dir().join("hdr10_tonemapped_320x180.png");
-    if std::env::var("GLASS_BENCH_BLESS").is_ok() || !path.exists() {
-        glass_bench_render::image_out::write_png(&path, f.w, f.h, &after).unwrap();
+    if std::env::var("GLASSWORK_BLESS").is_ok() || !path.exists() {
+        glasswork_render::image_out::write_png(&path, f.w, f.h, &after).unwrap();
         let mut both = Vec::new();
         for row in 0..f.h as usize {
             let s = row * f.w as usize * 4;
@@ -643,12 +643,12 @@ fn tone_mapped_hdr_is_not_washed_out_and_matches_golden() {
         }
         let stills = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../../docs/media/hdr10-before-after.png");
-        glass_bench_render::image_out::write_png(&stills, f.w * 2, f.h, &both).unwrap();
+        glasswork_render::image_out::write_png(&stills, f.w * 2, f.h, &both).unwrap();
         return;
     }
-    let (gw, gh, want) = glass_bench_render::image_out::read_png(&path).unwrap();
+    let (gw, gh, want) = glasswork_render::image_out::read_png(&path).unwrap();
     assert_eq!((gw, gh), (f.w, f.h));
-    let d = glass_bench_render::image_out::diff(&after, &want, 1);
+    let d = glasswork_render::image_out::diff(&after, &want, 1);
     eprintln!("golden spread {d:?}");
     assert!(d.bad_fraction <= 0.0005, "{d:?}");
 }
@@ -662,8 +662,8 @@ fn the_cpu_reference_alone_matches_the_golden_within_rounding() {
     if !path.exists() {
         return;
     }
-    let (_, _, want) = glass_bench_render::image_out::read_png(&path).unwrap();
-    let d = glass_bench_render::image_out::diff(&cpu, &want, 1);
+    let (_, _, want) = glasswork_render::image_out::read_png(&path).unwrap();
+    let d = glasswork_render::image_out::diff(&cpu, &want, 1);
     eprintln!("cpu vs golden {d:?}");
     assert!(d.bad_fraction <= 0.0005, "{d:?}");
 }

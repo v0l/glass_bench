@@ -1,13 +1,13 @@
-use glass_bench_core::Rect;
-use glass_bench_render::{Painter, Quality};
-use glass_bench_ui::effects::{Cost, Weights, expand_stack, replay};
-use glass_bench_ui::look::{Look, Surface, glass_stack, pill_style};
-use glass_bench_ui::{Cmd, Fx, Stack, SurfaceStyle, Tone};
-use glass_bench_ui::{Skin, Theme, glass, pill_focus};
+use glasswork_core::Rect;
+use glasswork_render::{Painter, Quality};
+use glasswork_ui::effects::{Cost, Weights, expand_stack, replay};
+use glasswork_ui::look::{Look, Surface, glass_stack, pill_style};
+use glasswork_ui::{Cmd, Fx, Stack, SurfaceStyle, Tone};
+use glasswork_ui::{Skin, Theme, glass, pill_focus};
 
 fn same_pixels(a: &Painter, b: &Painter) -> bool {
-    let mut r = glass_bench_render::Renderer::new(std::sync::Arc::new(
-        glass_bench_render::Gpu::software().unwrap(),
+    let mut r = glasswork_render::Renderer::new(std::sync::Arc::new(
+        glasswork_render::Gpu::software().unwrap(),
     ))
     .unwrap();
     r.render(a).unwrap();
@@ -115,7 +115,7 @@ fn expansion_under_every_tier_equals_high_minus_what_the_painter_profile_drops()
     let w = Weights::focused(1.0);
     for q in [Quality::High, Quality::Medium, Quality::Low] {
         let p = q.profile();
-        for s in glass_bench_ui::look::SURFACES {
+        for s in glasswork_ui::look::SURFACES {
             let high = run(&Look::cinema(), s, &w, 12.0);
             let expect: Vec<Cmd> = high
                 .into_iter()
@@ -289,7 +289,7 @@ fn look_drop_shadow_is_a_black_half_alpha_shadow() {
         rect(),
         32.0,
         50.0,
-        glass_bench_core::Color::BLACK.alpha(0.5),
+        glasswork_core::Color::BLACK.alpha(0.5),
         0.0,
         12.0,
     );
@@ -300,7 +300,7 @@ fn look_drop_shadow_is_a_black_half_alpha_shadow() {
 #[test]
 fn look_ring_draws_one_ring_in_the_given_colour() {
     let look = Look::from_theme(Theme::cinema());
-    let c = glass_bench_core::Color::new(0.2, 0.4, 0.6, 0.9);
+    let c = glasswork_core::Color::new(0.2, 0.4, 0.6, 0.9);
     let mut p = Painter::new(500.0, 300.0);
     look.ring(&mut p, rect(), 36.0, 4.0, c);
     let mut want = Painter::new(500.0, 300.0);
@@ -329,7 +329,7 @@ fn look_fill_uses_the_tone_and_alpha() {
 #[test]
 fn look_glow_in_a_custom_accent_matches_a_direct_glow() {
     let look = Look::from_theme(Theme::cinema());
-    let c = glass_bench_core::Color::new(0.1, 0.8, 0.4, 1.0);
+    let c = glasswork_core::Color::new(0.1, 0.8, 0.4, 1.0);
     let mut p = Painter::new(500.0, 300.0);
     look.with_accent(c)
         .glow(&mut p, rect(), 30.0, 60.0, Tone::Accent, 0.35);

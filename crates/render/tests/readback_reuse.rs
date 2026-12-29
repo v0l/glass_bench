@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use glass_bench_render::showcase::showcase;
-use glass_bench_render::{Gpu, Renderer};
+use glasswork_render::showcase::showcase;
+use glasswork_render::{Gpu, Renderer};
 
 fn renderer() -> Renderer {
     Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap()

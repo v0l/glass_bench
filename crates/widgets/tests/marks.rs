@@ -1,4 +1,4 @@
-use glass_bench_widgets::{Align, DrawOp, Harness, Look, Mark, Query, Responses, Space, Tree};
+use glasswork_widgets::{Align, DrawOp, Harness, Look, Mark, Query, Responses, Space, Tree};
 
 fn painted(mark: Mark) -> Harness {
     let mut h = Harness::new(Look::cinema(), 400.0, 200.0);
@@ -24,7 +24,7 @@ fn size_of(h: &Harness) -> (f32, f32) {
         h.ui.tree
             .nodes
             .iter()
-            .find(|n| n.kind == glass_bench_widgets::Kind::Glyph)
+            .find(|n| n.kind == glasswork_widgets::Kind::Glyph)
             .unwrap();
     (n.rect.w, n.rect.h)
 }

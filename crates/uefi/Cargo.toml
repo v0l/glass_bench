@@ -1,13 +1,13 @@
 [package]
-name = "glass_bench_uefi"
-description = "UEFI firmware glue for glass_bench: GOP mode plan, keyboard, pointer, present and the frame loop"
+name = "glasswork_uefi"
+description = "UEFI firmware glue for glasswork: GOP mode plan, keyboard, pointer, present and the frame loop"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
 
 [lib]
-name = "glass_bench_uefi"
+name = "glasswork_uefi"
 path = "src/lib.rs"
 
 [features]
@@ -15,11 +15,11 @@ default = []
 firmware = ["dep:uefi", "dep:uefi-raw"]
 
 [dependencies]
-glass_bench_core = { path = "../core", default-features = false }
-glass_bench_paint = { path = "../paint", default-features = false }
-glass_bench_soft = { path = "../soft", default-features = false }
-glass_bench_ui = { path = "../ui", default-features = false }
-glass_bench_fonts = { path = "../fonts" }
+glasswork_core = { path = "../core", default-features = false }
+glasswork_paint = { path = "../paint", default-features = false }
+glasswork_soft = { path = "../soft", default-features = false }
+glasswork_ui = { path = "../ui", default-features = false }
+glasswork_fonts = { path = "../fonts" }
 uefi = { version = "0.42", features = ["alloc"], optional = true }
 uefi-raw = { version = "0.18", optional = true }
 

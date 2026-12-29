@@ -1,7 +1,7 @@
-use glass_bench_core::Rect;
-use glass_bench_core::settings::{Category, Row, SettingsModel};
-use glass_bench_paint::{Item, Painter};
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_core::settings::{Category, Row, SettingsModel};
+use glasswork_paint::{Item, Painter};
+use glasswork_ui::*;
 
 const LONG: &str =
     "a setting name that is far too long to fit on one line of a narrow phone at all";
@@ -37,7 +37,7 @@ fn a_long_setting_label_stays_inside_its_row_and_clear_of_the_value() {
             .collect();
         assert!(texts.len() > rows.len(), "{w}: nothing painted");
         for (i, a) in texts.iter().enumerate() {
-            let right = |t: &glass_bench_paint::TextItem| t.x + t.style.max_width.unwrap_or(1e9);
+            let right = |t: &glasswork_paint::TextItem| t.x + t.style.max_width.unwrap_or(1e9);
             assert_eq!(a.style.max_lines, 1, "{w}: {:?}", a.text);
             assert!(right(a) <= w + 0.5, "{w}: {:?} leaves the screen", a.text);
             for b in &texts[i + 1..] {

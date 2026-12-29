@@ -1,5 +1,5 @@
-use glass_bench_paint::{TextureId, TextureUpload};
-use glass_bench_svg::{SvgCache, SvgColor, SvgError, SvgImage};
+use glasswork_paint::{TextureId, TextureUpload};
+use glasswork_svg::{SvgCache, SvgColor, SvgError, SvgImage};
 
 #[derive(Default)]
 struct Fake {

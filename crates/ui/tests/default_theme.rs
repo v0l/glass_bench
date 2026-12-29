@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use glass_bench_ui::theme::{
+use glasswork_ui::theme::{
     FrameStyle, Insets, Theme, default_theme, set_default_frame, with_default_theme,
 };
 
@@ -142,10 +142,10 @@ fn explicit_themes_win_over_the_global() {
     with_default_theme(Theme::daylight(), || {
         assert_eq!(Theme::cinema().radii.panel, 44.0);
         assert_eq!(
-            glass_bench_ui::Skin::new(Theme::cinema()).theme.name,
+            glasswork_ui::Skin::new(Theme::cinema()).theme.name,
             "cinema"
         );
-        assert_eq!(glass_bench_ui::Skin::default().theme.name, "daylight");
-        assert_eq!(glass_bench_ui::Look::default().theme.name, "daylight");
+        assert_eq!(glasswork_ui::Skin::default().theme.name, "daylight");
+        assert_eq!(glasswork_ui::Look::default().theme.name, "daylight");
     });
 }

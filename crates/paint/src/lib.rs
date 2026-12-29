@@ -10,7 +10,7 @@ mod scene;
 mod upload;
 mod wrap;
 
-pub use glass_bench_core::geom::{Color, Rect};
+pub use glasswork_core::geom::{Color, Rect};
 pub use measure::{TextMeasurer, TextMetrics};
 pub use path::{FLATTEN_TOLERANCE_PX, Path, PathError, Point, Polyline};
 pub use quality::{Quality, QualityProfile};

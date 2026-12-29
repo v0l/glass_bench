@@ -1,6 +1,6 @@
 use dolby_vision::rpu::dovi_rpu::DoviRpu;
 use dolby_vision::rpu::rpu_data_mapping::DoviMappingMethod;
-use glass_bench_core::Transfer;
+use glasswork_core::Transfer;
 
 use crate::tonemap::{
     FALLBACK_SOURCE_PEAK_NITS, HDR_VIDEO_FORMAT, PQ_PEAK_NITS, SDR_REFERENCE_WHITE_NITS,

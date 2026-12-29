@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use glass_bench_core::{Color, Rect};
-use glass_bench_render::{Gpu, Painter, Renderer};
-use glass_bench_ui::*;
+use glasswork_core::{Color, Rect};
+use glasswork_render::{Gpu, Painter, Renderer};
+use glasswork_ui::*;
 
 fn styled(base: Theme) -> Theme {
     let mut t = base;

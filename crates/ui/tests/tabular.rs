@@ -1,9 +1,9 @@
 use std::path::Path;
 
-use glass_bench_core::Rect;
-use glass_bench_core::text_field::TextField;
-use glass_bench_paint::{Item, Painter, TextMeasurer, TextMetrics, TextStyle};
-use glass_bench_ui::{
+use glasswork_core::Rect;
+use glasswork_core::text_field::TextField;
+use glasswork_paint::{Item, Painter, TextMeasurer, TextMetrics, TextStyle};
+use glasswork_ui::{
     Skin, TextInputState, TextMeasure, Theme, text_input_caret_rect, text_input_layout,
     text_input_with,
 };

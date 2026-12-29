@@ -1,9 +1,9 @@
-use glass_bench_core::Rect;
-use glass_bench_core::focus::{InputConfig, Jump, Key};
-use glass_bench_core::input::{Command, Point};
-use glass_bench_core::motion::time;
-use glass_bench_render::Painter;
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_core::focus::{InputConfig, Jump, Key};
+use glasswork_core::input::{Command, Point};
+use glasswork_core::motion::time;
+use glasswork_render::Painter;
+use glasswork_ui::*;
 
 const SIZES: [(f32, f32); 8] = [
     (1280.0, 720.0),

@@ -1,8 +1,6 @@
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, TextAlign, TextureId};
-use glass_bench_ui::{
-    BubbleThumb, ColoredText, CoverLayer, bubble_thumb, colored_text, cover_image,
-};
+use glasswork_core::{Color, Rect};
+use glasswork_paint::{Painter, TextAlign, TextureId};
+use glasswork_ui::{BubbleThumb, ColoredText, CoverLayer, bubble_thumb, colored_text, cover_image};
 
 fn rect() -> Rect {
     Rect::new(0.0, 0.0, 100.0, 50.0)

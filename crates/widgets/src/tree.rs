@@ -1,14 +1,14 @@
-use glass_bench_core::Rect;
-use glass_bench_core::prelude::*;
-use glass_bench_core::text_focus::KeyboardHint;
+use glasswork_core::Rect;
+use glasswork_core::prelude::*;
+use glasswork_core::text_focus::KeyboardHint;
 
 use crate::id::Id;
 use crate::layout::Metrics;
-use glass_bench_ui::SurfaceStyle;
-use glass_bench_ui::effects::Tone;
-use glass_bench_ui::look::Surface;
-use glass_bench_ui::read_default_theme;
-use glass_bench_ui::{ChartAxisStyle, ChartTipStyle, Icon};
+use glasswork_ui::SurfaceStyle;
+use glasswork_ui::effects::Tone;
+use glasswork_ui::look::Surface;
+use glasswork_ui::read_default_theme;
+use glasswork_ui::{ChartAxisStyle, ChartTipStyle, Icon};
 
 pub const NIL: u32 = u32::MAX;
 pub const UNSET: f32 = -1.0;
@@ -369,7 +369,7 @@ pub struct ChartSlot {
 pub struct ChartSeriesSlot {
     pub name: (u32, u32),
     pub values: (u32, u32),
-    pub color: glass_bench_core::Color,
+    pub color: glasswork_core::Color,
 }
 
 pub struct Tree {
@@ -384,7 +384,7 @@ pub struct Tree {
     pub samples: Vec<f32>,
     pub overrides: Vec<Override>,
     pub boxes: Vec<crate::boxes::BoxStyle>,
-    pub parts: glass_bench_ui::parts::Parts,
+    pub parts: glasswork_ui::parts::Parts,
     pub part_names: Vec<&'static str>,
     pub rich_runs: Vec<RichRun>,
     pub rich_segs: Vec<RichSeg>,
@@ -430,7 +430,7 @@ impl Tree {
             samples: Vec::new(),
             overrides: Vec::new(),
             boxes: Vec::new(),
-            parts: glass_bench_ui::parts::Parts::EMPTY,
+            parts: glasswork_ui::parts::Parts::EMPTY,
             part_names: Vec::new(),
             rich_runs: Vec::new(),
             rich_segs: Vec::new(),
@@ -661,7 +661,7 @@ impl Tree {
         b.align_self(Align::Stretch, Align::Stretch).surface_none()
     }
 
-    pub fn toasts(&mut self, views: &[glass_bench_ui::ToastView], max_lines: usize) {
+    pub fn toasts(&mut self, views: &[glasswork_ui::ToastView], max_lines: usize) {
         let widest = (self.width * 0.5).max(self.width.min(420.0));
         self.col()
             .align_self(Align::Center, Align::End)
@@ -985,7 +985,7 @@ impl Tree {
         b
     }
 
-    pub fn glyph_tile(&mut self, glyph: glass_bench_ui::Glyph) -> B<'_> {
+    pub fn glyph_tile(&mut self, glyph: glasswork_ui::Glyph) -> B<'_> {
         let mut b = self.tile("");
         b.node().count = glyph as u32 + 1;
         b

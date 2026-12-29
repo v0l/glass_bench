@@ -1,11 +1,11 @@
 use alloc::format;
 use alloc::string::String;
 
-use glass_bench_core::input::Event;
-use glass_bench_paint::Painter;
-use glass_bench_soft::Soft;
-use glass_bench_uefi::run::Screen;
-use glass_bench_uefi::seam::LogSink;
+use glasswork_core::input::Event;
+use glasswork_paint::Painter;
+use glasswork_soft::Soft;
+use glasswork_uefi::run::Screen;
+use glasswork_uefi::seam::LogSink;
 
 use crate::dashboard::{Dashboard, control_name};
 

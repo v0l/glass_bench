@@ -1,11 +1,11 @@
 [package]
-name = "glass_bench_3d"
+name = "glasswork_3d"
 description = "A 3D scene renderer on wgpu: PBR surfaces, lines, environment light, orbit camera and a path tracer, drawn straight into a texture view"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
 rust-version.workspace = true
-repository = "https://github.com/v0l/glass_bench"
+repository = "https://github.com/v0l/glasswork"
 keywords = ["wgpu", "3d", "renderer", "pbr"]
 categories = ["rendering"]
 
@@ -13,10 +13,10 @@ categories = ["rendering"]
 workspace = true
 
 [dependencies]
-glass_bench_core = { version = "0.2.0", path = "../core" }
+glasswork_core = { version = "0.3.0", path = "../core" }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12", "gles"] }
 bytemuck = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
-glass_bench_render = { path = "../render", features = ["kit"] }
+glasswork_render = { path = "../render", features = ["kit"] }
 pollster = "0.4"

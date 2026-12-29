@@ -1,6 +1,6 @@
-use glass_bench_paint::{Color, Painter, Quality, Rect};
-use glass_bench_soft::{Fonts, Soft};
-use glass_bench_svg::{SvgCache, SvgColor, SvgFit, SvgImage, SvgPaint};
+use glasswork_paint::{Color, Painter, Quality, Rect};
+use glasswork_soft::{Fonts, Soft};
+use glasswork_svg::{SvgCache, SvgColor, SvgFit, SvgImage, SvgPaint};
 
 const HEART: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M12 21C5 15 2 11.5 2 8.2 2 5.4 4.2 3.5 6.7 3.5c1.9 0 3.7 1 5.3 3 1.6-2 3.4-3 5.3-3C19.8 3.5 22 5.4 22 8.2 22 11.5 19 15 12 21z"/></svg>"##;
 

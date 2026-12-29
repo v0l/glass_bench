@@ -1,6 +1,6 @@
-use glass_bench_core::Rect;
-use glass_bench_ui::Look;
-use glass_bench_widgets::{Align, FixedMeasure, Id, Layout, Metrics, Space, Tree};
+use glasswork_core::Rect;
+use glasswork_ui::Look;
+use glasswork_widgets::{Align, FixedMeasure, Id, Layout, Metrics, Space, Tree};
 
 fn frame(t: &mut Tree, w: f32, cell_w: f32) {
     let m = Metrics::of(&Look::cinema().theme);

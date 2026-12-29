@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glass_bench_render::{Color, Gpu, Painter, Rect, Renderer, TextStyle};
+use glasswork_render::{Color, Gpu, Painter, Rect, Renderer, TextStyle};
 
 fn renderer() -> Renderer {
     Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap()

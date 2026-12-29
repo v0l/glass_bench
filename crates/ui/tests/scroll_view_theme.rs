@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use glass_bench_core::Rect;
-use glass_bench_core::scroll::{Axis, ScrollSource};
-use glass_bench_render::{Gpu, Painter, Renderer};
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_core::scroll::{Axis, ScrollSource};
+use glasswork_render::{Gpu, Painter, Renderer};
+use glasswork_ui::*;
 
 const SIZES: [(f32, f32); 2] = [(390.0, 844.0), (1280.0, 800.0)];
 

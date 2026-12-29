@@ -1,13 +1,13 @@
-use glass_bench_core::Rect;
-use glass_bench_core::flow::{Align, Dim, Edges, FlexStyle, Item, Justify, flex};
-use glass_bench_core::focus::{InputConfig, Jump, Key};
-use glass_bench_core::input::{Command, LINE_PX};
-use glass_bench_core::motion::{Spring, SpringConfig, time};
+use glasswork_core::Rect;
+use glasswork_core::flow::{Align, Dim, Edges, FlexStyle, Item, Justify, flex};
+use glasswork_core::focus::{InputConfig, Jump, Key};
+use glasswork_core::input::{Command, LINE_PX};
+use glasswork_core::motion::{Spring, SpringConfig, time};
 #[cfg(not(feature = "std"))]
 #[cfg(not(feature = "std"))]
 #[allow(unused_imports)]
-use glass_bench_core::prelude::{F32Math, F64Math};
-use glass_bench_paint::{Painter, TextAlign};
+use glasswork_core::prelude::{F32Math, F64Math};
+use glasswork_paint::{Painter, TextAlign};
 
 use crate::theme::{Skin, SliderTokens, Theme, corner};
 

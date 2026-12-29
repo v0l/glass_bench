@@ -1,7 +1,7 @@
-use glass_bench_paint::{Color, Painter, Rect, TextureUpload};
-use glass_bench_soft::{Fonts, Soft};
-use glass_bench_svg::resvg::{self, tiny_skia, usvg};
-use glass_bench_svg::{
+use glasswork_paint::{Color, Painter, Rect, TextureUpload};
+use glasswork_soft::{Fonts, Soft};
+use glasswork_svg::resvg::{self, tiny_skia, usvg};
+use glasswork_svg::{
     SvgCache, SvgColor, SvgError, SvgFit, SvgImage, SvgLimits, SvgPaint, straight_rgba,
 };
 
@@ -95,7 +95,7 @@ fn mono_keeps_coverage_exactly_and_paints_white() {
 
 fn soft_draw(svg: &SvgImage, px: u32, bg: [u8; 4], tint: Color, scale: f32) -> Vec<u8> {
     let side = (px as f32 * scale) as usize;
-    let mut soft = Soft::new(side, side, glass_bench_paint::Quality::High, Fonts::new());
+    let mut soft = Soft::new(side, side, glasswork_paint::Quality::High, Fonts::new());
     let mut cache = SvgCache::new(usize::MAX);
     let mut p = Painter::new(side as f32, side as f32);
     p.fill(
@@ -163,7 +163,7 @@ fn red_dot() -> SvgImage {
 }
 
 fn darkest_red_over_white(tex: &[u8], w: u32, h: u32) -> u8 {
-    let mut soft = Soft::new(64, 64, glass_bench_paint::Quality::High, Fonts::new());
+    let mut soft = Soft::new(64, 64, glasswork_paint::Quality::High, Fonts::new());
     let id = soft.create_texture(w, h, tex);
     let mut p = Painter::new(64.0, 64.0);
     p.fill(Rect::new(0.0, 0.0, 64.0, 64.0), 0.0, Color::WHITE);
@@ -202,7 +202,7 @@ fn magnified_edges_do_not_fringe_dark() {
 fn contain_keeps_aspect_and_centres() {
     let src = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20"><rect width="40" height="20"/></svg>"##;
     let svg = SvgImage::parse(src.as_bytes(), SvgColor::Mono).unwrap();
-    let p = glass_bench_svg::plan(
+    let p = glasswork_svg::plan(
         &svg,
         Rect::new(0.0, 0.0, 100.0, 100.0),
         SvgFit::Contain,
@@ -210,7 +210,7 @@ fn contain_keeps_aspect_and_centres() {
     );
     assert_eq!(p.rect, Rect::new(0.0, 25.0, 100.0, 50.0));
     assert_eq!(p.px, (200, 100));
-    let c = glass_bench_svg::plan(&svg, Rect::new(0.0, 0.0, 100.0, 100.0), SvgFit::Cover, 1.0);
+    let c = glasswork_svg::plan(&svg, Rect::new(0.0, 0.0, 100.0, 100.0), SvgFit::Cover, 1.0);
     assert_eq!(c.rect, Rect::new(0.0, 0.0, 100.0, 100.0));
     assert_eq!(c.px, (200, 100));
     assert_eq!(c.uv, Rect::new(0.25, 0.0, 0.5, 1.0));
@@ -230,14 +230,14 @@ fn hostile_huge_declared_size_parses_but_never_rasterises_at_that_size() {
     let src = r##"<svg xmlns="http://www.w3.org/2000/svg" width="65536" height="65536"><rect width="65536" height="65536"/></svg>"##;
     let svg = SvgImage::parse(src.as_bytes(), SvgColor::Mono).unwrap();
     assert_eq!(svg.size(), (65536.0, 65536.0));
-    let p = glass_bench_svg::plan(&svg, Rect::new(0.0, 0.0, 24.0, 24.0), SvgFit::Contain, 1.0);
+    let p = glasswork_svg::plan(&svg, Rect::new(0.0, 0.0, 24.0, 24.0), SvgFit::Contain, 1.0);
     assert_eq!(p.px, (24, 24));
     struct Limited(u32);
     impl TextureUpload for Limited {
-        fn create_texture(&mut self, _: u32, _: u32, _: &[u8]) -> glass_bench_paint::TextureId {
+        fn create_texture(&mut self, _: u32, _: u32, _: &[u8]) -> glasswork_paint::TextureId {
             unreachable!()
         }
-        fn remove_texture(&mut self, _: glass_bench_paint::TextureId) {}
+        fn remove_texture(&mut self, _: glasswork_paint::TextureId) {}
         fn max_texture_side(&self) -> u32 {
             self.0
         }

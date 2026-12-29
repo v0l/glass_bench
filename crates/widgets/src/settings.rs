@@ -1,13 +1,13 @@
 use core::cell::Cell;
-use glass_bench_core::prelude::*;
-use glass_bench_core::settings::{
+use glasswork_core::prelude::*;
+use glasswork_core::settings::{
     Layout, Outcome, Row, RowKind, SettingsModel, Value, layout_for_size,
 };
 
 use crate::id::Id;
 use crate::response::Responses;
 use crate::tree::{Align, Role, Space, Tree};
-use glass_bench_ui::look::Surface;
+use glasswork_ui::look::Surface;
 
 pub const ROW_DP: f32 = 56.0;
 pub const ROW_GAP_DP: f32 = 6.0;
@@ -40,7 +40,7 @@ pub struct SettingsScreen {
     pub picker: Option<String>,
     pub columns: bool,
     pub peek: usize,
-    glyphs: fn(&str) -> Option<glass_bench_ui::Glyph>,
+    glyphs: fn(&str) -> Option<glasswork_ui::Glyph>,
     stacked_pitch: Cell<Option<f32>>,
 }
 
@@ -472,7 +472,7 @@ impl SettingsScreen {
         }
     }
 
-    pub fn set_glyphs(&mut self, glyphs: fn(&str) -> Option<glass_bench_ui::Glyph>) {
+    pub fn set_glyphs(&mut self, glyphs: fn(&str) -> Option<glasswork_ui::Glyph>) {
         self.glyphs = glyphs;
     }
 

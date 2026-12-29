@@ -1,4 +1,4 @@
-use glass_bench_ui::*;
+use glasswork_ui::*;
 
 #[test]
 fn both_themes_default_to_the_old_settings_numbers() {

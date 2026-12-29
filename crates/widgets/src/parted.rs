@@ -1,15 +1,15 @@
-use glass_bench_core::flow::Edges;
-use glass_bench_core::prelude::*;
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{FLATTEN_TOLERANCE_PX, Item, KIND_FILL, Painter, TextStyle};
-use glass_bench_ui::effects::Cmd;
-use glass_bench_ui::parts::{PartState, PartStyle, dash_segments, rounded_outline};
-use glass_bench_ui::{
+use glasswork_core::flow::Edges;
+use glasswork_core::prelude::*;
+use glasswork_core::{Color, Rect};
+use glasswork_paint::{FLATTEN_TOLERANCE_PX, Item, KIND_FILL, Painter, TextStyle};
+use glasswork_ui::effects::Cmd;
+use glasswork_ui::parts::{PartState, PartStyle, dash_segments, rounded_outline};
+use glasswork_ui::{
     ChartData, ChartKind, ChartLayout, ChartSeries, Skin, bar_chart, chart_cursor, chart_layout,
     chart_slot_at, chart_tip, chart_tip_width,
 };
 #[cfg(feature = "qr")]
-use glass_bench_ui::{QrModules, paint_qr, qr_size};
+use glasswork_ui::{QrModules, paint_qr, qr_size};
 
 use crate::Id;
 use crate::layout::Measurer;

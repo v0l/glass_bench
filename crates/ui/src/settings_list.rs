@@ -1,14 +1,14 @@
-use glass_bench_core::Rect;
-use glass_bench_core::focus::Key;
-use glass_bench_core::nav::{BackOutcome, NavStack};
-use glass_bench_core::prelude::*;
-use glass_bench_core::router::Hits;
-use glass_bench_core::scroll::{Axis, FocusVia};
-use glass_bench_core::settings::{
+use glasswork_core::Rect;
+use glasswork_core::focus::Key;
+use glasswork_core::nav::{BackOutcome, NavStack};
+use glasswork_core::prelude::*;
+use glasswork_core::router::Hits;
+use glasswork_core::scroll::{Axis, FocusVia};
+use glasswork_core::settings::{
     Category, Hit, Layout, Outcome, Row, RowKind, SettingsModel, Value, layout_for_size,
 };
-use glass_bench_core::text_focus::TextFocus;
-use glass_bench_paint::{Painter, TextAlign};
+use glasswork_core::text_focus::TextFocus;
+use glasswork_paint::{Painter, TextAlign};
 
 use crate::components::{pill_focus, selected_fill};
 use crate::scroll_view::{ScrollController, ScrollOffset, ScrollViewStyle, scroll_view};
@@ -28,7 +28,7 @@ pub fn settings_frame(area: Rect) -> SettingsFrame {
 }
 
 pub fn settings_frame_with(t: &SettingsTokens, area: Rect) -> SettingsFrame {
-    settings_frame_floored(t, glass_bench_core::scale::MIN_TOUCH_DP, area)
+    settings_frame_floored(t, glasswork_core::scale::MIN_TOUCH_DP, area)
 }
 
 pub fn settings_frame_floored(t: &SettingsTokens, min_target: f32, area: Rect) -> SettingsFrame {
@@ -221,7 +221,7 @@ impl SettingsView {
             self.nav.replace(Screen::Search);
         } else {
             self.nav
-                .push_with(Screen::Search, glass_bench_core::nav::BackPill::Shown);
+                .push_with(Screen::Search, glasswork_core::nav::BackPill::Shown);
         }
         self.focus = 0;
     }
@@ -329,7 +329,7 @@ impl SettingsView {
     }
 
     pub fn tap(&mut self, x: f32, y: f32) -> bool {
-        use glass_bench_core::router::Target;
+        use glasswork_core::router::Target;
         match self.hits.at(x, y) {
             Some(Target::Item(i, _)) if i >= 10_000 => {
                 self.open_category(i - 10_000);

@@ -2,11 +2,11 @@ use std::cell::Cell;
 use std::string::String;
 use std::vec::Vec;
 
-use glass_bench_core::input::{Event, KeyName, Mods};
-use glass_bench_paint::Painter;
-use glass_bench_soft::{PixelFormat, Soft};
-use glass_bench_uefi::run::{Io, RunConfig, Screen, Step, Stepper};
-use glass_bench_uefi::seam::{FrameSink, KeySource, LogSink, PointerSource, Ticks};
+use glasswork_core::input::{Event, KeyName, Mods};
+use glasswork_paint::Painter;
+use glasswork_soft::{PixelFormat, Soft};
+use glasswork_uefi::run::{Io, RunConfig, Screen, Step, Stepper};
+use glasswork_uefi::seam::{FrameSink, KeySource, LogSink, PointerSource, Ticks};
 
 struct Clock {
     now: Cell<u64>,

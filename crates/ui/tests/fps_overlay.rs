@@ -1,8 +1,8 @@
-use glass_bench_core::Rect;
-use glass_bench_core::frame_clock::FrameClock;
-use glass_bench_paint::Item;
-use glass_bench_render::Painter;
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_core::frame_clock::FrameClock;
+use glasswork_paint::Item;
+use glasswork_render::Painter;
+use glasswork_ui::*;
 
 const SCREENS: [(f32, f32); 4] = [
     (1280.0, 720.0),

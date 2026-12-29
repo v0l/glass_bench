@@ -1,7 +1,7 @@
 #[cfg(not(feature = "std"))]
-use glass_bench_core::prelude::F32Math;
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, TextAlign, TextureId, cover_uv};
+use glasswork_core::prelude::F32Math;
+use glasswork_core::{Color, Rect};
+use glasswork_paint::{Painter, TextAlign, TextureId, cover_uv};
 
 use crate::components::pill_focus;
 use crate::input::TextMeasure;
@@ -238,7 +238,7 @@ fn epg_now_line_themed(
 mod tests {
     use super::*;
     use crate::theme::Theme;
-    use glass_bench_core::prelude::*;
+    use glasswork_core::prelude::*;
 
     fn skin() -> Skin {
         Skin::new(Theme::cinema())
@@ -387,7 +387,7 @@ mod tests {
             p.items
                 .iter()
                 .find_map(|i| match i {
-                    glass_bench_paint::Item::Text(t) => {
+                    glasswork_paint::Item::Text(t) => {
                         Some((t.x, t.style.align, t.style.max_width.unwrap()))
                     }
                     _ => None,

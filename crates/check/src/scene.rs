@@ -1,9 +1,9 @@
 use std::fmt::Write;
 
-use glass_bench_core::control::{Control, ControlState};
-use glass_bench_core::scale::MIN_TOUCH_DP;
-use glass_bench_core::{Color, Rect, Scale};
-use glass_bench_paint::{
+use glasswork_core::control::{Control, ControlState};
+use glasswork_core::scale::MIN_TOUCH_DP;
+use glasswork_core::{Color, Rect, Scale};
+use glasswork_paint::{
     Instance, Item, KIND_FILL, KIND_RADIAL, KIND_SHADOW, Painter, Quality, QualityProfile,
     TextItem, TextMeasurer, TextureId,
 };

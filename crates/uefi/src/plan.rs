@@ -1,7 +1,7 @@
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use glass_bench_soft::PixelFormat;
+use glasswork_soft::PixelFormat;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModeFormat {

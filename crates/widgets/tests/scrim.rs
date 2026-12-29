@@ -1,6 +1,6 @@
-use glass_bench_core::Color;
-use glass_bench_ui::effects::Cmd;
-use glass_bench_widgets::{DrawOp, Harness, Id, Look, Query, Responses, Tree};
+use glasswork_core::Color;
+use glasswork_ui::effects::Cmd;
+use glasswork_widgets::{DrawOp, Harness, Id, Look, Query, Responses, Tree};
 
 fn painted(look: Look) -> Vec<DrawOp> {
     let mut h = Harness::new(look, 800.0, 600.0);
@@ -56,7 +56,7 @@ fn a_themed_scrim_takes_its_colour_and_blurs_the_page_under_it() {
 fn a_look_without_blur_keeps_the_scrim_colour_only() {
     let mut look = Look::flat();
     look.theme.panel.scrim_blur = 1.0;
-    look.quality = glass_bench_paint::Quality::Low;
+    look.quality = glasswork_paint::Quality::Low;
     let ops = painted(look);
     assert!(!ops.iter().any(|o| matches!(o, DrawOp::Snapshot)));
 }

@@ -1,10 +1,10 @@
-use glass_bench_core::prelude::*;
+use glasswork_core::prelude::*;
 #[cfg(feature = "std")]
 use std::sync::Mutex;
 
 use crate::sync::{Lazy, Shared};
-use glass_bench_core::Color;
-use glass_bench_paint::TextStyle;
+use glasswork_core::Color;
+use glasswork_paint::TextStyle;
 
 use crate::input::{TabularMeasure, TextMeasure};
 
@@ -1689,7 +1689,7 @@ impl Theme {
                 mark_size: 28.0,
                 mark_gap: 6.0,
                 float_inset: 16.0,
-                min_cell_w: glass_bench_core::scale::MIN_TOUCH_DP,
+                min_cell_w: glasswork_core::scale::MIN_TOUCH_DP,
                 float_shadow_blur: 24.0,
                 float_shadow_alpha: 0.35,
                 float_shadow_dy: 8.0,
@@ -2200,7 +2200,7 @@ impl Theme {
                 value_slider_narrow_w: 140.0,
                 small_radius: 3.0,
                 scroll_anchor: 0.35,
-                min_target: glass_bench_core::scale::MIN_TOUCH_DP,
+                min_target: glasswork_core::scale::MIN_TOUCH_DP,
             },
             motion: MotionPreset {
                 focus_stiffness: 380.0,
@@ -2433,7 +2433,7 @@ impl Theme {
         }
     }
 
-    pub fn ring_room(&self, area: glass_bench_core::Rect) -> glass_bench_core::Rect {
+    pub fn ring_room(&self, area: glasswork_core::Rect) -> glasswork_core::Rect {
         area.inflate(self.pointer_ring().grow.max(self.card.halo_ring_width))
     }
 

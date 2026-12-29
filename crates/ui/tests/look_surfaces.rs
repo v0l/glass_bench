@@ -1,8 +1,8 @@
-use glass_bench_core::Rect;
-use glass_bench_render::Quality;
-use glass_bench_ui::effects::{Cost, Weights, expand_stack};
-use glass_bench_ui::look::{Look, Surface};
-use glass_bench_ui::{Fx, Stack, SurfaceStyle, Tone};
+use glasswork_core::Rect;
+use glasswork_render::Quality;
+use glasswork_ui::effects::{Cost, Weights, expand_stack};
+use glasswork_ui::look::{Look, Surface};
+use glasswork_ui::{Fx, Stack, SurfaceStyle, Tone};
 
 fn fill(tone: Tone, a: f32) -> Fx {
     Fx::Fill { tone, a }
@@ -69,7 +69,7 @@ fn flat() -> Look {
     )
 }
 
-fn run(look: &Look, s: Surface, w: &Weights) -> Vec<glass_bench_ui::Cmd> {
+fn run(look: &Look, s: Surface, w: &Weights) -> Vec<glasswork_ui::Cmd> {
     let mut out = Vec::new();
     let st = look.style(s).resolve(w);
     expand_stack(

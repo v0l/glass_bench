@@ -1,4 +1,4 @@
-use glass_bench_3d::{
+use glasswork_3d::{
     Camera, DEPTH_FORMAT, DepthTarget, Effects, Light, Lighting, Material, Pbr, Renderer3d, Scene,
     ScenePrepare, SceneStage, Style, Surface, Trace, Viewer,
 };
@@ -34,7 +34,7 @@ impl Material for Kind {
                 ..matte
             },
             Kind::Holed => Pbr {
-                alpha: glass_bench_3d::AlphaMode::Mask { cutoff: 0.5 },
+                alpha: glasswork_3d::AlphaMode::Mask { cutoff: 0.5 },
                 ..matte
             },
             _ => matte,

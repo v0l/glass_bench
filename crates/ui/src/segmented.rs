@@ -1,10 +1,10 @@
-use glass_bench_core::Rect;
-use glass_bench_core::flow::{Align, Edges, FlexStyle, Item, Justify, flex};
-use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
-use glass_bench_core::input::Command;
-use glass_bench_core::motion::{Spring, SpringConfig};
-use glass_bench_core::prelude::*;
-use glass_bench_paint::{Painter, TextAlign, TextMeasurer};
+use glasswork_core::Rect;
+use glasswork_core::flow::{Align, Edges, FlexStyle, Item, Justify, flex};
+use glasswork_core::focus::{Action, FocusGrid, Key, RowSpec};
+use glasswork_core::input::Command;
+use glasswork_core::motion::{Spring, SpringConfig};
+use glasswork_core::prelude::*;
+use glasswork_paint::{Painter, TextAlign, TextMeasurer};
 
 use crate::components::{pill_focus, selected_fill};
 use crate::icons::{Icon, icon_fit};

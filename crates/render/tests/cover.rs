@@ -1,4 +1,4 @@
-use glass_bench_render::{Color, Painter, Rect, TextureId, contain_rect, cover_uv};
+use glasswork_render::{Color, Painter, Rect, TextureId, contain_rect, cover_uv};
 
 const TEXTURES: [(u32, u32); 6] = [
     (240, 360),

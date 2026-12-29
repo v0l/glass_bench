@@ -1,7 +1,7 @@
-use glass_bench_core::Rect;
-use glass_bench_core::frame_clock::FrameTimes;
-use glass_bench_core::prelude::*;
-use glass_bench_paint::{Painter, TextAlign};
+use glasswork_core::Rect;
+use glasswork_core::frame_clock::FrameTimes;
+use glasswork_core::prelude::*;
+use glasswork_paint::{Painter, TextAlign};
 
 use crate::theme::{Skin, corner};
 

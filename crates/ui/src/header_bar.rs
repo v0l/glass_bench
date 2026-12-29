@@ -1,6 +1,6 @@
-use glass_bench_core::flow::{Align, Dim, Edges, FlexStyle, Item, flex};
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, TextAlign, TextMeasurer};
+use glasswork_core::flow::{Align, Dim, Edges, FlexStyle, Item, flex};
+use glasswork_core::{Color, Rect};
+use glasswork_paint::{Painter, TextAlign, TextMeasurer};
 
 use crate::theme::{HeaderBarMetrics, Skin};
 

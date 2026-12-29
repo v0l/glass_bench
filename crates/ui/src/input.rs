@@ -1,9 +1,9 @@
 use alloc::vec::Vec;
 #[cfg(not(feature = "std"))]
-use glass_bench_core::prelude::F32Math;
-use glass_bench_core::text_field::{Display, TextField};
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, TextMeasurer, TextStyle};
+use glasswork_core::prelude::F32Math;
+use glasswork_core::text_field::{Display, TextField};
+use glasswork_core::{Color, Rect};
+use glasswork_paint::{Painter, TextMeasurer, TextStyle};
 
 use crate::components::pill_focus;
 use crate::theme::{Skin, TextInputTokens, Theme};
@@ -42,7 +42,7 @@ impl<T: TextMeasurer + ?Sized> TextMeasure for T {
         if text.is_empty() {
             return 0.0;
         }
-        let mut style = TextStyle::new(size, weight, glass_bench_core::Color::WHITE)
+        let mut style = TextStyle::new(size, weight, glasswork_core::Color::WHITE)
             .width(100000.0)
             .lines(1)
             .keep_edge_spaces();
@@ -389,7 +389,7 @@ pub fn text_input_index_at(
     field.index_from_display(best)
 }
 
-pub fn register_text_input(hits: &mut glass_bench_core::router::Hits, layout: &TextInputLayout) {
+pub fn register_text_input(hits: &mut glasswork_core::router::Hits, layout: &TextInputLayout) {
     hits.field(layout.bounds);
 }
 

@@ -1,10 +1,10 @@
 #![allow(unsafe_code)]
 
-use glass_bench_widgets::{Align, Harness, Id, Look, Query, Responses, Space, Tree};
+use glasswork_widgets::{Align, Harness, Id, Look, Query, Responses, Space, Tree};
 
 #[allow(dead_code)]
 mod counting {
-    include!("../../glass_bench/examples/common/counting.rs");
+    include!("../../glasswork/examples/common/counting.rs");
 }
 use counting::{Counting, allocs};
 
@@ -13,10 +13,10 @@ static A: Counting = Counting;
 
 fn settings(t: &mut Tree) {
     t.col().gap(Space::Md).pad(Space::Lg).align(Align::Start);
-    t.label("Settings").role(glass_bench_widgets::Role::Title);
+    t.label("Settings").role(glasswork_widgets::Role::Title);
     t.col()
         .gap(Space::Sm)
-        .surface(glass_bench_widgets::Surface::Panel);
+        .surface(glasswork_widgets::Surface::Panel);
     for i in 0..3u32 {
         t.row().gap(Space::Md).align(Align::Center);
         t.label("Row label");
@@ -126,8 +126,8 @@ fn an_end_anchored_list_allocates_nothing_in_steady_state() {
 
 #[test]
 fn settings_screen_with_every_new_kind_allocates_nothing() {
-    use glass_bench_core::settings::{Category, Row, Section, SettingsModel};
-    let mut s = glass_bench_widgets::SettingsScreen::new(SettingsModel::new(vec![
+    use glasswork_core::settings::{Category, Row, Section, SettingsModel};
+    let mut s = glasswork_widgets::SettingsScreen::new(SettingsModel::new(vec![
         Category::sections(
             "sys",
             "System",
@@ -169,8 +169,8 @@ fn settings_screen_with_every_new_kind_allocates_nothing() {
 
 #[test]
 fn two_pane_settings_allocates_nothing_in_steady_state() {
-    use glass_bench_core::settings::{Category, Row, SettingsModel};
-    let mut s = glass_bench_widgets::SettingsScreen::new(SettingsModel::new(vec![
+    use glasswork_core::settings::{Category, Row, SettingsModel};
+    let mut s = glasswork_widgets::SettingsScreen::new(SettingsModel::new(vec![
         Category::new("a", "A", vec![Row::toggle("x", "X", true)])
             .icon("video")
             .summary("On"),
@@ -189,7 +189,7 @@ fn two_pane_settings_allocates_nothing_in_steady_state() {
 
 #[test]
 fn an_open_drawer_allocates_nothing_in_steady_state() {
-    use glass_bench_widgets::{Drawer, DrawerSpec};
+    use glasswork_widgets::{Drawer, DrawerSpec};
     let mut h = Harness::new(Look::cinema(), 1280.0, 720.0);
     let mut d = Drawer::new(Id::new("drawer"));
     let theme = h.ui.look.theme;
@@ -219,8 +219,8 @@ fn an_open_drawer_allocates_nothing_in_steady_state() {
 
 #[test]
 fn settings_screen_steady_frames_allocate_nothing() {
-    use glass_bench_core::settings::{Category, Row, SettingsModel};
-    let mut s = glass_bench_widgets::SettingsScreen::new(SettingsModel::new(vec![Category::new(
+    use glasswork_core::settings::{Category, Row, SettingsModel};
+    let mut s = glasswork_widgets::SettingsScreen::new(SettingsModel::new(vec![Category::new(
         "display",
         "Display",
         vec![

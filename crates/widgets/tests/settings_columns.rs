@@ -1,7 +1,7 @@
-use glass_bench_core::settings::{Category, Row, SettingsModel};
-use glass_bench_ui::Glyph;
-use glass_bench_widgets::settings::{Page, SettingsScreen, category_id, row_id};
-use glass_bench_widgets::{DrawOp, Harness, Look, Query, Responses, SettingsChange, Tree};
+use glasswork_core::settings::{Category, Row, SettingsModel};
+use glasswork_ui::Glyph;
+use glasswork_widgets::settings::{Page, SettingsScreen, category_id, row_id};
+use glasswork_widgets::{DrawOp, Harness, Look, Query, Responses, SettingsChange, Tree};
 
 fn model() -> SettingsModel {
     SettingsModel::new(vec![
@@ -83,7 +83,7 @@ fn a_long_category_label_stays_on_one_line_in_the_column() {
             .nodes
             .iter()
             .filter(|n| {
-                n.kind == glass_bench_widgets::Kind::Label
+                n.kind == glasswork_widgets::Kind::Label
                     && n.rect.x < row.right()
                     && n.rect.right() <= row.right() + 1.0
                     && n.rect.y >= row.y
@@ -120,7 +120,7 @@ fn a_category_label_of_eighteen_letters_fits_the_column_at_a_1280_wide_screen() 
             .nodes
             .iter()
             .find(|n| {
-                n.kind == glass_bench_widgets::Kind::Label
+                n.kind == glasswork_widgets::Kind::Label
                     && n.rect.y >= row.y
                     && n.rect.y < row.y + row.h
                     && n.rect.w > 100.0
@@ -149,7 +149,7 @@ fn column_of(w: f32, h: f32, label: &str) -> (f32, f32, f32) {
             .nodes
             .iter()
             .find(|n| {
-                n.kind == glass_bench_widgets::Kind::Label
+                n.kind == glasswork_widgets::Kind::Label
                     && n.rect.y >= row.y
                     && n.rect.y < row.y + row.h
                     && n.rect.x > row.x + 30.0
@@ -157,7 +157,7 @@ fn column_of(w: f32, h: f32, label: &str) -> (f32, f32, f32) {
             .expect("label")
             .rect
             .w;
-    let size = r.h.ui.metrics().text(glass_bench_widgets::Role::Button).0;
+    let size = r.h.ui.metrics().text(glasswork_widgets::Role::Button).0;
     let natural = label.chars().count() as f32 * size * r.h.meas.advance;
     let rows = r.h.rect(row_id("a/x"));
     (shown, natural, rows.w)
@@ -242,7 +242,7 @@ fn a_tinted_category_draws_its_tile_in_that_colour() {
         h.step(1.0 / 60.0, &mut build);
     }
     h.ui.paint_ops();
-    let want = glass_bench_core::Color::hex(0x3d7bb5);
+    let want = glasswork_core::Color::hex(0x3d7bb5);
     assert!(
         h.ui.ops
             .iter()
@@ -300,8 +300,7 @@ fn the_active_category_row_holds_the_focus_fill_and_ink_text() {
     r.frames(30);
     r.h.ui.paint_ops();
     let ink = r.h.ui.look.theme.ink;
-    let dark =
-        |c: glass_bench_core::Color| (c.r - ink.r).abs() < 0.05 && (c.g - ink.g).abs() < 0.05;
+    let dark = |c: glasswork_core::Color| (c.r - ink.r).abs() < 0.05 && (c.g - ink.g).abs() < 0.05;
     let video =
         r.h.ui
             .ops

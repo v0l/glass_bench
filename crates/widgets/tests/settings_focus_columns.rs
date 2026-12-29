@@ -1,7 +1,7 @@
-use glass_bench_core::input::KeyName;
-use glass_bench_core::settings::{Category, Row, Section, SettingsModel};
-use glass_bench_widgets::settings::{SettingsScreen, category_id, row_id};
-use glass_bench_widgets::{Harness, Look, Query, Responses, Tree};
+use glasswork_core::input::KeyName;
+use glasswork_core::settings::{Category, Row, Section, SettingsModel};
+use glasswork_widgets::settings::{SettingsScreen, category_id, row_id};
+use glasswork_widgets::{Harness, Look, Query, Responses, Tree};
 
 const POOL_ROWS: [&str; 5] = [
     "pool/import",

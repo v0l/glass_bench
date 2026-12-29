@@ -1,6 +1,6 @@
 # App guide
 
-How an app builds a screen from glass_bench parts. Rule: scrolling, Back, key handling, pointer gestures and hit testing live once in `core` or `ui`. An app screen composes them and never writes its own.
+How an app builds a screen from glasswork parts. Rule: scrolling, Back, key handling, pointer gestures and hit testing live once in `core` or `ui`. An app screen composes them and never writes its own.
 
 ## Scroll
 

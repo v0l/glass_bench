@@ -1,4 +1,4 @@
-# Consuming glass_bench
+# Consuming glasswork
 
 ## From an app workspace
 
@@ -6,17 +6,17 @@ Depend on the crates by git revision. Put the rev in one place in the workspace 
 
 ```toml
 [workspace.dependencies]
-glass_bench_core = { git = "https://github.com/v0l/glass_bench", rev = "<commit>" }
-glass_bench_render = { git = "https://github.com/v0l/glass_bench", rev = "<commit>" }
-glass_bench_ui = { git = "https://github.com/v0l/glass_bench", rev = "<commit>" }
+glasswork_core = { git = "https://github.com/v0l/glasswork", rev = "<commit>" }
+glasswork_render = { git = "https://github.com/v0l/glasswork", rev = "<commit>" }
+glasswork_ui = { git = "https://github.com/v0l/glasswork", rev = "<commit>" }
 ```
 
 In a member crate:
 
 ```toml
-glass_bench_core = { workspace = true }
-glass_bench_ui = { workspace = true }
-glass_bench_render = { workspace = true, features = ["bundled-fonts", "kit"] }
+glasswork_core = { workspace = true }
+glasswork_ui = { workspace = true }
+glasswork_render = { workspace = true, features = ["bundled-fonts", "kit"] }
 ```
 
 `dolby_vision` implies `hdr`. An app that wants tone mapping without Dolby Vision enables `hdr` alone.
@@ -45,11 +45,11 @@ icon(&mut painter, rect, mark, "", 700, tint);
 Keep a checkout of this repository next to the app and point cargo at it without touching the manifests, in the app's `.cargo/config.toml`:
 
 ```toml
-[patch."https://github.com/v0l/glass_bench"]
-glass_bench_core = { path = "/home/user/git/glass_bench/crates/core" }
-glass_bench_render = { path = "/home/user/git/glass_bench/crates/render" }
-glass_bench_ui = { path = "/home/user/git/glass_bench/crates/ui" }
-glass_bench_fonts = { path = "/home/user/git/glass_bench/crates/fonts" }
+[patch."https://github.com/v0l/glasswork"]
+glasswork_core = { path = "/home/user/git/glasswork/crates/core" }
+glasswork_render = { path = "/home/user/git/glasswork/crates/render" }
+glasswork_ui = { path = "/home/user/git/glasswork/crates/ui" }
+glasswork_fonts = { path = "/home/user/git/glasswork/crates/fonts" }
 ```
 
 Remove the file to go back to the pinned revision.

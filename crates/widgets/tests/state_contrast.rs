@@ -1,14 +1,14 @@
 use std::collections::BTreeSet;
 
-use glass_bench_check::{Report, Screen, audit_change, audit_states};
-use glass_bench_core::input::{Button, Event};
-use glass_bench_core::scale::MIN_TOUCH_DP;
-use glass_bench_core::settings::{Category, Row, RowKind, SettingsModel};
-use glass_bench_paint::{Painter, Quality};
-use glass_bench_render::TextEngine;
-use glass_bench_ui::{Icon, Theme};
-use glass_bench_widgets::settings::row_id;
-use glass_bench_widgets::{
+use glasswork_check::{Report, Screen, audit_change, audit_states};
+use glasswork_core::input::{Button, Event};
+use glasswork_core::scale::MIN_TOUCH_DP;
+use glasswork_core::settings::{Category, Row, RowKind, SettingsModel};
+use glasswork_paint::{Painter, Quality};
+use glasswork_render::TextEngine;
+use glasswork_ui::{Icon, Theme};
+use glasswork_widgets::settings::row_id;
+use glasswork_widgets::{
     Harness, Id, Kind, Look, Query, Responses, SettingsScreen, Space, Tree, Ui,
 };
 
@@ -44,7 +44,7 @@ struct Shot {
 fn shot(ui: &mut Ui, w: f32, h: f32) -> Shot {
     let mut p = Painter::new(w, h);
     let ink = ui.look.theme.ink;
-    p.fill(glass_bench_core::Rect::new(0.0, 0.0, w, h), 0.0, ink);
+    p.fill(glasswork_core::Rect::new(0.0, 0.0, w, h), 0.0, ink);
     ui.paint(&mut p);
     let screen = Screen::new(&p, ui.scale)
         .base(ink)

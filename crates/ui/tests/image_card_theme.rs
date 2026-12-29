@@ -1,5 +1,5 @@
-use glass_bench_core::Color;
-use glass_bench_ui::{FrameStyleOverride, Framed, Insets, Skin, Theme, image_card_title_size};
+use glasswork_core::Color;
+use glasswork_ui::{FrameStyleOverride, Framed, Insets, Skin, Theme, image_card_title_size};
 
 fn styled() -> Theme {
     let mut t = Theme::cinema();

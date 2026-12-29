@@ -1,8 +1,8 @@
-use glass_bench_core::Rect;
-use glass_bench_core::input::{Command, Context, Event, Ime, Input};
-use glass_bench_core::text_field::{Edit, TextField};
-use glass_bench_render::Painter;
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_core::input::{Command, Context, Event, Ime, Input};
+use glasswork_core::text_field::{Edit, TextField};
+use glasswork_render::Painter;
+use glasswork_ui::*;
 
 struct Fake;
 
@@ -37,7 +37,7 @@ fn the_caret_reaches_three_to_one_against_the_focused_fill_in_every_theme() {
             ((c + 0.055) / 1.055).powf(2.4)
         }
     }
-    fn lum(c: glass_bench_core::Color) -> f32 {
+    fn lum(c: glasswork_core::Color) -> f32 {
         0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
     }
     for t in [
@@ -315,8 +315,8 @@ mod caret_token {
     use std::sync::Arc;
 
     use super::*;
-    use glass_bench_core::Color;
-    use glass_bench_render::{Gpu, Renderer};
+    use glasswork_core::Color;
+    use glasswork_render::{Gpu, Renderer};
 
     fn dark_field_theme(caret: CaretColour) -> Theme {
         let mut t = Theme::cinema();
@@ -446,7 +446,7 @@ mod real_measure {
     use std::sync::Arc;
 
     use super::*;
-    use glass_bench_render::{Gpu, Renderer};
+    use glasswork_render::{Gpu, Renderer};
 
     fn field_state(
         r: &mut Renderer,

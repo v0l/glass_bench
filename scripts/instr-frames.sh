@@ -9,7 +9,7 @@ tiers="${TIERS:-low high}"
 glasses="${GLASS:-on off}"
 short=2
 long=12
-[ -x "$bin" ] || cargo build --release -p glass_bench --example frame_bench
+[ -x "$bin" ] || cargo build --release -p glasswork --example frame_bench
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 count() {

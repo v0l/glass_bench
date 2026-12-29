@@ -1,8 +1,8 @@
-use glass_bench_core::Rect;
-use glass_bench_core::dialog::Dialog;
-use glass_bench_core::router::{Hits, Target};
-use glass_bench_render::Painter;
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_core::dialog::Dialog;
+use glasswork_core::router::{Hits, Target};
+use glasswork_render::Painter;
+use glasswork_ui::*;
 
 struct Fake;
 
@@ -77,7 +77,7 @@ fn a_tap_on_a_registered_button_chooses_it() {
     let Some(Target::Item(_, c)) = hits.at(x, y) else {
         panic!("no hit");
     };
-    assert_eq!(d.tap(c), glass_bench_core::dialog::DialogResult::Chose(1));
+    assert_eq!(d.tap(c), glasswork_core::dialog::DialogResult::Chose(1));
 }
 
 #[test]

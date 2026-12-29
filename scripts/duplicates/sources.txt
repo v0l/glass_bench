@@ -3,5 +3,5 @@ crates/ui/src
 crates/widgets/src
 crates/render/src
 crates/fonts/src
-crates/glass_bench/src
-crates/glass_bench/examples
+crates/glasswork/src
+crates/glasswork/examples

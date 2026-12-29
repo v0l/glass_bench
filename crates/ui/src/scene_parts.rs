@@ -1,5 +1,5 @@
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, TextAlign, TextureId, cover_uv};
+use glasswork_core::{Color, Rect};
+use glasswork_paint::{Painter, TextAlign, TextureId, cover_uv};
 
 use crate::components::backdrop_gradient;
 use crate::theme::Skin;
@@ -155,7 +155,7 @@ pub fn bubble_thumb(p: &mut Painter, bubble: Rect, t: BubbleThumb) {
 
 #[cfg(test)]
 mod tests {
-    use glass_bench_core::prelude::*;
+    use glasswork_core::prelude::*;
 
     use super::*;
     use crate::theme::Theme;

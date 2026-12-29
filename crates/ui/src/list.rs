@@ -1,13 +1,13 @@
 use core::ops::Range;
-use glass_bench_core::prelude::*;
+use glasswork_core::prelude::*;
 
-use glass_bench_core::Color;
-use glass_bench_core::Rect;
-use glass_bench_core::focus::FocusGrid;
-use glass_bench_core::input::Command;
-use glass_bench_core::motion::{Spring, SpringConfig, Tween};
-use glass_bench_core::scroll::TimedGlide;
-use glass_bench_paint::{Painter, TextAlign};
+use glasswork_core::Color;
+use glasswork_core::Rect;
+use glasswork_core::focus::FocusGrid;
+use glasswork_core::input::Command;
+use glasswork_core::motion::{Spring, SpringConfig, Tween};
+use glasswork_core::scroll::TimedGlide;
+use glasswork_paint::{Painter, TextAlign};
 
 use crate::components::{pill_focus, selected_fill};
 use crate::scroll_view::ScrollOffset;
@@ -242,7 +242,7 @@ impl ScrollState {
         if let Some(t) = &mut self.timed
             && t.target() > self.max
         {
-            t.retarget(self.max, 0.0, glass_bench_core::motion::Ease::Linear);
+            t.retarget(self.max, 0.0, glasswork_core::motion::Ease::Linear);
         }
     }
 

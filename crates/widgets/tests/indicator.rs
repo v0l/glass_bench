@@ -1,5 +1,5 @@
-use glass_bench_core::input::{Button, Event, Point};
-use glass_bench_widgets::{DrawOp, Harness, Id, Look, Query, Responses, Tree};
+use glasswork_core::input::{Button, Event, Point};
+use glasswork_widgets::{DrawOp, Harness, Id, Look, Query, Responses, Tree};
 
 const LIST: Id = Id::new("list");
 const BAR: Id = Id::new("bar");
@@ -38,7 +38,7 @@ fn alpha(h: &mut Harness) -> Option<f32> {
     })
 }
 
-fn bar_rect(h: &Harness) -> glass_bench_core::Rect {
+fn bar_rect(h: &Harness) -> glasswork_core::Rect {
     h.rect(BAR)
 }
 
@@ -244,6 +244,6 @@ fn the_phone_width_uses_a_touch_sized_track() {
     let mut tv = harness(1280.0, 720.0);
     let mut b2 = screen(500, false);
     tv.settle(&mut b2);
-    assert!(bar_rect(&phone).w >= glass_bench_core::scale::MIN_TOUCH_DP);
+    assert!(bar_rect(&phone).w >= glasswork_core::scale::MIN_TOUCH_DP);
     assert!(bar_rect(&phone).w > bar_rect(&tv).w);
 }

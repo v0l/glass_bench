@@ -1,10 +1,10 @@
-use glass_bench_core::Rect;
-use glass_bench_core::Scale;
-use glass_bench_core::focus::Key;
-use glass_bench_core::settings::{Category, Row, SettingsModel, Value};
-use glass_bench_core::text_focus::TextFocus;
-use glass_bench_render::Painter;
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_core::Scale;
+use glasswork_core::focus::Key;
+use glasswork_core::settings::{Category, Row, SettingsModel, Value};
+use glasswork_core::text_focus::TextFocus;
+use glasswork_render::Painter;
+use glasswork_ui::*;
 
 fn model() -> SettingsModel {
     SettingsModel::new(vec![

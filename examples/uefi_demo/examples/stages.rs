@@ -1,5 +1,5 @@
-use glass_bench_paint::{Painter, Quality};
-use glass_bench_soft::{PixelFormat, Soft};
+use glasswork_paint::{Painter, Quality};
+use glasswork_soft::{PixelFormat, Soft};
 use uefi_demo::dashboard::Dashboard;
 
 #[inline(never)]
@@ -13,7 +13,7 @@ fn stage_render(soft: &mut Soft, p: &Painter) {
 }
 
 #[inline(never)]
-fn stage_pack(soft: &mut Soft, scratch: &mut Vec<u32>) -> Option<glass_bench_soft::PixelRect> {
+fn stage_pack(soft: &mut Soft, scratch: &mut Vec<u32>) -> Option<glasswork_soft::PixelRect> {
     soft.pack_dirty(PixelFormat::Bgr, scratch)
 }
 
@@ -30,7 +30,7 @@ fn main() {
     if std::env::var_os("LARGE").is_some() {
         let p = stage_build(&mut d, &mut soft);
         for it in &p.items {
-            if let glass_bench_paint::Item::Quad(q, _) = it
+            if let glasswork_paint::Item::Quad(q, _) = it
                 && (q.rect[2] > 12.0 || q.rect[3] > 12.0)
             {
                 println!(
@@ -45,7 +45,7 @@ fn main() {
         if let Some(only) = std::env::var_os("ONLY") {
             let only = only.to_string_lossy().to_string();
             p.items.retain(|it| match it {
-                glass_bench_paint::Item::Quad(q, _) => {
+                glasswork_paint::Item::Quad(q, _) => {
                     let small = q.rect[2] <= 12.0 && q.rect[3] <= 12.0;
                     let full = q.rect[2] >= w as f32 && q.rect[3] >= h as f32;
                     match only.as_str() {
@@ -55,7 +55,7 @@ fn main() {
                         _ => false,
                     }
                 }
-                glass_bench_paint::Item::Text(_) => only == "text",
+                glasswork_paint::Item::Text(_) => only == "text",
                 _ => false,
             });
         }

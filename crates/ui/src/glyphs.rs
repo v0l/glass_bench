@@ -1,5 +1,5 @@
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::Painter;
+use glasswork_core::{Color, Rect};
+use glasswork_paint::Painter;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Glyph {

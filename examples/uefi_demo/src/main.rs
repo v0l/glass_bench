@@ -7,8 +7,8 @@ use alloc::format;
 use alloc::string::String;
 use core::time::Duration;
 
-use glass_bench_uefi::firmware::{Options, start};
-use glass_bench_uefi::plan::parse_wanted;
+use glasswork_uefi::firmware::{Options, start};
+use glasswork_uefi::plan::parse_wanted;
 use uefi::prelude::*;
 use uefi::{cstr16, system};
 use uefi_demo::screen::DashboardScreen;

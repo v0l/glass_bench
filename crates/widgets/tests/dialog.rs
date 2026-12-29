@@ -1,5 +1,5 @@
-use glass_bench_core::input::KeyName;
-use glass_bench_widgets::{Align, BackKind, Harness, Id, Look, Query, Responses, Space, Tree};
+use glasswork_core::input::KeyName;
+use glasswork_widgets::{Align, BackKind, Harness, Id, Look, Query, Responses, Space, Tree};
 
 fn page(t: &mut Tree) {
     t.col().gap(Space::Md).align(Align::Start);

@@ -1,4 +1,4 @@
-use glass_bench_widgets::{Align, DrawOp, Harness, Id, Look, Query, Responses, Space, Tree};
+use glasswork_widgets::{Align, DrawOp, Harness, Id, Look, Query, Responses, Space, Tree};
 
 fn painted(wrap: bool, pad: Space) -> (f32, f32, f32) {
     let mut h = Harness::new(Look::cinema(), 320.0, 300.0);

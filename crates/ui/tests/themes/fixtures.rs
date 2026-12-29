@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 
-use glass_bench_core::Color;
-use glass_bench_ui::{FrameStyleOverride, Framed, Insets, PILL, Theme};
+use glasswork_core::Color;
+use glasswork_ui::{FrameStyleOverride, Framed, Insets, PILL, Theme};
 
 fn radius(v: f32) -> FrameStyleOverride {
     FrameStyleOverride {

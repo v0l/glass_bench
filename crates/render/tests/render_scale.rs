@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use glass_bench_render::showcase::showcase;
-use glass_bench_render::{Gpu, Renderer};
+use glasswork_render::showcase::showcase;
+use glasswork_render::{Gpu, Renderer};
 
 fn fnv(bytes: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
@@ -21,7 +21,7 @@ fn shot(r: &mut Renderer, scale: f32) -> (u32, u32, Vec<u8>) {
 
 struct Idle(bool);
 
-impl glass_bench_render::VideoLayer for Idle {
+impl glasswork_render::VideoLayer for Idle {
     fn draw(&self, _pass: &mut wgpu::RenderPass<'_>, _width: f32, _height: f32) {}
     fn active(&self) -> bool {
         self.0
@@ -78,10 +78,10 @@ fn half_scale_renders_a_half_size_target_that_matches_the_full_render_when_shrun
     let mae = sum / n;
     eprintln!("half scale mean abs error against a 2x2 box shrink of the full render: {mae:.2}");
     assert!(mae < 3.0, "{mae}");
-    if let Ok(dir) = std::env::var("GB_SCALE_STILLS") {
+    if let Ok(dir) = std::env::var("GW_SCALE_STILLS") {
         let dir = std::path::Path::new(&dir);
         std::fs::create_dir_all(dir).unwrap();
-        glass_bench_render::image_out::write_png(&dir.join("full.png"), fw, fh, &full).unwrap();
-        glass_bench_render::image_out::write_png(&dir.join("half.png"), hw, hh, &half).unwrap();
+        glasswork_render::image_out::write_png(&dir.join("full.png"), fw, fh, &full).unwrap();
+        glasswork_render::image_out::write_png(&dir.join("half.png"), hw, hh, &half).unwrap();
     }
 }

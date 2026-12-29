@@ -1,5 +1,5 @@
-use glass_bench_core::Color;
-use glass_bench_widgets::{Align, DrawOp, Harness, Look, Query, Responses, Tree};
+use glasswork_core::Color;
+use glasswork_widgets::{Align, DrawOp, Harness, Look, Query, Responses, Tree};
 
 fn run(build: &mut dyn FnMut(&mut Tree, &Responses, &Query)) -> Harness {
     let mut h = Harness::new(Look::cinema(), 600.0, 300.0);
@@ -12,7 +12,7 @@ fn rects(h: &Harness) -> Vec<(f32, f32, Color)> {
     h.ui.ops
         .iter()
         .filter_map(|o| match o {
-            DrawOp::Fx(glass_bench_widgets::effects::Cmd::Fill { rect, color, .. }) => {
+            DrawOp::Fx(glasswork_widgets::effects::Cmd::Fill { rect, color, .. }) => {
                 Some((rect.w, rect.h, *color))
             }
             _ => None,

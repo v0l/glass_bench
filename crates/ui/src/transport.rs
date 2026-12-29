@@ -1,5 +1,5 @@
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, TextAlign, TextMeasurer};
+use glasswork_core::{Color, Rect};
+use glasswork_paint::{Painter, TextAlign, TextMeasurer};
 
 use crate::components::focus_ring;
 use crate::theme::{Skin, TransportTokens, read_default_theme};
@@ -270,7 +270,7 @@ pub fn caption(
 mod tests {
     use super::*;
     use crate::theme::Theme;
-    use glass_bench_core::prelude::*;
+    use glasswork_core::prelude::*;
 
     fn skin() -> Skin {
         Skin::new(Theme::cinema())

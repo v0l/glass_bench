@@ -1,4 +1,4 @@
-use glass_bench_widgets::{Align, DrawOp, Harness, Look, Query, Responses, Role, Tree};
+use glasswork_widgets::{Align, DrawOp, Harness, Look, Query, Responses, Role, Tree};
 
 fn sizes(explicit: Option<f32>) -> (f32, f32) {
     let mut h = Harness::new(Look::cinema(), 900.0, 300.0);
@@ -24,7 +24,7 @@ fn sizes(explicit: Option<f32>) -> (f32, f32) {
         h.ui.tree
             .nodes
             .iter()
-            .find(|n| n.kind == glass_bench_widgets::Kind::Label)
+            .find(|n| n.kind == glasswork_widgets::Kind::Label)
             .unwrap()
             .rect
             .h;

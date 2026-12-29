@@ -37,7 +37,7 @@ The check runs in CI and in the gates in `AGENTS.md`.
 Build it from this repo and run it with the other repo as the root:
 
 ```
-cargo install --git https://github.com/v0l/glass_bench dupcheck
+cargo install --git https://github.com/v0l/glasswork dupcheck
 DUPCHECK_ROOT=. dupcheck check
 ```
 

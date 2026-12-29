@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-OUT=${OUT:-out/glass-bench-uefi-demo.iso}
+OUT=${OUT:-out/glasswork-uefi-demo.iso}
 CONF=${CONF:-}
 EFI=${EFI:-}
 IMG_MB=${IMG_MB:-8}

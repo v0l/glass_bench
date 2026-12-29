@@ -1,11 +1,11 @@
-use glass_bench_ui::{ToastConfig, ToastSpec, ToastStack, ToastView, break_lines};
-use glass_bench_widgets::{
+use glasswork_ui::{ToastConfig, ToastSpec, ToastStack, ToastView, break_lines};
+use glasswork_widgets::{
     DrawOp, FixedMeasure, Harness, Id, Look, Measurer, Query, Responses, Tree,
 };
 
 struct Adapter<'a>(&'a mut dyn Measurer);
 
-impl glass_bench_ui::TextMeasure for Adapter<'_> {
+impl glasswork_ui::TextMeasure for Adapter<'_> {
     fn width(&mut self, text: &str, size: f32, weight: u16) -> f32 {
         self.0.measure(text, size, weight, f32::INFINITY).0
     }
@@ -32,7 +32,7 @@ fn overlay_nodes(h: &Harness) -> usize {
     h.ui.tree
         .nodes
         .iter()
-        .filter(|n| n.surface == Some(glass_bench_widgets::Surface::Overlay))
+        .filter(|n| n.surface == Some(glasswork_widgets::Surface::Overlay))
         .count()
 }
 
@@ -67,7 +67,7 @@ fn a_toast_leaves_after_its_timeout_and_a_queued_one_takes_its_place() {
         h.ui.tree
             .nodes
             .iter()
-            .filter(|n| n.kind == glass_bench_widgets::Kind::Label)
+            .filter(|n| n.kind == glasswork_widgets::Kind::Label)
             .map(|n| h.ui.tree.node_text(n).to_string())
             .collect();
     assert!(!texts.iter().any(|t| t == "short"), "{texts:?}");
@@ -86,7 +86,7 @@ fn long_toast_text_wraps_through_the_shared_breaker() {
         h.ui.tree
             .nodes
             .iter()
-            .find(|n| n.kind == glass_bench_widgets::Kind::Label)
+            .find(|n| n.kind == glasswork_widgets::Kind::Label)
             .copied()
             .unwrap();
     let shown = h.ui.tree.node_text(&label).to_string();
@@ -116,7 +116,7 @@ fn a_short_toast_stays_on_one_line_and_is_centered_at_the_bottom() {
         h.ui.tree
             .nodes
             .iter()
-            .find(|n| n.surface == Some(glass_bench_widgets::Surface::Overlay))
+            .find(|n| n.surface == Some(glasswork_widgets::Surface::Overlay))
             .unwrap()
             .rect;
     assert!(((r.x + r.w * 0.5) - 300.0).abs() < 1.0);
@@ -159,7 +159,7 @@ fn a_leaving_toast_fades_with_its_view_alpha() {
         h.ui.tree
             .nodes
             .iter()
-            .find(|n| n.surface == Some(glass_bench_widgets::Surface::Overlay));
+            .find(|n| n.surface == Some(glasswork_widgets::Surface::Overlay));
     if let Some(n) = n {
         assert!(n.alpha < 1.0);
     }

@@ -1,7 +1,7 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use glass_bench_paint::{TextureId, TextureUpload};
+use glasswork_paint::{TextureId, TextureUpload};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CachedTexture {

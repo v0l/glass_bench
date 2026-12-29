@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-skill=${SKILL:-skills/glass-bench/SKILL.md}
+skill=${SKILL:-skills/glasswork/SKILL.md}
 parts=${PARTS:-docs/parts.md}
-examples=crates/glass_bench/examples
+examples=crates/glasswork/examples
 fail=0
 complain() { echo "$1"; fail=1; }
 

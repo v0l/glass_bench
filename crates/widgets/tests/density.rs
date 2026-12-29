@@ -1,10 +1,10 @@
 use std::fs;
 use std::path::Path;
 
-use glass_bench_core::Color;
-use glass_bench_ui::Theme;
-use glass_bench_ui::effects::{Cmd, Fx, Stack, SurfaceStyle, Tone};
-use glass_bench_widgets::{
+use glasswork_core::Color;
+use glasswork_ui::Theme;
+use glasswork_ui::effects::{Cmd, Fx, Stack, SurfaceStyle, Tone};
+use glasswork_widgets::{
     Align, DrawOp, Harness, Id, Look, MenuMark, MenuRow, Query, Responses, Surface, Tree,
 };
 

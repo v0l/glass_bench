@@ -1,7 +1,7 @@
-use glass_bench_core::Color;
-use glass_bench_core::input::{Event, Point, TouchPhase};
-use glass_bench_ui::parts::PartStyle;
-use glass_bench_widgets::{Align, DrawOp, Harness, Id, Look, Query, Responses, Tree};
+use glasswork_core::Color;
+use glasswork_core::input::{Event, Point, TouchPhase};
+use glasswork_ui::parts::PartStyle;
+use glasswork_widgets::{Align, DrawOp, Harness, Id, Look, Query, Responses, Tree};
 
 const W: f32 = 390.0;
 const H: f32 = 844.0;

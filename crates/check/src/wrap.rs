@@ -1,4 +1,4 @@
-use glass_bench_paint::{LineWidth, TextMeasurer, TextStyle, break_lines};
+use glasswork_paint::{LineWidth, TextMeasurer, TextStyle, break_lines};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct WrapReport {

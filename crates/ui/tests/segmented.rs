@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::{Action, FocusGrid, Key};
-use glass_bench_core::input::{Command, Point};
-use glass_bench_core::{Color, Rect};
-use glass_bench_render::{Gpu, Painter, Renderer};
-use glass_bench_ui::*;
+use glasswork_core::focus::{Action, FocusGrid, Key};
+use glasswork_core::input::{Command, Point};
+use glasswork_core::{Color, Rect};
+use glasswork_render::{Gpu, Painter, Renderer};
+use glasswork_ui::*;
 
 const SIZES: [(f32, f32); 8] = [
     (1280.0, 720.0),
@@ -46,7 +46,7 @@ fn assert_disjoint(l: &SegmentedLayout) {
     for i in 0..l.rects.len() {
         for j in i + 1..l.rects.len() {
             assert!(
-                !glass_bench_check::overlaps(l.rects[i], l.rects[j], 0.01),
+                !glasswork_check::overlaps(l.rects[i], l.rects[j], 0.01),
                 "{i} overlaps {j}"
             );
         }

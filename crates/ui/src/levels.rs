@@ -1,5 +1,5 @@
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::Painter;
+use glasswork_core::{Color, Rect};
+use glasswork_paint::Painter;
 
 pub const SIGNAL_BARS: usize = 4;
 
@@ -43,7 +43,7 @@ pub fn bar_columns(
 
 #[cfg(test)]
 mod tests {
-    use glass_bench_core::prelude::*;
+    use glasswork_core::prelude::*;
 
     use super::*;
 

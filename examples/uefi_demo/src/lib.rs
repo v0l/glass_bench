@@ -6,4 +6,4 @@ extern crate std;
 pub mod dashboard;
 pub mod screen;
 
-pub use glass_bench_uefi::fonts;
+pub use glasswork_uefi::fonts;

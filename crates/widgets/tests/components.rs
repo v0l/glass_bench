@@ -1,15 +1,13 @@
-use glass_bench_core::Color;
-use glass_bench_core::input::{Button, Event, KeyName, Point, TouchPhase};
-use glass_bench_core::nav::NavStack;
-use glass_bench_ui::parts::PartStyle;
-use glass_bench_ui::{ChartData, ChartKind, chart_layout};
+use glasswork_core::Color;
+use glasswork_core::input::{Button, Event, KeyName, Point, TouchPhase};
+use glasswork_core::nav::NavStack;
+use glasswork_ui::parts::PartStyle;
+use glasswork_ui::{ChartData, ChartKind, chart_layout};
 #[cfg(feature = "qr")]
-use glass_bench_ui::{QrModules, qr_size};
-use glass_bench_widgets::components::{
-    CoverCard, Hero, MediaCard, NavItem, StatPanel, StatRow, Tag,
-};
-use glass_bench_widgets::effects::Cmd;
-use glass_bench_widgets::{
+use glasswork_ui::{QrModules, qr_size};
+use glasswork_widgets::components::{CoverCard, Hero, MediaCard, NavItem, StatPanel, StatRow, Tag};
+use glasswork_widgets::effects::Cmd;
+use glasswork_widgets::{
     Align, DrawOp, FixedMeasure, Harness, Id, Look, Metrics, Piece, Query, Responses, Run, Space,
     Tiles, Tree, Ui,
 };
@@ -19,7 +17,7 @@ const BLUE: Color = Color::new(0.0, 0.0, 1.0, 1.0);
 const GREY: Color = Color::new(0.5, 0.5, 0.5, 1.0);
 
 fn look() -> Look {
-    let mut theme = glass_bench_ui::Theme::cinema();
+    let mut theme = glasswork_ui::Theme::cinema();
     let text = |size: f32| PartStyle {
         size: Some(size),
         leading: Some(1.5),
@@ -213,7 +211,7 @@ struct Page {
 
 impl Page {
     fn new(w: f32, h: f32) -> Page {
-        let scale = glass_bench_core::Scale {
+        let scale = glasswork_core::Scale {
             factor: 1.0,
             width_dp: w,
             height_dp: h,
@@ -238,7 +236,7 @@ impl Page {
         self.ui.paint_ops();
     }
 
-    fn rect(&self, name: &str) -> glass_bench_core::Rect {
+    fn rect(&self, name: &str) -> glasswork_core::Rect {
         let found = self.ui.named_parts().find(|s| s.name == name);
         found.unwrap_or_else(|| panic!("no {name}")).node.rect
     }
@@ -816,7 +814,7 @@ fn text_run(text: &str) -> Piece<'_> {
     })
 }
 
-fn texts_in(p: &Page, r: glass_bench_core::Rect) -> Vec<(f32, f32)> {
+fn texts_in(p: &Page, r: glasswork_core::Rect) -> Vec<(f32, f32)> {
     p.ui.ops
         .iter()
         .filter_map(|o| match o {
@@ -1035,7 +1033,7 @@ fn a_qr_part_keeps_its_style_size_and_paints_whole_cell_modules() {
 
 #[test]
 fn a_stacked_chart_part_shows_its_tip_under_a_pointer_or_finger_and_drops_it() {
-    let style = glass_bench_ui::ChartTipStyle {
+    let style = glasswork_ui::ChartTipStyle {
         fill: GREY,
         border: GREY,
         text: RED,
@@ -1049,12 +1047,12 @@ fn a_stacked_chart_part_shows_its_tip_under_a_pointer_or_finger_and_drops_it() {
     };
     let mut p = Page::new(1200.0, 400.0);
     let series = [
-        glass_bench_ui::ChartSeries {
+        glasswork_ui::ChartSeries {
             name: "Messages",
             values: &[3.0],
             color: RED,
         },
-        glass_bench_ui::ChartSeries {
+        glasswork_ui::ChartSeries {
             name: "Zaps",
             values: &[1.0],
             color: BLUE,

@@ -1,5 +1,5 @@
-use glass_bench_core::Color;
-use glass_bench_widgets::{Align, DrawOp, Harness, Look, Query, Responses, Role, Space, Tree};
+use glasswork_core::Color;
+use glasswork_widgets::{Align, DrawOp, Harness, Look, Query, Responses, Role, Space, Tree};
 
 fn text_ops(h: &Harness) -> Vec<(f32, u16, Color)> {
     h.ui.ops
@@ -50,7 +50,7 @@ fn a_meter_lights_bars_by_level_and_sizes_from_the_theme() {
         h.ui.tree
             .nodes
             .iter()
-            .find(|n| n.kind == glass_bench_widgets::Kind::Glyph)
+            .find(|n| n.kind == glasswork_widgets::Kind::Glyph)
             .unwrap();
     assert!(node.rect.w > 0.0 && node.rect.h >= theme.slider.thumb_d * 0.9);
 }
@@ -123,7 +123,7 @@ fn an_indeterminate_progress_sweeps_a_bar_and_a_determinate_one_fills() {
         h.ui.ops
             .iter()
             .filter_map(|o| match o {
-                DrawOp::Fx(glass_bench_widgets::Cmd::Fill { rect, .. }) => Some(rect.x),
+                DrawOp::Fx(glasswork_widgets::Cmd::Fill { rect, .. }) => Some(rect.x),
                 _ => None,
             })
             .collect::<Vec<f32>>()

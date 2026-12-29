@@ -1,4 +1,4 @@
-use glass_bench_widgets::{DrawOp, Harness, Id, Look, Query, Responses, Tree};
+use glasswork_widgets::{DrawOp, Harness, Id, Look, Query, Responses, Tree};
 
 fn label_colour(sel: usize, label: &str) -> f32 {
     let mut h = Harness::new(Look::cinema(), 400.0, 300.0);

@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
-use glass_bench_core::geom::{Color, Rect};
+use glasswork_core::geom::{Color, Rect};
 #[cfg(not(feature = "std"))]
-use glass_bench_core::prelude::F32Math;
+use glasswork_core::prelude::F32Math;
 
 use crate::scene::Painter;
 

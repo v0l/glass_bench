@@ -1,6 +1,6 @@
 [package]
 name = "uefi_demo"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -16,20 +16,20 @@ required-features = ["firmware"]
 
 [features]
 default = []
-firmware = ["dep:uefi", "glass_bench_uefi/firmware"]
+firmware = ["dep:uefi", "glasswork_uefi/firmware"]
 
 [dependencies]
-glass_bench_core = { path = "../../crates/core", default-features = false }
-glass_bench_paint = { path = "../../crates/paint", default-features = false }
-glass_bench_ui = { path = "../../crates/ui", default-features = false }
-glass_bench_widgets = { path = "../../crates/widgets", default-features = false }
-glass_bench_soft = { path = "../../crates/soft", default-features = false }
-glass_bench_uefi = { path = "../../crates/uefi" }
+glasswork_core = { path = "../../crates/core", default-features = false }
+glasswork_paint = { path = "../../crates/paint", default-features = false }
+glasswork_ui = { path = "../../crates/ui", default-features = false }
+glasswork_widgets = { path = "../../crates/widgets", default-features = false }
+glasswork_soft = { path = "../../crates/soft", default-features = false }
+glasswork_uefi = { path = "../../crates/uefi" }
 libm = "0.2"
 uefi = { version = "0.42", features = ["alloc", "global_allocator", "panic_handler"], optional = true }
 
 [dev-dependencies]
-glass_bench_render = { path = "../../crates/render", features = ["kit"] }
+glasswork_render = { path = "../../crates/render", features = ["kit"] }
 
 [workspace]
 

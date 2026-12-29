@@ -1,6 +1,6 @@
-use glass_bench_core::flow::{Edges, Inset, Justify};
+use glasswork_core::flow::{Edges, Inset, Justify};
 #[cfg(not(feature = "std"))]
-use glass_bench_core::prelude::*;
+use glasswork_core::prelude::*;
 
 use crate::tree::{B, NIL};
 
@@ -115,14 +115,14 @@ mod tests {
     use crate::Id;
     use crate::layout::{FixedMeasure, Layout, Metrics};
     use crate::tree::{Align, Tree};
-    use glass_bench_core::Rect;
+    use glasswork_core::Rect;
 
     fn laid(w: f32, h: f32, build: impl FnOnce(&mut Tree)) -> Tree {
         let mut t = Tree::new();
         t.begin(w, h, [0.0; 4]);
         build(&mut t);
         t.finish();
-        let theme = glass_bench_ui::Theme::cinema();
+        let theme = glasswork_ui::Theme::cinema();
         Layout {
             tree: &mut t,
             m: &Metrics::of(&theme),

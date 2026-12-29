@@ -16,11 +16,11 @@ pub mod settings;
 pub mod tree;
 pub mod ui;
 
-pub use glass_bench_ui::effects;
-pub use glass_bench_ui::look;
+pub use glasswork_ui::effects;
+pub use glasswork_ui::look;
 
 pub use drawer::{Drawer, DrawerSpec, drawer_width};
-pub use glass_bench_ui::{
+pub use glasswork_ui::{
     Cmd, Colors, Cost, Fx, Icon, Look, Stack, Surface, SurfaceStyle, Tone, Weights,
 };
 pub use harness::Harness;

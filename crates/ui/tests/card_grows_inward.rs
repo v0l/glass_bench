@@ -1,6 +1,6 @@
-use glass_bench_core::Rect;
-use glass_bench_render::Painter;
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_render::Painter;
+use glasswork_ui::*;
 
 #[test]
 fn a_focused_card_never_passes_the_view_edge_further_than_it_did_at_rest() {

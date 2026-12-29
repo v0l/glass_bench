@@ -1,8 +1,8 @@
-use glass_bench_check::*;
-use glass_bench_core::{Color, Rect, Scale};
-use glass_bench_paint::{Painter, TextStyle};
-use glass_bench_render::TextEngine;
-use glass_bench_ui::contrast_ratio;
+use glasswork_check::*;
+use glasswork_core::{Color, Rect, Scale};
+use glasswork_paint::{Painter, TextStyle};
+use glasswork_render::TextEngine;
+use glasswork_ui::contrast_ratio;
 
 fn engine() -> TextEngine {
     TextEngine::new(false)

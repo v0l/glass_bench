@@ -1,13 +1,13 @@
-use glass_bench_widgets::{Harness, Id, Look, Query, Responses, Tree};
+use glasswork_widgets::{Harness, Id, Look, Query, Responses, Tree};
 
 const ROW: Id = Id::new("row");
 
 fn focus_alpha_of_fill(h: &Harness) -> f32 {
-    use glass_bench_widgets::DrawOp;
+    use glasswork_widgets::DrawOp;
     h.ui.ops
         .iter()
         .filter_map(|o| match o {
-            DrawOp::Fx(glass_bench_widgets::effects::Cmd::Fill { color, .. }) => Some(color.a),
+            DrawOp::Fx(glasswork_widgets::effects::Cmd::Fill { color, .. }) => Some(color.a),
             _ => None,
         })
         .fold(0.0, f32::max)

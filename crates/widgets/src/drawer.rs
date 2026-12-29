@@ -1,5 +1,5 @@
-use glass_bench_core::motion::{Ease, Tween};
-use glass_bench_ui::Theme;
+use glasswork_core::motion::{Ease, Tween};
+use glasswork_ui::Theme;
 
 use crate::id::Id;
 use crate::response::Responses;

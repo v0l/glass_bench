@@ -1,5 +1,5 @@
-use glass_bench_core::input::KeyName;
-use glass_bench_widgets::{Harness, Id, Look, Query, Responses, Tree};
+use glasswork_core::input::KeyName;
+use glasswork_widgets::{Harness, Id, Look, Query, Responses, Tree};
 
 const LIST: Id = Id::new("list");
 const NAME: Id = Id::new("name");

@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use glass_bench_core::focus::{FocusGrid, RowSpec};
-use glass_bench_core::{Color, Rect};
-use glass_bench_render::{Gpu, Painter, Renderer};
-use glass_bench_ui::*;
+use glasswork_core::focus::{FocusGrid, RowSpec};
+use glasswork_core::{Color, Rect};
+use glasswork_render::{Gpu, Painter, Renderer};
+use glasswork_ui::*;
 
 fn renderer() -> Renderer {
     Renderer::new(Arc::new(Gpu::software().unwrap())).unwrap()
@@ -379,7 +379,7 @@ fn button_width_follows_the_label_and_the_theme_padding() {
     let tw = r
         .measure_text(
             "Go",
-            &glass_bench_render::TextStyle::new(
+            &glasswork_render::TextStyle::new(
                 skin.theme.type_scale.button,
                 skin.theme.type_scale.bold,
                 skin.theme.ink,

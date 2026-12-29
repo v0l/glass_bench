@@ -1,8 +1,8 @@
-use glass_bench_core::Rect;
-use glass_bench_core::focus::{Jump, Key};
-use glass_bench_core::input::{Command, Point};
-use glass_bench_render::Painter;
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_core::focus::{Jump, Key};
+use glasswork_core::input::{Command, Point};
+use glasswork_render::Painter;
+use glasswork_ui::*;
 
 const WIDTHS: [f32; 5] = [390.0, 1280.0, 1920.0, 3840.0, 5120.0];
 
@@ -32,8 +32,8 @@ fn with_data<R>(n: usize, f: impl FnOnce(&ChartData) -> R) -> R {
     f(&ChartData::new(&v, &refs))
 }
 
-const GREEN: glass_bench_core::Color = glass_bench_core::Color::new(0.0, 1.0, 0.0, 1.0);
-const PINK: glass_bench_core::Color = glass_bench_core::Color::new(1.0, 0.0, 1.0, 1.0);
+const GREEN: glasswork_core::Color = glasswork_core::Color::new(0.0, 1.0, 0.0, 1.0);
+const PINK: glasswork_core::Color = glasswork_core::Color::new(1.0, 0.0, 1.0, 1.0);
 
 fn axis_style() -> ChartAxisStyle {
     ChartAxisStyle {
@@ -550,7 +550,7 @@ fn a_trend_chart_with_no_data_says_so() {
 
 #[test]
 fn a_line_chart_draws_one_line_item_per_segment_and_no_dot_trail() {
-    use glass_bench_paint::{Item, KIND_LINE};
+    use glasswork_paint::{Item, KIND_LINE};
     for n in [2usize, 12, 96] {
         with_data(n, |data| {
             let th = Theme::cinema();

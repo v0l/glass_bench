@@ -1,4 +1,4 @@
-use glass_bench_widgets::{
+use glasswork_widgets::{
     Align, Cmd, DrawOp, Harness, Icon, Id, Look, Query, Responses, Space, Tree,
 };
 

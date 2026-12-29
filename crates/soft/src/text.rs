@@ -3,7 +3,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use ab_glyph::{Font, FontRef, GlyphId, PxScale, ScaleFont};
-use glass_bench_paint::{LineWidth, TextAlign, TextMetrics, TextStyle, break_lines, is_truncated};
+use glasswork_paint::{LineWidth, TextAlign, TextMetrics, TextStyle, break_lines, is_truncated};
 
 use crate::fmath::{floor, round};
 use crate::raster::Canvas;

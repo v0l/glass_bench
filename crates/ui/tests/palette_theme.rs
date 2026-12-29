@@ -1,10 +1,10 @@
-use glass_bench_core::Color;
-use glass_bench_ui::look::{Look, PRESETS, Surface};
-use glass_bench_ui::theme::{
+use glasswork_core::Color;
+use glasswork_ui::look::{Look, PRESETS, Surface};
+use glasswork_ui::theme::{
     FLAT_FRAME, Paint, Palette, Swatch, Theme, default_theme, palette_color, read_default_theme,
     with_default_look, with_default_theme,
 };
-use glass_bench_ui::{FrameStyleOverride, Framed, Tone};
+use glasswork_ui::{FrameStyleOverride, Framed, Tone};
 
 #[path = "themes/fixtures.rs"]
 mod fixtures;

@@ -1,6 +1,6 @@
-use glass_bench_core::input::{Event, KeyName, TouchPhase};
-use glass_bench_core::text_focus::{KeyboardHint, KeyboardRequest};
-use glass_bench_widgets::{Align, Harness, Id, Look, Responses, Space, Tree, tree::DISABLED};
+use glasswork_core::input::{Event, KeyName, TouchPhase};
+use glasswork_core::text_focus::{KeyboardHint, KeyboardRequest};
+use glasswork_widgets::{Align, Harness, Id, Look, Responses, Space, Tree, tree::DISABLED};
 
 fn ids() -> (Id, Id, Id, Id) {
     (Id::new("a"), Id::new("b"), Id::new("c"), Id::new("d"))
@@ -30,7 +30,7 @@ fn harness() -> Harness {
 fn first_focusable_gets_focus_and_keys_move_it() {
     let (a, b, _, d) = ids();
     let mut h = harness();
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| screen(t, false);
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| screen(t, false);
     h.settle(&mut build);
     assert_eq!(h.focus(), Some(a));
     h.key(KeyName::Down);
@@ -48,7 +48,7 @@ fn first_focusable_gets_focus_and_keys_move_it() {
 fn disabled_widgets_are_skipped_by_focus() {
     let (_, b, c, _) = ids();
     let mut h = harness();
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| screen(t, true);
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| screen(t, true);
     h.settle(&mut build);
     assert!(!h.focus_order().contains(&c));
     h.key(KeyName::Down);
@@ -63,10 +63,10 @@ fn disabled_widgets_are_skipped_by_focus() {
 fn focus_order_follows_layout_and_order_override_wins_for_tab() {
     let (a, b, c, d) = ids();
     let mut h = harness();
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| screen(t, false);
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| screen(t, false);
     h.settle(&mut build);
     assert_eq!(h.focus_order(), vec![a, b, c, d]);
-    let mut over = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| {
+    let mut over = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| {
         t.col().align(Align::Start);
         t.button(a, "One").order(2);
         t.button(b, "Two").order(1);
@@ -84,7 +84,7 @@ fn focus_order_follows_layout_and_order_override_wins_for_tab() {
 fn enter_activates_the_focused_widget_and_response_is_visible_that_frame() {
     let (a, _, _, _) = ids();
     let mut h = harness();
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| screen(t, false);
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| screen(t, false);
     h.settle(&mut build);
     h.key(KeyName::Enter);
     h.step(0.016, &mut build);
@@ -97,7 +97,7 @@ fn enter_activates_the_focused_widget_and_response_is_visible_that_frame() {
 fn tap_activates_with_no_hover_first() {
     let (_, b, _, _) = ids();
     let mut h = harness();
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| screen(t, false);
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| screen(t, false);
     h.settle(&mut build);
     let r = h.rect(b);
     h.touch_tap(r.x + 5.0, r.y + 5.0);
@@ -111,7 +111,7 @@ fn tap_activates_with_no_hover_first() {
 fn hover_never_moves_focus_and_never_scrolls() {
     let (a, b, _, _) = ids();
     let mut h = harness();
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| screen(t, false);
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| screen(t, false);
     h.settle(&mut build);
     let r = h.rect(b);
     h.move_to(r.x + 5.0, r.y + 5.0);
@@ -124,7 +124,7 @@ fn hover_never_moves_focus_and_never_scrolls() {
 fn stationary_cursor_does_not_steal_focus_when_layout_moves_under_it() {
     let (a, b, _, _) = ids();
     let mut h = harness();
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| {
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| {
         t.col().align(Align::Start);
         t.button(a, "One");
         t.button(b, "Two");
@@ -134,7 +134,7 @@ fn stationary_cursor_does_not_steal_focus_when_layout_moves_under_it() {
     let r = h.rect(b);
     h.move_to(r.x + 5.0, r.y + 5.0);
     h.step(0.016, &mut build);
-    let mut build2 = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| {
+    let mut build2 = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| {
         t.col().align(Align::Start);
         t.spacer().h(300.0).flex(0.0);
         t.button(a, "One");
@@ -152,17 +152,17 @@ fn back_goes_through_nav_stack_back() {
     let mut h = harness();
     h.nav.push(1);
     h.nav.push(2);
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| screen(t, false);
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| screen(t, false);
     h.settle(&mut build);
     h.back();
     let info = h.step(0.016, &mut build);
-    assert_eq!(info.back, Some(glass_bench_widgets::BackKind::Popped));
+    assert_eq!(info.back, Some(glasswork_widgets::BackKind::Popped));
     assert_eq!(h.nav.depth(), 2);
     h.back();
     h.step(0.016, &mut build);
     h.back();
     let info = h.step(0.016, &mut build);
-    assert_eq!(info.back, Some(glass_bench_widgets::BackKind::Exit));
+    assert_eq!(info.back, Some(glasswork_widgets::BackKind::Exit));
 }
 
 #[test]
@@ -172,7 +172,7 @@ fn dialog_traps_focus_and_back_cancels_it_before_the_stack_pops() {
     let dlg = Id::new("dlg");
     let mut h = harness();
     h.nav.push(1);
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| {
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| {
         screen(t, false);
         if true {
             t.dialog(dlg);
@@ -189,10 +189,10 @@ fn dialog_traps_focus_and_back_cancels_it_before_the_stack_pops() {
     assert_eq!(h.focus(), Some(ok));
     h.back();
     let info = h.step(0.016, &mut build);
-    assert_eq!(info.back, Some(glass_bench_widgets::BackKind::Dialog));
+    assert_eq!(info.back, Some(glasswork_widgets::BackKind::Dialog));
     assert!(h.response(dlg).cancelled);
     assert_eq!(h.nav.depth(), 2);
-    let mut build2 = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| screen(t, false);
+    let mut build2 = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| screen(t, false);
     h.settle(&mut build2);
     assert_eq!(h.focus(), Some(a));
 }
@@ -202,7 +202,7 @@ fn focused_text_field_owns_the_keys() {
     let f = Id::new("f");
     let (a, _, _, _) = ids();
     let mut h = harness();
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| {
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| {
         t.col().align(Align::Start);
         t.button(a, "One");
         t.field(f, "Name");
@@ -230,7 +230,7 @@ fn focused_text_field_owns_the_keys() {
 fn tapping_a_focused_field_asks_for_the_keyboard_again() {
     let f = Id::new("f");
     let mut h = harness();
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| {
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| {
         t.col().align(Align::Start);
         t.field(f, "Name");
         t.end();
@@ -251,7 +251,7 @@ fn the_focused_field_stays_above_a_keyboard_that_shrinks_the_view() {
         .map(|i| Id::new("s").child(&format!("f{i}")))
         .collect();
     let mut h = harness();
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| {
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| {
         t.scroll(Id::new("s")).align(Align::Start);
         t.col().gap(Space::Sm);
         for id in &ids {
@@ -284,10 +284,10 @@ fn the_focused_field_stays_above_a_keyboard_that_shrinks_the_view() {
 
 #[test]
 fn a_swipe_in_from_the_left_edge_pops_the_nav_stack() {
-    use glass_bench_core::input::Point;
+    use glasswork_core::input::Point;
     let mut h = Harness::new(Look::cinema(), 390.0, 844.0);
     h.ui.scale.factor = 3.0;
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| screen(t, false);
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| screen(t, false);
     h.nav.push(1);
     h.settle(&mut build);
     for (phase, x) in [
@@ -309,7 +309,7 @@ fn a_swipe_in_from_the_left_edge_pops_the_nav_stack() {
 fn a_keyboard_the_system_closed_does_not_eat_the_next_back() {
     let f = Id::new("f");
     let mut h = harness();
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| {
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| {
         t.col().align(Align::Start);
         t.field(f, "Name");
         t.end();
@@ -334,7 +334,7 @@ fn text_back_closes_keyboard_before_leaving() {
     let f = Id::new("f");
     let mut h = harness();
     h.nav.push(1);
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| {
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| {
         t.col().align(Align::Start);
         t.field(f, "Name");
         t.end();
@@ -345,10 +345,7 @@ fn text_back_closes_keyboard_before_leaving() {
     assert!(h.ui.text.keyboard_visible());
     h.back();
     let info = h.step(0.016, &mut build);
-    assert_eq!(
-        info.back,
-        Some(glass_bench_widgets::BackKind::ClosedKeyboard)
-    );
+    assert_eq!(info.back, Some(glasswork_widgets::BackKind::ClosedKeyboard));
     assert_eq!(h.nav.depth(), 2);
 }
 
@@ -360,7 +357,7 @@ fn toggle_and_slider_report_changed_with_value() {
     let mut on = false;
     let mut vol = 0.5f32;
     for _ in 0..1 {
-        let mut build = |t: &mut Tree, r: &Responses, _: &glass_bench_widgets::Query| {
+        let mut build = |t: &mut Tree, r: &Responses, _: &glasswork_widgets::Query| {
             if r.changed(t1) {
                 on = r.value(t1) > 0.5;
             }
@@ -394,7 +391,7 @@ fn response_that_changes_the_model_never_draws_a_stale_frame() {
     let mut h = harness();
     let mut on = false;
     let mut seen_on_draw: Vec<bool> = Vec::new();
-    let mut build = |t: &mut Tree, r: &Responses, _: &glass_bench_widgets::Query| {
+    let mut build = |t: &mut Tree, r: &Responses, _: &glasswork_widgets::Query| {
         if r.changed(t1) {
             on = r.value(t1) > 0.5;
         }
@@ -420,7 +417,7 @@ fn rebuild_is_bounded_to_two_builds_even_if_the_model_keeps_changing() {
     let t1 = Id::new("t");
     let mut h = harness();
     let mut flips = 0u32;
-    let mut build = |t: &mut Tree, r: &Responses, _: &glass_bench_widgets::Query| {
+    let mut build = |t: &mut Tree, r: &Responses, _: &glasswork_widgets::Query| {
         if r.changed(t1) {
             flips += 1;
         }
@@ -440,7 +437,7 @@ fn rebuild_is_bounded_to_two_builds_even_if_the_model_keeps_changing() {
 fn looped_cards_without_item_keys_trip_the_collision_check_and_keyed_ones_do_not_leak() {
     let items = [10u32, 20, 30];
     let mut h = harness();
-    let mut build = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| {
+    let mut build = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| {
         t.col().align(Align::Start);
         for k in items {
             t.button(Id::new("card").index(k), "card");
@@ -452,7 +449,7 @@ fn looped_cards_without_item_keys_trip_the_collision_check_and_keyed_ones_do_not
     h.step(0.016, &mut build);
     assert_eq!(h.focus(), Some(Id::new("card").index(20)));
     let reordered = [30u32, 10, 20];
-    let mut build2 = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| {
+    let mut build2 = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| {
         t.col().align(Align::Start);
         for k in reordered {
             t.button(Id::new("card").index(k), "card");
@@ -462,7 +459,7 @@ fn looped_cards_without_item_keys_trip_the_collision_check_and_keyed_ones_do_not
     h.settle(&mut build2);
     assert_eq!(h.focus(), Some(Id::new("card").index(20)));
     assert!(h.ui.tree.collisions.is_empty());
-    let mut bad = |t: &mut Tree, _: &Responses, _: &glass_bench_widgets::Query| {
+    let mut bad = |t: &mut Tree, _: &Responses, _: &glasswork_widgets::Query| {
         t.col().align(Align::Start);
         for _ in items {
             t.button(Id::new("card"), "card");
@@ -481,7 +478,7 @@ fn looped_cards_without_item_keys_trip_the_collision_check_and_keyed_ones_do_not
 fn virtual_list_builds_only_the_window_with_100000_rows() {
     let list = Id::new("list");
     let mut h = harness();
-    let mut build = |t: &mut Tree, _: &Responses, q: &glass_bench_widgets::Query| {
+    let mut build = |t: &mut Tree, _: &Responses, q: &glasswork_widgets::Query| {
         let (lo, hi) = q.window(list, 100_000, 60.0);
         t.vlist(list, 100_000, 60.0, (lo, hi));
         for _ in lo..hi {
@@ -502,7 +499,7 @@ fn virtual_list_builds_only_the_window_with_100000_rows() {
 fn off_screen_row_can_be_focused_and_scrolled_into_view() {
     let list = Id::new("list");
     let mut h = harness();
-    let mut build = |t: &mut Tree, _: &Responses, q: &glass_bench_widgets::Query| {
+    let mut build = |t: &mut Tree, _: &Responses, q: &glasswork_widgets::Query| {
         let (lo, hi) = q.window(list, 100_000, 60.0);
         t.vlist(list, 100_000, 60.0, (lo, hi));
         for _ in lo..hi {

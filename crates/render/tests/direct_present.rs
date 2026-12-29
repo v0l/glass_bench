@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use glass_bench_render::image_out::diff;
-use glass_bench_render::showcase::checker_texture;
-use glass_bench_render::{Color, Gpu, Painter, Rect, Renderer, SCENE_FORMAT, TextStyle};
+use glasswork_render::image_out::diff;
+use glasswork_render::showcase::checker_texture;
+use glasswork_render::{Color, Gpu, Painter, Rect, Renderer, SCENE_FORMAT, TextStyle};
 
 const W: u32 = 320;
 const H: u32 = 180;

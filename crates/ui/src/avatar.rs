@@ -1,6 +1,6 @@
-use glass_bench_core::Rect;
-use glass_bench_core::flow::{Edges, FlexStyle, Item, flex};
-use glass_bench_paint::Painter;
+use glasswork_core::Rect;
+use glasswork_core::flow::{Edges, FlexStyle, Item, flex};
+use glasswork_paint::Painter;
 
 use crate::card::CardImage;
 use crate::theme::{AvatarMetrics, Skin};
@@ -58,7 +58,7 @@ pub fn avatar(p: &mut Painter, s: &Skin, layout: &AvatarLayout, spec: &AvatarSpe
             layout.image,
             radius,
             (0.5, th.card.image_focus_y),
-            glass_bench_core::Color::WHITE.alpha(i.fade),
+            glasswork_core::Color::WHITE.alpha(i.fade),
         ),
         None => p.fill(
             layout.image,

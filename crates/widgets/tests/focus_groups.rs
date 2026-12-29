@@ -1,5 +1,5 @@
-use glass_bench_core::input::KeyName;
-use glass_bench_widgets::{Harness, Id, Look, Query, Responses, Tree};
+use glasswork_core::input::KeyName;
+use glasswork_widgets::{Harness, Id, Look, Query, Responses, Tree};
 
 const A1: Id = Id::new("a1");
 const A2: Id = Id::new("a2");
@@ -9,8 +9,8 @@ const B2: Id = Id::new("b2");
 
 fn two_panes(grouped: bool) -> impl FnMut(&mut Tree, &Responses, &Query) {
     move |t: &mut Tree, _: &Responses, _: &Query| {
-        t.row().gap(glass_bench_widgets::Space::Md);
-        let left = t.col().gap(glass_bench_widgets::Space::Sm);
+        t.row().gap(glasswork_widgets::Space::Md);
+        let left = t.col().gap(glasswork_widgets::Space::Sm);
         if grouped {
             left.focus_group();
         }
@@ -18,7 +18,7 @@ fn two_panes(grouped: bool) -> impl FnMut(&mut Tree, &Responses, &Query) {
         t.button(A2, "A2");
         t.button(A3, "A3");
         t.end();
-        let right = t.col().gap(glass_bench_widgets::Space::Sm);
+        let right = t.col().gap(glasswork_widgets::Space::Sm);
         if grouped {
             right.focus_group();
         }

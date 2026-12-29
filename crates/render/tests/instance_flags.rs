@@ -1,4 +1,4 @@
-use glass_bench_render::Gpu;
+use glasswork_render::Gpu;
 
 #[test]
 fn android_instance_never_embeds_wgsl_source_language_in_spirv() {

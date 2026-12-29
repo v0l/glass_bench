@@ -20,10 +20,10 @@ for crate in core ui widgets; do
     shown=$(echo "$row" | awk -F'|' '{print $5}' | trim)
     file=${shown%% *}
     fn=${shown#* }
-    if [ ! -f "crates/glass_bench/examples/$file" ]; then echo "example not found: $file ($m)"; fail=1; continue; fi
+    if [ ! -f "crates/glasswork/examples/$file" ]; then echo "example not found: $file ($m)"; fail=1; continue; fi
     if [ "$fn" != "$shown" ]; then
       fn=${fn##*::}
-      if ! grep -rqE "fn $fn\b" crates/glass_bench/examples; then echo "gallery entry not found: $shown"; fail=1; fi
+      if ! grep -rqE "fn $fn\b" crates/glasswork/examples; then echo "gallery entry not found: $shown"; fail=1; fi
     fi
   done
 done

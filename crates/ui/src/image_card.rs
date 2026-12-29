@@ -1,6 +1,6 @@
-use glass_bench_core::flow::{Dim, FlexStyle, Item, Justify, flex};
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{Painter, TextMeasurer};
+use glasswork_core::flow::{Dim, FlexStyle, Item, Justify, flex};
+use glasswork_core::{Color, Rect};
+use glasswork_paint::{Painter, TextMeasurer};
 
 use crate::card::CardImage;
 use crate::theme::Skin;

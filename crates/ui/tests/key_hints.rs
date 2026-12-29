@@ -1,6 +1,6 @@
-use glass_bench_core::Rect;
-use glass_bench_render::Painter;
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_render::Painter;
+use glasswork_ui::*;
 
 struct Fake;
 

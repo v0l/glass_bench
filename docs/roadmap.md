@@ -1,6 +1,6 @@
 # Roadmap
 
-What a dense data app (about 1,100 entries, phone, tablet and TV) needs from glass_bench, checked against the code at the time of writing.
+What a dense data app (about 1,100 entries, phone, tablet and TV) needs from glasswork, checked against the code at the time of writing.
 
 | Need | State | Where it stands |
 |---|---|---|
@@ -19,5 +19,5 @@ Each missing item has an issue in the tracker with its use case.
 | Item | Notes |
 |---|---|
 | Quality flags | `blur`, `shadow` and `glow` are read by the renderer. `Renderer::profile_override` lets an app set them without a level |
-| HDR | `hdr` is a cargo feature on `glass_bench_render`, off by default, see [glass-bench.md](glass-bench.md) |
+| HDR | `hdr` is a cargo feature on `glasswork_render`, off by default, see [glasswork.md](glasswork.md) |
 | Publishing | `cargo publish --workspace --dry-run` passes with `publish = true` in a throwaway copy. The repo keeps `publish = false` until the owner decides |

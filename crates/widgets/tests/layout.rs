@@ -1,7 +1,7 @@
-use glass_bench_core::Rect;
-use glass_bench_render::Quality;
-use glass_bench_widgets::layout::Offsets;
-use glass_bench_widgets::{Align, FixedMeasure, Id, Layout, Look, Metrics, Space, Surface, Tree};
+use glasswork_core::Rect;
+use glasswork_render::Quality;
+use glasswork_widgets::layout::Offsets;
+use glasswork_widgets::{Align, FixedMeasure, Id, Layout, Look, Metrics, Space, Surface, Tree};
 
 fn run(build: impl FnOnce(&mut Tree), w: f32, h: f32) -> (Tree, Metrics) {
     let m = Metrics::of(&Look::cinema().theme);
@@ -226,7 +226,7 @@ fn wrap_breaks_lines_by_available_width() {
 
 #[test]
 fn wrapped_buttons_come_back_as_rects_that_stay_inside_the_width() {
-    use glass_bench_widgets::layout::wrap_buttons;
+    use glasswork_widgets::layout::wrap_buttons;
     let theme = Look::cinema().theme;
     let m = Metrics::of(&theme);
     let mut meas = FixedMeasure::default();
@@ -258,7 +258,7 @@ fn card_sizes_from_its_content_in_two_passes() {
         600.0,
     );
     let r = rect_of(&t, card);
-    let (size, _) = m.text(glass_bench_widgets::Role::Body);
+    let (size, _) = m.text(glasswork_widgets::Role::Body);
     let w = "A longer second line".chars().count() as f32 * size * 0.5;
     assert_eq!(r.w, w + m.md * 2.0);
     assert_eq!(r.h, size * 1.25 * 2.0 + m.md * 2.0);

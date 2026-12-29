@@ -1,6 +1,6 @@
-use glass_bench_core::Rect;
-use glass_bench_core::input::{Event, KeyName};
-use glass_bench_widgets::{Align, Harness, Id, Look, Query, Responses, Space, Tree};
+use glasswork_core::Rect;
+use glasswork_core::input::{Event, KeyName};
+use glasswork_widgets::{Align, Harness, Id, Look, Query, Responses, Space, Tree};
 
 const PITCH: f32 = 112.0;
 const COLS: usize = 4;

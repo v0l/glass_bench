@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use glass_bench_core::Rect;
-use glass_bench_core::flow::{FlexStyle, Item as FlexItem, flex};
-use glass_bench_core::scale::MIN_TOUCH_DP;
-use glass_bench_render::{Gpu, Painter, Renderer};
-use glass_bench_ui::*;
+use glasswork_core::Rect;
+use glasswork_core::flow::{FlexStyle, Item as FlexItem, flex};
+use glasswork_core::scale::MIN_TOUCH_DP;
+use glasswork_render::{Gpu, Painter, Renderer};
+use glasswork_ui::*;
 
 const WIDTHS: [(f32, f32); 2] = [(390.0, 844.0), (412.0, 900.0)];
 const WORDS: [&str; 3] = ["W", "Saved", "Recently added"];
@@ -38,7 +38,7 @@ fn texts(r: &mut Renderer, p: &Painter) -> Vec<(String, Rect)> {
     p.items
         .iter()
         .filter_map(|i| match i {
-            glass_bench_paint::Item::Text(t) => Some(t),
+            glasswork_paint::Item::Text(t) => Some(t),
             _ => None,
         })
         .map(|t| {

@@ -1,18 +1,18 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use glass_bench_check::{Control, Screen, audit_change, audit_states};
-use glass_bench_core::dialog::Dialog;
-use glass_bench_core::input::{Command, Point};
-use glass_bench_core::keyboard::{Cell, Keyboard};
-use glass_bench_core::settings::{Category, Row, SettingsModel};
-use glass_bench_core::text_field::TextField;
-use glass_bench_core::{Color, Rect, Scale};
-use glass_bench_paint::{Painter, Quality, TextStyle, TextureId};
-use glass_bench_render::TextEngine;
-use glass_bench_ui::settings_list::SettingsView;
-use glass_bench_ui::styling::{Aspect, COMPONENTS};
-use glass_bench_ui::*;
+use glasswork_check::{Control, Screen, audit_change, audit_states};
+use glasswork_core::dialog::Dialog;
+use glasswork_core::input::{Command, Point};
+use glasswork_core::keyboard::{Cell, Keyboard};
+use glasswork_core::settings::{Category, Row, SettingsModel};
+use glasswork_core::text_field::TextField;
+use glasswork_core::{Color, Rect, Scale};
+use glasswork_paint::{Painter, Quality, TextStyle, TextureId};
+use glasswork_render::TextEngine;
+use glasswork_ui::settings_list::SettingsView;
+use glasswork_ui::styling::{Aspect, COMPONENTS};
+use glasswork_ui::*;
 
 const W: f32 = 1280.0;
 const H: f32 = 720.0;
@@ -152,7 +152,7 @@ fn draw_focus_ring(c: &mut Case) -> Vec<Control> {
 
 fn draw_tab_bar(c: &mut Case) -> Vec<Control> {
     let mut grid =
-        glass_bench_core::focus::FocusGrid::new(vec![glass_bench_core::focus::RowSpec::strip(3)]);
+        glasswork_core::focus::FocusGrid::new(vec![glasswork_core::focus::RowSpec::strip(3)]);
     grid.set_focus(0, c.focus.unwrap_or(0));
     let mut anim = FocusAnim::new();
     anim.sync(&grid, true);
@@ -439,7 +439,7 @@ fn settings(c: &mut Case, area: Rect) -> Vec<Control> {
     v.open("display");
     v.paint(&mut Painter::new(W, H), c.s, area);
     for _ in 0..c.focus.unwrap_or(0) {
-        v.move_focus(glass_bench_core::focus::Key::Down);
+        v.move_focus(glasswork_core::focus::Key::Down);
     }
     v.step(4.0);
     v.paint(c.p, c.s, area);
@@ -663,8 +663,8 @@ fn a_keyboard_focused_card_is_lit_by_its_glow_or_a_ring_where_no_glow_is_drawn()
                 p.items
                     .iter()
                     .filter(|i| match i {
-                        glass_bench_paint::Item::Quad(i, _) => {
-                            i.misc[2] == glass_bench_paint::KIND_RING
+                        glasswork_paint::Item::Quad(i, _) => {
+                            i.misc[2] == glasswork_paint::KIND_RING
                                 && i.c0[3] > 0.5
                                 && i.drawn_by(&q.profile())
                         }

@@ -2,16 +2,16 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use glass_bench_core::Rect;
-use glass_bench_core::Scale;
-use glass_bench_core::input::{Button, Event, Point};
-use glass_bench_core::nav::NavStack;
-use glass_bench_core::samples::SampleRing;
-use glass_bench_paint::{Painter, TextMeasurer};
-use glass_bench_ui::{
+use glasswork_core::Rect;
+use glasswork_core::Scale;
+use glasswork_core::input::{Button, Event, Point};
+use glasswork_core::nav::NavStack;
+use glasswork_core::samples::SampleRing;
+use glasswork_paint::{Painter, TextMeasurer};
+use glasswork_ui::{
     ChartData, ChartKind, Skin, backdrop_gradient, bar_chart, chart_layout, line_chart,
 };
-use glass_bench_widgets::{Align, BackKind, Id, Look, Query, Responses, Role, Space, Tree, Ui};
+use glasswork_widgets::{Align, BackKind, Id, Look, Query, Responses, Role, Space, Tree, Ui};
 
 pub const SAMPLES: usize = 96;
 pub const SAMPLE_SECS: f32 = 0.1;
@@ -68,7 +68,7 @@ pub fn signal(t: f32, rate: f32) -> f32 {
 
 impl Dashboard {
     pub fn new(w: f32, h: f32) -> Dashboard {
-        let look = Look::cinema().with_quality(glass_bench_paint::Quality::Low);
+        let look = Look::cinema().with_quality(glasswork_paint::Quality::Low);
         let scale = Scale::fit(w, h, 800.0, 1100.0);
         let mut d = Dashboard {
             ui: Ui::new(look, scale),
@@ -276,7 +276,7 @@ impl Dashboard {
                 p.fill(
                     Rect::new(i as f32 * bw, h - 14.0, bw, 14.0),
                     0.0,
-                    glass_bench_core::Color::hex(*c),
+                    glasswork_core::Color::hex(*c),
                 );
             }
         }

@@ -1,8 +1,8 @@
-use glass_bench_core::Rect;
-use glass_bench_core::input::Command;
-use glass_bench_core::motion::{Spring, SpringConfig};
-use glass_bench_core::prelude::*;
-use glass_bench_paint::{Painter, TextAlign, TextMeasurer};
+use glasswork_core::Rect;
+use glasswork_core::input::Command;
+use glasswork_core::motion::{Spring, SpringConfig};
+use glasswork_core::prelude::*;
+use glasswork_paint::{Painter, TextAlign, TextMeasurer};
 
 use crate::components::glass;
 use crate::theme::{Skin, Theme, corner};

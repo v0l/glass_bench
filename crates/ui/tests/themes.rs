@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use glass_bench_core::{Rect, Scale};
-use glass_bench_render::{Gpu, Painter, Renderer};
-use glass_bench_ui::*;
+use glasswork_core::{Rect, Scale};
+use glasswork_render::{Gpu, Painter, Renderer};
+use glasswork_ui::*;
 
 const SIZES: [(f32, f32); 8] = [
     (1280.0, 720.0),
@@ -100,7 +100,7 @@ fn both_themes_render_without_overlap_at_the_eight_sizes() {
                     let ra = Rect::new(a.1, a.2, a.3, a.4);
                     let rb = Rect::new(b.1, b.2, b.3, b.4);
                     assert!(
-                        !glass_bench_check::overlaps(ra, rb, 1.0),
+                        !glasswork_check::overlaps(ra, rb, 1.0),
                         "{} {w}x{h}: {:?} overlaps {:?}",
                         theme.name,
                         a.0,
@@ -111,7 +111,7 @@ fn both_themes_render_without_overlap_at_the_eight_sizes() {
             for (i, a) in rects.iter().enumerate() {
                 for b in &rects[i + 1..] {
                     assert!(
-                        !glass_bench_check::overlaps(*a, *b, 1.0),
+                        !glasswork_check::overlaps(*a, *b, 1.0),
                         "{} {w}x{h}: controls overlap",
                         theme.name
                     );
@@ -143,12 +143,9 @@ fn cinema_keeps_the_original_values() {
     let t = Theme::cinema();
     assert_eq!(
         t.paper,
-        glass_bench_core::Color::new(0.953, 0.933, 0.902, 1.0)
+        glasswork_core::Color::new(0.953, 0.933, 0.902, 1.0)
     );
-    assert_eq!(
-        t.ink,
-        glass_bench_core::Color::new(0.043, 0.063, 0.086, 1.0)
-    );
+    assert_eq!(t.ink, glasswork_core::Color::new(0.043, 0.063, 0.086, 1.0));
     assert_eq!(t.radii.panel, 44.0);
     assert_eq!(t.spacing.tab_height, 80.0);
     assert_eq!(t.type_scale.tab, 30.0);

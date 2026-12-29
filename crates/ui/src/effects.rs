@@ -1,6 +1,6 @@
-use glass_bench_core::Color;
-use glass_bench_core::prelude::*;
-use glass_bench_paint::{Painter, Quality, SHADOW_REACH_SIGMAS, shadow_sigma};
+use glasswork_core::Color;
+use glasswork_core::prelude::*;
+use glasswork_paint::{Painter, Quality, SHADOW_REACH_SIGMAS, shadow_sigma};
 
 use crate::theme::{Insets, Palette};
 
@@ -555,46 +555,46 @@ impl Weights {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Cmd {
     Fill {
-        rect: glass_bench_core::Rect,
+        rect: glasswork_core::Rect,
         radius: f32,
         color: Color,
     },
     Gradient {
-        rect: glass_bench_core::Rect,
+        rect: glasswork_core::Rect,
         radius: f32,
         from: Color,
         to: Color,
         angle: f32,
     },
     Ring {
-        rect: glass_bench_core::Rect,
+        rect: glasswork_core::Rect,
         radius: f32,
         width: f32,
         color: Color,
     },
     Blur {
-        rect: glass_bench_core::Rect,
+        rect: glasswork_core::Rect,
         radius: f32,
         amount: f32,
     },
     Shadow {
-        rect: glass_bench_core::Rect,
+        rect: glasswork_core::Rect,
         radius: f32,
         blur: f32,
         color: Color,
         dx: f32,
         dy: f32,
-        body: Option<(glass_bench_core::Rect, f32)>,
+        body: Option<(glasswork_core::Rect, f32)>,
     },
     Glow {
-        rect: glass_bench_core::Rect,
+        rect: glasswork_core::Rect,
         radius: f32,
         blur: f32,
         color: Color,
-        body: Option<(glass_bench_core::Rect, f32)>,
+        body: Option<(glasswork_core::Rect, f32)>,
     },
     GlowlessRing {
-        rect: glass_bench_core::Rect,
+        rect: glasswork_core::Rect,
         radius: f32,
         width: f32,
         color: Color,
@@ -630,7 +630,7 @@ impl Cost {
 
 pub fn expand_stack(
     stack: &Stack,
-    rect: glass_bench_core::Rect,
+    rect: glasswork_core::Rect,
     radius: f32,
     unit: f32,
     colors: &Colors,
@@ -646,7 +646,7 @@ pub fn expand_stack(
 pub fn paint_stack(
     p: &mut Painter,
     stack: &Stack,
-    rect: glass_bench_core::Rect,
+    rect: glasswork_core::Rect,
     radius: f32,
     unit: f32,
     colors: &Colors,
@@ -660,12 +660,12 @@ pub fn paint_stack(
 #[allow(clippy::too_many_arguments)]
 fn expand_into(
     stack: &Stack,
-    rect: glass_bench_core::Rect,
+    rect: glasswork_core::Rect,
     radius: f32,
     unit: f32,
     colors: &Colors,
     quality: Quality,
-    body: Option<(glass_bench_core::Rect, f32)>,
+    body: Option<(glasswork_core::Rect, f32)>,
     out: &mut dyn FnMut(Cmd),
 ) {
     let profile = quality.profile();
@@ -789,7 +789,7 @@ fn expand_into(
 pub fn expand(
     style: &SurfaceStyle,
     weights: &Weights,
-    rect: glass_bench_core::Rect,
+    rect: glasswork_core::Rect,
     radius: f32,
     unit: f32,
     colors: &Colors,

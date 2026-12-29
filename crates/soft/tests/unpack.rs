@@ -1,4 +1,4 @@
-use glass_bench_soft::PixelFormat;
+use glasswork_soft::PixelFormat;
 
 #[test]
 fn unpack_undoes_pack_for_the_two_byte_orders() {

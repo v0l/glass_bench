@@ -1,6 +1,6 @@
-use glass_bench_core::control::{Control, ControlState};
-use glass_bench_core::{Color, Rect};
-use glass_bench_paint::{
+use glasswork_core::control::{Control, ControlState};
+use glasswork_core::{Color, Rect};
+use glasswork_paint::{
     Instance, Item, KIND_FILL, KIND_IMAGE, KIND_RADIAL, KIND_RING, KIND_SHADOW, Painter, TextAlign,
     TextItem, TextureId,
 };

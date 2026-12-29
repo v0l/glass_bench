@@ -1,9 +1,9 @@
-use glass_bench_core::Rect;
-use glass_bench_paint::Halo;
-use glass_bench_render::{Painter, Quality};
-use glass_bench_ui::effects::{Weights, expand_stack, replay};
-use glass_bench_ui::look::{Look, Surface};
-use glass_bench_ui::{
+use glasswork_core::Rect;
+use glasswork_paint::Halo;
+use glasswork_render::{Painter, Quality};
+use glasswork_ui::effects::{Weights, expand_stack, replay};
+use glasswork_ui::look::{Look, Surface};
+use glasswork_ui::{
     Skin, SliderSpec, SliderState, Theme, glass, pill_focus, slider, slider_layout,
 };
 
@@ -285,7 +285,7 @@ fn segmented_cell_matches_pill_focus_with_zero_rest() {
         let mut look2 = look;
         look2.set(
             Surface::Pill,
-            glass_bench_ui::look::pill_style(&theme, 0.0, theme.segmented.focus_glow),
+            glasswork_ui::look::pill_style(&theme, 0.0, theme.segmented.focus_glow),
         );
         let w = Weights {
             focus: 1.0,

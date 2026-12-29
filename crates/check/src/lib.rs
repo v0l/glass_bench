@@ -13,7 +13,7 @@ pub use geom::{
     Labelled, OverlapPair, Overshoot, outside, overlap_area, overlapping_pairs, overlaps,
     tap_target_ok, target_dp,
 };
-pub use glass_bench_core::control::{Control, ControlState};
+pub use glasswork_core::control::{Control, ControlState};
 pub use scene::{
     Finding, FindingKind, Report, SUBPIXEL_TOLERANCE_PX, Scene, Screen, audit, audit_change,
     audit_states,

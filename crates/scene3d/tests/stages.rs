@@ -1,4 +1,4 @@
-use glass_bench_3d::{
+use glasswork_3d::{
     Camera, DEPTH_FORMAT, Effects, NeutralToneMap, RenderMode, Renderer3d, SCENE_FORMAT,
     SCENE_SAMPLES, Scene, ScenePrepare, SceneStage, ShaderStage, Stage, StageContext, StageView,
     Surface, Viewer,
