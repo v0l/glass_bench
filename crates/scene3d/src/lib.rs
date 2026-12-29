@@ -6,15 +6,23 @@ mod extra_maps_tests;
 #[cfg(test)]
 mod gpu_tests;
 pub use explicit_image::{ExplicitImage, ImageEncoding, UploadedImage};
+mod clip;
+mod deform;
 mod environment;
 mod gpu;
 mod ibl;
+#[cfg(feature = "gltf")]
+mod load;
 mod maps;
+mod model;
 mod pass;
 mod post;
 #[cfg(test)]
 mod quality_tests;
 mod reflect;
+mod rig;
+#[cfg(test)]
+mod rig_gpu_tests;
 mod shade;
 mod stage;
 mod trace;
@@ -25,13 +33,22 @@ use std::hash::Hash;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub use clip::{Channel, ChannelTarget, Clip, Interpolation, Mixer, Playback};
+pub use deform::DeformRoute;
 pub use environment::{Environment, EnvironmentLight};
 pub use gpu::{
     DEPTH as DEPTH_FORMAT, FORMAT, OUT_OF_MEMORY, Renderer3d, SAMPLES as SCENE_SAMPLES, guarded,
 };
+#[cfg(feature = "gltf")]
+pub use load::{LoadError, LoadOptions};
+pub use model::{Model, ModelMaterial};
 pub use pass::HDR as SCENE_FORMAT;
 pub use post::{Bloom, NeutralToneMap};
 pub use reflect::Reflections;
+pub use rig::{
+    Constraint, Expression, Follow, Joint, Morph, MorphTarget, Node, Pose, Posed, Rig, RigSource,
+    Skin, Transform,
+};
 pub use stage::{
     DepthTarget, ScenePrepare, SceneStage, ShaderStage, Stage, StageContext, StageView, Stages,
     SurfaceBuffers,
@@ -156,6 +173,10 @@ pub trait Material: Copy + Eq + Hash + Default + Send + Sync + 'static {
 
     fn shader_params(&self) -> [f32; 4] {
         [0.0; 4]
+    }
+
+    fn tints_texture(&self) -> bool {
+        false
     }
 }
 
@@ -794,6 +815,14 @@ pub fn rgb(c: Color) -> V3 {
     [c.r, c.g, c.b]
 }
 
+pub fn to_srgb(l: f32) -> f32 {
+    if l <= 0.0031308 {
+        l.max(0.0) * 12.92
+    } else {
+        1.055 * l.powf(1.0 / 2.4) - 0.055
+    }
+}
+
 pub fn to_linear(c: f32) -> f32 {
     if c <= 0.04045 {
         c / 12.92
@@ -1091,6 +1120,7 @@ pub struct Viewer<M: Material = ()> {
     line_scale: f32,
     effects: Effects,
     globals: [[f32; 4]; 4],
+    rigs: Arc<[Posed]>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -1141,7 +1171,19 @@ impl<M: Material> Viewer<M> {
             line_scale: 1.0,
             effects: Effects::default(),
             globals: [[0.0; 4]; 4],
+            rigs: Arc::new([]),
         }
+    }
+
+    pub fn rigs(mut self, rigs: impl Into<Arc<[Posed]>>) -> Viewer<M> {
+        self.rigs = rigs.into();
+        self
+    }
+
+    pub(crate) fn rig_part(&self, surface: usize) -> Option<(&Posed, usize)> {
+        self.rigs
+            .iter()
+            .find_map(|posed| Some((posed, posed.part_of(surface)?)))
     }
 
     pub fn globals(mut self, globals: [[f32; 4]; 4]) -> Viewer<M> {
@@ -1243,12 +1285,20 @@ impl<M: Material> Viewer<M> {
             .flat_map(|(index, s)| {
                 let look = self.look(s.group);
                 let ghost = look.opacity < 1.0;
-                s.positions.as_chunks::<3>().0.iter().filter_map(move |t| {
-                    let corners = [look.place(t[0]), look.place(t[1]), look.place(t[2])];
-                    hit_triangle(origin, direction, corners)
-                        .filter(|d| kept(along(*d)))
-                        .map(|d| (ghost, d, index))
-                })
+                let posed = self
+                    .rig_part(index)
+                    .and_then(|(posed, _)| Some(posed.shape(index)?.0));
+                let positions = posed.as_deref().unwrap_or(&s.positions);
+                positions
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .filter_map(|t| {
+                        let corners = [look.place(t[0]), look.place(t[1]), look.place(t[2])];
+                        hit_triangle(origin, direction, corners).filter(|d| kept(along(*d)))
+                    })
+                    .min_by(f32::total_cmp)
+                    .map(|d| (ghost, d, index))
             })
             .min_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)))
             .map(|(_, distance, surface)| Hit {
@@ -1260,6 +1310,9 @@ impl<M: Material> Viewer<M> {
     pub fn unsupported(&self) -> Option<&'static str> {
         if let Err(error) = self.scene.validate_explicit_images() {
             return Some(error);
+        }
+        if !self.rigs.iter().all(|posed| posed.matches(&self.scene)) {
+            return Some("a rig does not match the scene's surfaces");
         }
         let traced = self.mode == RenderMode::Traversal
             || (self.mode == RenderMode::Shaded && self.trace.is_some());
@@ -1273,6 +1326,14 @@ impl<M: Material> Viewer<M> {
                     .iter()
                     .any(|s| s.material.shader().is_some()),
                 "material shaders do not support tracing preview",
+            ),
+            (!self.rigs.is_empty(), "rigs do not support tracing preview"),
+            (
+                self.scene
+                    .surfaces
+                    .iter()
+                    .any(|s| s.texture.is_some() && s.material.tints_texture()),
+                "tinted textures do not support tracing preview",
             ),
             (
                 self.scene.uses_uv_transform(),

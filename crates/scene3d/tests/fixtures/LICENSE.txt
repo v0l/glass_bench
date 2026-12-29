@@ -1,0 +1,5 @@
+Models from https://github.com/KhronosGroup/glTF-Sample-Assets, both under CC0-1.0
+(https://creativecommons.org/publicdomain/zero/1.0/legalcode):
+
+SimpleSkin.gltf        Models/SimpleSkin/glTF-Embedded
+AnimatedMorphCube.glb  Models/AnimatedMorphCube/glTF-Binary

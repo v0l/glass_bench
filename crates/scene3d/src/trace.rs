@@ -487,7 +487,7 @@ impl Tracer {
     }
 }
 
-fn buffer_with(
+pub(super) fn buffer_with(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     label: &str,

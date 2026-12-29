@@ -231,7 +231,8 @@ fn material_at(in: SurfaceOut) -> MaterialPoint {
     p.params = draw.custom;
     p.colour = in.col;
     if draw.params.y > 0.5 {
-        p.colour = select(to_linear(texel.rgb), texel.rgb, draw.params.y > 1.5);
+        p.colour = select(to_linear(texel.rgb), texel.rgb, draw.params.y > 1.5)
+            * select(vec3<f32>(1.0), in.col, draw.extra_maps.w > 0.5);
     }
     p.normal = mapped_normal(in, bump);
     p.roughness = draw.surface.x;

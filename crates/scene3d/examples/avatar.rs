@@ -1,0 +1,319 @@
+use glasswork_3d::{
+    Camera, Effects, FORMAT, Light, Lighting, LoadOptions, Mixer, Model, ModelMaterial, Playback,
+    Pose, Renderer3d, Style, Viewer,
+};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Instant;
+
+const TIMED_FRAMES: usize = 120;
+const STILLS: [[u32; 2]; 4] = [[1280, 720], [1920, 1080], [390, 844], [412, 900]];
+const USAGE: &str = "avatar MODEL [--out DIR] [--expression NAME=WEIGHT]... [--clip NAME] [--at SECONDS] [--span METRES] [--relight] [--cpu]
+
+Loads a glTF, GLB or VRM model without a window, prints what was read, writes stills to DIR
+and times frames with and without the rig.";
+
+#[derive(Default)]
+struct Args {
+    model: PathBuf,
+    out: Option<PathBuf>,
+    expressions: Vec<(String, f32)>,
+    clip: Option<String>,
+    at: f32,
+    span: Option<f32>,
+    relight: bool,
+    cpu: bool,
+}
+
+fn parsed() -> Result<Option<Args>, String> {
+    let mut args = Args::default();
+    let mut given = std::env::args().skip(1);
+    while let Some(word) = given.next() {
+        let mut value = || given.next().ok_or(format!("{word} needs a value"));
+        let number = |text: &str| text.parse::<f32>().map_err(|e| format!("{text}: {e}"));
+        match word.as_str() {
+            "--help" | "-h" => return Ok(None),
+            "--out" => args.out = Some(value()?.into()),
+            "--clip" => args.clip = Some(value()?),
+            "--at" => args.at = number(&value()?)?,
+            "--span" => args.span = Some(number(&value()?)?),
+            "--relight" => args.relight = true,
+            "--cpu" => args.cpu = true,
+            "--expression" => {
+                let text = value()?;
+                let (name, weight) = text.split_once('=').ok_or("expected NAME=WEIGHT")?;
+                args.expressions.push((name.into(), number(weight)?));
+            }
+            other if other.starts_with('-') => return Err(format!("unknown argument {other}")),
+            other => args.model = other.into(),
+        }
+    }
+    if args.model.as_os_str().is_empty() {
+        return Err("no model given".into());
+    }
+    Ok(Some(args))
+}
+
+fn posed(model: &Model, args: &Args) -> Result<Pose, String> {
+    let mut pose = model.rig.rest();
+    if let Some(name) = &args.clip {
+        let clip = model.clip(name).ok_or(format!("no clip {name:?}"))?;
+        let mut mixer = Mixer::default();
+        mixer.play(clip.clone(), Playback::default());
+        mixer.advance(args.at);
+        mixer.apply(&mut pose);
+    } else {
+        for (bone, angle) in [("leftUpperArm", 1.2), ("rightUpperArm", -1.2)] {
+            if let Some(node) = model.bones.get(bone) {
+                pose.turn(&model.rig, *node, [0.0, 1.0, 0.0], angle);
+            }
+        }
+    }
+    for (name, weight) in &args.expressions {
+        match model.expression(name) {
+            Some(expression) => expression.apply(&mut pose, *weight),
+            None if pose.set_morph(&model.rig, name, *weight) => {}
+            None => return Err(format!("no expression or morph {name:?}")),
+        }
+    }
+    Ok(pose)
+}
+
+fn describe(model: &Model) {
+    let rig = &model.rig;
+    println!(
+        "read: {} surfaces, {} triangles, {} joints, {} morphs, {} images",
+        rig.surfaces(),
+        rig.triangles(),
+        rig.joints(),
+        rig.morphs().len(),
+        model.images.len()
+    );
+    println!("bounds: {:?}", model.bounds());
+    println!("bones: {}", model.bones.len());
+    let names: Vec<_> = model.expressions.iter().map(|e| &e.name).collect();
+    println!("expressions: {names:?}");
+    for clip in &model.clips {
+        println!(
+            "clip {:?}: {:.2} s, {} channels",
+            clip.name,
+            clip.duration(),
+            clip.channels()
+        );
+    }
+    for note in &model.notes {
+        println!("note: {note}");
+    }
+}
+
+struct Clock {
+    queries: wgpu::QuerySet,
+    resolved: wgpu::Buffer,
+    read: wgpu::Buffer,
+    period: f64,
+}
+
+impl Clock {
+    fn features() -> wgpu::Features {
+        wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS
+    }
+
+    fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Option<Clock> {
+        let buffer = |usage| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("clock"),
+                size: 2 * wgpu::QUERY_SIZE as u64,
+                usage,
+                mapped_at_creation: false,
+            })
+        };
+        device
+            .features()
+            .contains(Clock::features())
+            .then(|| Clock {
+                queries: device.create_query_set(&wgpu::QuerySetDescriptor {
+                    label: Some("clock"),
+                    ty: wgpu::QueryType::Timestamp,
+                    count: 2,
+                }),
+                resolved: buffer(wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC),
+                read: buffer(wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST),
+                period: queue.get_timestamp_period() as f64,
+            })
+    }
+
+    fn mark(&self, device: &wgpu::Device, queue: &wgpu::Queue, index: u32) {
+        let mut encoder = device.create_command_encoder(&Default::default());
+        encoder.write_timestamp(&self.queries, index);
+        if index == 1 {
+            encoder.resolve_query_set(&self.queries, 0..2, &self.resolved, 0);
+            encoder.copy_buffer_to_buffer(&self.resolved, 0, &self.read, 0, self.read.size());
+        }
+        queue.submit([encoder.finish()]);
+    }
+
+    fn milliseconds(&self, device: &wgpu::Device) -> Result<f64, Box<dyn std::error::Error>> {
+        self.read.slice(..).map_async(wgpu::MapMode::Read, |_| ());
+        device.poll(wgpu::PollType::wait_indefinitely())?;
+        let ticks: Vec<u64> = {
+            let view = self.read.slice(..).get_mapped_range()?;
+            view.as_chunks::<8>()
+                .0
+                .iter()
+                .map(|b| u64::from_le_bytes(*b))
+                .collect()
+        };
+        self.read.unmap();
+        Ok(ticks[1].saturating_sub(ticks[0]) as f64 * self.period / 1.0e6)
+    }
+}
+
+fn median(mut values: Vec<f64>) -> f64 {
+    values.sort_by(f64::total_cmp);
+    values[values.len() / 2]
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    env_logger::init();
+    let args = match parsed() {
+        Ok(Some(args)) => args,
+        Ok(None) => {
+            println!("{USAGE}");
+            return Ok(());
+        }
+        Err(error) => {
+            eprintln!("{error}\n\n{USAGE}");
+            std::process::exit(2);
+        }
+    };
+    let began = Instant::now();
+    let options = LoadOptions {
+        relight_unlit: args.relight,
+    };
+    let model = Model::open(&args.model, options)?;
+    println!("loaded in {:?}", began.elapsed());
+    describe(&model);
+    let pose = posed(&model, &args)?;
+
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        required_features: adapter.features() & Clock::features(),
+        ..Default::default()
+    }))?;
+    let mut renderer = Renderer3d::new(&adapter, &device, &queue);
+    renderer.allow_compute_deform(!args.cpu);
+    println!("adapter: {}", adapter.get_info().name);
+
+    let scene = Arc::new(model.scene());
+    let (low, high) = model.bounds();
+    let span = args.span.unwrap_or((high[2] - low[2]) * 1.15);
+    let focus = match (args.span, model.bones.get("head")) {
+        (Some(_), Some(head)) => {
+            let m = model.rig.solve(&pose).node(*head).expect("a node");
+            [m[12], m[13], m[14]]
+        }
+        _ => scene.centre,
+    };
+    let camera = Camera {
+        yaw: 0.25,
+        pitch: 0.05,
+        ..Camera::default()
+    }
+    .framed(&scene, focus, span);
+    let lighting = Lighting {
+        key: Light {
+            azimuth: -2.2,
+            elevation: 0.7,
+            intensity: 1.0,
+            ..Light::KEY
+        },
+        follow: false,
+        ..Lighting::STUDIO
+    };
+    let still: Viewer<ModelMaterial> = Viewer::new(scene, camera).style(Style {
+        lighting,
+        ..Style::default()
+    });
+    let live = still.clone().rigs([model.rig.solve(&pose)]);
+    if let Some(out) = &args.out {
+        std::fs::create_dir_all(out)?;
+        let name = args.model.file_stem().unwrap_or_default().to_string_lossy();
+        for [width, height] in STILLS {
+            let image = renderer.render_rgba(&live, width, height)?;
+            let path = out.join(format!("{name}-{width}x{height}.png"));
+            glasswork_render::image_out::write_png(&path, width, height, &image)?;
+            println!("wrote {}", path.display());
+        }
+    }
+
+    let clock = Clock::new(&device, &queue);
+    for size @ [width, height] in [[1280, 720], [1920, 1080]] {
+        let target = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("timed"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            })
+            .create_view(&Default::default());
+        for (effect, effects) in [
+            ("no effects", Effects::NONE),
+            ("all effects", Effects::default()),
+        ] {
+            for rigged in [false, true] {
+                let (mut gpu, mut cpu) = (Vec::new(), Vec::new());
+                for frame in 0..TIMED_FRAMES {
+                    let began = Instant::now();
+                    let viewer = if rigged {
+                        let mut moved = pose.clone();
+                        if let Some(first) = moved.morphs.first_mut() {
+                            *first = frame as f32 / TIMED_FRAMES as f32;
+                        }
+                        still.clone().rigs([model.rig.solve(&moved)])
+                    } else {
+                        still.clone()
+                    }
+                    .effects(effects);
+                    if let Some(clock) = &clock {
+                        clock.mark(&device, &queue, 0);
+                    }
+                    renderer.render(&viewer, &target, size)?;
+                    if let Some(clock) = &clock {
+                        clock.mark(&device, &queue, 1);
+                    }
+                    cpu.push(began.elapsed().as_secs_f64() * 1.0e3);
+                    match &clock {
+                        Some(clock) => gpu.push(clock.milliseconds(&device)?),
+                        None => {
+                            device.poll(wgpu::PollType::wait_indefinitely())?;
+                            gpu.push(began.elapsed().as_secs_f64() * 1.0e3);
+                        }
+                    }
+                }
+                println!(
+                    "{width}x{height} {effect}, {}: gpu {:.3} ms, cpu {:.3} ms ({})",
+                    if rigged { "rigged" } else { "still" },
+                    median(gpu),
+                    median(cpu),
+                    if clock.is_some() {
+                        "timestamps"
+                    } else {
+                        "gpu is frame wall time"
+                    }
+                );
+            }
+        }
+    }
+    println!("deform route: {:?}", renderer.deform_route(live.scene()));
+    Ok(())
+}

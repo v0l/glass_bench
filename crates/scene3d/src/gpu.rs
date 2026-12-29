@@ -1,3 +1,4 @@
+use super::deform::{DeformRoute, Deformed, Deformer};
 use super::ibl::{Ibl, SMOOTHEST_LEVEL};
 use super::maps::tangents;
 use super::pass::{COMMON, HDR, Shape, attachment, bind, module};
@@ -95,13 +96,13 @@ struct DrawUniform {
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-struct Vertex {
-    position: [f32; 3],
-    normal: [f32; 3],
+pub(super) struct Vertex {
+    pub position: [f32; 3],
+    pub normal: [f32; 3],
     colour: [f32; 3],
     uv: [f32; 2],
     pad: f32,
-    tangent: [f32; 4],
+    pub tangent: [f32; 4],
 }
 
 struct Batch {
@@ -110,6 +111,7 @@ struct Batch {
     group: usize,
     shading: super::Shading,
     pbr: Pbr,
+    texture_tinted: bool,
     texture: Option<usize>,
     normal_map: Option<usize>,
     metal_rough_map: Option<usize>,
@@ -121,6 +123,7 @@ struct Batch {
     first: u32,
     count: u32,
     aabb: Aabb,
+    members: Vec<(usize, Aabb)>,
 }
 
 struct Stroke {
@@ -139,6 +142,8 @@ struct Uploaded {
     batches: Vec<Batch>,
     strokes: Vec<Stroke>,
     traced: Option<Traced>,
+    firsts: Vec<Option<u32>>,
+    deformed: Option<Deformed>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -283,6 +288,7 @@ struct State {
     scenes: HashMap<u64, Uploaded>,
     skies: HashMap<u64, Sky>,
     uploads: u64,
+    deformer: Deformer,
 }
 
 pub struct Renderer3d {
@@ -353,6 +359,7 @@ impl Renderer3d {
                 scenes: HashMap::new(),
                 skies: HashMap::new(),
                 uploads: 0,
+                deformer: Deformer::new(adapter),
             },
             canvas: None,
         }
@@ -374,6 +381,17 @@ impl Renderer3d {
     pub(crate) fn trace_restarts(&self) -> u32 {
         let target = self.canvas.as_ref().and_then(|c| c.target.as_ref());
         target.map_or(0, |t| t.stamp)
+    }
+
+    pub fn deform_route<M: Material>(&self, scene: &Scene<M>) -> Option<DeformRoute> {
+        Some(self.state.scenes.get(&scene.id)?.deformed.as_ref()?.route)
+    }
+
+    pub fn allow_compute_deform(&mut self, allowed: bool) {
+        self.state.deformer.allow(allowed);
+        for uploaded in self.state.scenes.values_mut() {
+            uploaded.deformed = None;
+        }
     }
 
     pub fn uploads(&self) -> u64 {
@@ -990,19 +1008,23 @@ struct Gathered<M> {
     key: BatchKey<M>,
     vertices: Vec<Vertex>,
     aabb: Aabb,
+    members: Vec<(usize, usize, Aabb)>,
 }
 
 fn gather<M: Material>(scene: &Scene<M>) -> Vec<Gathered<M>> {
     let (ids, count) = batches(scene);
     let mut out: Vec<Option<Gathered<M>>> = (0..count).map(|_| None).collect();
-    for (s, id) in scene.surfaces.iter().zip(ids) {
+    for (index, (s, id)) in scene.surfaces.iter().zip(ids).enumerate() {
         let Some(id) = id else { continue };
         let key = batch_key(scene, s);
         let g = out[id].get_or_insert_with(|| Gathered {
             key,
             vertices: Vec::new(),
             aabb: EMPTY,
+            members: Vec::new(),
         });
+        let start = g.vertices.len();
+        let mut own = EMPTY;
         let linear = |c: V3| c.map(|c| to_linear((c.clamp(0.0, 1.0) * 255.0).round() / 255.0));
         let colour = linear(s.colour);
         let painted = s.colours.len() >= s.positions.len();
@@ -1017,7 +1039,7 @@ fn gather<M: Material>(scene: &Scene<M>) -> Vec<Gathered<M>> {
             .take(s.positions.len() / 3 * 3)
             .enumerate()
         {
-            grow(&mut g.aabb, *p);
+            grow(&mut own, *p);
             g.vertices.push(Vertex {
                 position: *p,
                 normal: s.normals.get(i).copied().unwrap_or([0.0, 0.0, 1.0]),
@@ -1031,6 +1053,9 @@ fn gather<M: Material>(scene: &Scene<M>) -> Vec<Gathered<M>> {
                 tangent: tangents.get(i).copied().unwrap_or_default(),
             });
         }
+        grow(&mut g.aabb, own.0);
+        grow(&mut g.aabb, own.1);
+        g.members.push((index, start, own));
     }
     out.into_iter().flatten().collect()
 }
@@ -1070,11 +1095,15 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
     let fits = (budget / std::mem::size_of::<Vertex>() as u64) as usize;
     let mut dropped = 0usize;
     let mut full = false;
+    let mut firsts = vec![None; scene.surfaces.len()];
     for g in gathered {
         full = full || all.len() + g.vertices.len() > fits;
         if full {
             dropped += g.vertices.len() / 3;
             continue;
+        }
+        for (surface, start, _) in &g.members {
+            firsts[*surface] = Some((all.len() + start) as u32);
         }
         let (group, material, maps) = g.key;
         let [
@@ -1090,6 +1119,7 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             group,
             shading: material.shading(),
             pbr: material.pbr(),
+            texture_tinted: material.tints_texture(),
             texture,
             normal_map,
             metal_rough_map,
@@ -1110,6 +1140,7 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             first: all.len() as u32,
             count: g.vertices.len() as u32,
             aabb: g.aabb,
+            members: g.members.iter().map(|(i, _, own)| (*i, *own)).collect(),
         });
         all.extend(g.vertices);
     }
@@ -1120,7 +1151,8 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             dropped + all.len() / 3
         );
     }
-    let mut usage = wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST;
+    let mut usage =
+        wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC;
     if let Some(tracer) = &state.tracer {
         usage |= wgpu::BufferUsages::STORAGE;
         if tracer.hardware {
@@ -1162,6 +1194,8 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
         batches,
         strokes,
         traced: None,
+        firsts,
+        deformed: None,
     }
 }
 
@@ -1431,6 +1465,21 @@ fn tracing(state: &State, viewer: &Viewer<impl Material>, mode: &Mode) -> Option
     })
 }
 
+fn posed_bounds<M: Material>(viewer: &Viewer<M>, batch: &Batch) -> Aabb {
+    if viewer.rigs.is_empty() {
+        return batch.aabb;
+    }
+    let mut out = EMPTY;
+    for (surface, still) in &batch.members {
+        let own = viewer
+            .rig_part(*surface)
+            .map_or(*still, |(posed, part)| posed.bounds(part));
+        grow(&mut out, own.0);
+        grow(&mut out, own.1);
+    }
+    out
+}
+
 fn draw<M: Material>(
     state: &mut State,
     canvas: &mut Canvas,
@@ -1506,7 +1555,7 @@ fn draw<M: Material>(
                 } else {
                     1.0
                 },
-                0.0,
+                flag(batch.texture_tinted),
             ],
             coat: [
                 p.clearcoat,
@@ -1520,7 +1569,7 @@ fn draw<M: Material>(
                 super::AlphaMode::Mask { cutoff } => [2.0, p.base_alpha, cutoff, 0.0],
             },
         });
-        let box_ = placed(&batch.aabb, &look);
+        let box_ = placed(&posed_bounds(viewer, batch), &look);
         items.push(Item {
             kind: Kind::Batch(i),
             see_through: opacity < 1.0 || p.alpha == super::AlphaMode::Blend,
@@ -1674,6 +1723,23 @@ fn draw<M: Material>(
     let device = state.device.clone();
     let queue = state.queue.clone();
     let mut encoder = device.create_command_encoder(&Default::default());
+    if !viewer.rigs.is_empty() {
+        let uploaded = state.scenes.get_mut(&scene.id).expect("uploaded");
+        let gpu = (&device, &queue);
+        state.deformer.prepare(
+            gpu,
+            &mut encoder,
+            &viewer.rigs,
+            (&uploaded.vertices, &uploaded.firsts),
+            &mut uploaded.deformed,
+            || gather(scene).into_iter().flat_map(|g| g.vertices).collect(),
+        );
+        if let Some(deformed) = &mut uploaded.deformed {
+            state
+                .deformer
+                .run(gpu, &mut encoder, &viewer.rigs, &uploaded.firsts, deformed);
+        }
+    }
     let mut painted = Painted {
         hardware: state.tracer.as_ref().is_some_and(|t| t.hardware),
         ..Painted::default()
@@ -1788,6 +1854,11 @@ fn draw<M: Material>(
         canvas.last = None;
     }
     let uploaded = &state.scenes[&scene.id];
+    let vertices = uploaded
+        .deformed
+        .as_ref()
+        .filter(|_| !viewer.rigs.is_empty())
+        .map_or(&uploaded.vertices, |d| &d.vertices);
     let mut order: Vec<usize> = (0..items.len())
         .filter(|i| !items[*i].see_through)
         .collect();
@@ -1891,7 +1962,7 @@ fn draw<M: Material>(
             multiview_mask: None,
         });
         pass.set_bind_group(0, &canvas.frame_group, &[]);
-        pass.set_vertex_buffer(0, uploaded.vertices.slice(..));
+        pass.set_vertex_buffer(0, vertices.slice(..));
         for i in &solid {
             if let Kind::Batch(b) = items[*i].kind {
                 let batch = &uploaded.batches[b];
@@ -1975,7 +2046,7 @@ fn draw<M: Material>(
         });
         pass.set_bind_group(0, &canvas.frame_group, &[]);
         pass.set_bind_group(3, &light_group, &[]);
-        pass.set_vertex_buffer(0, uploaded.vertices.slice(..));
+        pass.set_vertex_buffer(0, vertices.slice(..));
         for i in &solid {
             if let Kind::Batch(b) = items[*i].kind {
                 let batch = &uploaded.batches[b];
@@ -2037,7 +2108,7 @@ fn draw<M: Material>(
                     pass.set_pipeline(&state.pipelines.surfaces[&key]);
                     pass.set_bind_group(2, &batch.bind, &[]);
                     pass.set_bind_group(3, &light_group, &[]);
-                    pass.set_vertex_buffer(0, uploaded.vertices.slice(..));
+                    pass.set_vertex_buffer(0, vertices.slice(..));
                     pass.draw(batch.first..batch.first + batch.count, 0..1);
                 }
                 Kind::Stroke(s) => {
