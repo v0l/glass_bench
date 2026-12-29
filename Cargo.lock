@@ -1046,6 +1046,7 @@ dependencies = [
  "glasswork_ui",
  "glasswork_widgets",
  "libm",
+ "ttf-parser",
 ]
 
 [[package]]

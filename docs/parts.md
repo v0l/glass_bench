@@ -33,6 +33,7 @@ These live in `glasswork_render`, not in the core, ui or widgets table below.
 | `router` | core | hit registry and routing of commands to the top layer | gallery.rs keyboard_scene | self |
 | `scale` | core | dp scale, touch slop, minimum touch target | gallery.rs gallery | self |
 | `samples` | core | ring buffer of samples for live charts | gallery.rs chart_scene | self |
+| `crawl` | core | endless line of items moving left: `step(view, distance, next)` drops what left the view and asks `next` for items until the view is full, items on screen keep their place when the feed changes | gallery.rs crawl_scene | self |
 | `frame_clock` | core | frame interval window giving fps, average and worst frame ms | gallery.rs chart_scene | self |
 | `repaint` | core | repaint requests, now or after a delay, and how long a loop may sleep | gallery.rs chart_scene | self |
 | `prelude` | core | alloc types and libm float maths for no_std builds | gallery.rs gallery | self |
@@ -77,7 +78,7 @@ These live in `glasswork_render`, not in the core, ui or widgets table below.
 | `feed_stack` | ui | bottom anchored stack of fading rows, each an optional image, a title line and body lines with its own lifetime; the count that fits comes from the area and theme line heights, spring fade in and out (snaps under reduced motion), text cut with an ellipsis at the width | gallery.rs feed_scene | tests/feed_stack.rs |
 | `fps_overlay` | ui | render fps plate drawn last in a screen corner, from `FrameClock` times | gallery.rs chart_scene | tests/fps_overlay.rs |
 | `effects` | ui | effect stacks per surface state, blend, expand with the painter profile as the quality ladder | gallery.rs widgets_scene | tests/effects.rs tests/parity.rs tests/look_surfaces.rs |
-| `look` | ui | surface slots, cinema flat and neon looks, glass rows (`glass_row_style`, `Look::with_glass_rows`: tinted ringed rest, paper fill for the active row, ink text on the focus fill through `focus.text_flip`) | gallery.rs widgets_scene | tests/effects.rs tests/look_surfaces.rs |
+| `look` | ui | surface slots, cinema flat and neon looks, glass rows (`glass_row_style`, `Look::with_glass_rows`: tinted ringed rest, paper fill for the active row, ink text on the focus fill through `focus.text_flip`), lit rim (`theme.glass.rim_*`) and inner shadow for fields and tiles (`theme.glass.inner_shadow_*`, `recessed`), both off by default | common/parts.rs glass_scene | tests/effects.rs tests/look_surfaces.rs |
 | `boxes` | widgets | box styles a tree node carries over `core::flow`: padding, margin, gaps, aspect, inset, justify, shrinking, least share and auto fill columns | common/widgets_scene.rs components_scene | self |
 | `components` | widgets | app screen pieces built on `Tree` and styled by theme parts: app bar, icon and action buttons, search box, nav list, tab strip, person row, tag, section title, media card, hero, stat panel, cover card | common/widgets_scene.rs components_scene | tests/components.rs |
 | `drawer` | widgets | full height left column panel over `Tree::dialog`: title, sub line, header meter, scrolling body on the shared scroller with the end anchor, optional scrim, Back and scrim tap close, focus trap, glide in and out, width from `theme.panel.drawer_*` tokens | gallery.rs drawer_scene | tests/drawer.rs tests/alloc.rs |

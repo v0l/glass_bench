@@ -163,6 +163,7 @@ pub const KIND_LINE: f32 = 6.0;
 pub const GLOW_MARK: f32 = 1.0;
 pub const CUT_SHADOW_MARK: f32 = 2.0;
 pub const CUT_GLOW_MARK: f32 = 3.0;
+pub const INSET_SHADOW_MARK: f32 = 4.0;
 pub const GLOWLESS_MARK: f32 = 1.0;
 pub const STOPS_MARK: f32 = 1.0;
 const FALLOFF: f32 = 1.702;
@@ -194,6 +195,10 @@ pub struct Halo {
 }
 
 impl Instance {
+    pub fn is_inset_shadow(&self) -> bool {
+        self.misc[2] == KIND_SHADOW && self.misc[3] == INSET_SHADOW_MARK
+    }
+
     pub fn mid_stop(&self) -> Option<[f32; 4]> {
         (self.misc[2] == KIND_FILL && self.misc[3] == STOPS_MARK).then_some(self.uv)
     }
@@ -235,9 +240,13 @@ impl Instance {
 
     pub fn shadow_cover(&self, x: f32, y: f32) -> f32 {
         let sigma = self.misc[1].max(0.001);
-        let d = rrect_sd(x, y, self.rect, self.misc[0]);
-        let cover = 1.0 / (1.0 + (FALLOFF * d / sigma).exp());
-        cover * self.outside_body(x, y)
+        let cover =
+            |rect, radius| 1.0 / (1.0 + (FALLOFF * rrect_sd(x, y, rect, radius) / sigma).exp());
+        if self.is_inset_shadow() {
+            let inside = (0.5 - rrect_sd(x, y, self.rect, self.misc[0])).clamp(0.0, 1.0);
+            return (1.0 - cover(self.uv, self.grad[0])) * inside;
+        }
+        cover(self.rect, self.misc[0]) * self.outside_body(x, y)
     }
 
     pub fn outside_body(&self, x: f32, y: f32) -> f32 {
@@ -612,6 +621,35 @@ impl Painter {
         );
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub fn inner_shadow(
+        &mut self,
+        body: Rect,
+        radius: f32,
+        blur: f32,
+        color: Color,
+        offset: (f32, f32),
+        spread: f32,
+    ) {
+        let radius = radius.min(body.w.min(body.h) * 0.5);
+        let sigma = shadow_sigma(blur);
+        self.quad(
+            body,
+            color,
+            color,
+            [0.0; 4],
+            [0.0, 0.0],
+            [radius, sigma, KIND_SHADOW, INSET_SHADOW_MARK],
+            TextureId::WHITE,
+        );
+        let t = self.xf();
+        let hole = t.rect(body.translate(offset.0, offset.1).inflate(-spread));
+        if let Some(Item::Quad(q, _)) = self.items.last_mut() {
+            q.uv = [hole.x, hole.y, hole.w, hole.h];
+            q.grad = [(radius - spread).max(0.0) * t.s, 0.0];
+        }
+    }
+
     pub fn glow(&mut self, rect: Rect, radius: f32, blur: f32, color: Color) {
         self.shadow_marked(rect, radius, blur, color, (0.0, 0.0), GLOW_MARK);
     }
@@ -656,12 +694,25 @@ impl Painter {
     }
 
     pub fn ring(&mut self, rect: Rect, radius: f32, width: f32, color: Color) {
+        self.gradient_ring(rect, radius, width, color, color, 0.0);
+    }
+
+    pub fn gradient_ring(
+        &mut self,
+        rect: Rect,
+        radius: f32,
+        width: f32,
+        from: Color,
+        to: Color,
+        angle_deg: f32,
+    ) {
+        let a = angle_deg.to_radians();
         self.quad(
             rect,
-            color,
-            color,
+            from,
+            to,
             [0.0; 4],
-            [0.0, 0.0],
+            [a.sin(), -a.cos()],
             [radius, width, KIND_RING, 0.0],
             TextureId::WHITE,
         );

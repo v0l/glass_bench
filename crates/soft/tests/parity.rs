@@ -98,6 +98,38 @@ fn step(a: &[u8; 3], b: &[u8; 3]) -> u8 {
 }
 
 #[test]
+fn a_gradient_rim_and_an_inner_shadow_are_lit_from_the_top_on_both_backends() {
+    let mut r = wgpu_renderer(Some(1));
+    r.quality = Quality::High;
+    let mut soft = Soft::new(W, H, Quality::High, fonts());
+    let body = Rect::new(40.0, 40.0, 160.0, 100.0);
+    let mut p = Painter::new(W as f32, H as f32);
+    p.fill(
+        Rect::new(0.0, 0.0, W as f32, H as f32),
+        0.0,
+        Color::hex(0x404040),
+    );
+    p.inner_shadow(body, 20.0, 10.0, Color::BLACK.alpha(0.6), (0.0, 4.0), 0.0);
+    let white = Color::WHITE;
+    p.gradient_ring(body, 20.0, 2.0, white.alpha(0.8), white.alpha(0.1), 180.0);
+    let gpu = wgpu_pixels(&mut r, &p);
+    let cpu = soft_pixels(&mut soft, &p);
+    assert!(
+        max_abs(&gpu, &cpu) <= SHAPES_MAX_LEVELS,
+        "{}",
+        max_abs(&gpu, &cpu)
+    );
+    for px in [&gpu, &cpu] {
+        let at = |x: usize, y: usize| px[(y * W + x) * 4];
+        assert!(at(120, 40) > at(120, 139) + 60, "rim is brighter on top");
+        assert!(at(120, 44) + 10 < at(120, 90), "top inner edge is shaded");
+        assert!(at(120, 44) < at(120, 135), "shadow falls from the top");
+        assert_eq!(at(120, 30), 0x40, "nothing outside the body");
+        assert_eq!(at(42, 42), 0x40, "nothing outside the corner");
+    }
+}
+
+#[test]
 fn a_three_stop_gradient_has_no_seam_at_the_middle_stop() {
     let mut r = wgpu_renderer(Some(1));
     let mut soft = Soft::new(W, H, Quality::Low, fonts());
@@ -187,6 +219,43 @@ fn soft_text_measures_like_wgpu_within_a_pixel_per_word() {
             (a - b).abs() <= text.split(' ').count() as f32 + 1.0,
             "{text} {a} {b}"
         );
+    }
+}
+
+#[test]
+fn soft_tabular_digits_measure_and_draw_one_width() {
+    let mut r = wgpu_renderer(Some(1));
+    let mut soft = Soft::new(W, H, Quality::Low, fonts());
+    for weight in [400, 500, 700] {
+        let st = TextStyle::new(40.0, weight, Color::WHITE).tabular();
+        let one = soft.measure_text("0", &st).width;
+        for d in '0'..='9' {
+            let text: String = [d; 4].iter().collect();
+            let width = soft.measure_text(&text, &st).width;
+            assert!((width - one * 4.0).abs() < 0.01, "{weight} {text} {width}");
+            let wgpu = TextMeasurer::measure_text(&mut r, &text, &st).width;
+            assert!(
+                (width - wgpu).abs() <= 1.0,
+                "{weight} {text} {width} {wgpu}"
+            );
+        }
+        let ends: Vec<usize> = ["1111|", "0000|"]
+            .iter()
+            .map(|text| {
+                let mut p = Painter::new(W as f32, H as f32);
+                p.text(10.0, 10.0, text, st);
+                let mut s = Soft::new(W, H, Quality::Low, fonts());
+                s.render(&p);
+                s.rgba()
+                    .chunks(4)
+                    .enumerate()
+                    .filter(|(_, px)| px[0] > 128)
+                    .map(|(i, _)| i % W)
+                    .max()
+                    .unwrap()
+            })
+            .collect();
+        assert_eq!(ends[0], ends[1], "{weight}");
     }
 }
 

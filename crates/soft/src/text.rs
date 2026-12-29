@@ -4,6 +4,8 @@ use alloc::vec::Vec;
 
 use ab_glyph::{Font, FontRef, GlyphId, PxScale, ScaleFont};
 use glasswork_paint::{LineWidth, TextAlign, TextMetrics, TextStyle, break_lines, is_truncated};
+use ttf_parser::Tag;
+use ttf_parser::gsub::{SingleSubstitution, SubstitutionSubtable};
 
 use crate::fmath::{floor, round};
 use crate::raster::Canvas;
@@ -16,17 +18,65 @@ pub struct FontFace {
 #[derive(Default)]
 pub struct Fonts {
     faces: Vec<FontFace>,
+    tabular: Vec<Vec<SingleSubstitution<'static>>>,
+}
+
+fn tabular_lookups(data: &'static [u8]) -> Vec<SingleSubstitution<'static>> {
+    let Some(gsub) = ttf_parser::Face::parse(data, 0)
+        .ok()
+        .and_then(|f| f.tables().gsub)
+    else {
+        return Vec::new();
+    };
+    let tnum = Tag::from_bytes(b"tnum");
+    let mut indices: Vec<u16> = gsub
+        .features
+        .into_iter()
+        .filter(|f| f.tag == tnum)
+        .flat_map(|f| f.lookup_indices)
+        .collect();
+    indices.sort_unstable();
+    indices.dedup();
+    indices
+        .into_iter()
+        .filter_map(|i| gsub.lookups.get(i))
+        .flat_map(|l| l.subtables.into_iter::<SubstitutionSubtable>())
+        .filter_map(|s| match s {
+            SubstitutionSubtable::Single(s) => Some(s),
+            _ => None,
+        })
+        .collect()
+}
+
+fn substitute(lookups: &[SingleSubstitution], id: GlyphId) -> GlyphId {
+    let from = ttf_parser::GlyphId(id.0);
+    lookups
+        .iter()
+        .find_map(|s| match s {
+            SingleSubstitution::Format1 { coverage, delta } => coverage
+                .get(from)
+                .map(|_| GlyphId(id.0.wrapping_add_signed(*delta))),
+            SingleSubstitution::Format2 {
+                coverage,
+                substitutes,
+            } => coverage
+                .get(from)
+                .and_then(|i| substitutes.get(i))
+                .map(|g| GlyphId(g.0)),
+        })
+        .unwrap_or(id)
 }
 
 impl Fonts {
     pub fn new() -> Fonts {
-        Fonts { faces: Vec::new() }
+        Fonts::default()
     }
 
     pub fn add(&mut self, weight: u16, data: &'static [u8]) -> bool {
         match FontRef::try_from_slice(data) {
             Ok(font) => {
                 self.faces.push(FontFace { weight, font });
+                self.tabular.push(tabular_lookups(data));
                 true
             }
             Err(_) => false,
@@ -56,21 +106,39 @@ impl Fonts {
     }
 
     pub fn advance(&self, text: &str, size: f32, weight: u16) -> f32 {
+        self.width(text, size, weight, false)
+    }
+
+    fn width(&self, text: &str, size: f32, weight: u16, tabular: bool) -> f32 {
         let Some(face) = self.pick(weight) else {
             return text.chars().count() as f32 * size * 0.5;
         };
+        self.walk(face, text, size, tabular, 0.0, |_, _| {})
+    }
+
+    fn walk(
+        &self,
+        face: usize,
+        text: &str,
+        size: f32,
+        tabular: bool,
+        start: f32,
+        mut glyph: impl FnMut(GlyphId, f32),
+    ) -> f32 {
         let font = self.faces[face].font.as_scaled(self.scale(face, size));
-        let mut w = 0.0;
+        let lookups: &[SingleSubstitution] = if tabular { &self.tabular[face] } else { &[] };
+        let mut pen = start;
         let mut prev: Option<GlyphId> = None;
         for c in text.chars() {
-            let id = font.glyph_id(c);
+            let id = substitute(lookups, font.glyph_id(c));
             if let Some(p) = prev {
-                w += font.kern(p, id);
+                pen += font.kern(p, id);
             }
-            w += font.h_advance(id);
             prev = Some(id);
+            glyph(id, pen);
+            pen += font.h_advance(id);
         }
-        w
+        pen
     }
 
     fn vertical(&self, face: usize, size: f32) -> (f32, f32) {
@@ -83,7 +151,7 @@ struct Natural<'a>(&'a Fonts);
 
 impl LineWidth for Natural<'_> {
     fn line_width(&mut self, text: &str, style: &TextStyle) -> f32 {
-        self.0.advance(text, style.size, style.weight)
+        self.0.width(text, style.size, style.weight, style.tabular)
     }
 }
 
@@ -99,7 +167,7 @@ pub fn measure(fonts: &Fonts, text: &str, style: &TextStyle) -> TextMetrics {
     let lines = layout_lines(fonts, text, style);
     let mut width: f32 = 0.0;
     for l in &lines {
-        width = width.max(fonts.advance(l, style.size, style.weight));
+        width = width.max(fonts.width(l, style.size, style.weight, style.tabular));
     }
     let leading = style.size * style.line_height;
     let n = lines.len();
@@ -214,9 +282,8 @@ pub fn draw_text(
     let cy1 = cy1.min(canvas.h as i64) as i32;
     let cx0 = cx0.max(0);
     let cy0 = cy0.max(0);
-    let font = fonts.faces[face].font.as_scaled(fonts.scale(face, px));
     for (li, line) in lines.iter().enumerate() {
-        let lw = fonts.advance(line, style.size, style.weight);
+        let lw = fonts.width(line, style.size, style.weight, style.tabular);
         let slack = (style.max_width.unwrap_or(lw) - lw).max(0.0);
         let dx = match style.align {
             TextAlign::Left => 0.0,
@@ -225,17 +292,10 @@ pub fn draw_text(
         };
         let base_y = t.y + (li as f32 * leading + (leading - glyph_h) * 0.5 + asc) * t.scale;
         let base_y = round(base_y) as i32;
-        let mut pen = t.x + dx * t.scale;
-        let mut prev: Option<GlyphId> = None;
-        for c in line.chars() {
-            let id = font.glyph_id(c);
-            if let Some(p) = prev {
-                pen += font.kern(p, id);
-            }
-            prev = Some(id);
+        let start = t.x + dx * t.scale;
+        fonts.walk(face, line, px, style.tabular, start, |id, pen| {
             let whole = floor(pen);
             let sub = (floor((pen - whole) * SUBPIXELS)).clamp(0.0, SUBPIXELS - 1.0) as u8;
-            let adv = font.h_advance(id);
             counts.glyphs += 1;
             let bitmap = cache.get(fonts, face, id, px, sub, &mut counts.rasterised);
             if let Some(bm) = bitmap {
@@ -261,8 +321,7 @@ pub fn draw_text(
                     }
                 }
             }
-            pen += adv;
-        }
+        });
     }
     counts
 }

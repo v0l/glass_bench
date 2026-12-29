@@ -400,7 +400,7 @@ pub struct Renderer {
 const TEXT_BLEED: f32 = 0.5;
 
 fn quad_pad(inst: &Instance) -> f32 {
-    if inst.misc[2] == glasswork_paint::KIND_SHADOW {
+    if inst.misc[2] == glasswork_paint::KIND_SHADOW && !inst.is_inset_shadow() {
         inst.misc[1] * glasswork_paint::SHADOW_REACH_SIGMAS + 2.0
     } else {
         1.5
@@ -937,6 +937,10 @@ impl Renderer {
         style: &glasswork_paint::TextStyle,
     ) -> glasswork_paint::TextMetrics {
         self.text.measure(text, style)
+    }
+
+    pub fn text_lines(&mut self, text: &str, style: &glasswork_paint::TextStyle) -> Vec<String> {
+        self.text.lines(text, style)
     }
 
     pub fn set_video(&mut self, layer: Option<std::sync::Arc<dyn VideoLayer + Send + Sync>>) {

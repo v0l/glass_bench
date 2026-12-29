@@ -5,16 +5,18 @@
 ## 0.3.0
 
 - Breaking: the project is now glasswork. Every `glass_bench*` crate is `glasswork*` (`glass_bench_3d` is `glasswork_3d`), the Android class is `org.glasswork.text.TextBridge`, and `GLASS_BENCH_BLESS` is `GLASSWORK_BLESS`. Consumers repin and rename their imports.
-
-- `glass_bench_3d`: running out of GPU memory is an error from `render`, not a crash, and `Renderer3d::release` frees everything sized to the window. A new `Stage::release` does the same for custom stages.
+- `glasswork_soft` measures and draws tabular digits when `TextStyle::tabular` is set.
+- `Renderer::text_lines` and `TextEngine::lines` give the lines a text breaks into for a style.
+- New `core::crawl::Crawl`: an endless line of items moving left that keeps items on screen in place when the feed changes.
+- `glasswork_3d`: running out of GPU memory is an error from `render`, not a crash, and `Renderer3d::release` frees everything sized to the window. A new `Stage::release` does the same for custom stages.
 - `Gpu` asks wgpu for small memory blocks, so less GPU memory sits unused.
 - `showcase_3d` example: six 3D scenes in a window, with a panel that switches each effect.
-- `Gpu` asks for the storage buffer limits the adapter offers, so `glass_bench_3d` can path trace on a device it opened.
-- `glass_bench_3d`: a live trace starts again when the environment or the render mode changes, and bright lines no longer bloom.
-- `type_scale.tabular` also applies to typed text in a `Field`, its caret, and the text `glass_bench_ui` paints. Measurers that draw digits should override `TextMeasure::width_digits` or `Measurer::measure_editing_digits`; the defaults ignore the flag.
+- `Gpu` asks for the storage buffer limits the adapter offers, so `glasswork_3d` can path trace on a device it opened.
+- `glasswork_3d`: a live trace starts again when the environment or the render mode changes, and bright lines no longer bloom.
+- `type_scale.tabular` also applies to typed text in a `Field`, its caret, and the text `glasswork_ui` paints. Measurers that draw digits should override `TextMeasure::width_digits` or `Measurer::measure_editing_digits`; the defaults ignore the flag.
 - `Tree::media_card_linked` gives the card's name an id, so it takes its own click.
 - `theme.panel.scrim_color` and `theme.panel.scrim_blur` set the colour behind dialogs and blur the page under them. `DrawOp` gains `Snapshot`.
-- New `glass_bench_3d` crate: a wgpu 3D renderer that draws straight into a caller's texture view, without the 2D painter. HDR with neutral tone mapping, GGX shading, prefiltered environment reflections, cascaded key light shadows, screen-space occlusion and reflections, bloom and a path tracer. `Effects` on `Viewer` turns each one off. `Material::shader` adds a WGSL surface function to a material, lit like any other. `Renderer3d::stages_mut` adds, removes, reorders or replaces render stages: `SceneStage` for custom geometry that can cast shadows, `Stage` or `ShaderStage` before and after tone mapping.
+- New `glasswork_3d` crate: a wgpu 3D renderer that draws straight into a caller's texture view, without the 2D painter. HDR with neutral tone mapping, GGX shading, prefiltered environment reflections, cascaded key light shadows, screen-space occlusion and reflections, bloom and a path tracer. `Effects` on `Viewer` turns each one off. `Material::shader` adds a WGSL surface function to a material, lit like any other. `Renderer3d::stages_mut` adds, removes, reorders or replaces render stages: `SceneStage` for custom geometry that can cast shadows, `Stage` or `ShaderStage` before and after tone mapping.
 - `paged(pitch)` makes a scroll turn one page per swipe, flick or wheel turn. `Ui::page` reads the page, `Ui::page_by` turns it and `Ui::start_scroll` puts a scroll back where it was before its first frame.
 - A slider whose part has a `_done` part is a flat track from edge to edge, and a finger drags any slider.
 - Glass drawn with no `snapshot_backdrop` in the frame shows what is under it instead of a light bar.
@@ -25,7 +27,8 @@
 - `session-lock` feature: `lock_run` runs a `WindowApp` on an `ext-session-lock-v1` lock surface per output and unlocks only when the app asks, with a `lock_probe` example.
 - `Painter::gradient_stops` draws one quad, so a three stop gradient no longer shows a line at the middle stop and runs the same way as `gradient` at every angle. `Instance::mid_stop`, `ramp_at` and `fill_ends` read the middle stop.
 - `Renderer::set_translucent` draws premultiplied frames. `layer_run` uses it when the surface offers premultiplied alpha, so unpainted areas show the desktop, and stays opaque otherwise.
-- `WindowApp`, `Options`, `Flow` and `FrameTimes` also live in `glass_bench::window`; `WindowApp::flow` lets an app ask its runner to close.
+- Glass themes can light a rim from the top and shade recessed fields: `theme.glass.rim_*` and `inner_shadow_*`, off by default. Adds `Fx::Rim`, `Fx::Inset`, `Cmd::RimRing`, `Cmd::InnerShadow`, `Painter::gradient_ring` and `Painter::inner_shadow`. An exhaustive match on `Fx` or `Cmd` needs the new arms, and a `GlassTokens` literal needs the new fields.
+- `WindowApp`, `Options`, `Flow` and `FrameTimes` also live in `glasswork::window`; `WindowApp::flow` lets an app ask its runner to close.
 
 ## 0.1.0
 

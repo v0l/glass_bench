@@ -704,11 +704,14 @@ impl<'a> Layout<'a> {
             self.tree.nodes[i as usize].aux = (n.text.0 as f32, n.text.1 as f32);
             n.text
         };
-        let (full, _) = {
+        let (full, hard) = {
             let text = &self.tree.text[orig.0 as usize..(orig.0 + orig.1) as usize];
-            self.meas.measure(text, size, weight, f32::INFINITY)
+            (
+                self.meas.measure(text, size, weight, f32::INFINITY).0,
+                text.contains('\n'),
+            )
         };
-        if full <= avail {
+        if !hard && full <= avail {
             self.tree.nodes[i as usize].text = orig;
             return ((full / TEXT_FIT + 0.5).min(avail), size * self.m.line);
         }

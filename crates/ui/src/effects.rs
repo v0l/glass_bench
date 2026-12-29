@@ -108,6 +108,22 @@ pub enum Fx {
         grow: f32,
         ring: f32,
     },
+    Rim {
+        from: Tone,
+        to: Tone,
+        w: f32,
+        from_a: f32,
+        to_a: f32,
+        angle: f32,
+    },
+    Inset {
+        tone: Tone,
+        a: f32,
+        blur: f32,
+        dx: f32,
+        dy: f32,
+        spread: f32,
+    },
 }
 
 impl Stack {
@@ -121,7 +137,11 @@ impl Stack {
                     (grow + spread(blur), 0.0, 0.0)
                 }
                 Fx::Border { grow, .. } => (grow, 0.0, 0.0),
-                Fx::Fill { .. } | Fx::Gradient { .. } | Fx::Blur { .. } => continue,
+                Fx::Fill { .. }
+                | Fx::Gradient { .. }
+                | Fx::Blur { .. }
+                | Fx::Rim { .. }
+                | Fx::Inset { .. } => continue,
             };
             out.top = out.top.max((reach - dy) * unit);
             out.right = out.right.max((reach + dx) * unit);
@@ -146,16 +166,19 @@ impl Fx {
             Fx::Shadow { .. } => 4,
             Fx::Glow { .. } => 5,
             Fx::Halo { .. } => 6,
+            Fx::Rim { .. } => 7,
+            Fx::Inset { .. } => 8,
         }
     }
 
     fn tones(&self) -> (Tone, Tone) {
         match *self {
-            Fx::Gradient { from, to, .. } => (from, to),
+            Fx::Gradient { from, to, .. } | Fx::Rim { from, to, .. } => (from, to),
             Fx::Fill { tone, .. }
             | Fx::Border { tone, .. }
             | Fx::Blur { tone, .. }
             | Fx::Shadow { tone, .. }
+            | Fx::Inset { tone, .. }
             | Fx::Halo { tone, .. }
             | Fx::Glow { tone, .. } => (tone, tone),
         }
@@ -216,6 +239,31 @@ impl Fx {
                 blur,
                 grow,
                 ring,
+            },
+            Fx::Rim {
+                from, to, w, angle, ..
+            } => Fx::Rim {
+                from,
+                to,
+                w,
+                from_a: 0.0,
+                to_a: 0.0,
+                angle,
+            },
+            Fx::Inset {
+                tone,
+                blur,
+                dx,
+                dy,
+                spread,
+                ..
+            } => Fx::Inset {
+                tone,
+                a: 0.0,
+                blur,
+                dx,
+                dy,
+                spread,
             },
         }
     }
@@ -314,6 +362,54 @@ impl Fx {
                 blur,
                 grow,
                 ring,
+            },
+            (
+                Fx::Rim {
+                    w: w0,
+                    from_a: f0,
+                    to_a: t0,
+                    ..
+                },
+                Fx::Rim {
+                    from,
+                    to,
+                    w,
+                    from_a,
+                    to_a,
+                    angle,
+                },
+            ) => Fx::Rim {
+                from,
+                to,
+                w: lerp(w0, w, t),
+                from_a: lerp(f0, from_a, t),
+                to_a: lerp(t0, to_a, t),
+                angle,
+            },
+            (
+                Fx::Inset {
+                    a: a0,
+                    blur: b0,
+                    dx: x0,
+                    dy: y0,
+                    spread: s0,
+                    ..
+                },
+                Fx::Inset {
+                    tone,
+                    a,
+                    blur,
+                    dx,
+                    dy,
+                    spread,
+                },
+            ) => Fx::Inset {
+                tone,
+                a: lerp(a0, a, t),
+                blur: lerp(b0, blur, t),
+                dx: lerp(x0, dx, t),
+                dy: lerp(y0, dy, t),
+                spread: lerp(s0, spread, t),
             },
             _ => to,
         }
@@ -599,6 +695,23 @@ pub enum Cmd {
         width: f32,
         color: Color,
     },
+    RimRing {
+        rect: glasswork_core::Rect,
+        radius: f32,
+        width: f32,
+        from: Color,
+        to: Color,
+        angle: f32,
+    },
+    InnerShadow {
+        rect: glasswork_core::Rect,
+        radius: f32,
+        blur: f32,
+        color: Color,
+        dx: f32,
+        dy: f32,
+        spread: f32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -615,7 +728,7 @@ impl Cost {
         for cmd in cmds {
             match cmd {
                 Cmd::Blur { .. } => c.blur += 1,
-                Cmd::Shadow { .. } => c.shadow += 1,
+                Cmd::Shadow { .. } | Cmd::InnerShadow { .. } => c.shadow += 1,
                 Cmd::Glow { .. } => c.glow += 1,
                 _ => c.fill += 1,
             }
@@ -781,6 +894,45 @@ fn expand_into(
                     });
                 }
             }
+            Fx::Rim {
+                from,
+                to,
+                w,
+                from_a,
+                to_a,
+                angle,
+            } => {
+                if from_a.max(to_a) > MIN_ALPHA && w > 0.0 {
+                    out(Cmd::RimRing {
+                        rect,
+                        radius,
+                        width: w * unit,
+                        from: colors.tone(from).alpha(from_a),
+                        to: colors.tone(to).alpha(to_a),
+                        angle,
+                    });
+                }
+            }
+            Fx::Inset {
+                tone,
+                a,
+                blur,
+                dx,
+                dy,
+                spread,
+            } => {
+                if a > MIN_ALPHA && profile.shadow {
+                    out(Cmd::InnerShadow {
+                        rect,
+                        radius,
+                        blur: blur * unit,
+                        color: colors.tone(tone).alpha(a),
+                        dx: dx * unit,
+                        dy: dy * unit,
+                        spread: spread * unit,
+                    });
+                }
+            }
         }
     }
 }
@@ -863,6 +1015,23 @@ pub fn replay(cmds: &[Cmd], p: &mut Painter) {
                 width,
                 color,
             } => p.glowless_ring(rect, radius, width, color),
+            Cmd::RimRing {
+                rect,
+                radius,
+                width,
+                from,
+                to,
+                angle,
+            } => p.gradient_ring(rect, radius, width, from, to, angle),
+            Cmd::InnerShadow {
+                rect,
+                radius,
+                blur,
+                color,
+                dx,
+                dy,
+                spread,
+            } => p.inner_shadow(rect, radius, blur, color, (dx, dy), spread),
         }
     }
 }

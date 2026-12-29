@@ -37,13 +37,14 @@ const KIND_SHINE: f32 = 4.0;
 const KIND_RADIAL: f32 = 5.0;
 const KIND_LINE: f32 = 6.0;
 const STOPS_MARK: f32 = 1.0;
+const INSET_SHADOW_MARK: f32 = 4.0;
 
 @vertex
 fn vs_main(@builtin(vertex_index) vi: u32, inst: Inst) -> VOut {
     var o: VOut;
     let corner = vec2<f32>(f32(vi & 1u), f32(vi >> 1u));
     var pad = 1.5 / g.pad.x;
-    if (inst.misc.z == KIND_SHADOW) {
+    if (inst.misc.z == KIND_SHADOW && inst.misc.w != INSET_SHADOW_MARK) {
         pad = inst.misc.y * 3.0 + 2.0;
     }
     let origin = inst.rect.xy - vec2<f32>(pad);
@@ -74,6 +75,15 @@ fn hash(p: vec2<f32>) -> f32 {
     return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
 }
 
+fn ramp(v: VOut) -> f32 {
+    let span = abs(v.grad.x) * v.rect.z + abs(v.grad.y) * v.rect.w;
+    if (span <= 0.0) {
+        return 0.0;
+    }
+    let center = v.rect.xy + v.rect.zw * 0.5;
+    return clamp(dot(v.p - center, v.grad) / span + 0.5, 0.0, 1.0);
+}
+
 fn shade(v: VOut, kind: f32) -> vec4<f32> {
     if (g.pad.y == 1.0) {
         return v.c0;
@@ -87,11 +97,7 @@ fn shade(v: VOut, kind: f32) -> vec4<f32> {
     var cov = clamp(0.5 - d * px, 0.0, 1.0);
 
     if (kind == KIND_FILL) {
-        let span = abs(v.grad.x) * v.rect.z + abs(v.grad.y) * v.rect.w;
-        var t = 0.0;
-        if (span > 0.0) {
-            t = clamp(dot(v.p - center, v.grad) / span + 0.5, 0.0, 1.0);
-        }
+        let t = ramp(v);
         color = mix(v.c0, v.c1, t);
         if (v.misc.w == STOPS_MARK) {
             color = mix(mix(v.c0, v.uv, min(t * 2.0, 1.0)), v.c1, max(t * 2.0 - 1.0, 0.0));
@@ -99,12 +105,16 @@ fn shade(v: VOut, kind: f32) -> vec4<f32> {
     } else if (kind == KIND_SHADOW) {
         let sigma = max(param, 0.001);
         cov = 1.0 / (1.0 + exp(1.702 * d / sigma));
-        if (v.misc.w >= 2.0) {
+        if (v.misc.w == INSET_SHADOW_MARK) {
+            let hole = rrect_sd(v.p, v.uv, v.grad.x);
+            cov = (1.0 - 1.0 / (1.0 + exp(1.702 * hole / sigma))) * clamp(0.5 - d * px, 0.0, 1.0);
+        } else if (v.misc.w >= 2.0) {
             cov = cov * clamp(0.5 + rrect_sd(v.p, v.uv, v.grad.x) * px, 0.0, 1.0);
         }
     } else if (kind == KIND_RING) {
         let w = param;
         cov = clamp(0.5 - (abs(d + w * 0.5) - w * 0.5) * px, 0.0, 1.0);
+        color = mix(v.c0, v.c1, ramp(v));
     } else if (kind == KIND_IMAGE) {
         let f = (v.p - v.rect.xy) / v.rect.zw;
         let uv = mix(v.uv.xy, v.uv.zw, clamp(f, vec2<f32>(0.0), vec2<f32>(1.0)));

@@ -143,7 +143,11 @@ pub fn draw_quad(
     let rect = q.rect;
     let radius = q.misc[0];
     let param = q.misc[1];
-    let pad = if is_shadow { param * 3.0 + 2.0 } else { 1.5 };
+    let pad = if is_shadow && !q.is_inset_shadow() {
+        param * 3.0 + 2.0
+    } else {
+        1.5
+    };
     let clip = q.clip;
     let bx0 = floor(rect[0] - pad).max(floor(clip[0] - 1.0)).max(0.0) as i32;
     let by0 = floor(rect[1] - pad).max(floor(clip[1] - 1.0)).max(0.0) as i32;
@@ -212,11 +216,23 @@ pub fn draw_quad(
                 let cxm = (pxf - clip[0]).min(clip[0] + clip[2] - pxf);
                 let cym = (py - clip[1]).min(clip[1] + clip[3] - py);
                 clip_cov = clamp01(cxm + 0.5) * clamp01(cym + 0.5);
-                if kind == KIND_SHADOW {
+                if q.is_inset_shadow() {
+                    cov = q.shadow_cover(pxf, py);
+                } else if kind == KIND_SHADOW {
                     let sigma = param.max(0.001);
                     cov = 1.0 / (1.0 + exp(1.702 * d / sigma)) * q.outside_body(pxf, py);
                 } else if kind == KIND_RING {
                     cov = clamp01(0.5 - ((d + param * 0.5).abs() - param * 0.5));
+                    if q.c0 != q.c1 {
+                        let t = if span_g > 0.0 {
+                            clamp01(((pxf - cx) * q.grad[0] + (py - cy) * q.grad[1]) / span_g + 0.5)
+                        } else {
+                            0.0
+                        };
+                        for (k, c) in color.iter_mut().enumerate() {
+                            *c = q.c0[k] + (q.c1[k] - q.c0[k]) * t;
+                        }
+                    }
                 } else if kind == KIND_LINE {
                     let abx = q.uv[2] - q.uv[0];
                     let aby = q.uv[3] - q.uv[1];

@@ -322,6 +322,10 @@ impl TextEngine {
         self.cache[&key][text].metrics
     }
 
+    pub fn lines(&mut self, text: &str, style: &TextStyle) -> Vec<String> {
+        break_lines(&mut self.font_system, text, style)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn prepare(
         &mut self,
@@ -435,6 +439,23 @@ mod tests {
         assert_eq!(key_for(&style.width(f32::MAX)).width, u32::MAX);
     }
     use glasswork_core::geom::Color;
+
+    #[test]
+    fn lines_keep_every_word_and_agree_with_the_measured_count() {
+        let mut t = TextEngine::new(false);
+        let text = "several plain words that need more than one line to be shown";
+        let style = TextStyle::new(16.0, 400, Color::WHITE).width(120.0);
+        let lines = t.lines(text, &style);
+        assert!(lines.len() > 1);
+        assert_eq!(lines.len(), t.measure(text, &style).lines);
+        assert_eq!(
+            lines
+                .iter()
+                .flat_map(|l| l.split_whitespace())
+                .collect::<Vec<_>>(),
+            text.split_whitespace().collect::<Vec<_>>()
+        );
+    }
 
     #[test]
     fn a_label_that_fits_its_box_is_not_truncated() {

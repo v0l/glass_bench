@@ -90,7 +90,7 @@ fn parts(p: &Painter, screen: &Screen) -> Vec<Part> {
             let ink = if (kind == KIND_FILL || kind == KIND_RADIAL) && *tex == TextureId::WHITE {
                 Ink::Fill(*q)
             } else if kind == KIND_RING {
-                Ink::Ring(a, q.misc[1])
+                Ink::Ring(if b.a < a.a { b } else { a }, q.misc[1])
             } else if kind == KIND_SHADOW {
                 Ink::Glow(*q)
             } else if kind == KIND_IMAGE && *tex != TextureId::GLASS {
