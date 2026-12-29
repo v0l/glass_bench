@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A passive list row stays hovered when the pointer is over its text or icons, not only its free space.
 - `glass_bench_soft` measures and draws tabular digits when `TextStyle::tabular` is set.
 - `Renderer::text_lines` and `TextEngine::lines` give the lines a text breaks into for a style.
 - New `core::crawl::Crawl`: an endless line of items moving left that keeps items on screen in place when the feed changes.
