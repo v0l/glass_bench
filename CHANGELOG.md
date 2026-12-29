@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A passive list row stays hovered when the pointer is over its text or icons, not only its free space.
+
 ## 0.3.0
 
 - Breaking: the project is now glasswork. Every `glass_bench*` crate is `glasswork*` (`glass_bench_3d` is `glasswork_3d`), the Android class is `org.glasswork.text.TextBridge`, and `GLASS_BENCH_BLESS` is `GLASSWORK_BLESS`. Consumers repin and rename their imports.
