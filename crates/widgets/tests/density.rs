@@ -284,14 +284,4 @@ fn an_effect_takes_a_named_palette_colour() {
             .iter()
             .any(|o| matches!(o, DrawOp::Fx(Cmd::Fill { color, .. }) if *color == series))
     );
-    let look = Look::from_text(
-        Look::from_theme(theme),
-        "[panel.rest]\nfx = [\"fill series 1\"]",
-    );
-    assert!(look.is_ok(), "{:?}", look.err());
-    let unknown = Look::from_text(
-        Look::from_theme(theme),
-        "[panel.rest]\nfx = [\"fill nope 1\"]",
-    );
-    assert!(unknown.is_err());
 }

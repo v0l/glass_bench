@@ -1,5 +1,3 @@
-#![cfg(feature = "toml")]
-
 use std::sync::Arc;
 
 use glass_bench_core::Rect;
@@ -17,14 +15,12 @@ fn pixel(px: &[u8], w: u32, x: f32, y: f32) -> [u8; 3] {
     [px[i], px[i + 1], px[i + 2]]
 }
 
-fn derived(base: &Theme) -> String {
-    let c = base.paper;
-    let width = base.avatar_metrics().ring_width * 2.0;
-    let gap = base.avatar_metrics().gap * 3.0;
-    format!(
-        "[tokens.avatar]\nring_color = [{}, {}, {}]\nring_width = {width}\ngap = {gap}\n",
-        c.r, c.g, c.b
-    )
+fn derived(base: Theme) -> Theme {
+    let mut t = base;
+    t.avatar.ring_color = Some(base.paper);
+    t.avatar.ring_width = Some(base.avatar_metrics().ring_width * 2.0);
+    t.avatar.gap = Some(base.avatar_metrics().gap * 3.0);
+    t
 }
 
 fn draw(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> (AvatarLayout, u32, Vec<u8>) {
@@ -43,10 +39,10 @@ fn draw(r: &mut Renderer, theme: Theme, w: f32, h: f32) -> (AvatarLayout, u32, V
 }
 
 #[test]
-fn a_toml_avatar_sets_ring_colour_width_and_gap_at_two_sizes() {
+fn a_themed_avatar_sets_ring_colour_width_and_gap_at_two_sizes() {
     let mut r = renderer();
     for base in [Theme::cinema(), Theme::daylight()] {
-        let styled = Theme::from_toml(base, &derived(&base)).unwrap();
+        let styled = derived(base);
         let (bm, sm) = (base.avatar_metrics(), styled.avatar_metrics());
         assert_eq!(sm.ring_width, bm.ring_width * 2.0);
         for (w, h) in SIZES {

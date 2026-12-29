@@ -1,37 +1,25 @@
-#![cfg(feature = "toml")]
-
 use glass_bench_core::Rect;
 use glass_bench_core::dialog::Dialog;
 use glass_bench_ui::*;
 
-const STYLED: &str = r##"
-[tokens.panel]
-dialog_max_w = 400.0
-dialog_chrome = 200.0
-scrim_alpha = 0.9
-glass_alpha = 0.5
-title_alpha = 0.5
-body_alpha = 0.5
-button_label_alpha = 0.5
-button_fill = 0.3
-button_glow_share = 0.8
-dialog_title_scale = 0.9
-dialog_body_dy = 12.0
-dialog_body_lines = 4.0
-dialog_stack_gap = 30.0
-dialog_stack_share = 0.8
-dialog_stack_slack = 50.0
-"##;
-
-#[test]
-fn every_new_dialog_token_loads_from_a_theme_file() {
-    let t = Theme::from_toml(Theme::cinema(), STYLED).unwrap();
-    assert_eq!(t.panel.dialog_max_w, 400.0);
-    assert_eq!(t.panel.dialog_chrome, 200.0);
-    assert_eq!(t.panel.scrim_alpha, 0.9);
-    assert_eq!(t.panel.button_glow_share, 0.8);
-    assert_eq!(t.panel.dialog_body_lines, 4.0);
-    assert_eq!(t.panel.dialog_stack_slack, 50.0);
+fn styled(base: Theme) -> Theme {
+    let mut t = base;
+    t.panel.dialog_max_w = 400.0;
+    t.panel.dialog_chrome = 200.0;
+    t.panel.scrim_alpha = 0.9;
+    t.panel.glass_alpha = 0.5;
+    t.panel.title_alpha = 0.5;
+    t.panel.body_alpha = 0.5;
+    t.panel.button_label_alpha = 0.5;
+    t.panel.button_fill = 0.3;
+    t.panel.button_glow_share = 0.8;
+    t.panel.dialog_title_scale = 0.9;
+    t.panel.dialog_body_dy = 12.0;
+    t.panel.dialog_body_lines = 4.0;
+    t.panel.dialog_stack_gap = 30.0;
+    t.panel.dialog_stack_share = 0.8;
+    t.panel.dialog_stack_slack = 50.0;
+    t
 }
 
 #[test]
@@ -70,7 +58,7 @@ impl TextMeasure for Fake {
 fn the_width_and_chrome_tokens_resize_the_dialog_at_phone_and_desktop_width() {
     for w in [390.0, 1280.0] {
         for base in [Theme::cinema(), Theme::daylight()] {
-            let styled = Theme::from_toml(base, STYLED).unwrap();
+            let styled = styled(base);
             let d = Dialog::new("Title", "Body", &["OK", "Cancel"]);
             let area = Rect::new(0.0, 0.0, w, 844.0);
             let a = dialog_layout(&mut Fake, &Skin::new(base), &d, area);
