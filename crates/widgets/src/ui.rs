@@ -1733,7 +1733,7 @@ impl Ui {
         let mut c = i;
         while c != NIL {
             let n = &self.tree.nodes[c as usize];
-            if n.flags & crate::tree::FOCUSABLE != 0 {
+            if n.flags & crate::tree::FOCUSABLE != 0 || n.surface == Some(Surface::Row) {
                 return n.id;
             }
             c = n.parent;
