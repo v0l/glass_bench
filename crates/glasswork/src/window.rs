@@ -74,6 +74,40 @@ pub trait WindowApp {
     fn flow(&self) -> Flow {
         Flow::Continue
     }
+    fn wanted_fullscreen(&mut self) -> Option<bool> {
+        None
+    }
+    fn fullscreen_changed(&mut self, _on: bool) {}
+}
+
+#[cfg(any(feature = "winit", test))]
+pub(crate) trait Screen {
+    fn set_fullscreen(&mut self, on: bool);
+    fn fullscreen(&self) -> bool;
+}
+
+#[cfg(any(feature = "winit", test))]
+#[derive(Default)]
+pub(crate) struct Fullscreen {
+    reported: bool,
+}
+
+#[cfg(any(feature = "winit", test))]
+impl Fullscreen {
+    pub(crate) fn sync<A: WindowApp>(&mut self, app: &mut A, screen: &mut impl Screen) -> bool {
+        if let Some(on) = app.wanted_fullscreen() {
+            log::info!("full screen asked: {on}");
+            screen.set_fullscreen(on);
+        }
+        let now = screen.fullscreen();
+        if now == self.reported {
+            return false;
+        }
+        self.reported = now;
+        log::info!("full screen is now {now}");
+        app.fullscreen_changed(now);
+        true
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -246,6 +280,53 @@ pub(crate) fn draw<A: WindowApp>(
 mod tests {
     use super::*;
     use wgpu::TextureFormat as F;
+
+    #[derive(Default)]
+    struct Asks {
+        ask: Option<bool>,
+        told: Vec<bool>,
+    }
+
+    impl WindowApp for Asks {
+        fn frame(&mut self, _: &mut Renderer, _: f32, _: f32, _: f32) -> Painter {
+            Painter::new(1.0, 1.0)
+        }
+        fn wanted_fullscreen(&mut self) -> Option<bool> {
+            self.ask.take()
+        }
+        fn fullscreen_changed(&mut self, on: bool) {
+            self.told.push(on);
+        }
+    }
+
+    struct Glass(bool);
+
+    impl Screen for Glass {
+        fn set_fullscreen(&mut self, on: bool) {
+            self.0 = on;
+        }
+        fn fullscreen(&self) -> bool {
+            self.0
+        }
+    }
+
+    #[test]
+    fn an_app_enters_and_leaves_full_screen_and_hears_when_the_system_leaves_it() {
+        let (mut app, mut screen) = (Asks::default(), Glass(false));
+        let mut full = Fullscreen::default();
+        assert!(!full.sync(&mut app, &mut screen));
+        app.ask = Some(true);
+        assert!(full.sync(&mut app, &mut screen));
+        assert!(screen.0);
+        assert!(!full.sync(&mut app, &mut screen));
+        app.ask = Some(false);
+        full.sync(&mut app, &mut screen);
+        app.ask = Some(true);
+        full.sync(&mut app, &mut screen);
+        screen.0 = false;
+        full.sync(&mut app, &mut screen);
+        assert_eq!(app.told, [true, false, true, false]);
+    }
 
     #[test]
     fn the_default_app_asks_for_no_frames_of_its_own() {

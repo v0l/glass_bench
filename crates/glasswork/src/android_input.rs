@@ -1,13 +1,12 @@
-#![allow(unsafe_code)]
-
 use glasswork_core::input::Ime;
 use glasswork_core::text_field::TextState;
 use glasswork_core::text_focus::KeyboardHint;
-use jni::objects::{JClass, JObject, JString, JValue};
+use jni::objects::{JObject, JString, JValue};
 use jni::refs::Global;
 use jni::{Env, JavaVM, jni_sig, jni_str};
 use winit::platform::android::activity::AndroidApp;
 
+use crate::android_bridge::Bridge;
 use crate::android_text::{Action, TextMirror, utf16_offset};
 
 const CLASS: &str = "org.glasswork.text.TextBridge";
@@ -20,39 +19,10 @@ pub struct AndroidInput {
 
 impl AndroidInput {
     pub fn attach(app: &AndroidApp) -> Option<AndroidInput> {
-        let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
-        let activity = app.activity_as_ptr();
-        let bridge = vm.attach_current_thread(|env| {
-            let activity = unsafe { JObject::from_raw(env, activity.cast()) };
-            let loader = env
-                .call_method(
-                    &activity,
-                    jni_str!("getClassLoader"),
-                    jni_sig!("()Ljava/lang/ClassLoader;"),
-                    &[],
-                )?
-                .l()?;
-            let name = JString::from_str(env, CLASS)?;
-            let class = env
-                .call_method(
-                    &loader,
-                    jni_str!("loadClass"),
-                    jni_sig!("(Ljava/lang/String;)Ljava/lang/Class;"),
-                    &[JValue::Object(&name)],
-                )?
-                .l()?;
-            let class = env.cast_local::<JClass>(class)?;
-            let bridge = env.new_object(
-                &class,
-                jni_sig!("(Landroid/app/Activity;)V"),
-                &[JValue::Object(&activity)],
-            )?;
-            env.new_global_ref(&bridge)
-        });
-        match bridge {
-            Ok(bridge) => Some(AndroidInput {
+        match Bridge::new(app, CLASS) {
+            Ok(Bridge { vm, object }) => Some(AndroidInput {
                 vm,
-                bridge,
+                bridge: object,
                 mirror: TextMirror::default(),
             }),
             Err(e) => {
