@@ -343,6 +343,9 @@ pub fn break_lines(
     for word in text.split_whitespace() {
         let word_start = word.as_ptr() as usize - text.as_ptr() as usize;
         let word_end = word_start + word.len();
+        if let Some(start) = open.take_if(|_| text[end..word_start].contains('\n')) {
+            lines.push(start..end);
+        }
         let line_start = open.unwrap_or(word_start);
         if m.width(&text[line_start..word_end], size, weight) <= avail {
             open = Some(line_start);
