@@ -1,6 +1,6 @@
-use glasswork_core::Rect;
 use glasswork_core::flow;
 use glasswork_core::prelude::*;
+use glasswork_core::{Color, Rect};
 use glasswork_paint::{TextMeasurer, TextMetrics, TextStyle};
 use glasswork_ui::{HeaderBarMetrics, Theme};
 
@@ -231,6 +231,39 @@ pub(crate) fn field_text(tree: &Tree, m: &Metrics, n: &Node) -> (f32, f32, f32) 
     let line_h = size * dressed.map_or(m.line, |d| d.line_height);
     let pad = if dressed.is_some() { 0.0 } else { m.md };
     (size, line_h, pad)
+}
+
+pub(crate) fn field_style(tree: &Tree, m: &Metrics, n: &Node, color: Color) -> TextStyle {
+    let (size, _, _) = field_text(tree, m, n);
+    let (_, weight) = m.text(Role::Body);
+    let mut style = TextStyle::new(size, weight, color)
+        .lines(1)
+        .keep_edge_spaces();
+    if let Some(d) = tree.part_text(n, color) {
+        style.family = d.family;
+        style.line_height = d.line_height;
+    }
+    style
+}
+
+pub(crate) struct FieldMeasure<'a> {
+    pub meas: &'a mut dyn Measurer,
+    pub style: TextStyle,
+}
+
+impl glasswork_ui::TextMeasure for FieldMeasure<'_> {
+    fn width(&mut self, text: &str, size: f32, weight: u16) -> f32 {
+        self.width_digits(text, size, weight, false)
+    }
+
+    fn width_digits(&mut self, text: &str, _size: f32, _weight: u16, tabular: bool) -> f32 {
+        if text.is_empty() {
+            return 0.0;
+        }
+        let mut style = self.style.width(100_000.0);
+        style.tabular |= tabular;
+        self.meas.measure_styled(text, &style).width
+    }
 }
 
 pub trait Offsets {

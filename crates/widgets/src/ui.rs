@@ -1416,7 +1416,10 @@ impl Ui {
                 line_h,
             };
             let display = self.fields[pos].f.display();
-            let mut measure = crate::layout::MeasureAdapter(meas);
+            let mut measure = crate::layout::FieldMeasure {
+                meas: &mut *meas,
+                style: crate::layout::field_style(&self.tree, &m, &n, Color::WHITE),
+            };
             let mut adapter = theme.type_scale.measure(&mut measure);
             let mut state = self.fields[pos].state;
             state.set_tabular(theme.type_scale.tabular);
@@ -3280,20 +3283,12 @@ impl Ui {
                 }
                 Kind::Field => {
                     let dressed = self.tree.part_text(&n, paper);
-                    let dress = |st: TextStyle| match dressed {
-                        Some(d) => TextStyle {
-                            family: d.family,
-                            line_height: d.line_height,
-                            ..st
-                        },
-                        None => st,
-                    };
+                    let field = crate::layout::field_style(&self.tree, &m, &n, paper);
+                    let dress = |color: Color| TextStyle { color, ..field };
                     if self.painted_surface(&n).is_some() {
                         self.surface(&n, r, &w);
                     }
-                    let (role_size, weight) = m.text(Role::Body);
-                    let size =
-                        dressed.map_or(if n.lo > 0.0 { n.lo } else { role_size }, |d| d.size);
+                    let size = field.size;
                     let line = dressed.map_or(m.line, |d| d.line_height);
                     let pad = if dressed.is_some() { 0.0 } else { m.md };
                     let typed = self
@@ -3345,9 +3340,7 @@ impl Ui {
                                         .alpha(self.look.theme.text_input.selection_alpha),
                                 });
                             }
-                            let st = TextStyle::new(size, weight, paper.alpha(0.95))
-                                .width(r.w * 20.0)
-                                .lines(1);
+                            let st = dress(paper.alpha(0.95)).width(r.w * 20.0);
                             let mut drawn = false;
                             if let Some(g) = geo.as_ref() {
                                 for l in &g.lines {
@@ -3355,12 +3348,12 @@ impl Ui {
                                     if slice.is_empty() {
                                         continue;
                                     }
-                                    self.text_op(l.rect.x, l.rect.y, slice, dress(st));
+                                    self.text_op(l.rect.x, l.rect.y, slice, st);
                                     drawn = true;
                                 }
                             }
                             if !drawn {
-                                self.text_op(tx, y, &d.text, dress(st));
+                                self.text_op(tx, y, &d.text, st);
                             }
                             if let Some(u) = geo.as_ref().and_then(|g| g.preedit) {
                                 self.ops.push(DrawOp::Rect {
@@ -3388,11 +3381,18 @@ impl Ui {
                         _ => {
                             let faint = self.look.theme.text_input.placeholder_alpha;
                             let faint = self.look.theme.text_alpha(faint);
-                            let st = TextStyle::new(size, weight, paper.alpha(faint))
-                                .width(r.w - pad * 2.0)
-                                .lines(if rows > 0 { rows as usize } else { 1 });
+                            let st = TextStyle {
+                                keep_edge_spaces: false,
+                                ..dress(paper.alpha(faint))
+                            }
+                            .width(r.w - pad * 2.0)
+                            .lines(if rows > 0 {
+                                rows as usize
+                            } else {
+                                1
+                            });
                             let py = if rows > 0 { r.y + pad } else { y };
-                            self.tree_text_op(r.x + pad, py, n.text, None, dress(st));
+                            self.tree_text_op(r.x + pad, py, n.text, None, st);
                             if focused && let Some(g) = geo.as_ref() {
                                 self.ops.push(DrawOp::Rect {
                                     rect: g.caret,
