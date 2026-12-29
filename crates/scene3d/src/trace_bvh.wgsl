@@ -30,27 +30,23 @@ fn trace_ray(o: vec3<f32>, d: vec3<f32>, tmin: f32, tmax: f32, first_hit: bool, 
         let lo = (inst.inverse * vec4<f32>(o, 1.0)).xyz;
         let ld = (inst.inverse * vec4<f32>(d, 0.0)).xyz;
         let inv = 1.0 / select(ld, vec3<f32>(1.0e-30), abs(ld) < vec3<f32>(1.0e-30));
-        var top = 0u;
-        var current = inst.refs.z;
-        if entry(nodes[current], lo, inv, tmin, best.t) >= 1.0e30 {
-            continue;
-        }
-        loop {
+        stack[0] = inst.refs.z;
+        var top = 1u;
+        while top > 0u {
+            top -= 1u;
+            let node = nodes[stack[top]];
+            if entry(node, lo, inv, tmin, best.t) >= 1.0e30 {
+                continue;
+            }
             visits += 1u;
-            let node = nodes[current];
             if node.count == 0u {
-                let left = nodes[node.a];
-                let right = nodes[node.a + 1u];
-                let tl = entry(left, lo, inv, tmin, best.t);
-                let tr = entry(right, lo, inv, tmin, best.t);
-                if tl < 1.0e30 || tr < 1.0e30 {
+                let tl = entry(nodes[node.a], lo, inv, tmin, best.t);
+                let tr = entry(nodes[node.a + 1u], lo, inv, tmin, best.t);
+                if top < 39u {
                     let near_left = tl <= tr;
-                    current = select(node.a + 1u, node.a, near_left);
-                    if max(tl, tr) < 1.0e30 && top < 40u {
-                        stack[top] = select(node.a, node.a + 1u, near_left);
-                        top += 1u;
-                    }
-                    continue;
+                    stack[top] = select(node.a, node.a + 1u, near_left);
+                    stack[top + 1u] = select(node.a + 1u, node.a, near_left);
+                    top += 2u;
                 }
             } else {
                 for (var k = 0u; k < node.count; k++) {
@@ -86,19 +82,6 @@ fn trace_ray(o: vec3<f32>, d: vec3<f32>, tmin: f32, tmax: f32, first_hit: bool, 
                         return best;
                     }
                 }
-            }
-            var next = false;
-            while top > 0u {
-                top -= 1u;
-                let candidate = stack[top];
-                if entry(nodes[candidate], lo, inv, tmin, best.t) < 1.0e30 {
-                    current = candidate;
-                    next = true;
-                    break;
-                }
-            }
-            if !next {
-                break;
             }
         }
     }
