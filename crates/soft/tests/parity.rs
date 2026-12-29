@@ -191,6 +191,43 @@ fn soft_text_measures_like_wgpu_within_a_pixel_per_word() {
 }
 
 #[test]
+fn soft_tabular_digits_measure_and_draw_one_width() {
+    let mut r = wgpu_renderer(Some(1));
+    let mut soft = Soft::new(W, H, Quality::Low, fonts());
+    for weight in [400, 500, 700] {
+        let st = TextStyle::new(40.0, weight, Color::WHITE).tabular();
+        let one = soft.measure_text("0", &st).width;
+        for d in '0'..='9' {
+            let text: String = [d; 4].iter().collect();
+            let width = soft.measure_text(&text, &st).width;
+            assert!((width - one * 4.0).abs() < 0.01, "{weight} {text} {width}");
+            let wgpu = TextMeasurer::measure_text(&mut r, &text, &st).width;
+            assert!(
+                (width - wgpu).abs() <= 1.0,
+                "{weight} {text} {width} {wgpu}"
+            );
+        }
+        let ends: Vec<usize> = ["1111|", "0000|"]
+            .iter()
+            .map(|text| {
+                let mut p = Painter::new(W as f32, H as f32);
+                p.text(10.0, 10.0, text, st);
+                let mut s = Soft::new(W, H, Quality::Low, fonts());
+                s.render(&p);
+                s.rgba()
+                    .chunks(4)
+                    .enumerate()
+                    .filter(|(_, px)| px[0] > 128)
+                    .map(|(i, _)| i % W)
+                    .max()
+                    .unwrap()
+            })
+            .collect();
+        assert_eq!(ends[0], ends[1], "{weight}");
+    }
+}
+
+#[test]
 fn present_writes_every_pixel_format_and_only_the_dirty_rect() {
     use glass_bench_paint::Painter;
     use glass_bench_soft::PixelFormat;

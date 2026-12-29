@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `glass_bench_soft` measures and draws tabular digits when `TextStyle::tabular` is set.
 - `type_scale.tabular` also applies to typed text in a `Field`, its caret, and the text `glass_bench_ui` paints. Measurers that draw digits should override `TextMeasure::width_digits` or `Measurer::measure_editing_digits`; the defaults ignore the flag.
 - `Tree::media_card_linked` gives the card's name an id, so it takes its own click.
 - `theme.panel.scrim_color` and `theme.panel.scrim_blur` set the colour behind dialogs and blur the page under them. `DrawOp` gains `Snapshot`.

@@ -22,6 +22,7 @@ glass_bench_core = { version = "0.1.0", path = "../core", default-features = fal
 glass_bench_paint = { version = "0.1.0", path = "../paint", default-features = false }
 ab_glyph = { version = "0.2", default-features = false, features = ["libm"] }
 libm = "0.2"
+ttf-parser = { version = "0.25", default-features = false, features = ["opentype-layout", "no-std-float"] }
 
 [dev-dependencies]
 glass_bench_render = { path = "../render", features = ["bundled-fonts", "kit"] }
