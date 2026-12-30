@@ -448,6 +448,10 @@ fn bounded(c: vec3<f32>) -> vec3<f32> {
     return c * min(1.0, BRIGHTEST / max(max(c.r, max(c.g, c.b)), 1.0e-6));
 }
 
+fn depth_span(d: vec3<f32>) -> vec2<f32> {
+    return vec2<f32>(params.up.w, params.sky.w) / max(dot(d, params.forward.xyz), 1.0e-6);
+}
+
 fn path(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {
     let ray = camera_ray(px);
     var o = ray[0];
@@ -463,7 +467,15 @@ fn path(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {
     var straight = true;
     var last_pdf = 0.0;
     loop {
-        let hit = trace_ray(o, d, tmin, 1.0e30, false, seed);
+        var reach = 1.0e30;
+        if depth == 0u && straight {
+            let span = depth_span(ray[1]);
+            if passes == 0u {
+                tmin = span.x;
+            }
+            reach = span.y - dot(o - ray[0], ray[1]);
+        }
+        let hit = trace_ray(o, d, tmin, reach, false, seed);
         if !hit.found {
             if straight {
                 return bounded(sum * exposure) + through * backdrop(d);
@@ -590,7 +602,8 @@ fn path(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {
 fn heat(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {
     let ray = camera_ray(px);
     visits = 0u;
-    let hit = trace_ray(ray[0], ray[1], 0.0, 1.0e30, false, seed);
+    let span = depth_span(ray[1]);
+    let hit = trace_ray(ray[0], ray[1], span.x, span.y, false, seed);
     if visits == 0u && !hit.found {
         return params.background.rgb;
     }

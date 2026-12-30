@@ -20,8 +20,8 @@ use super::stage::{DepthTarget, ScenePrepare, StageView, Stages, SurfaceBuffers}
 use super::trace::{self, Frame, Piece, Shot, Target, Traced, Tracer};
 use super::{
     Aabb, BatchKey, Camera, Cut, EMPTY, Environment, Image, Look, Material, Painted, Pbr,
-    RenderMode, Scene, Style, Trace, V3, View, Viewer, batch_key, batches, depth_range, dot, grow,
-    palette, placed, point, rgb, sub, to_linear,
+    RenderMode, Scene, Style, Trace, V3, Vantage, View, Viewer, batch_key, batches, depth_range,
+    dot, grow, palette, placed, point, rgb, sub, to_linear,
 };
 use bytemuck::{Pod, Zeroable};
 use std::any::Any;
@@ -216,6 +216,7 @@ struct Uploaded {
 struct Snapshot {
     scene: u64,
     camera: Camera,
+    vantage: Option<Vantage>,
     looks: Vec<Look>,
     cut: Option<Cut>,
     style: Style,
@@ -2114,8 +2115,11 @@ fn draw<M: Material>(
         })
         .collect();
     corners.extend(&custom);
-    let (near, far) = depth_range(&corners, &vw, viewer.camera.ortho);
-    let view_proj = view_projection(&vw, size, viewer.camera.ortho, near, far);
+    let (near, far) = match viewer.vantage {
+        Some(vantage) => (vantage.near, vantage.far),
+        None => depth_range(&corners, &vw, viewer.ortho()),
+    };
+    let view_proj = view_projection(&vw, size, viewer.ortho(), near, far);
     let rigs_mirrored = rules.back_faces && viewer.rigs.iter().any(|p| p.mirrored());
     let sieve = Sieve {
         viewer,
@@ -2149,7 +2153,7 @@ fn draw<M: Material>(
             Kind::Batch(b) => {
                 let batch = &uploaded.batches[b];
                 let near_pixels = |own: &[V3; 8]| {
-                    let depth = if viewer.camera.ortho {
+                    let depth = if viewer.ortho() {
                         vw.dist
                     } else {
                         nearest(own, &vw).max(near)
@@ -2237,7 +2241,7 @@ fn draw<M: Material>(
     let softness = lighting.key.spread.max(0.0) * scene.radius * PENUMBRA;
     let sight = Sight {
         view: &vw,
-        ortho: viewer.camera.ortho,
+        ortho: viewer.ortho(),
         size,
         near,
         far,
@@ -2377,12 +2381,12 @@ fn draw<M: Material>(
         forward: four(vw.forward, 0.0),
         debug: [viewer.mode as u32 as f32, near, far, ppp.max(1.0)],
         right: four(vw.right, vw.focal),
-        up: four(vw.up, if viewer.camera.ortho { vw.dist } else { 0.0 }),
+        up: four(vw.up, if viewer.ortho() { vw.dist } else { 0.0 }),
         env: viewer.environment.as_ref().map_or([0.0; 4], |e| {
             [e.turn, e.strength, if e.backdrop { 1.0 } else { 0.0 }, 1.0]
         }),
     };
-    let stage_view = StageView::new(&vw, frame.view_proj, viewer.camera.ortho, (near, far), size);
+    let stage_view = StageView::new(&vw, frame.view_proj, viewer.ortho(), (near, far), size);
     let bias = ((widest * 0.5 + 1.0) * 100.0).round() as i32;
     if canvas.capacity < draws.len() as u64 {
         let capacity = (draws.len() as u64).next_power_of_two();
@@ -2424,6 +2428,7 @@ fn draw<M: Material>(
         let snapshot = Snapshot {
             scene: scene.id,
             camera: viewer.camera,
+            vantage: viewer.vantage,
             looks: viewer.looks.to_vec(),
             cut: viewer.cut,
             style,
@@ -2460,7 +2465,8 @@ fn draw<M: Material>(
             .and_then(|s| s.traced.as_ref());
         let shot = Shot {
             view: &vw,
-            ortho: viewer.camera.ortho,
+            ortho: viewer.ortho(),
+            clip_depths: viewer.vantage.map(|p| (p.near, p.far)),
             style: &style,
             cut: viewer.cut,
             trace,

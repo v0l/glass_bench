@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 3D: `Viewer::vantage` places the camera by eye, target, up, vertical field of view, near and far (`glasswork_3d::Vantage`). It overrides the orbit `Camera`, is always perspective, and `view`, `projector`, `pick`, culling, shadows and the traced passes follow it.
+
 ## 0.4.0
 
 The first tagged release. 0.3.0 was never tagged or published, so its changes are listed here.

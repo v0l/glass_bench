@@ -227,6 +227,7 @@ fn visible_range(corners: &[[V3; 8]], sight: &Sight) -> [f32; 2] {
             let mut polygon = face.map(|i| box_[i]).to_vec();
             if !sight.ortho {
                 polygon = clip(&polygon, |p| away(p) - sight.near);
+                polygon = clip(&polygon, |p| sight.far - away(p));
             }
             for (axis, length) in [(view.right, sight.size[0]), (view.up, sight.size[1])] {
                 for side in [-1.0, 1.0] {

@@ -38,6 +38,9 @@ mod scatter;
 mod shade;
 mod stage;
 mod trace;
+mod vantage;
+#[cfg(test)]
+mod vantage_tests;
 
 use glasswork_core::geom::{Color, Rect};
 use glasswork_core::input::Point;
@@ -70,6 +73,7 @@ pub use stage::{
     DepthTarget, ScenePrepare, SceneStage, ShaderStage, Stage, StageContext, StageView, Stages,
     SurfaceBuffers,
 };
+pub use vantage::Vantage;
 
 pub type V3 = [f32; 3];
 pub type Placement = [f32; 16];
@@ -1100,8 +1104,12 @@ pub struct Projector {
 impl Projector {
     pub fn new<M>(scene: &Scene<M>, cam: &Camera, rect: Rect) -> Projector {
         let vw = view(scene, cam, size_of(rect));
+        Projector::of(&vw, cam.ortho, rect)
+    }
+
+    fn of(vw: &View, ortho: bool, rect: Rect) -> Projector {
         Projector {
-            ortho: cam.ortho.then_some(vw.dist),
+            ortho: ortho.then_some(vw.dist),
             eye: vw.eye,
             right: vw.right,
             up: vw.up,
@@ -1159,6 +1167,7 @@ pub struct Hit {
 pub struct Viewer<M: Material = ()> {
     scene: Arc<Scene<M>>,
     camera: Camera,
+    vantage: Option<Vantage>,
     looks: Arc<[Look]>,
     cut: Option<Cut>,
     style: Style,
@@ -1281,6 +1290,7 @@ impl<M: Material> Viewer<M> {
         Viewer {
             scene,
             camera,
+            vantage: None,
             looks: Arc::new([]),
             cut: None,
             style: Style::default(),
@@ -1383,6 +1393,15 @@ impl<M: Material> Viewer<M> {
         self
     }
 
+    pub fn vantage(mut self, vantage: Option<Vantage>) -> Viewer<M> {
+        self.vantage = vantage;
+        self
+    }
+
+    pub(crate) fn ortho(&self) -> bool {
+        self.vantage.is_none() && self.camera.ortho
+    }
+
     pub fn scene(&self) -> &Scene<M> {
         &self.scene
     }
@@ -1392,17 +1411,25 @@ impl<M: Material> Viewer<M> {
     }
 
     pub fn projector(&self, rect: Rect) -> Projector {
-        Projector::new(&self.scene, &self.camera, rect)
+        Projector::of(&self.view(size_of(rect)), self.ortho(), rect)
     }
 
     pub fn view(&self, size: Point) -> View {
-        view(&self.scene, &self.camera, size)
+        match &self.vantage {
+            Some(vantage) => vantage.view(size),
+            None => view(&self.scene, &self.camera, size),
+        }
     }
 
     pub fn pick(&self, rect: Rect, at: Point) -> Option<Hit> {
         let (origin, direction) = self.projector(rect).ray(at);
         let along = |d: f32| add(origin, scale(direction, d));
         let kept = |p: V3| self.cut.is_none_or(|c| c.keeps(p));
+        let slope = dot(direction, self.view(size_of(rect)).forward);
+        let in_range = |d: f32| {
+            self.vantage
+                .is_none_or(|p| (p.near..=p.far).contains(&(d * slope)))
+        };
         self.scene
             .surfaces
             .iter()
@@ -1421,7 +1448,8 @@ impl<M: Material> Viewer<M> {
                     .iter()
                     .filter_map(|t| {
                         let corners = [look.place(t[0]), look.place(t[1]), look.place(t[2])];
-                        hit_triangle(origin, direction, corners).filter(|d| kept(along(*d)))
+                        hit_triangle(origin, direction, corners)
+                            .filter(|d| in_range(*d) && kept(along(*d)))
                     })
                     .min_by(f32::total_cmp)
                     .map(|d| (ghost, d, index))
@@ -1439,6 +1467,9 @@ impl<M: Material> Viewer<M> {
         }
         if !self.rigs.iter().all(|posed| posed.matches(&self.scene)) {
             return Some("a rig does not match the scene's surfaces");
+        }
+        if let Some(error) = self.vantage.and_then(|p| p.invalid()) {
+            return Some(error);
         }
         let traced = self.mode == RenderMode::Traversal
             || (self.mode == RenderMode::Shaded && self.trace.is_some());
