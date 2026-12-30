@@ -46,6 +46,15 @@ pub fn request_gpu_timestamps(on: bool) {
     GPU_TIMESTAMPS.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+pub type DeviceOpener =
+    fn(&wgpu::Adapter, &wgpu::DeviceDescriptor<'_>) -> Result<(wgpu::Device, wgpu::Queue), String>;
+
+static DEVICE_OPENER: std::sync::OnceLock<DeviceOpener> = std::sync::OnceLock::new();
+
+pub fn set_device_opener(opener: DeviceOpener) {
+    let _ = DEVICE_OPENER.set(opener);
+}
+
 fn lavapipe_icd_candidates() -> Vec<std::path::PathBuf> {
     let mut dirs: Vec<std::path::PathBuf> = Vec::new();
     if let Some(roots) = std::env::var_os("XDG_DATA_DIRS") {
@@ -178,7 +187,7 @@ impl Gpu {
             ..wgpu::Limits::downlevel_defaults().using_resolution(offered)
         };
         let (device, queue) = crate::timed("device", || {
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            let descriptor = wgpu::DeviceDescriptor {
                 label: Some("glasswork"),
                 required_limits: limits.clone(),
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
@@ -188,7 +197,11 @@ impl Gpu {
                     wgpu::Features::empty()
                 },
                 ..Default::default()
-            }))
+            };
+            match DEVICE_OPENER.get() {
+                Some(open) => open(&adapter, &descriptor).map_err(anyhow::Error::msg),
+                None => Ok(pollster::block_on(adapter.request_device(&descriptor))?),
+            }
         })
         .context("no device")?;
         Ok(Gpu {

@@ -29,6 +29,9 @@ pub use glasswork_paint::{
 };
 pub use gpu_timer::PassTime;
 pub use hole::hole_scissor;
-pub use renderer::{FrameStats, Gpu, Renderer, SCENE_FORMAT, VideoLayer, request_gpu_timestamps};
+pub use renderer::{
+    DeviceOpener, FrameStats, Gpu, Renderer, SCENE_FORMAT, VideoLayer, request_gpu_timestamps,
+    set_device_opener,
+};
 pub use stage::timed;
 pub use text::{FontSet, TextEngine};

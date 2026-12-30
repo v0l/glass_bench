@@ -1,4 +1,5 @@
 use alloc::vec::Vec;
+use core::cmp::Ordering;
 
 use glasswork_core::Rect;
 
@@ -86,7 +87,12 @@ pub fn hit_areas(targets: &[Target], hits: &mut Vec<Rect>) {
             let mut low = (need * 0.5).min(before);
             let high = (need - low).min(after);
             low = (need - high).min(before);
-            low += (need - low - high).max(0.0) * 0.5;
+            let rest = (need - low - high).max(0.0);
+            low += match before.total_cmp(&after) {
+                Ordering::Less => rest,
+                Ordering::Equal => rest * 0.5,
+                Ordering::Greater => 0.0,
+            };
             let grown = a.least.max(end - start);
             let r = &mut hits[i];
             if across {
@@ -137,6 +143,16 @@ mod tests {
 
     fn overlap(a: Rect, b: Rect) -> bool {
         shares((a.x, a.right()), (b.x, b.right())) && shares((a.y, a.bottom()), (b.y, b.bottom()))
+    }
+
+    #[test]
+    fn a_shortfall_goes_to_the_crowded_side_and_not_into_a_far_neighbour() {
+        let hits = areas(&[
+            Rect::new(56.0, 0.0, 26.0, 44.0),
+            Rect::new(82.0, 0.0, 24.0, 44.0),
+            Rect::new(122.0, 0.0, 400.0, 100.0),
+        ]);
+        assert!(!overlap(hits[1], hits[2]), "{:?}", hits[1]);
     }
 
     #[test]

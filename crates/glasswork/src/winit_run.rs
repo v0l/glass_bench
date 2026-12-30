@@ -15,7 +15,9 @@ use winit::window::{Window, WindowId};
 use crate::clipboard::Clipboard;
 
 pub use crate::window::{Flow, FrameTimes, Options, WindowApp};
-use crate::window::{Next, Pacer, draw, open_surface, surface_config, typed_text};
+use crate::window::{
+    Fullscreen, Next, Pacer, Screen, draw, open_surface, surface_config, typed_text,
+};
 use crate::winit_keys::{key_name_physical, mods_of};
 
 pub struct Ready<'a> {
@@ -259,6 +261,8 @@ struct Live {
     #[cfg(target_os = "android")]
     soft_input: Option<crate::android_input::AndroidInput>,
     pacer: Pacer,
+    fullscreen: Fullscreen,
+    screen: WindowScreen,
     clipboard: Option<Box<dyn Clipboard>>,
 }
 
@@ -324,6 +328,92 @@ impl Live {
     }
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+struct WindowScreen {
+    window: Arc<Window>,
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+impl WindowScreen {
+    fn new(window: &Arc<Window>, _: &ActiveEventLoop) -> WindowScreen {
+        WindowScreen {
+            window: window.clone(),
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+impl Screen for WindowScreen {
+    fn set_fullscreen(&mut self, on: bool) {
+        self.window
+            .set_fullscreen(on.then_some(winit::window::Fullscreen::Borderless(None)));
+    }
+
+    fn fullscreen(&self) -> bool {
+        self.window.fullscreen().is_some()
+    }
+}
+
+#[cfg(target_os = "ios")]
+struct WindowScreen {
+    window: Arc<Window>,
+    on: bool,
+}
+
+#[cfg(target_os = "ios")]
+impl WindowScreen {
+    fn new(window: &Arc<Window>, _: &ActiveEventLoop) -> WindowScreen {
+        WindowScreen {
+            window: window.clone(),
+            on: false,
+        }
+    }
+}
+
+#[cfg(target_os = "ios")]
+impl Screen for WindowScreen {
+    fn set_fullscreen(&mut self, on: bool) {
+        use winit::platform::ios::WindowExtIOS;
+        self.window.set_prefers_status_bar_hidden(on);
+        self.window.set_prefers_home_indicator_hidden(on);
+        self.on = on;
+    }
+
+    fn fullscreen(&self) -> bool {
+        self.on
+    }
+}
+
+#[cfg(target_os = "android")]
+struct WindowScreen {
+    bridge: Option<crate::android_screen::AndroidScreen>,
+    on: bool,
+}
+
+#[cfg(target_os = "android")]
+impl WindowScreen {
+    fn new(_: &Arc<Window>, el: &ActiveEventLoop) -> WindowScreen {
+        use winit::platform::android::ActiveEventLoopExtAndroid;
+        WindowScreen {
+            bridge: crate::android_screen::AndroidScreen::new(el.android_app()),
+            on: false,
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+impl Screen for WindowScreen {
+    fn set_fullscreen(&mut self, on: bool) {
+        if self.bridge.as_ref().is_some_and(|b| b.fullscreen(on)) {
+            self.on = on;
+        }
+    }
+
+    fn fullscreen(&self) -> bool {
+        self.on
+    }
+}
+
 struct Runner<A: WindowApp> {
     app: A,
     opts: Options,
@@ -379,7 +469,10 @@ impl<A: WindowApp> Runner<A> {
             crate::android_input::AndroidInput::attach(el.android_app())
         };
         let clipboard = open_clipboard(&window);
+        let screen = WindowScreen::new(&window, el);
         Ok(Live {
+            fullscreen: Fullscreen::default(),
+            screen,
             clipboard,
             #[cfg(target_os = "android")]
             soft_input,
@@ -493,6 +586,10 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
                     log::info!("first frame presented");
                 }
                 self.app.after(&mut l.renderer, times);
+                if l.fullscreen.sync(&mut self.app, &mut l.screen) {
+                    l.pacer.dirty = true;
+                    l.window.request_redraw();
+                }
                 if self.opts.max_frames.is_some_and(|m| l.drawn >= m) {
                     el.exit();
                     return;
