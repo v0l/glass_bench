@@ -979,6 +979,7 @@ enum Fill {
     DepthOnly,
     Additive,
     Covered,
+    Settled,
     Fringe,
     Ahead,
     AheadStrands,
@@ -987,9 +988,9 @@ enum Fill {
 impl Fill {
     fn fragment(self, cutout: bool) -> Option<&'static str> {
         match self {
-            Fill::Covered if cutout => Some("cutout_fragment"),
+            Fill::Covered | Fill::Settled if cutout => Some("cutout_fragment"),
             Fill::AheadStrands if cutout => Some("cutout_ahead_fragment"),
-            Fill::Covered => Some("coverage_fragment"),
+            Fill::Covered | Fill::Settled => Some("coverage_fragment"),
             Fill::Fringe => Some("fringe_fragment"),
             Fill::Ahead => None,
             Fill::AheadStrands => Some("coverage_ahead_fragment"),
@@ -1045,6 +1046,7 @@ fn pipeline(
     };
     let (depth_write, depth_compare) = match fill {
         Fill::SeeThrough | Fill::Fringe => (false, wgpu::CompareFunction::Less),
+        Fill::Settled => (false, wgpu::CompareFunction::Less),
         Fill::Additive => (false, wgpu::CompareFunction::Always),
         _ => (true, wgpu::CompareFunction::Less),
     };
@@ -2588,13 +2590,6 @@ fn draw<M: Material>(
     if present.is_some() {
         order.retain(|i| matches!(items[*i].kind, Kind::Stroke(_)) || !items[*i].see_through);
     }
-    let fill = |item: &Item| match (present.is_some(), viewer.mode, item.see_through) {
-        (true, _, _) => Fill::DepthOnly,
-        (_, RenderMode::Overdraw, _) => Fill::Additive,
-        (_, _, true) => Fill::SeeThrough,
-        _ if item.strands => Fill::Covered,
-        _ => Fill::Opaque,
-    };
     let shares = present.is_none() && viewer.mode != RenderMode::Overdraw;
     let ahead: Vec<usize> = order
         .iter()
@@ -2649,6 +2644,15 @@ fn draw<M: Material>(
             When::Always => !ahead.is_empty(),
             When::Worthwhile => prepass_pays(&shown, pixels, lit),
         };
+    let prepassed = drawn.prepass;
+    let fill = |item: &Item| match (present.is_some(), viewer.mode, item.see_through) {
+        (true, _, _) => Fill::DepthOnly,
+        (_, RenderMode::Overdraw, _) => Fill::Additive,
+        (_, _, true) => Fill::SeeThrough,
+        _ if item.strands && prepassed => Fill::Settled,
+        _ if item.strands => Fill::Covered,
+        _ => Fill::Opaque,
+    };
     if drawn.prepass && !drawn.occlusion {
         first_ahead.clone_from(&ahead);
     }
@@ -2687,7 +2691,7 @@ fn draw<M: Material>(
                 }
                 let kind = (fill(item), false);
                 state.pipelines.surface(&device, shader, kind, bias);
-                if fill(item) == Fill::Covered {
+                if item.strands && matches!(fill(item), Fill::Covered | Fill::Settled) {
                     let kind = (Fill::Fringe, false);
                     state.pipelines.surface(&device, shader, kind, bias);
                 }
@@ -3046,7 +3050,7 @@ fn draw<M: Material>(
             pass.set_bind_group(0, &canvas.frame_group, &[]);
         }
         let mut fringes: Vec<usize> = front.to_vec();
-        fringes.retain(|i| fill(&items[*i]) == Fill::Covered);
+        fringes.retain(|i| matches!(fill(&items[*i]), Fill::Covered | Fill::Settled));
         fringes.sort_unstable();
         for i in fringes {
             paint(&mut pass, i, Fill::Fringe);

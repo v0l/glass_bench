@@ -249,6 +249,48 @@ fn blended_hair_cards_hide_what_is_behind_them_in_any_order() {
     assert!(levels.len() > 8, "the edge fades over {levels:?}");
 }
 
+#[test]
+fn hair_looks_the_same_whether_or_not_its_depth_was_drawn_first() {
+    let strands = |z: f32, colour| Surface {
+        texture: Some(0),
+        ..card(
+            1.0,
+            z,
+            colour,
+            ModelMaterial {
+                pbr: Pbr {
+                    alpha: AlphaMode::Mask { cutoff: 0.35 },
+                    roughness: 0.5,
+                    ..Default::default()
+                },
+                finish: Finish::HAIR,
+                ..Default::default()
+            },
+        )
+    };
+    let mut cards: Vec<_> = (0..6)
+        .map(|i| {
+            let share = i as f32 / 5.0;
+            strands(share * 0.5, [share, 0.4, 1.0 - share])
+        })
+        .collect();
+    cards.push(card(0.5, 0.2, [0.9; 3], material(Finish::Plain, 0.8)));
+    let hair = viewer(cards, vec![fading()]).style(lamp(1.2, 0.05));
+    let drawn = |prepass| {
+        let mut renderer = renderer();
+        let rules = Culling {
+            prepass,
+            ..Culling::default()
+        };
+        let viewer = hair.clone().culling(rules);
+        let image = renderer.render_rgba(&viewer, SIZE, SIZE).unwrap();
+        assert_eq!(renderer.last_drawn().prepass, prepass == When::Always);
+        image.as_chunks::<4>().0.to_vec()
+    };
+    let off = changed(&drawn(When::Never), &drawn(When::Always));
+    assert!(off <= SIZE as usize, "{off} pixels differ");
+}
+
 fn penumbra(height: f32) -> usize {
     let grey = material(Finish::Plain, 1.0);
     let mut blocker = card(0.5, height, [0.8; 3], grey);
