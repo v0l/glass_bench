@@ -1659,14 +1659,14 @@ impl State {
             .collect();
         let uploaded = self.scenes.get_mut(&id).expect("uploaded");
         let ready = |fitted: &Option<Fitted>| {
-            let suits = |f: &Fitted| rigs.is_empty() || f.key == levels::key(&rigs);
+            let suits = |f: &Fitted| f.key == levels::key(&rigs);
             fitted.as_ref().is_some_and(suits)
         };
         if ready(&uploaded.fitted) && uploaded.fitting.idle() {
             return;
         }
         let mut fit = uploaded.fitting.finished(wait);
-        let suits = |fit: &Fit| rigs.is_empty() || fit.key == levels::key(&rigs);
+        let suits = |fit: &Fit| fit.key == levels::key(&rigs);
         if !ready(&uploaded.fitted) && !fit.as_ref().is_some_and(suits) && uploaded.fitting.idle() {
             let corners: u32 = uploaded.batches.iter().map(|b| b.count).sum();
             if wait || corners / 3 <= FITTED_AT_ONCE {
@@ -2141,7 +2141,7 @@ fn draw<M: Material>(
         viewer,
         fitted: uploaded.fitted.as_ref().filter(|f| {
             let at = viewer.rigs.iter().map(|p| (p.rig.id, p.first));
-            viewer.rigs.is_empty() || at.eq(f.key.iter().copied())
+            at.eq(f.key.iter().copied())
         }),
         shared: (rules.shared_vertices || rules.levels)
             && !matches!(viewer.mode, RenderMode::Wireframe | RenderMode::Triangles),
