@@ -161,6 +161,7 @@ impl Model {
             positions: s.positions.clone(),
             normals: s.normals.clone(),
             uvs: s.uvs.clone(),
+            tangents: s.tangents.clone(),
             colours: s.colours.clone(),
             colour: s.colour,
             texture: moved(s.texture),

@@ -68,6 +68,7 @@ pub struct Skin {
     pub positions: Vec<V3>,
     pub normals: Vec<V3>,
     pub uvs: Vec<[f32; 2]>,
+    pub tangents: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
     pub influences: Vec<Vec<(usize, f32)>>,
     pub targets: Vec<MorphTarget>,
@@ -242,6 +243,9 @@ fn check(source: &RigSource) -> Result<(), &'static str> {
         if !skin.uvs.is_empty() && skin.uvs.len() != count {
             return Err("a skin needs a uv for every position, or none");
         }
+        if !skin.tangents.is_empty() && skin.tangents.len() != count {
+            return Err("a skin needs a tangent for every position, or none");
+        }
         if !skin.indices.len().is_multiple_of(3)
             || skin.indices.iter().any(|i| *i as usize >= count)
         {
@@ -270,6 +274,9 @@ fn check(source: &RigSource) -> Result<(), &'static str> {
 }
 
 fn vertex_tangents(skin: &Skin) -> Vec<[f32; 4]> {
+    if !skin.tangents.is_empty() {
+        return skin.tangents.clone();
+    }
     let mut out = vec![[0.0; 4]; skin.positions.len()];
     if skin.uvs.is_empty() {
         return out;
@@ -634,6 +641,11 @@ impl Posed {
             .map(move |corner| unique[*corner as usize - first])
     }
 
+    pub fn tangents(&self, surface: usize) -> Option<Vec<[f32; 4]>> {
+        let part = self.part_of(surface)?;
+        Some(self.bent(part).map(|b| b.tangent).collect())
+    }
+
     pub fn shape(&self, surface: usize) -> Option<(Vec<V3>, Vec<V3>)> {
         let part = self.part_of(surface)?;
         Some(self.bent(part).map(|b| (b.position, b.normal)).unzip())
@@ -697,6 +709,7 @@ mod tests {
                 positions: vec![[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 2.0]],
                 normals: vec![[1.0, 0.0, 0.0]; 3],
                 uvs: Vec::new(),
+                tangents: Vec::new(),
                 indices: vec![0, 1, 2],
                 influences: vec![vec![(0, 1.0)], vec![(0, 2.0), (1, 2.0)], vec![(1, 1.0)]],
                 targets: vec![MorphTarget {

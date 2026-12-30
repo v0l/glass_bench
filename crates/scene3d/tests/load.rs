@@ -307,14 +307,140 @@ fn a_rigged_material_gets_its_finish_from_its_name_and_its_specular_from_the_fil
     assert_eq!(model.surfaces[0].material.finish, Finish::Plain);
 }
 
+const TILTED_NORMAL: [u8; 69] = [
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0,
+    0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 216, 119, 248, 4, 0, 4,
+    140, 2, 74, 135, 31, 63, 90, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+];
+
+fn plate(tangent: Option<[f32; 4]>) -> Vec<u8> {
+    let corners = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0f32]];
+    let mut rows: Vec<Vec<f32>> = vec![
+        corners.iter().flat_map(|[x, y]| [*x, *y, 0.0]).collect(),
+        [[0.0, 0.0, 1.0]; 4].concat(),
+        corners
+            .iter()
+            .flat_map(|[x, y]| [x * 0.5 + 0.5, 0.5 - y * 0.5])
+            .collect(),
+    ];
+    let mut names = vec![
+        ("POSITION", "VEC3"),
+        ("NORMAL", "VEC3"),
+        ("TEXCOORD_0", "VEC2"),
+    ];
+    if let Some(tangent) = tangent {
+        rows.push([tangent; 4].concat());
+        names.push(("TANGENT", "VEC4"));
+    }
+    let mut data: Vec<u8> = Vec::new();
+    let (mut views, mut accessors, mut attributes) = (vec![], vec![], json!({}));
+    for (i, (row, (name, kind))) in rows.iter().zip(names).enumerate() {
+        views.push(json!({
+            "buffer": 0, "byteOffset": data.len(), "byteLength": row.len() * 4,
+        }));
+        accessors.push(json!({
+            "bufferView": i, "componentType": 5126, "count": 4, "type": kind,
+            "min": [-1.0, -1.0, 0.0], "max": [1.0, 1.0, 0.0],
+        }));
+        if i > 0 {
+            let accessor = accessors[i].as_object_mut().unwrap();
+            accessor.remove("min");
+            accessor.remove("max");
+        }
+        attributes[name] = i.into();
+        data.extend(row.iter().flat_map(|v| v.to_le_bytes()));
+    }
+    let order = [0u16, 1, 2, 0, 2, 3];
+    views.push(json!({ "buffer": 0, "byteOffset": data.len(), "byteLength": 12 }));
+    accessors.push(json!({
+        "bufferView": views.len() - 1, "componentType": 5123, "count": 6, "type": "SCALAR",
+    }));
+    data.extend(order.iter().flat_map(|v| v.to_le_bytes()));
+    let image = json!({ "bufferView": views.len(), "mimeType": "image/png" });
+    views.push(json!({
+        "buffer": 0, "byteOffset": data.len(), "byteLength": TILTED_NORMAL.len(),
+    }));
+    data.extend(TILTED_NORMAL);
+    data.resize(data.len().next_multiple_of(4), 0);
+    let document = json!({
+        "asset": { "version": "2.0" },
+        "buffers": [{ "byteLength": data.len() }],
+        "bufferViews": views,
+        "meshes": [{ "primitives": [{
+            "attributes": attributes, "indices": accessors.len() - 1, "material": 0,
+        }] }],
+        "materials": [{ "normalTexture": { "index": 0 } }],
+        "textures": [{ "source": 0 }],
+        "images": [image],
+        "accessors": accessors,
+        "nodes": [{ "mesh": 0 }],
+        "scenes": [{ "nodes": [0] }],
+    });
+    let mut text = serde_json::to_vec(&document).unwrap();
+    text.resize(text.len().next_multiple_of(4), b' ');
+    let mut out = b"glTF".to_vec();
+    let total = HEADER + 2 * CHUNK + text.len() + data.len();
+    out.extend(2u32.to_le_bytes());
+    out.extend((total as u32).to_le_bytes());
+    out.extend((text.len() as u32).to_le_bytes());
+    out.extend(b"JSON");
+    out.extend(text);
+    out.extend((data.len() as u32).to_le_bytes());
+    out.extend(b"BIN\0");
+    out.extend(data);
+    out
+}
+
 #[test]
-fn a_loaded_model_is_drawn_and_its_pose_shows() {
+fn authored_tangents_steer_the_normal_map_and_match_generated_ones_when_right() {
+    let (adapter, device, queue) = gpu();
+    let mut renderer = Renderer3d::new(&adapter, &device, &queue);
+    let mut pictures = |tangent| {
+        let model = load(&plate(tangent));
+        assert_eq!(model.surfaces[0].tangents.is_empty(), tangent.is_none());
+        assert!(model.notes.is_empty(), "{:?}", model.notes);
+        assert!(model.surfaces[0].normal_map.is_some());
+        let camera = Camera {
+            yaw: 0.0,
+            pitch: 0.0,
+            ..Camera::default()
+        };
+        let still = Viewer::new(Arc::new(model.scene()), camera).effects(Effects::NONE);
+        let posed = still.clone().rigs([model.rig.solve(&model.rig.rest())]);
+        [still, posed].map(|viewer| {
+            let image = renderer.render_rgba(&viewer, 32, 32).unwrap();
+            let middle = (16 * 32 + 16) * 4;
+            [0, 1, 2].map(|k| image[middle + k])
+        })
+    };
+    let same = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 1);
+    let generated = pictures(None);
+    let right = pictures(Some([1.0, 0.0, 0.0, 1.0]));
+    let turned = pictures(Some([-1.0, 0.0, 0.0, 1.0]));
+    let mirrored = pictures(Some([1.0, 0.0, 0.0, -1.0]));
+    for route in 0..2 {
+        assert!(
+            same(generated[route], right[route]),
+            "{generated:?} {right:?}"
+        );
+        assert!(!same(generated[route], turned[route]), "{turned:?}");
+        assert!(!same(generated[route], mirrored[route]), "{mirrored:?}");
+    }
+}
+
+fn gpu() -> (wgpu::Adapter, wgpu::Device, wgpu::Queue) {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
             .unwrap();
     let (device, queue) =
         pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+    (adapter, device, queue)
+}
+
+#[test]
+fn a_loaded_model_is_drawn_and_its_pose_shows() {
+    let (adapter, device, queue) = gpu();
     let mut renderer = Renderer3d::new(&adapter, &device, &queue);
     for bytes in [SKIN, CUBE] {
         let model = load(bytes);

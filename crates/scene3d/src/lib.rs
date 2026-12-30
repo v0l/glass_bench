@@ -199,6 +199,7 @@ pub struct Surface<M = ()> {
     pub positions: Vec<V3>,
     pub normals: Vec<V3>,
     pub uvs: Vec<[f32; 2]>,
+    pub tangents: Vec<[f32; 4]>,
     pub colours: Vec<V3>,
     pub colour: V3,
     pub texture: Option<usize>,

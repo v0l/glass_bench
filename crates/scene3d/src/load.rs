@@ -184,6 +184,7 @@ fn flat(skin: &Skin) -> Skin {
     Skin {
         normals,
         uvs: picked(&skin.uvs, &skin.indices),
+        tangents: Vec::new(),
         indices: (0..skin.indices.len() as u32).collect(),
         influences: picked(&skin.influences, &skin.indices),
         targets,
@@ -261,6 +262,10 @@ impl Mapping {
             })
     }
 
+    fn keeps_direction(&self) -> bool {
+        self.rotation == 0.0 && self.scale.iter().all(|s| *s > 0.0)
+    }
+
     fn place(&self, [u, v]: [f32; 2]) -> [f32; 2] {
         let (sin, cos) = self.rotation.sin_cos();
         let (u, v) = (u * self.scale[0], v * self.scale[1]);
@@ -269,6 +274,11 @@ impl Mapping {
             cos * v - sin * u + self.offset[1],
         ]
     }
+}
+
+fn usable([x, y, z, w]: &[f32; 4]) -> bool {
+    let length = x * x + y * y + z * z;
+    length.is_finite() && length > 1.0e-6 && w.abs() == 1.0
 }
 
 fn mappings(material: &gltf::Material) -> Vec<Mapping> {
@@ -563,6 +573,18 @@ impl<'a> Loader<'a> {
             && let Some(uvs) = reader.read_tex_coords(mapping.set)
         {
             skin.uvs = uvs.into_f32().map(|uv| mapping.place(uv)).collect();
+            if mapping.keeps_direction()
+                && let Some(tangents) = reader.read_tangents()
+            {
+                skin.tangents = tangents.map(|[x, y, z, w]| [x, y, z, -w]).collect();
+                if !skin.tangents.iter().all(usable) {
+                    skin.tangents.clear();
+                    self.note(format!(
+                        "the tangents of {:?} are broken, new ones are made",
+                        node.name().unwrap_or_default()
+                    ));
+                }
+            }
         }
         let factor = material.pbr_metallic_roughness().base_color_factor();
         let colours: Vec<V3> = reader.read_colors(0).map_or(Vec::new(), |colours| {
@@ -638,6 +660,7 @@ impl<'a> Loader<'a> {
             positions,
             normals,
             uvs: Vec::new(),
+            tangents: Vec::new(),
             indices,
             influences,
             targets,
@@ -895,11 +918,20 @@ fn build(gltf: gltf::Gltf, base: Option<&Path>, options: LoadOptions) -> Result<
     let bones = loader.bones();
     let expressions = loader.expressions();
     let springs = loader.springs();
+    let authored: Vec<bool> = loader
+        .source
+        .skins
+        .iter()
+        .map(|s| !s.tangents.is_empty())
+        .collect();
     let rig = Arc::new(Rig::new(loader.source)?.with_springs(springs)?);
     let rest = rig.solve(&rig.rest());
     let mut surfaces = loader.surfaces;
     for (i, surface) in surfaces.iter_mut().enumerate() {
         (surface.positions, surface.normals) = rest.shape(i).unwrap_or_default();
+        if authored[i] {
+            surface.tangents = rest.tangents(i).unwrap_or_default();
+        }
     }
     Ok(Model {
         rig,

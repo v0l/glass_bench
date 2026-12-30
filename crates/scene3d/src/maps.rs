@@ -83,6 +83,9 @@ pub(super) fn uv_density(corners: impl Iterator<Item = [(V3, [f32; 2]); 3]>) -> 
 
 pub(super) fn tangents<M>(s: &Surface<M>) -> Vec<[f32; 4]> {
     let count = s.positions.len() / 3 * 3;
+    if count > 0 && s.tangents.len() >= count {
+        return s.tangents[..count].to_vec();
+    }
     if s.uvs.len() < count {
         return vec![[0.0; 4]; count];
     }
