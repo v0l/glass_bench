@@ -2210,6 +2210,18 @@ fn draw<M: Material>(
         })
         .collect();
     drawn.rigs_skipped = rigs_needed.iter().filter(|needed| !**needed).count() as u32;
+    let mut used: Vec<bool> = items.iter().map(|item| item.seen).collect();
+    for (i, _) in shadow_spans.iter().flatten() {
+        used[*i] = true;
+    }
+    let mut slots = vec![0u64; items.len()];
+    for (i, slot) in slots.iter_mut().enumerate().filter(|(i, _)| used[*i]) {
+        *slot = drawn.uniforms as u64;
+        draws[drawn.uniforms as usize] = draws[i];
+        drawn.uniforms += 1;
+    }
+    draws.truncate(drawn.uniforms as usize);
+    let uniform_at = |i: usize| (slots[i] * STRIDE) as u32;
     let lights: Vec<Cascade> = lights.into_iter().chain(fill_layer).collect();
     let mapped = shadow_size.is_some() && effects.soft_shadows;
     let screening = matches!(mode, Mode::Raster) && (mapped || touching);
@@ -2633,6 +2645,68 @@ fn draw<M: Material>(
         .as_ref()
         .filter(|_| screened || wants_depth)
         .map(|t| &t.depth);
+    let asked = canvas.asked.as_ref();
+    let conditional = std::cell::Cell::new(0);
+    let spread = |pass: &mut wgpu::RenderPass, item: &Item| match (asked, item.question) {
+        (Some(asked), Some(question)) => {
+            if let Some(fitted) = fitted {
+                pass.set_index_buffer(fitted.indices.slice(..), wgpu::IndexFormat::Uint32);
+            }
+            conditional.set(conditional.get() + 1);
+            asked.draw(pass, question, &item.spans);
+        }
+        _ => draw_spans(pass, fitted, &item.spans, 0),
+    };
+    for (round, group) in [&first_ahead, &second_ahead].into_iter().enumerate() {
+        if group.is_empty() {
+            continue;
+        }
+        let load = if round == 0 {
+            wgpu::LoadOp::Clear(1.0)
+        } else {
+            wgpu::LoadOp::Load
+        };
+        let asking = asked.filter(|_| round == 0);
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("scene3d ahead"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &canvas.depth,
+                    depth_ops: Some(wgpu::Operations {
+                        load,
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: asking.map(Asked::queries),
+                multiview_mask: None,
+            });
+            pass.set_bind_group(0, &canvas.frame_group, &[]);
+            pass.set_vertex_buffer(0, vertices.slice(..));
+            for i in group {
+                let item = &items[*i];
+                let (Kind::Batch(b), Some(fill)) = (&item.kind, item.ahead()) else {
+                    continue;
+                };
+                let batch = &uploaded.batches[*b];
+                let key = (batch.shader, fill, bias, item.one_sided());
+                pass.set_pipeline(&state.pipelines.surfaces[&key]);
+                pass.set_bind_group(1, &canvas.draw_group, &[uniform_at(*i)]);
+                if fill == Fill::AheadStrands {
+                    pass.set_bind_group(2, &batch.bind, &[]);
+                }
+                spread(&mut pass, item);
+            }
+            if let Some(asked) = asking {
+                state.hidden.test(&mut pass, asked);
+            }
+        }
+        if let Some(asked) = asking {
+            state.hidden.settle(&mut encoder, asked);
+        }
+    }
     let shadow_layers = shadow
         .into_iter()
         .flat_map(|map| map.layers.iter().take(layers).enumerate());
@@ -2674,11 +2748,14 @@ fn draw<M: Material>(
                 };
                 let cover = items[*i].cover;
                 pass.set_pipeline(&pipelines[cover as usize]);
-                pass.set_bind_group(1, &canvas.draw_group, &[(*i as u64 * STRIDE) as u32]);
+                pass.set_bind_group(1, &canvas.draw_group, &[uniform_at(*i)]);
                 if cover == Cover::Textured {
                     pass.set_bind_group(2, &batch.bind, &[]);
                 }
-                draw_spans(&mut pass, fitted, spans, instance);
+                match target {
+                    DepthTarget::Shadow(_) => draw_spans(&mut pass, fitted, spans, instance),
+                    DepthTarget::Surface => spread(&mut pass, &items[*i]),
+                }
             }
         }
         for stage in &stages.scene {
@@ -2730,9 +2807,9 @@ fn draw<M: Material>(
             for (i, b) in &skins {
                 let batch = &uploaded.batches[*b];
                 pass.set_pipeline(&state.pipelines.shaders[batch.shader].scatter);
-                pass.set_bind_group(1, &canvas.draw_group, &[(*i as u64 * STRIDE) as u32]);
+                pass.set_bind_group(1, &canvas.draw_group, &[uniform_at(*i)]);
                 pass.set_bind_group(2, &batch.bind, &[]);
-                draw_spans(&mut pass, fitted, &items[*i].spans, 0);
+                spread(&mut pass, &items[*i]);
             }
         }
         state
@@ -2754,70 +2831,10 @@ fn draw<M: Material>(
             if let Kind::Batch(b) = items[*i].kind {
                 let batch = &uploaded.batches[b];
                 pass.set_pipeline(&state.pipelines.shaders[batch.shader].buffers);
-                pass.set_bind_group(1, &canvas.draw_group, &[(*i as u64 * STRIDE) as u32]);
+                pass.set_bind_group(1, &canvas.draw_group, &[uniform_at(*i)]);
                 pass.set_bind_group(2, &batch.bind, &[]);
-                draw_spans(&mut pass, fitted, &items[*i].spans, 0);
+                spread(&mut pass, &items[*i]);
             }
-        }
-    }
-    let asked = canvas.asked.as_ref();
-    let spread = |pass: &mut wgpu::RenderPass, item: &Item| match (asked, item.question) {
-        (Some(asked), Some(question)) => {
-            if let Some(fitted) = fitted {
-                pass.set_index_buffer(fitted.indices.slice(..), wgpu::IndexFormat::Uint32);
-            }
-            asked.draw(pass, question, &item.spans);
-        }
-        _ => draw_spans(pass, fitted, &item.spans, 0),
-    };
-    for (round, group) in [&first_ahead, &second_ahead].into_iter().enumerate() {
-        if group.is_empty() {
-            continue;
-        }
-        let load = if round == 0 {
-            wgpu::LoadOp::Clear(1.0)
-        } else {
-            wgpu::LoadOp::Load
-        };
-        let asking = asked.filter(|_| round == 0);
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("scene3d ahead"),
-                color_attachments: &[],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &canvas.depth,
-                    depth_ops: Some(wgpu::Operations {
-                        load,
-                        store: wgpu::StoreOp::Store,
-                    }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: asking.map(Asked::queries),
-                multiview_mask: None,
-            });
-            pass.set_bind_group(0, &canvas.frame_group, &[]);
-            pass.set_vertex_buffer(0, vertices.slice(..));
-            for i in group {
-                let item = &items[*i];
-                let (Kind::Batch(b), Some(fill)) = (&item.kind, item.ahead()) else {
-                    continue;
-                };
-                let batch = &uploaded.batches[*b];
-                let key = (batch.shader, fill, bias, item.one_sided());
-                pass.set_pipeline(&state.pipelines.surfaces[&key]);
-                pass.set_bind_group(1, &canvas.draw_group, &[(*i as u64 * STRIDE) as u32]);
-                if fill == Fill::AheadStrands {
-                    pass.set_bind_group(2, &batch.bind, &[]);
-                }
-                spread(&mut pass, item);
-            }
-            if let Some(asked) = asking {
-                state.hidden.test(&mut pass, asked);
-            }
-        }
-        if let Some(asked) = asking {
-            state.hidden.settle(&mut encoder, asked);
         }
     }
     {
@@ -2866,7 +2883,7 @@ fn draw<M: Material>(
         let (front, behind) = order.split_at(solid_count);
         let paint = |pass: &mut wgpu::RenderPass, i: usize, fill: Fill| {
             let item = &items[i];
-            let offset = (i as u64 * STRIDE) as u32;
+            let offset = uniform_at(i);
             pass.set_bind_group(1, &canvas.draw_group, &[offset]);
             match item.kind {
                 Kind::Batch(b) => {
@@ -2905,6 +2922,7 @@ fn draw<M: Material>(
             paint(&mut pass, *i, fill(&items[*i]));
         }
     }
+    painted.drawn.conditional_draws = conditional.get();
     let finish = Composite {
         background: rgb(style.background),
         untouched,

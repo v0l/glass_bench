@@ -188,7 +188,29 @@ fn detail_behind_a_wall_is_skipped_and_the_picture_stays() {
     let (image, drawn, hidden) = shot(&asked);
     assert!(drawn.occlusion, "{drawn:?}");
     assert_eq!(hidden, Some(2));
-    let (plain, _, _) = shot(&viewer.culling(Culling::OFF));
+    let (plain, _, _) = shot(&viewer.clone().culling(Culling::OFF));
+    assert_eq!(furthest(&plain, &image), 0);
+    let high = asked.effects(Effects::HIGH);
+    let (image, drawn, _) = shot(&high);
+    let (main, depth, buffers) = (2, 2, 2);
+    assert!(
+        drawn.conditional_draws >= main + depth + buffers,
+        "{drawn:?}"
+    );
+    let (plain, _, _) = shot(&high.culling(Culling::OFF));
+    assert_eq!(furthest(&plain, &image), 0);
+}
+
+#[test]
+fn only_meshes_some_pass_draws_get_uniforms_and_each_keeps_its_own() {
+    let mut away = painted(ball(12, 0.4, [50.0, 0.0, 0.0]), 0);
+    away.colour = [0.0, 1.0, 0.0];
+    let surfaces = vec![away, painted(ball(12, 0.8, [0.0; 3]), 1)];
+    let viewer = Viewer::new(scene(surfaces, 1.0), Camera::default()).effects(Effects::NONE);
+    let (image, drawn, _) = shot(&viewer);
+    assert_eq!(drawn.uniforms, 1, "{drawn:?}");
+    let (plain, all, _) = shot(&viewer.culling(Culling::OFF));
+    assert_eq!(all.uniforms, 2);
     assert_eq!(furthest(&plain, &image), 0);
 }
 
