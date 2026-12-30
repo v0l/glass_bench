@@ -8,11 +8,12 @@ Columns: module, crate, what it is, example file and scene function, test files 
 
 ## Game parts
 
-These live in `glasswork_game`, plain logic over `glam` 0.33 types with no ECS or physics dependency.
+These live in `glasswork_game`, plain logic over `glam` 0.33 types with no ECS dependency. Physics is behind the `physics` feature (rapier3d 0.36.1, Apache-2.0, released October 2026, pure Rust, so it builds for desktop, Android, iOS and wasm).
 
 | module | crate | what it is | shown in | tests |
 |---|---|---|---|---|
 | `camera` | game | `Camera::step(rig, subject, dt, cast)` gives a `Shot` (eye, target, up, fov_y): frame rate independent `Smoothing`, `cut`, and collision through a caller cast `fn(from, to, radius) -> Option<f32>` (free distance) that pulls the eye in at once and releases it at `Smoothing::release` | gallery.rs camera_scene | tests/rigs.rs |
+| `physics` | game | `Physics` (feature `physics`): static boxes, falling boxes with continuous collision, capsule characters that `walk`, fixed `step` with `advance(dt)`, interpolated `pose`, and `cast` for `Camera::step` on the same world | cubes_3d.rs settle | tests/physics.rs |
 | `rigs` | game | `Orbit`, `Follow`, `FirstPerson`, `ThirdPerson`, `Side`, `TopDown`, each a `Rig` over a `Subject` (position, rotation, forward is -Z) | gallery.rs camera_scene | tests/rigs.rs |
 
 ## Render parts

@@ -50,7 +50,7 @@ env_logger = "0.11"
 serde_json = "1"
 glasswork_svg = { path = "../svg" }
 glasswork_3d = { path = "../scene3d" }
-glasswork_game = { path = "../game" }
+glasswork_game = { path = "../game", features = ["physics"] }
 glasswork = { path = ".", features = ["bundled-fonts", "kit", "winit", "noop", "check"] }
 winit = "0.30"
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12", "gles"] }
@@ -68,6 +68,9 @@ winit = { version = "0.30", features = ["android-native-activity"] }
 
 [[example]]
 name = "styling_table"
+
+[[example]]
+name = "cubes_3d"
 
 [[example]]
 name = "showcase_3d"

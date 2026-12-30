@@ -1,6 +1,6 @@
 [package]
 name = "glasswork_game"
-description = "Shared game mechanics: smoothed camera rigs with collision, as plain logic over glam types"
+description = "Shared game mechanics: smoothed camera rigs with collision and optional rigid body physics, as plain logic over glam types"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -12,5 +12,9 @@ categories = ["game-development"]
 [lints]
 workspace = true
 
+[features]
+physics = ["dep:rapier3d"]
+
 [dependencies]
 glam = "0.33.2"
+rapier3d = { version = "0.36.1", features = ["enhanced-determinism"], optional = true }
