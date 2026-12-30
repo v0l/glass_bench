@@ -1771,6 +1771,7 @@ impl Renderer {
         });
         let mut open: Option<wgpu::RenderPass<'static>> = None;
         let mut draws = 0usize;
+        let mut shared = false;
 
         let mut idx = 0;
         let order: Vec<usize> = (0..batches.len()).collect();
@@ -1819,12 +1820,18 @@ impl Renderer {
                     })
                     .forget_lifetime();
                 open = Some(pass);
+                shared = false;
             }
             let pass = open.as_mut().unwrap();
             match b {
                 Batch::Quads { tex, range, kind } => {
                     pass.set_pipeline(self.ui_pipeline(samples, *kind));
-                    pass.set_bind_group(0, &self.globals_bind, &[]);
+                    if !shared {
+                        pass.set_bind_group(0, &self.globals_bind, &[]);
+                        pass.set_vertex_buffer(0, self.instance_buf.slice(..));
+                        bump(&self.work.bind_group_sets, 1);
+                        shared = true;
+                    }
                     let bind = if *tex == TextureId::GLASS {
                         self.glass.as_ref().map(|g| &g.result_bind)
                     } else {
@@ -1835,10 +1842,9 @@ impl Renderer {
                         None => &self.textures[&TextureId::WHITE].bind,
                     };
                     pass.set_bind_group(1, bind, &[]);
-                    pass.set_vertex_buffer(0, self.instance_buf.slice(..));
                     pass.draw(0..4, range.clone());
                     bump(&self.work.pipeline_sets, 1);
-                    bump(&self.work.bind_group_sets, 2);
+                    bump(&self.work.bind_group_sets, 1);
                     draws += 1;
                 }
                 Batch::Text(_) => {
@@ -1847,6 +1853,7 @@ impl Renderer {
                         .map_err(|e| anyhow::anyhow!("text render: {e:?}"))?;
                     text_i += 1;
                     draws += 1;
+                    shared = false;
                 }
                 Batch::Snapshot { .. } => {}
             }
