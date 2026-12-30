@@ -1,5 +1,6 @@
 pub mod app;
 pub mod headless;
+pub mod rules;
 pub mod script;
 pub mod view;
 pub mod world;

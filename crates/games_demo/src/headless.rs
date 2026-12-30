@@ -18,6 +18,8 @@ pub struct Sample {
     pub camera: &'static str,
     pub player: [f32; 3],
     pub eye: [f32; 3],
+    pub score: u32,
+    pub outcome: String,
     pub bodies: Vec<[f32; 3]>,
 }
 
@@ -47,10 +49,14 @@ fn sample(app: &App, step: u32) -> Option<Sample> {
         camera: world.rig.name(),
         player: world.player().to_array(),
         eye: world.shot.eye.to_array(),
+        score: world.rules.score,
+        outcome: format!("{:?}", world.rules.outcome),
         bodies: world
-            .moving
+            .cubes
             .iter()
-            .filter_map(|s| world.physics.current(s.body))
+            .map(|c| c.solid.body)
+            .chain(world.balls.iter().copied())
+            .filter_map(|b| world.physics.current(b))
             .map(|p| p.translation.to_array())
             .collect(),
     })

@@ -1,3 +1,4 @@
+use crate::rules::Outcome;
 use crate::view::View;
 use crate::world::{Demo, Intent, World};
 use glasswork::core::control::Control;
@@ -6,6 +7,7 @@ use glasswork::core::keymap::{KeyMap, Mode, PadButton};
 use glasswork::core::nav::NavStack;
 use glasswork::core::scale::TOUCH_SLOP_DP;
 use glasswork::ui::components::touch_stick;
+use glasswork::ui::look::Surface;
 use glasswork::widgets::{Align, Id, Look, Query, Responses, Role, Space, Tree, Ui};
 use glasswork::{Painter, Rect, Renderer, Scale, Skin};
 use glasswork_game::controls::{Controls, TouchStick};
@@ -24,6 +26,8 @@ const LONGEST_FRAME: f32 = 0.1;
 const MOUSE: u64 = u64::MAX;
 const PAD: usize = 0;
 const TOUCH: usize = 1;
+const INTRO_SECONDS: f32 = 5.0;
+const ARROW_FROM_M: f32 = 8.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
@@ -351,7 +355,7 @@ impl App {
         self.ui.scale = scale_for(w, h, self.density);
         self.place_stick();
         let mut for_ui = Vec::new();
-        let playing = self.world.is_some();
+        let playing = self.world.as_ref().is_some_and(|w| w.rules.playing());
         for event in events {
             if !playing || self.route(event) {
                 for_ui.push(event.clone());
@@ -362,7 +366,7 @@ impl App {
             match (action, playing) {
                 (Action::Leave, _) => for_ui.extend(Self::press(KeyName::Escape)),
                 (Action::Camera, true) => asked.camera = true,
-                (Action::Reset, true) => asked.reset = true,
+                (Action::Reset, _) if self.world.is_some() => asked.reset = true,
                 (Action::Act, true) => asked.act = true,
                 (action, false) => {
                     for_ui.extend(Self::pad_in_menu(action).into_iter().flat_map(Self::press));
@@ -384,6 +388,12 @@ impl App {
             self.draw_ui(r, &[], 0.0, &mut Asked::default());
         }
         self.advance(&asked, dt);
+        let over = self.world.as_ref().is_some_and(|w| !w.rules.playing());
+        if playing && over {
+            self.let_go();
+            self.draw_ui(r, &[], 0.0, &mut Asked::default());
+            self.ui.set_focus(reset_id());
+        }
         self.paint(r)
     }
 
@@ -422,15 +432,15 @@ impl App {
 
     fn draw_ui(&mut self, r: &mut Renderer, events: &[Event], dt: f32, asked: &mut Asked) {
         let screen = *self.nav.current();
-        let rig = self.world.as_ref().map(|w| w.rig.name()).unwrap_or("");
+        let hud_now = self.world.as_ref().map(Hud::of);
         let problem = self.problem.as_deref();
         let touch = self.touch_controls();
         let narrow = self.ui.scale.width_dp < PHONE_DP;
         let mut build = |t: &mut Tree, res: &Responses, _: &Query| {
             t.col().gap(Space::Md).pad(Space::Lg).align(Align::Stretch);
-            match screen {
-                None => menu(t, res, asked),
-                Some(demo) => hud(t, res, asked, demo, rig, touch, narrow),
+            match (screen, &hud_now) {
+                (Some(demo), Some(now)) => hud(t, res, asked, demo, now, touch, narrow),
+                _ => menu(t, res, asked),
             }
             if let Some(problem) = problem {
                 t.label(problem).role(Role::Hint);
@@ -460,7 +470,11 @@ impl App {
         }
         p.snapshot_backdrop();
         self.ui.paint(&mut p);
-        if self.world.is_some() && self.touch_controls() {
+        let playing = self.world.as_ref().filter(|w| w.rules.playing());
+        if let Some(world) = playing {
+            arrow(&mut p, world, &Skin::new(self.ui.look.theme), [w, h]);
+        }
+        if playing.is_some() && self.touch_controls() {
             let pushed = self.stick.value();
             let skin = Skin::new(self.ui.look.theme);
             touch_stick(
@@ -479,9 +493,72 @@ impl App {
     }
 }
 
+struct Hud {
+    outcome: Outcome,
+    stats: [String; 3],
+    score: u32,
+    rig: &'static str,
+    intro: bool,
+}
+
+impl Hud {
+    fn of(world: &World) -> Hud {
+        let rules = &world.rules;
+        let of = |name: &str| format!("{name} {}/{}", rules.done, rules.goal);
+        let stats = match world.demo {
+            Demo::Walk => [
+                of("Gems"),
+                format!("Lives {}", rules.lives),
+                format!("Score {}", rules.score),
+            ],
+            Demo::Sandbox => [
+                of("Cubes"),
+                format!("Balls {}", rules.throws),
+                format!("Score {}", rules.score),
+            ],
+            Demo::Map => [
+                of("Parcels"),
+                format!("Time {:.0}", rules.seconds.ceil()),
+                format!("Score {}", rules.score),
+            ],
+        };
+        Hud {
+            outcome: rules.outcome,
+            stats,
+            score: rules.score,
+            rig: world.rig.name(),
+            intro: world.time < INTRO_SECONDS,
+        }
+    }
+}
+
+fn arrow(p: &mut Painter, world: &World, skin: &Skin, [w, h]: [f32; 2]) {
+    let Some(target) = world.target() else {
+        return;
+    };
+    let away = target - world.player();
+    let ahead = (world.shot.target - world.shot.eye).normalize_or_zero();
+    let right = ahead.cross(world.shot.up).normalize_or_zero();
+    let flat = Vec2::new(away.dot(right), -away.dot(right.cross(ahead)));
+    if flat.length() < ARROW_FROM_M {
+        return;
+    }
+    let towards = flat.normalize();
+    let reach = w.min(h) * 0.32;
+    for (along, size) in [(0.0, 0.014), (0.07, 0.022), (0.15, 0.032)] {
+        let at = Vec2::new(w, h) * 0.5 + towards * reach * (1.0 + along);
+        let r = w.min(h) * size;
+        p.fill(
+            Rect::new(at.x - r, at.y - r, r * 2.0, r * 2.0),
+            r,
+            skin.theme.accent,
+        );
+    }
+}
+
 fn menu(t: &mut Tree, res: &Responses, asked: &mut Asked) {
     t.spacer();
-    t.label("Games")
+    t.label("Glasswork Arcade")
         .role(Role::Title)
         .align_self(Align::Center, Align::Center);
     for demo in Demo::ALL {
@@ -489,6 +566,10 @@ fn menu(t: &mut Tree, res: &Responses, asked: &mut Asked) {
             asked.open = Some(demo);
         }
         t.button(pick_id(demo), demo.title())
+            .align_self(Align::Center, Align::Center);
+        t.label(demo.pitch())
+            .role(Role::Hint)
+            .dim()
             .align_self(Align::Center, Align::Center);
     }
     t.spacer();
@@ -499,7 +580,7 @@ fn hud(
     res: &Responses,
     asked: &mut Asked,
     demo: Demo,
-    rig: &str,
+    now: &Hud,
     touch: bool,
     narrow: bool,
 ) {
@@ -507,34 +588,70 @@ fn hud(
     asked.camera |= res.acted(camera_id());
     asked.reset |= res.acted(reset_id());
     asked.act |= res.acted(act_id());
+    if now.outcome != Outcome::Playing {
+        let title = if now.outcome == Outcome::Won {
+            "You win!"
+        } else {
+            "Game over"
+        };
+        t.spacer();
+        t.panel()
+            .gap(Space::Md)
+            .pad(Space::Lg)
+            .align_self(Align::Center, Align::Center);
+        t.label(title)
+            .role(Role::Title)
+            .align_self(Align::Center, Align::Center);
+        t.label(&format!("Score {}", now.score))
+            .align_self(Align::Center, Align::Center);
+        t.button(reset_id(), "Play again");
+        t.button(leave_id(), "Menu");
+        t.end();
+        t.spacer();
+        return;
+    }
     t.row().gap(Space::Sm);
     t.button(leave_id(), "Menu");
     t.spacer();
     if !narrow {
-        t.button(camera_id(), rig);
-        t.button(reset_id(), "Reset");
+        t.button(camera_id(), now.rig);
+        t.button(reset_id(), "Restart");
     }
     t.end();
-    if narrow {
-        for (id, label) in [(camera_id(), rig), (reset_id(), "Reset")] {
-            t.row();
-            t.spacer();
-            t.button(id, label);
-            t.end();
+    t.panel()
+        .pad(Space::Md)
+        .align_self(Align::Center, Align::Center);
+    t.row().gap(if narrow { Space::Sm } else { Space::Lg });
+    for stat in &now.stats {
+        let label = t.label(stat);
+        if narrow {
+            label.role(Role::Hint);
         }
     }
+    t.end();
+    t.end();
+    if now.intro {
+        t.label(demo.pitch())
+            .align_self(Align::Center, Align::Center);
+    }
     t.spacer();
+    if narrow {
+        t.row();
+        t.spacer();
+        t.button(camera_id(), "View").surface(Surface::Raised);
+        t.end();
+    }
     if let Some(label) = demo.action() {
         t.row();
         t.spacer();
-        t.button(act_id(), label);
+        t.button(act_id(), label).surface(Surface::Raised);
         t.end();
     }
     if !touch {
         let hint = match demo {
-            Demo::Walk => "WASD walk, Space jump, C camera, drag to look, wheel zoom, Esc menu",
-            Demo::Sandbox => "Click or Space to throw, drag to look, C camera, R reset, Esc menu",
-            Demo::Map => "Click the ground or use WASD, C camera, wheel zoom, Esc menu",
+            Demo::Walk => "WASD move, Space jump, drag to look, C camera, Esc menu",
+            Demo::Sandbox => "Click to throw, drag to look, R restart, Esc menu",
+            Demo::Map => "Follow the arrow. WASD or click to drive, Esc menu",
         };
         t.label(hint).role(Role::Hint);
     }

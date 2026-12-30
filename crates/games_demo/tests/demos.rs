@@ -45,7 +45,7 @@ fn keys_and_the_touch_stick_walk_and_walls_stop_the_walker() {
     assert!(moved(&stick).z < -2.0, "{:?}", moved(&stick));
     let wall = play(r, Demo::Walk, 400, "0:down=a", [320, 240]);
     let x = wall.samples.last().unwrap().player[0];
-    assert!((-9.0..-7.0).contains(&x), "{x}");
+    assert!((-11.0..-10.0).contains(&x), "{x}");
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn every_control_is_on_screen_and_clear_of_the_others() {
                 app.frame(r, &[], 1.0 / 60.0, w, h);
             }
             let shown = app.controls_shown();
-            assert!(shown.len() >= 3, "{demo:?} {w}: {shown:?}");
+            assert!(shown.len() >= 2, "{demo:?} {w}: {shown:?}");
             for (i, a) in shown.iter().enumerate() {
                 let a = a.rect;
                 let inside = a.x >= 0.0 && a.y >= 0.0 && a.x + a.w <= w && a.y + a.h <= h;

@@ -226,11 +226,13 @@ fn print(report: &Report) {
         let [a, b, c] = s.eye;
         let top = s.bodies.iter().fold(0.0f32, |top, p| top.max(p[1]));
         println!(
-            "{} step {} camera {:?} player {x:.2} {y:.2} {z:.2} eye {a:.2} {b:.2} {c:.2} bodies {} top {top:.2}",
+            "{} step {} camera {:?} player {x:.2} {y:.2} {z:.2} eye {a:.2} {b:.2} {c:.2} bodies {} top {top:.2} score {} {}",
             report.demo,
             s.step,
             s.camera,
-            s.bodies.len()
+            s.bodies.len(),
+            s.score,
+            s.outcome
         );
     }
     if let Some(still) = &report.still {

@@ -1,33 +1,36 @@
 cell = 3.0
 rows = [
     "tt.......tt",
-    ".hh.hhh.hh.",
-    ".hh.hhh.hh.",
+    ".hhd.hh.dh.",
+    ".hh..hh..h.",
     "....s......",
     ".bb.www.bb.",
-    ".bb.www.bb.",
+    "dbb.www.bbd",
     "....www....",
-    ".hhh...hh.t",
-    "tt.......tt",
+    ".hh..d.hh.t",
+    "tt....d..tt",
 ]
 
 [tiles."."]
 
 [tiles.h]
 height = 2.4
-colour = [0.7, 0.45, 0.35]
+colour = [0.9, 0.45, 0.3]
 
 [tiles.b]
-height = 4.5
-colour = [0.45, 0.5, 0.65]
+height = 4.0
+colour = [0.35, 0.5, 0.82]
 
 [tiles.w]
 height = 0.2
-colour = [0.2, 0.45, 0.75]
+colour = [0.1, 0.55, 0.85]
 
 [tiles.t]
 height = 1.4
-colour = [0.25, 0.55, 0.3]
+colour = [0.16, 0.45, 0.22]
+
+[tiles.d]
+mark = "drop"
 
 [tiles.s]
 mark = "start"
