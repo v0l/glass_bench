@@ -1,4 +1,5 @@
 use super::gpu::Vertex;
+use super::pass::module;
 use super::rig::{Posed, SourceVertex};
 use super::trace::buffer_with;
 use glam::Mat4;
@@ -113,10 +114,7 @@ impl Deformer {
                 floats(offset_of!(Vertex, tangent)),
                 include_str!("deform.wgsl"),
             );
-            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("scene3d deform"),
-                source: wgpu::ShaderSource::Wgsl(source.into()),
-            });
+            let module = module(device, "scene3d deform", &[&source]);
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some("scene3d deform"),
                 layout: None,

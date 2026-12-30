@@ -103,6 +103,7 @@ impl Occlusion {
                 (0, TextureView(&targets.depth)),
                 (2, TextureView(shadow)),
                 (3, wgpu::BindingResource::Sampler(sampler)),
+                (4, TextureView(shadow)),
             ],
         );
         run(

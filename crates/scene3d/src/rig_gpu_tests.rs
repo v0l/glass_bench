@@ -121,6 +121,13 @@ fn apart(a: &[u8], b: &[u8]) -> usize {
     a.iter().zip(b).filter(|(a, b)| a.abs_diff(**b) > 3).count()
 }
 
+pub(crate) fn draw_a_bent_rig(renderer: &mut Renderer3d) {
+    let rig = tube();
+    let posed = bent(&rig);
+    let live = viewer(vec![floor(), surface(&resting(&rig))]).rigs([posed.at_surface(1)]);
+    image(renderer, &live);
+}
+
 #[test]
 fn every_route_draws_the_pose_as_if_its_vertices_were_uploaded() {
     let rig = tube();

@@ -2,10 +2,18 @@ pub const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub(super) const COMMON: &str = include_str!("common.wgsl");
 
 pub(super) fn module(device: &wgpu::Device, label: &str, parts: &[&str]) -> wgpu::ShaderModule {
+    let source = parts.join("\n");
+    #[cfg(test)]
+    BUILT.with_borrow_mut(|built| built.push(source.clone()));
     device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(parts.join("\n").into()),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
     })
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static BUILT: std::cell::RefCell<Vec<String>> = Default::default();
 }
 
 pub(super) const ADD: wgpu::BlendState = wgpu::BlendState {
@@ -141,6 +149,16 @@ impl Shape {
 }
 
 pub(super) fn attachment(device: &wgpu::Device, label: &str, shape: Shape) -> wgpu::Texture {
+    let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
+    texture(device, label, shape, usage)
+}
+
+pub(super) fn texture(
+    device: &wgpu::Device,
+    label: &str,
+    shape: Shape,
+    usage: wgpu::TextureUsages,
+) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d {
@@ -152,7 +170,7 @@ pub(super) fn attachment(device: &wgpu::Device, label: &str, shape: Shape) -> wg
         sample_count: shape.samples,
         dimension: wgpu::TextureDimension::D2,
         format: shape.format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        usage,
         view_formats: &[],
     })
 }

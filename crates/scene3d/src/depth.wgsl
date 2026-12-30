@@ -1,12 +1,12 @@
-@group(1) @binding(0) var depth_map: texture_depth_2d;
+@group(1) @binding(0) var depth_map: texture_2d<f32>;
 
 fn distance_at(px: vec2<i32>) -> f32 {
     let size = vec2<i32>(textureDimensions(depth_map));
-    return distance_of(textureLoad(depth_map, clamp(px, vec2<i32>(0), size - 1), 0));
+    return distance_of(textureLoad(depth_map, clamp(px, vec2<i32>(0), size - 1), 0).r);
 }
 
 fn covered(px: vec2<i32>) -> bool {
-    return textureLoad(depth_map, px, 0) < 1.0;
+    return textureLoad(depth_map, px, 0).r < 1.0;
 }
 
 fn pixels_per_unit(away: f32) -> f32 {

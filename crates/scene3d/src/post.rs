@@ -82,6 +82,7 @@ fn pair(
 }
 
 pub(super) struct Post {
+    resolved: bool,
     resolve: wgpu::RenderPipeline,
     copy: wgpu::RenderPipeline,
     average: wgpu::RenderPipeline,
@@ -107,14 +108,22 @@ pub(super) struct Composite<'a> {
 }
 
 impl Post {
-    pub(super) fn new(device: &wgpu::Device) -> Post {
+    pub(super) fn new(device: &wgpu::Device, resolved: bool) -> Post {
         let shader = shader(device);
         Post {
+            resolved,
             shares: settings_buffer(device),
             resolve: fullscreen(
                 device,
                 &shader,
-                ("fullscreen_vertex", "resolve_fragment"),
+                (
+                    "fullscreen_vertex",
+                    if resolved {
+                        "resolved_fragment"
+                    } else {
+                        "resolve_fragment"
+                    },
+                ),
                 HDR,
                 None,
             ),
@@ -172,7 +181,10 @@ impl Post {
         let resolve = bind(
             device,
             &self.resolve.get_bind_group_layout(0),
-            &[(0, settings.as_entire_binding()), (1, TextureView(samples))],
+            &[
+                (0, settings.as_entire_binding()),
+                (if self.resolved { 2 } else { 1 }, TextureView(samples)),
+            ],
         );
         let copy = bind(
             device,

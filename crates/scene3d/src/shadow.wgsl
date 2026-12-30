@@ -88,7 +88,7 @@ fn shade_at(pos: vec3<f32>, ng: vec3<f32>, cascade: u32) -> Shade {
 fn map_depth(uv: vec2<f32>, cascade: u32) -> f32 {
     let size = vec2<f32>(textureDimensions(shadow_map));
     let texel = clamp(vec2<i32>(uv * size), vec2<i32>(0), vec2<i32>(size) - 1);
-    return textureLoad(shadow_map, texel, cascade, 0);
+    return textureLoad(shadow_depth, texel, cascade, 0).r;
 }
 
 fn contact_hardened(pos: vec3<f32>, ng: vec3<f32>, cascade: u32, turn: f32) -> f32 {

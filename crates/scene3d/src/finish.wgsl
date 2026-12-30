@@ -15,10 +15,10 @@ const MIP_THINNING: f32 = 0.25;
 
 @group(2) @binding(6) var detail_tex: texture_2d<f32>;
 @group(3) @binding(6) var scattered: texture_2d<f32>;
-@group(3) @binding(7) var screen_depth: texture_depth_2d;
+@group(3) @binding(7) var screen_depth: texture_2d<f32>;
 
 fn seen_on_screen(at: vec4<f32>) -> bool {
-    let front = distance_of(textureLoad(screen_depth, vec2<i32>(at.xy), 0));
+    let front = distance_of(textureLoad(screen_depth, vec2<i32>(at.xy), 0).r);
     return abs(distance_of(at.z) - front) < frame.shadow.w * 0.1;
 }
 
@@ -254,6 +254,27 @@ fn coverage_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Cove
         discard;
     }
     return Covered(shade_fragment(in, front, p), samples);
+}
+
+const CUTOUT: f32 = 0.5;
+
+@fragment
+fn cutout_ahead_fragment(in: SurfaceOut) {
+    let p = material_at(in);
+    let share = sharpened(p.opacity, p.uv) - 0.02;
+    if clipped(in.pos) || share < CUTOUT {
+        discard;
+    }
+}
+
+@fragment
+fn cutout_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    let p = material_at(in);
+    let share = sharpened(p.opacity, p.uv);
+    if clipped(in.pos) || share < CUTOUT {
+        discard;
+    }
+    return shade_fragment(in, front, p);
 }
 
 @fragment

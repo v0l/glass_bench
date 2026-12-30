@@ -14,7 +14,7 @@ struct View {
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var input: texture_2d<f32>;
 @group(0) @binding(2) var input_sampler: sampler;
-@group(0) @binding(3) var depth_map: texture_depth_2d;
+@group(0) @binding(3) var depth_map: texture_2d<f32>;
 @group(0) @binding(4) var<uniform> params: array<vec4<f32>, PARAM_COUNT>;
 
 fn colour_at(uv: vec2<f32>) -> vec4<f32> {
@@ -22,11 +22,11 @@ fn colour_at(uv: vec2<f32>) -> vec4<f32> {
 }
 
 fn has_surface(px: vec2<f32>) -> bool {
-    return textureLoad(depth_map, vec2<i32>(px), 0) < 1.0;
+    return textureLoad(depth_map, vec2<i32>(px), 0).r < 1.0;
 }
 
 fn view_distance(px: vec2<f32>) -> f32 {
-    let z = textureLoad(depth_map, vec2<i32>(px), 0);
+    let z = textureLoad(depth_map, vec2<i32>(px), 0).r;
     if view.ortho_distance > 0.0 {
         return view.near + z * (view.far - view.near);
     }

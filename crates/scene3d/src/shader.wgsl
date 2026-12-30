@@ -44,6 +44,7 @@ fn global(index: u32) -> vec4<f32> {
 @group(3) @binding(1) var table: texture_2d<f32>;
 @group(3) @binding(2) var shadow_map: texture_depth_2d_array;
 @group(3) @binding(3) var shadow_sampler: sampler_comparison;
+@group(3) @binding(8) var shadow_depth: texture_2d_array<f32>;
 @group(3) @binding(4) var screen_occlusion: texture_2d<f32>;
 @group(3) @binding(5) var smooth_sampler: sampler;
 

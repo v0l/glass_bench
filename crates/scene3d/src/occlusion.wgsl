@@ -7,6 +7,7 @@ const CONTACT_STEPS: u32 = 14u;
 @group(1) @binding(1) var raw_occlusion: texture_2d<f32>;
 @group(1) @binding(2) var shadow_map: texture_depth_2d_array;
 @group(1) @binding(3) var shadow_sampler: sampler_comparison;
+@group(1) @binding(4) var shadow_depth: texture_2d_array<f32>;
 
 fn nearer(a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {
     return select(b, a, abs(a.z) < abs(b.z));

@@ -16,6 +16,8 @@ mod finish;
 #[cfg(test)]
 mod finish_tests;
 mod focus;
+#[cfg(all(test, target_os = "linux"))]
+mod gl_tests;
 mod gpu;
 mod hidden;
 mod ibl;

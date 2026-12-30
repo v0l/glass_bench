@@ -45,6 +45,12 @@ fn resolve_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> 
     return vec4<f32>(sum / total, covered);
 }
 
+@fragment
+fn resolved_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+    let s = textureLoad(image, vec2<i32>(at.xy), 0);
+    return vec4<f32>(s.rgb + scene_background() * (1.0 - s.a), s.a);
+}
+
 fn texel() -> vec2<f32> {
     return 1.0 / vec2<f32>(textureDimensions(image));
 }

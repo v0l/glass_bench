@@ -305,7 +305,10 @@ impl ShaderStage {
                     2,
                     wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 ),
-                entry(3, texture(wgpu::TextureSampleType::Depth)),
+                entry(
+                    3,
+                    texture(wgpu::TextureSampleType::Float { filterable: false }),
+                ),
                 entry(4, uniform),
             ],
         });
