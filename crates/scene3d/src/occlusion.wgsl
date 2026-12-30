@@ -88,8 +88,9 @@ fn visibility(px: vec2<i32>, p: vec3<f32>, v: vec3<f32>, n: vec3<f32>, noise: f3
     }
     let offset = fract(noise * 7.0 + 0.5);
     var visible = 0.0;
-    for (var slice = 0u; slice < SLICES; slice++) {
-        let phi = PI * (f32(slice) + noise) / f32(SLICES);
+    let slices = shared_out(SLICES);
+    for (var slice = 0u; slice < slices; slice++) {
+        let phi = PI * (f32(slice) + noise) / f32(slices);
         let screen = vec2<f32>(cos(phi), sin(phi));
         let along = vec3<f32>(screen.x, -screen.y, 0.0);
         let plane = normalize(cross(along, v));
@@ -119,7 +120,7 @@ fn visibility(px: vec2<i32>, p: vec3<f32>, v: vec3<f32>, n: vec3<f32>, noise: f3
         let left = -acos(clamp(horizon[1], -1.0, 1.0));
         visible += len * (arc(right, angle, cos_n) + arc(left, angle, cos_n));
     }
-    return clamp(visible / f32(SLICES), 0.0, 1.0);
+    return clamp(visible / f32(slices), 0.0, 1.0);
 }
 
 @fragment

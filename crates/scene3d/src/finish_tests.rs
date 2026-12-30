@@ -393,6 +393,29 @@ fn the_filmic_curve_keeps_the_asked_background_and_every_level_draws() {
 }
 
 #[test]
+fn supersampled_occlusion_darkens_a_crease_as_much_as_one_sample_does() {
+    let wall = card(1.0, 0.0, [0.8; 3], material(Finish::Plain, 1.0));
+    let step = ball([0.0; 3], 0.4, [0.8; 3], material(Finish::Plain, 1.0));
+    let crease = viewer(vec![wall, step], Vec::new()).style(lamp(1.4, 0.0));
+    let light = |supersample, occlusion| {
+        let effects = Effects {
+            supersample,
+            occlusion,
+            occlusion_radius: 0.4,
+            ..Effects::NONE
+        };
+        let image = shot(&crease.clone().effects(effects));
+        image.iter().map(|p| p[0] as f64).sum::<f64>() / image.len() as f64
+    };
+    let darkened = [1, 2].map(|each| light(each, false) - light(each, true));
+    assert!(darkened[0] > 1.0, "{darkened:?}");
+    assert!(
+        (darkened[0] - darkened[1]).abs() < darkened[0] * 0.1,
+        "{darkened:?}"
+    );
+}
+
+#[test]
 fn supersampling_keeps_the_size_and_adds_steps_to_an_edge() {
     let wheel = viewer(
         vec![ball([0.0; 3], 0.8, [0.9; 3], material(Finish::Plain, 1.0))],

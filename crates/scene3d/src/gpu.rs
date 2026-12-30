@@ -2396,7 +2396,7 @@ fn draw<M: Material>(
             size[0] as f32,
             size[1] as f32,
             if clip.is_some() { 1.0 } else { 0.0 },
-            0.0,
+            each as f32,
         ],
         forward: four(vw.forward, 0.0),
         debug: [viewer.mode as u32 as f32, near, far, ppp.max(1.0)],
