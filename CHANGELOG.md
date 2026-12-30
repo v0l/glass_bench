@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New crate `glasswork_game`: orbit, follow, first person, third person, side and top down camera rigs with smoothing and collision through a caller supplied cast. Its types are `glam` 0.33, the version Bevy 0.20 uses; pass `to_array()` to `glasswork_3d::Vantage`.
 - 3D: `Viewer::vantage` places the camera by eye, target, up, vertical field of view, near and far (`glasswork_3d::Vantage`). It overrides the orbit `Camera`, is always perspective, and `view`, `projector`, `pick`, culling, shadows and the traced passes follow it.
 
 ## 0.4.0

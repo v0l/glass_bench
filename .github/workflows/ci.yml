@@ -29,13 +29,13 @@ jobs:
       - run: cargo run --release -p glasswork --example frame_bench -- --noop --check --no-gpu
       - run: cargo hack check --workspace --each-feature --keep-going
       - run: cargo hack check --workspace --all-targets --each-feature --keep-going
-      - run: cargo hack check --workspace --exclude glasswork --exclude glasswork_3d --exclude glasswork_check --exclude glasswork_render --exclude glasswork_svg --exclude dupcheck --each-feature --exclude-features default,std,qr --exclude-all-features --keep-going --target x86_64-unknown-none
+      - run: cargo hack check --workspace --exclude glasswork --exclude glasswork_3d --exclude glasswork_check --exclude glasswork_game --exclude glasswork_render --exclude glasswork_svg --exclude dupcheck --each-feature --exclude-features default,std,qr --exclude-all-features --keep-going --target x86_64-unknown-none
       - run: cargo hack --manifest-path crates/uefi/Cargo.toml check --each-feature --keep-going --target x86_64-unknown-uefi
       - run: cargo doc --workspace --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
       - name: Package lists
         run: |
-          for c in fonts core render ui glasswork; do
+          for c in fonts core render ui game glasswork; do
             (cd crates/$c && cargo package --list --allow-dirty > /dev/null)
           done

@@ -4,13 +4,13 @@ Status of the eleven crates, checked with the dry run below. Nothing has been pu
 
 ## Order
 
-`glasswork_core`, `glasswork_fonts`, `glasswork_paint`, `glasswork_render`, `glasswork_soft`, `glasswork_svg`, `glasswork_ui`, `glasswork_check`, `glasswork_widgets`, `glasswork_3d`, `glasswork`. `dupcheck` stays unpublished (`publish = false`, repo tooling). Every path dependency also carries the workspace `version`, so the published manifests resolve from the registry.
+`glasswork_core`, `glasswork_fonts`, `glasswork_paint`, `glasswork_render`, `glasswork_soft`, `glasswork_svg`, `glasswork_ui`, `glasswork_check`, `glasswork_widgets`, `glasswork_3d`, `glasswork_game`, `glasswork`. `dupcheck` stays unpublished (`publish = false`, repo tooling). Every path dependency also carries the workspace `version`, so the published manifests resolve from the registry.
 
 ```
 cargo publish --workspace --exclude dupcheck --dry-run --locked
 ```
 
-This packages and builds each crate from its tarball in dependency order against a temporary registry, and ends with "aborting upload due to dry run" for all eleven. A real publish is the same command without `--dry-run`, and needs the owner's registry token and go ahead.
+This packages and builds each crate from its tarball in dependency order against a temporary registry, and ends with "aborting upload due to dry run" for all twelve. A real publish is the same command without `--dry-run`, and needs the owner's registry token and go ahead.
 
 ## Checks
 

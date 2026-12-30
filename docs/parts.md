@@ -1,10 +1,19 @@
 # Parts index
 
-Every public module of `glasswork_core`, `glasswork_ui` and `glasswork_widgets`, one line each, with the gallery scene that shows it and the test files that cover it. `scripts/check-parts.sh` fails CI when a module is missing here, has no test, names an example or scene that does not exist, or when this table lists a module that is gone.
+Every public module of `glasswork_core`, `glasswork_ui`, `glasswork_widgets` and `glasswork_game`, one line each, with the gallery scene that shows it and the test files that cover it. `scripts/check-parts.sh` fails CI when a module is missing here, has no test, names an example or scene that does not exist, or when this table lists a module that is gone.
 
 A UI concern lives once in core or ui, with a test. An app screen composes these parts and does not copy them. See [app-guide.md](app-guide.md).
 
 Columns: module, crate, what it is, example file and scene function, test files (paths inside the crate, `self` for tests in the module itself).
+
+## Game parts
+
+These live in `glasswork_game`, plain logic over `glam` 0.33 types with no ECS or physics dependency.
+
+| module | crate | what it is | shown in | tests |
+|---|---|---|---|---|
+| `camera` | game | `Camera::step(rig, subject, dt, cast)` gives a `Shot` (eye, target, up, fov_y): frame rate independent `Smoothing`, `cut`, and collision through a caller cast `fn(from, to, radius) -> Option<f32>` (free distance) that pulls the eye in at once and releases it at `Smoothing::release` | gallery.rs camera_scene | tests/rigs.rs |
+| `rigs` | game | `Orbit`, `Follow`, `FirstPerson`, `ThirdPerson`, `Side`, `TopDown`, each a `Rig` over a `Subject` (position, rotation, forward is -Z) | gallery.rs camera_scene | tests/rigs.rs |
 
 ## Render parts
 

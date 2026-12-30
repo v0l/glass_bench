@@ -1,0 +1,16 @@
+[package]
+name = "glasswork_game"
+description = "Shared game mechanics: smoothed camera rigs with collision, as plain logic over glam types"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository = "https://github.com/v0l/glasswork"
+keywords = ["game", "camera", "3d", "glam"]
+categories = ["game-development"]
+
+[lints]
+workspace = true
+
+[dependencies]
+glam = "0.33.2"

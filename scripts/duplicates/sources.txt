@@ -1,6 +1,7 @@
 crates/core/src
 crates/ui/src
 crates/widgets/src
+crates/game/src
 crates/render/src
 crates/fonts/src
 crates/glasswork/src

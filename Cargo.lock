@@ -971,6 +971,12 @@ dependencies = [
 
 [[package]]
 name = "glam"
+version = "0.33.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "37bfe73dc8ec21f54d181e5a60554327ec3f1c600c455a75ccbfc65d2106a6c4"
+
+[[package]]
+name = "glam"
 version = "0.34.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b93da4f759d49f7398a60c73c09a2a417115ca8056950037a3a7a8fa236ae73c"
@@ -991,6 +997,7 @@ dependencies = [
  "glasswork_3d",
  "glasswork_check",
  "glasswork_core",
+ "glasswork_game",
  "glasswork_render",
  "glasswork_svg",
  "glasswork_ui",
@@ -1014,7 +1021,7 @@ dependencies = [
  "bevy_mikktspace",
  "bytemuck",
  "env_logger",
- "glam",
+ "glam 0.34.4",
  "glasswork_core",
  "glasswork_render",
  "gltf",
@@ -1050,6 +1057,13 @@ dependencies = [
 [[package]]
 name = "glasswork_fonts"
 version = "0.4.0"
+
+[[package]]
+name = "glasswork_game"
+version = "0.4.0"
+dependencies = [
+ "glam 0.33.12",
+]
 
 [[package]]
 name = "glasswork_paint"

@@ -14,6 +14,12 @@ mod widgets_scene;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use glasswork_game::glam::{Quat, Vec3};
+use glasswork_game::{
+    Camera, FirstPerson, Follow, Orbit, Rig, Shot, Side, Subject, ThirdPerson, TopDown,
+    no_collision,
+};
+
 use glasswork::core::flow::{Edges, FlexStyle, Item, flex};
 use glasswork::core::text_field::{Edit, TextField};
 use glasswork::render::image_out::write_png;
@@ -619,6 +625,137 @@ impl common::Demo for Window {
     }
 }
 
+const WALL_Z: f32 = 2.5;
+
+fn wall_cast(from: Vec3, to: Vec3, radius: f32) -> Option<f32> {
+    let stop = WALL_Z - radius;
+    (to.z > stop && from.z < stop).then(|| from.distance(to) * (stop - from.z) / (to.z - from.z))
+}
+
+fn box_edges(centre: Vec3, half: Vec3, turn: Quat) -> Vec<(Vec3, Vec3)> {
+    let corner = |i: usize| {
+        let side = |bit: usize| if i >> bit & 1 == 0 { -1.0 } else { 1.0 };
+        centre + turn * (half * Vec3::new(side(0), side(1), side(2)))
+    };
+    (0..8)
+        .flat_map(|i| (0..3).map(move |axis| (i, i | 1 << axis)))
+        .filter(|(a, b)| a != b)
+        .map(|(a, b)| (corner(a), corner(b)))
+        .collect()
+}
+
+fn camera_view(p: &mut Painter, skin: &Skin, area: Rect, shot: Shot, subject: Option<Subject>) {
+    let th = skin.theme;
+    let forward = (shot.target - shot.eye).normalize();
+    let right = forward.cross(shot.up).normalize();
+    let up = right.cross(forward);
+    let focal = area.h * 0.5 / (shot.fov_y * 0.5).tan();
+    let seen = |v: Vec3| {
+        let d = v - shot.eye;
+        Vec3::new(d.dot(right), d.dot(up), d.dot(forward))
+    };
+    let screen = |v: Vec3| {
+        (
+            area.x + area.w * 0.5 + v.x / v.z * focal,
+            area.y + area.h * 0.5 - v.y / v.z * focal,
+        )
+    };
+    let near = 0.1;
+    let mut segment = |a: Vec3, b: Vec3, color| {
+        let (mut a, mut b) = (seen(a), seen(b));
+        if a.z < near && b.z < near {
+            return;
+        }
+        if a.z < near {
+            a = a.lerp(b, (near - a.z) / (b.z - a.z));
+        } else if b.z < near {
+            b = b.lerp(a, (near - b.z) / (a.z - b.z));
+        }
+        p.line(screen(a), screen(b), 1.5, color);
+    };
+    for i in -10..=10 {
+        let at = i as f32;
+        segment(
+            Vec3::new(at, 0.0, -10.0),
+            Vec3::new(at, 0.0, 10.0),
+            skin.paper(0.18),
+        );
+        segment(
+            Vec3::new(-10.0, 0.0, at),
+            Vec3::new(10.0, 0.0, at),
+            skin.paper(0.18),
+        );
+    }
+    for (a, b) in box_edges(
+        Vec3::new(-3.0, 1.0, -4.0),
+        Vec3::new(0.5, 1.0, 0.5),
+        Quat::IDENTITY,
+    ) {
+        segment(a, b, skin.paper(0.5));
+    }
+    if let Some(s) = subject {
+        let body = s.position + Vec3::Y * 0.9;
+        for (a, b) in box_edges(body, Vec3::new(0.35, 0.9, 0.35), s.rotation) {
+            segment(a, b, th.accent);
+        }
+        segment(body, body + s.rotation * Vec3::NEG_Z, th.accent);
+    }
+}
+
+fn camera_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    let rigs: [(&str, &dyn Rig); 6] = [
+        ("Orbit", &Orbit::default()),
+        ("Follow (wall)", &Follow::default()),
+        ("First person", &FirstPerson::default()),
+        ("Third person (wall)", &ThirdPerson::default()),
+        ("Side", &Side::default()),
+        ("Top down", &TopDown::default()),
+    ];
+    let cols = if w > h { 3 } else { 1 };
+    let rows = rigs.len().div_ceil(cols);
+    let gap = (w.min(h) * 0.025).round();
+    let cw = (w - gap * (cols + 1) as f32) / cols as f32;
+    let ch = (h - gap * (rows + 1) as f32) / rows as f32;
+    for (i, (name, rig)) in rigs.into_iter().enumerate() {
+        let area = Rect::new(
+            gap + (i % cols) as f32 * (cw + gap),
+            gap + (i / cols) as f32 * (ch + gap),
+            cw,
+            ch,
+        );
+        let cast = if name.ends_with("(wall)") {
+            wall_cast
+        } else {
+            no_collision
+        };
+        let mut camera = Camera::default();
+        let mut subject = Subject::default();
+        let mut shot = camera.step(rig, &subject, 0.0, cast);
+        for frame in 1..=90 {
+            let t = frame as f32 / 60.0;
+            subject.position = Vec3::new(0.6 * t, 0.0, -0.4 * t);
+            subject.rotation = Quat::from_rotation_y(-0.3 * t);
+            shot = camera.step(rig, &subject, 1.0 / 60.0, cast);
+        }
+        let body = (camera.radius < shot.eye.distance(subject.position + Vec3::Y * 1.6))
+            .then_some(subject);
+        p.fill(area, 8.0, skin.paper(0.05));
+        p.push_clip(area);
+        camera_view(&mut p, skin, area, shot, body);
+        p.text(
+            area.x + 10.0,
+            area.y + 8.0,
+            name,
+            TextStyle::new(th.type_scale.title, th.type_scale.bold, skin.paper(0.9)),
+        );
+        p.pop_clip();
+    }
+    p
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--window") {
@@ -997,6 +1134,19 @@ fn main() {
         ("feed-1080p", 1920.0, 1080.0),
     ] {
         let p = feed_scene(&Skin::new(Theme::cinema()), &mut r, w, h);
+        r.render(&p).unwrap();
+        let (pw, ph, rgba) = r.read_rgba().unwrap();
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, pw, ph, &rgba).unwrap();
+        println!("{}", path.display());
+    }
+    for (name, w, h) in [
+        ("camera-720p", 1280.0, 720.0),
+        ("camera-1080p", 1920.0, 1080.0),
+        ("camera-phone", 390.0, 844.0),
+        ("camera-phone-412", 412.0, 900.0),
+    ] {
+        let p = camera_scene(&Skin::new(Theme::cinema()), w, h);
         r.render(&p).unwrap();
         let (pw, ph, rgba) = r.read_rgba().unwrap();
         let path = out.join(format!("{name}.png"));

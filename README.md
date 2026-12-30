@@ -17,6 +17,7 @@ A themeable wgpu UI toolkit for TV, tablet and kiosk apps: an instanced renderer
 | `glasswork_ui` (`crates/ui/`) | `Theme` and the glass components |
 | `glasswork_check` (`crates/check/`) | test helpers: overlap, clipping, contrast, wrapping, tap targets, scene audit |
 | `glasswork_3d` (`crates/scene3d/`) | 3D renderer on wgpu, drawn into a texture view: PBR, environment light, camera, path tracer |
+| `glasswork_game` (`crates/game/`) | game mechanics as plain logic: smoothed camera rigs with collision, over `glam` 0.33 |
 | `glasswork_svg` (`crates/svg/`) | SVG icons through resvg, cached as textures, std only |
 | `glasswork` (`crates/glasswork/`) | facade and examples |
 
