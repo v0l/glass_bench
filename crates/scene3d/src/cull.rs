@@ -72,6 +72,7 @@ pub struct Drawn {
     pub coarser: u32,
     pub shadow_coarser: u32,
     pub rigs_skipped: u32,
+    pub vertices_deformed: u32,
     pub uniforms: u32,
     pub conditional_draws: u32,
     pub prepass: bool,

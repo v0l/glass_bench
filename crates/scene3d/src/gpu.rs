@@ -187,6 +187,7 @@ struct Member {
 struct Fitted {
     key: Vec<(u64, usize)>,
     indices: wgpu::Buffer,
+    reached: Vec<bool>,
     batches: Vec<Vec<MemberFit>>,
 }
 
@@ -1457,7 +1458,7 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
     }
 }
 
-fn install(state: &State, fit: Fit) -> Option<Fitted> {
+fn install(state: &State, fit: Fit, vertices: usize) -> Option<Fitted> {
     let bytes: &[u8] = bytemuck::cast_slice(&fit.indices);
     let most = state.device.limits().max_buffer_size;
     if bytes.len() as u64 > most {
@@ -1468,11 +1469,21 @@ fn install(state: &State, fit: Fit) -> Option<Fitted> {
         return None;
     }
     let usage = wgpu::BufferUsages::INDEX;
+    let mut reached = Vec::new();
+    if !fit.key.is_empty() {
+        reached.resize(vertices, false);
+        for index in &fit.indices {
+            if let Some(reached) = reached.get_mut(*index as usize) {
+                *reached = true;
+            }
+        }
+    }
     let (device, queue) = (&state.device, &state.queue);
     Some(Fitted {
         key: fit.key,
         indices: trace::buffer_with(device, queue, "scene3d levels", bytes, usage),
         batches: fit.batches,
+        reached,
     })
 }
 
@@ -1666,7 +1677,8 @@ impl State {
             }
         }
         if let Some(fit) = fit {
-            let made = install(self, fit);
+            let corners = uploaded.batches.iter().map(|b| b.count as usize).sum();
+            let made = install(self, fit, corners);
             let uploaded = self.scenes.get_mut(&id).expect("uploaded");
             if made.is_none() {
                 uploaded.fitting = Fitting::Failed;
@@ -2144,6 +2156,7 @@ fn draw<M: Material>(
             .map(|p| p.largest_scale())
             .fold(0.0, f32::max),
     };
+    let shared = sieve.fitted.is_some() && sieve.shared;
     let mut drawn = Drawn::default();
     let mut rigs_needed = vec![false; viewer.rigs.len()];
     let mut need_rigs = |batch: &Batch| {
@@ -2425,11 +2438,12 @@ fn draw<M: Material>(
             || gather(scene).into_iter().flat_map(|g| g.vertices).collect(),
         );
         if let Some(deformed) = &mut uploaded.deformed {
-            state.deformer.run(
+            let fitted = uploaded.fitted.as_ref().filter(|_| shared);
+            drawn.vertices_deformed = state.deformer.run(
                 gpu,
                 &mut encoder,
                 (&viewer.rigs, &rigs_needed),
-                &uploaded.firsts,
+                (&uploaded.firsts, fitted.map(|f| &f.reached[..])),
                 deformed,
             );
         }
