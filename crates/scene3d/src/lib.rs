@@ -1219,7 +1219,6 @@ impl Effects {
     };
     pub const HIGH: Effects = Effects {
         shadow_size: 4096,
-        supersample: 2,
         occlusion_radius: 0.1,
         contact_shadows: 0.015,
         fill_shadows: true,
@@ -1227,10 +1226,15 @@ impl Effects {
         reflections: true,
         ..Effects::MEDIUM
     };
-    pub const LEVELS: [(&'static str, Effects); 3] = [
+    pub const ULTRA: Effects = Effects {
+        supersample: 2,
+        ..Effects::HIGH
+    };
+    pub const LEVELS: [(&'static str, Effects); 4] = [
         ("low", Effects::LOW),
         ("medium", Effects::MEDIUM),
         ("high", Effects::HIGH),
+        ("ultra", Effects::ULTRA),
     ];
 
     pub fn focused(self, aperture: f32, focus: f32) -> Effects {

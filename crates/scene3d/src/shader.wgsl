@@ -272,11 +272,10 @@ fn layered(p: MaterialPoint, in: SurfaceOut, v: vec3<f32>, ng: vec3<f32>, bend: 
 @fragment
 fn surface_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let p = material_at(in);
-    let shown = shade_fragment(in, front, p);
     if clipped(in.pos) || masked_out(p) {
         discard;
     }
-    return shown;
+    return shade_fragment(in, front, p);
 }
 
 fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32> {

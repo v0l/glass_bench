@@ -6,11 +6,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-const TIMED_FRAMES: usize = 120;
+const TIMED_FRAMES: usize = 40;
 const SETTLE_SECONDS: f32 = 2.0;
 const TURN_SECONDS: f32 = 0.2;
 const STILLS: [[u32; 2]; 4] = [[1280, 720], [1920, 1080], [390, 844], [412, 900]];
-const USAGE: &str = "avatar MODEL [--out DIR] [--expression NAME=WEIGHT]... [--clip NAME] [--at SECONDS] [--span METRES] [--view full|studio|close] [--quality low|medium|high] [--without EFFECT]... [--plain] [--stills-only] [--aperture METRES] [--yaw RADIANS] [--relight] [--cpu] [--turn DEGREES [--after SECONDS] [--reduced]]
+const USAGE: &str = "avatar MODEL [--out DIR] [--expression NAME=WEIGHT]... [--clip NAME] [--at SECONDS] [--span METRES] [--view full|studio|close] [--quality low|medium|high|ultra] [--without EFFECT]... [--plain] [--stills-only] [--aperture METRES] [--yaw RADIANS] [--relight] [--cpu] [--turn DEGREES [--after SECONDS] [--reduced]]
 
 Loads a glTF, GLB or VRM model without a window, prints what was read, writes stills to DIR
 and times frames with and without the rig, then each quality and each effect.

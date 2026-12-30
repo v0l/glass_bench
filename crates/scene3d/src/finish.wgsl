@@ -239,20 +239,19 @@ fn coverage_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Cove
     let p = material_at(in);
     let share = sharpened(p.opacity, p.uv);
     let samples = (1u << u32(round(share * f32(SCENE_SAMPLES)))) - 1u;
-    let shown = shade_fragment(in, front, p);
     if clipped(in.pos) || samples == 0u {
         discard;
     }
-    return Covered(shown, samples);
+    return Covered(shade_fragment(in, front, p), samples);
 }
 
 @fragment
 fn fringe_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let p = material_at(in);
-    let shown = shade_fragment(in, front, p);
-    if clipped(in.pos) || p.opacity < 0.02 {
+    if clipped(in.pos) || p.opacity < 0.02 || sharpened(p.opacity, p.uv) > 0.99 {
         discard;
     }
+    let shown = shade_fragment(in, front, p);
     return vec4<f32>(shown.rgb, shown.a * p.opacity);
 }
 
