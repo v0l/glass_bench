@@ -228,6 +228,87 @@ pub struct Surface<M = ()> {
     pub group: usize,
 }
 
+impl<M: Default> Surface<M> {
+    pub fn ellipsoid(centre: V3, half_axes: [V3; 3], colour: V3, material: M) -> Surface<M> {
+        const AROUND: usize = 16;
+        const DOWN: usize = 10;
+        let mut made = Surface {
+            colour,
+            material,
+            ..Default::default()
+        };
+        let size = half_axes.map(|a| a.iter().map(|v| v * v).sum::<f32>().sqrt());
+        let units = [0, 1, 2].map(|i| scale(half_axes[i], 1.0 / size[i].max(f32::MIN_POSITIVE)));
+        let point = |i: usize, j: usize| {
+            let turn = i as f32 / AROUND as f32 * std::f32::consts::TAU;
+            let tilt = j as f32 / DOWN as f32 * std::f32::consts::PI;
+            let on = [tilt.sin() * turn.sin(), tilt.cos(), tilt.sin() * turn.cos()];
+            let mut at = centre;
+            let mut normal = [0.0; 3];
+            for axis in 0..3 {
+                at = add(at, scale(half_axes[axis], on[axis]));
+                let lean = on[axis] / size[axis].max(f32::MIN_POSITIVE);
+                normal = add(normal, scale(units[axis], lean));
+            }
+            let length = normal.iter().map(|v| v * v).sum::<f32>().sqrt();
+            let normal = scale(normal, 1.0 / length.max(f32::MIN_POSITIVE));
+            let uv = [i as f32 / AROUND as f32, j as f32 / DOWN as f32];
+            (at, normal, uv)
+        };
+        for j in 0..DOWN {
+            for i in 0..AROUND {
+                let corners = [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)];
+                let halves = [(j + 1 < DOWN, [0, 1, 2]), (j > 0, [0, 2, 3])];
+                for (_, triangle) in halves.into_iter().filter(|(kept, _)| *kept) {
+                    for corner in triangle {
+                        let (at, normal, uv) = point(corners[corner].0, corners[corner].1);
+                        made.positions.push(at);
+                        made.normals.push(normal);
+                        made.uvs.push(uv);
+                    }
+                }
+            }
+        }
+        made
+    }
+
+    pub fn cuboid(centre: V3, half_axes: [V3; 3], colour: V3, material: M) -> Surface<M> {
+        const FACES: [[(usize, f32); 3]; 6] = [
+            [(2, 1.0), (0, 1.0), (1, 1.0)],
+            [(2, -1.0), (1, 1.0), (0, 1.0)],
+            [(0, 1.0), (1, 1.0), (2, 1.0)],
+            [(0, -1.0), (1, -1.0), (2, 1.0)],
+            [(1, 1.0), (0, -1.0), (2, 1.0)],
+            [(1, -1.0), (0, 1.0), (2, 1.0)],
+        ];
+        const CORNERS: [[f32; 2]; 6] = [
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [1.0, 1.0],
+            [0.0, 0.0],
+            [1.0, 1.0],
+            [0.0, 1.0],
+        ];
+        let mut made = Surface {
+            colour,
+            material,
+            ..Default::default()
+        };
+        for face in FACES {
+            let [n, right, up] = face.map(|(axis, sign)| scale(half_axes[axis], sign));
+            let length = n.iter().map(|v| v * v).sum::<f32>().sqrt();
+            let normal = scale(n, 1.0 / length.max(f32::MIN_POSITIVE));
+            for [u, v] in CORNERS {
+                let across = add(scale(right, u * 2.0 - 1.0), scale(up, v * 2.0 - 1.0));
+                made.positions.push(add(centre, add(n, across)));
+                made.normals.push(normal);
+                made.uvs.push([u, v]);
+            }
+        }
+        made
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Lines<M = ()> {
     pub segments: Vec<[V3; 2]>,

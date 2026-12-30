@@ -199,11 +199,20 @@ impl Physics {
     }
 
     pub fn cast(&self, from: Vec3, to: Vec3, radius: f32, ignore: Option<Body>) -> Option<f32> {
-        let travel = to - from;
         let mut filter = QueryFilter::default().exclude_sensors();
         if let Some(body) = ignore {
             filter = filter.exclude_rigid_body(body.0);
         }
+        self.sweep(from, to, radius, filter)
+    }
+
+    pub fn cast_fixed(&self, from: Vec3, to: Vec3, radius: f32) -> Option<f32> {
+        let filter = QueryFilter::only_fixed().exclude_sensors();
+        self.sweep(from, to, radius, filter)
+    }
+
+    fn sweep(&self, from: Vec3, to: Vec3, radius: f32, filter: QueryFilter) -> Option<f32> {
+        let travel = to - from;
         let options = ShapeCastOptions {
             max_time_of_impact: 1.0,
             stop_at_penetration: false,

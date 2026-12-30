@@ -15,7 +15,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Publish dry run in dependency order
-        run: cargo publish --workspace --exclude dupcheck --dry-run --locked
+        run: cargo publish --workspace --exclude dupcheck --exclude glasswork_games_demo --dry-run --locked
       - name: Notes from CHANGELOG
         run: |
           v="${GITHUB_REF_NAME#v}"

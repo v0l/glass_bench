@@ -100,6 +100,11 @@ const fn c(
 
 pub const COMPONENTS: &[Component] = &[
     c(
+        "components",
+        "touch_stick",
+        &[(Paint, "slider.track_alpha"), (Paint, "slider.ring_alpha")],
+    ),
+    c(
         "back_pill",
         "back_pill",
         &[
