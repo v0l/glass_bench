@@ -644,7 +644,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
 name = "dupcheck"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "env_filter"
@@ -980,7 +980,7 @@ dependencies = [
 
 [[package]]
 name = "glasswork"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "android-activity",
  "android_logger",
@@ -1009,7 +1009,7 @@ dependencies = [
 
 [[package]]
 name = "glasswork_3d"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "bevy_mikktspace",
  "bytemuck",
@@ -1029,7 +1029,7 @@ dependencies = [
 
 [[package]]
 name = "glasswork_check"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "glasswork_core",
  "glasswork_paint",
@@ -1039,7 +1039,7 @@ dependencies = [
 
 [[package]]
 name = "glasswork_core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libm",
  "serde",
@@ -1049,11 +1049,11 @@ dependencies = [
 
 [[package]]
 name = "glasswork_fonts"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "glasswork_paint"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "bytemuck",
  "glasswork_core",
@@ -1061,7 +1061,7 @@ dependencies = [
 
 [[package]]
 name = "glasswork_render"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1081,7 +1081,7 @@ dependencies = [
 
 [[package]]
 name = "glasswork_soft"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ab_glyph",
  "glasswork_core",
@@ -1096,7 +1096,7 @@ dependencies = [
 
 [[package]]
 name = "glasswork_svg"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "glasswork_paint",
  "glasswork_soft",
@@ -1106,7 +1106,7 @@ dependencies = [
 
 [[package]]
 name = "glasswork_ui"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "glasswork_check",
  "glasswork_core",
@@ -1119,7 +1119,7 @@ dependencies = [
 
 [[package]]
 name = "glasswork_widgets"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "glasswork_check",
  "glasswork_core",

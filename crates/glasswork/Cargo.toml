@@ -29,11 +29,11 @@ winit = ["dep:winit", "dep:wgpu", "dep:arboard", "dep:smithay-clipboard"]
 [dependencies]
 winit = { version = "0.30", optional = true }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12", "gles"], optional = true }
-glasswork_core = { version = "0.3.0", path = "../core" }
-glasswork_render = { version = "0.3.0", path = "../render" }
-glasswork_ui = { version = "0.3.0", path = "../ui" }
-glasswork_widgets = { version = "0.3.0", path = "../widgets" }
-glasswork_check = { version = "0.3.0", path = "../check", optional = true }
+glasswork_core = { version = "0.4.0", path = "../core" }
+glasswork_render = { version = "0.4.0", path = "../render" }
+glasswork_ui = { version = "0.4.0", path = "../ui" }
+glasswork_widgets = { version = "0.4.0", path = "../widgets" }
+glasswork_check = { version = "0.4.0", path = "../check", optional = true }
 anyhow = "1"
 log = "0.4"
 

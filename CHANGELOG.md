@@ -1,14 +1,37 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
+The first tagged release. 0.3.0 was never tagged or published, so its changes are listed here.
+
+### Breaking
+
+- The project is now glasswork. Every `glass_bench*` crate is `glasswork*` (`glass_bench_3d` is `glasswork_3d`), the Android class is `org.glasswork.text.TextBridge`, and `GLASS_BENCH_BLESS` is `GLASSWORK_BLESS`. Consumers repin and rename their imports.
+- `glasswork_3d`: `Effects`, `Surface` and `Painted` gain fields, so a struct literal of them needs the new ones. `Renderer3d` is no longer `Sync`.
+- `glasswork_ui`: `Fx` gains `Rim` and `Inset`, `Cmd` gains `RimRing` and `InnerShadow`, and `GlassTokens` gains the `rim_*` and `inner_shadow_*` fields.
+- `glasswork_widgets`: `Response` gains `double_clicked`.
+
+### 3D rendering
+
+- The `gltf` feature of `glasswork_3d` loads glTF and VRM models with `Model::load`, with clips, a `Mixer`, skinning, morph targets and VRM spring bones. Stored tangents are used. See the `avatar` example.
+- Skin, eyes and hair have their own `Finish`. `Effects` gains soft, contact and fill shadows, skin scatter, surface detail, tone curve, depth of field and supersampling, and an `ULTRA` level.
+- Unseen work is skipped by default: frustum, back face and occlusion culling, mesh levels of detail and a depth prepass. `Viewer::culling` sets it (`Culling::OFF` turns it off) and `Renderer3d::last_drawn` reports what was skipped. See the `culling` example.
+- `glasswork_3d` draws on the GL backend. Where the driver binds shader resources wrongly (older than OpenGL 4.2), `unsupported` returns `MISBOUND_GL` and 3D is refused.
+- The path tracer's BVH traversal is fixed on Intel GPUs.
+
+### Windows, widgets and text
+
+- `WindowApp::wanted_fullscreen` and `fullscreen_changed` enter, leave and follow full screen.
+- `set_device_opener` in `glasswork_render` lets an app open the wgpu device itself.
+- `Response::double_clicked` reports double clicks.
+- A text field's caret is placed from the text as drawn.
+- Wrapped labels keep their hard line breaks.
 - A touch area that cannot grow evenly takes the rest on the crowded side, so it no longer reaches into a neighbour further off on the other.
 - `WindowApp::wanted_size` lets a running app resize its `layer_run` surface without opening it again. The size is logical and leaves the bleed out. With bleed, `Zone::Own` now stays `Zone::Own` so the reserved space follows the size.
 - A passive list row stays hovered when the pointer is over its text or icons, not only its free space.
 
-## 0.3.0
+### Also new
 
-- Breaking: the project is now glasswork. Every `glass_bench*` crate is `glasswork*` (`glass_bench_3d` is `glasswork_3d`), the Android class is `org.glasswork.text.TextBridge`, and `GLASS_BENCH_BLESS` is `GLASSWORK_BLESS`. Consumers repin and rename their imports.
 - `glasswork_soft` measures and draws tabular digits when `TextStyle::tabular` is set.
 - `Renderer::text_lines` and `TextEngine::lines` give the lines a text breaks into for a style.
 - New `core::crawl::Crawl`: an endless line of items moving left that keeps items on screen in place when the feed changes.
