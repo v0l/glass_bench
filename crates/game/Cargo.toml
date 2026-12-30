@@ -14,7 +14,18 @@ workspace = true
 
 [features]
 physics = ["dep:rapier3d"]
+level = ["dep:serde", "dep:toml"]
+gamepad = ["dep:gilrs"]
 
 [dependencies]
 glam = "0.33.2"
+glasswork_core = { version = "0.4.0", path = "../core" }
+serde = { version = "1", features = ["derive"], optional = true }
+toml = { version = "0.9", optional = true }
 rapier3d = { version = "0.36.1", features = ["enhanced-determinism"], optional = true }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+gilrs = { version = "0.11.2", optional = true }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dev-dependencies]
+gilrs = "0.11.2"
