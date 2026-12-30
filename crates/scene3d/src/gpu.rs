@@ -7,6 +7,7 @@ use super::finish::{Finish, pores, strand_flow};
 use super::hidden::{Asked, Hidden};
 use super::ibl::{Ibl, SMOOTHEST_LEVEL};
 use super::levels::{self, Fit, Fitting, MemberFit, RigsAt};
+use super::live::LiveImages;
 use super::maps::{tangents, uv_density};
 use super::pass::{COMMON, HDR, Shape, attachment, bind, module, texture};
 use super::post::{Composite, Post, Targets, scene_colour};
@@ -168,6 +169,8 @@ struct Batch {
     occlusion_map: Option<usize>,
     emission_map: Option<usize>,
     bind: wgpu::BindGroup,
+    detail: wgpu::TextureView,
+    live: Option<LiveBind>,
     explicit_colour: bool,
     explicit_material: bool,
     first: u32,
@@ -176,6 +179,32 @@ struct Batch {
     members: Vec<Member>,
     double_sided: bool,
     cuts_holes: bool,
+}
+
+struct LiveBind {
+    views: [Option<wgpu::TextureView>; 5],
+    decoded: [bool; 5],
+    bind: wgpu::BindGroup,
+}
+
+impl Batch {
+    fn maps(&self) -> [Option<usize>; 5] {
+        [
+            self.texture,
+            self.normal_map,
+            self.metal_rough_map,
+            self.occlusion_map,
+            self.emission_map,
+        ]
+    }
+
+    fn material(&self) -> &wgpu::BindGroup {
+        self.live.as_ref().map_or(&self.bind, |l| &l.bind)
+    }
+
+    fn decoded(&self, map: usize) -> bool {
+        self.live.as_ref().is_some_and(|l| l.decoded[map])
+    }
 }
 
 struct Member {
@@ -203,6 +232,7 @@ struct Stroke {
 
 struct Uploaded {
     owner: Weak<dyn Any + Send + Sync>,
+    views: Vec<wgpu::TextureView>,
     vertices: wgpu::Buffer,
     batches: Vec<Batch>,
     strokes: Vec<Stroke>,
@@ -606,7 +636,14 @@ impl Renderer3d {
         size: [u32; 2],
         (mode, wait): (Mode, bool),
     ) -> Result<Painted, &'static str> {
-        if let Some(error) = self.unsupported().or_else(|| viewer.unsupported()) {
+        let refused = self
+            .unsupported()
+            .or_else(|| viewer.unsupported())
+            .or_else(|| {
+                let features = self.state.device.features();
+                super::live::refusal(&viewer.scene, &viewer.live, features)
+            });
+        if let Some(error) = refused {
             return Err(error);
         }
         let size = size.map(|v| v.max(1));
@@ -1373,6 +1410,8 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             occlusion_map,
             emission_map,
             bind: material_group(state, &views, maps, lod, detail),
+            detail: detail.clone(),
+            live: None,
             explicit_colour: texture.is_some_and(|i| scene.explicit_images.contains_key(&i)),
             explicit_material: maps
                 .iter()
@@ -1446,6 +1485,7 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
         .collect();
     Uploaded {
         owner: Arc::downgrade(&held),
+        views,
         vertices,
         batches,
         strokes,
@@ -1708,6 +1748,39 @@ impl State {
         (buffer, group)
     }
 
+    fn bind_live(&mut self, scene: u64, live: &LiveImages) {
+        let mut uploaded = self.scenes.remove(&scene).expect("uploaded");
+        for batch in &mut uploaded.batches {
+            let maps = batch.maps();
+            let images = maps.map(|m| m.and_then(|i| live.get(&i)));
+            if images.iter().all(Option::is_none) {
+                batch.live = None;
+                continue;
+            }
+            let views = images.map(|i| i.map(|i| i.view.clone()));
+            let decoded = images.map(|i| i.is_some_and(|i| i.decoded_by_sampler()));
+            if batch
+                .live
+                .as_ref()
+                .is_some_and(|l| l.views == views && l.decoded == decoded)
+            {
+                continue;
+            }
+            let mut shown = uploaded.views.clone();
+            for (slot, view) in maps.iter().zip(&views) {
+                if let (Some(slot), Some(view)) = (slot, view) {
+                    shown[*slot] = view.clone();
+                }
+            }
+            batch.live = Some(LiveBind {
+                bind: material_group(self, &shown, maps, None, &batch.detail),
+                views,
+                decoded,
+            });
+        }
+        self.scenes.insert(scene, uploaded);
+    }
+
     fn prepare<M: Material>(&mut self, viewer: &Viewer<M>, traced: bool) {
         let scene = &viewer.scene;
         if !self.scenes.contains_key(&scene.id) {
@@ -1715,6 +1788,7 @@ impl State {
             self.scenes.insert(scene.id, uploaded);
             self.uploads += 1;
         }
+        self.bind_live(scene.id, &viewer.live);
         let uploaded = &self.scenes[&scene.id];
         if traced
             && uploaded.traced.is_none()
@@ -2015,7 +2089,7 @@ fn draw<M: Material>(
             surface: [p.roughness, p.metallic, p.specular, flag(s.capped)],
             params: [
                 opacity,
-                if batch.explicit_colour {
+                if batch.explicit_colour || batch.decoded(0) {
                     2.0
                 } else {
                     flag(batch.texture.is_some())
@@ -2034,7 +2108,7 @@ fn draw<M: Material>(
                 p.occlusion_strength,
                 if batch.emission_map.is_none() {
                     0.0
-                } else if batch.explicit_material {
+                } else if batch.explicit_material || batch.decoded(4) {
                     2.0
                 } else {
                     1.0
@@ -2847,7 +2921,7 @@ fn draw<M: Material>(
                 pass.set_pipeline(&state.pipelines.surfaces[&key]);
                 pass.set_bind_group(1, &canvas.draw_group, &[uniform_at(*i)]);
                 if fill == Fill::AheadStrands {
-                    pass.set_bind_group(2, &batch.bind, &[]);
+                    pass.set_bind_group(2, batch.material(), &[]);
                 }
                 spread(&mut pass, item);
             }
@@ -2903,7 +2977,7 @@ fn draw<M: Material>(
                 pass.set_pipeline(&pipelines[cover as usize]);
                 pass.set_bind_group(1, &canvas.draw_group, &[uniform_at(*i)]);
                 if cover == Cover::Textured {
-                    pass.set_bind_group(2, &batch.bind, &[]);
+                    pass.set_bind_group(2, batch.material(), &[]);
                 }
                 match target {
                     DepthTarget::Shadow(_) => draw_spans(&mut pass, spans, instance),
@@ -2947,7 +3021,7 @@ fn draw<M: Material>(
                 let batch = &uploaded.batches[*b];
                 pass.set_pipeline(&state.pipelines.shaders[batch.shader].scatter);
                 pass.set_bind_group(1, &canvas.draw_group, &[uniform_at(*i)]);
-                pass.set_bind_group(2, &batch.bind, &[]);
+                pass.set_bind_group(2, batch.material(), &[]);
                 spread(&mut pass, &items[*i]);
             }
         }
@@ -2971,7 +3045,7 @@ fn draw<M: Material>(
                 let batch = &uploaded.batches[b];
                 pass.set_pipeline(&state.pipelines.shaders[batch.shader].buffers);
                 pass.set_bind_group(1, &canvas.draw_group, &[uniform_at(*i)]);
-                pass.set_bind_group(2, &batch.bind, &[]);
+                pass.set_bind_group(2, batch.material(), &[]);
                 spread(&mut pass, &items[*i]);
             }
         }
@@ -3031,7 +3105,7 @@ fn draw<M: Material>(
                     let batch = &uploaded.batches[b];
                     let key = (batch.shader, fill, bias, false);
                     pass.set_pipeline(&state.pipelines.surfaces[&key]);
-                    pass.set_bind_group(2, &batch.bind, &[]);
+                    pass.set_bind_group(2, batch.material(), &[]);
                     spread(pass, item);
                 }
                 Kind::Stroke(s) => {

@@ -22,6 +22,9 @@ mod gpu;
 mod hidden;
 mod ibl;
 mod levels;
+mod live;
+#[cfg(test)]
+mod live_tests;
 #[cfg(feature = "gltf")]
 mod load;
 mod maps;
@@ -1261,6 +1264,7 @@ pub struct Viewer<M: Material = ()> {
     globals: [[f32; 4]; 4],
     rigs: Arc<[Posed]>,
     culling: Culling,
+    live: live::LiveImages,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -1384,7 +1388,18 @@ impl<M: Material> Viewer<M> {
             globals: [[0.0; 4]; 4],
             rigs: Arc::new([]),
             culling: Culling::default(),
+            live: Default::default(),
         }
+    }
+
+    pub fn live_image(
+        mut self,
+        slot: usize,
+        view: wgpu::TextureView,
+        encoding: ImageEncoding,
+    ) -> Viewer<M> {
+        self.live.insert(slot, live::LiveImage::new(view, encoding));
+        self
     }
 
     pub fn culling(mut self, culling: Culling) -> Viewer<M> {
@@ -1558,6 +1573,10 @@ impl<M: Material> Viewer<M> {
             return None;
         }
         [
+            (
+                !self.live.is_empty(),
+                "live images do not support tracing preview",
+            ),
             (
                 self.scene
                     .surfaces
