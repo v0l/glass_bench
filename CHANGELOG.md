@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 3D: a `Material::shader` that samples the environment (`reflected_light`) no longer panics at pipeline creation. Every pass that runs `material()` can read it; the depth and shadow passes read an empty shadow map.
 - New crate `glasswork_game`: orbit, follow, first person, third person, side and top down camera rigs with smoothing and collision through a caller supplied cast. Its types are `glam` 0.33, the version Bevy 0.20 uses; pass `to_array()` to `glasswork_3d::Vantage`.
 - `glasswork_game`: feature `physics` adds `Physics` on rapier3d 0.36: static boxes, falling and stacking boxes, capsule characters, a fixed step with interpolated poses, and a `cast` for `Camera::step`. Example `cubes_3d`.
 - 3D: `Viewer::vantage` places the camera by eye, target, up, vertical field of view, near and far (`glasswork_3d::Vantage`). It overrides the orbit `Camera`, is always perspective, and `view`, `projector`, `pick`, culling, shadows and the traced passes follow it.
