@@ -1,4 +1,4 @@
-use glam::{Quat, Vec3, Vec4, Vec2};
+use glam::{Quat, Vec2, Vec3, Vec4};
 use std::ops::{Add, Mul, Sub};
 
 const MIN_FOCUS: f32 = 1.0e-3;
@@ -163,10 +163,7 @@ impl Shot {
         let half = (self.fov_y * 0.5).tan();
         let across = (uv.x * 2.0 - 1.0) * half * aspect;
         let rise = (1.0 - uv.y * 2.0) * half;
-        (
-            self.eye,
-            (ahead + right * across + up * rise).normalize(),
-        )
+        (self.eye, (ahead + right * across + up * rise).normalize())
     }
 }
 

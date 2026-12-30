@@ -14,7 +14,9 @@ mod widgets_scene;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use glasswork_game::glam::{Quat, Vec3};
+use glasswork_game::controls::TouchStick;
+use glasswork_game::glam::{Quat, Vec2 as GamePoint, Vec3};
+use glasswork_game::level::Level;
 use glasswork_game::physics::Physics;
 use glasswork_game::{
     Camera, FirstPerson, Follow, Orbit, Rig, Shot, Side, Subject, ThirdPerson, TopDown,
@@ -22,6 +24,7 @@ use glasswork_game::{
 };
 
 use glasswork::core::flow::{Edges, FlexStyle, Item, flex};
+use glasswork::core::input::TouchPhase;
 use glasswork::core::text_field::{Edit, TextField};
 use glasswork::render::image_out::write_png;
 use glasswork::ui::{
@@ -835,6 +838,57 @@ fn camera_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+fn stick_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    let radius = w.min(h) * 0.14;
+    let mut stick = TouchStick::new(GamePoint::new(radius * 1.5, h - radius * 1.5), radius);
+    let push = stick.center + GamePoint::new(radius * 0.5, -radius * 0.7);
+    stick.touch(1, TouchPhase::Started, stick.center);
+    stick.touch(1, TouchPhase::Moved, push);
+    let value = stick.value();
+    let center = (stick.center.x, stick.center.y);
+    glasswork::ui::components::touch_stick(&mut p, skin, center, radius, (value.x, value.y));
+    let style = TextStyle::new(th.type_scale.title, th.type_scale.bold, skin.paper(0.9));
+    p.text(radius * 0.5, radius * 0.3, "Touch stick", style);
+    let read = format!("{:.2} {:.2}", value.x, value.y);
+    p.text(radius * 0.5, radius * 1.0, &read, style);
+    p
+}
+
+fn level_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    const TEXT: &str = "cell = 1.0\nrows = [\"#####\", \"#.o.#\", \"#s..#\", \"#####\"]\n\
+        [tiles.\"#\"]\nheight = 1.0\n[tiles.o]\nheight = 2.0\n[tiles.s]\nmark = \"start\"\n[tiles.\".\"]";
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    let style = TextStyle::new(th.type_scale.title, th.type_scale.bold, skin.paper(0.9));
+    let level = match Level::parse(TEXT) {
+        Ok(level) => level,
+        Err(e) => {
+            p.text(10.0, 10.0, &e.to_string(), style);
+            return p;
+        }
+    };
+    let (wide, deep) = level.size();
+    let unit = (w / wide).min(h / deep) * 0.85;
+    let place = |x: f32, z: f32| (w * 0.5 + x * unit, h * 0.5 + z * unit);
+    for block in level.blocks() {
+        let (x, y) = place(block.center.x - block.half.x, block.center.z - block.half.z);
+        let side = block.half.x * 2.0 * unit;
+        let area = Rect::new(x + 1.0, y + 1.0, side - 2.0, side - 2.0);
+        p.fill(area, 4.0, skin.paper(0.2 * block.half.y * 2.0));
+    }
+    for mark in level.marks("start") {
+        let (x, y) = place(mark.x, mark.z);
+        let r = unit * 0.25;
+        p.fill(Rect::new(x - r, y - r, r * 2.0, r * 2.0), r, th.accent);
+    }
+    p.text(10.0, 10.0, "Level", style);
+    p
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--window") {
@@ -1218,6 +1272,23 @@ fn main() {
         let path = out.join(format!("{name}.png"));
         write_png(&path, pw, ph, &rgba).unwrap();
         println!("{}", path.display());
+    }
+    for (name, w, h) in [
+        ("game-720p", 1280.0, 720.0),
+        ("game-phone", 390.0, 844.0),
+        ("game-phone-412", 412.0, 900.0),
+    ] {
+        let skin = Skin::new(Theme::cinema());
+        for (part, p) in [
+            ("controls", stick_scene(&skin, w, h)),
+            ("level", level_scene(&skin, w, h)),
+        ] {
+            r.render(&p).unwrap();
+            let (pw, ph, rgba) = r.read_rgba().unwrap();
+            let path = out.join(format!("{name}-{part}.png"));
+            write_png(&path, pw, ph, &rgba).unwrap();
+            println!("{}", path.display());
+        }
     }
     for (name, w, h) in [
         ("camera-720p", 1280.0, 720.0),

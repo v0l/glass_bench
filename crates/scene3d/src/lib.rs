@@ -256,10 +256,7 @@ impl<M: Default> Surface<M> {
             let length = n.iter().map(|v| v * v).sum::<f32>().sqrt();
             let normal = scale(n, 1.0 / length.max(f32::MIN_POSITIVE));
             for [u, v] in CORNERS {
-                let across = add(
-                    scale(right, u * 2.0 - 1.0),
-                    scale(up, v * 2.0 - 1.0),
-                );
+                let across = add(scale(right, u * 2.0 - 1.0), scale(up, v * 2.0 - 1.0));
                 made.positions.push(add(centre, add(n, across)));
                 made.normals.push(normal);
                 made.uvs.push([u, v]);

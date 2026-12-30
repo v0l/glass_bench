@@ -164,6 +164,18 @@ pub fn contrast_ratio(a: Color, b: Color) -> f32 {
 }
 
 #[allow(clippy::too_many_arguments)]
+pub fn touch_stick(p: &mut Painter, s: &Skin, center: (f32, f32), radius: f32, pushed: (f32, f32)) {
+    let disc = |p: &mut Painter, (x, y): (f32, f32), r: f32, color: Color| {
+        p.fill(Rect::new(x - r, y - r, r * 2.0, r * 2.0), r, color);
+    };
+    disc(p, center, radius, s.paper(0.18));
+    let knob = (
+        center.0 + pushed.0 * radius * 0.6,
+        center.1 - pushed.1 * radius * 0.6,
+    );
+    disc(p, knob, radius * 0.42, s.paper(0.7));
+}
+
 pub fn tab_bar(
     r: &mut dyn TextMeasurer,
     p: &mut Painter,

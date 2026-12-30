@@ -216,6 +216,18 @@ fn an_impulse_moves_a_cube_and_gravity_can_be_changed() {
 }
 
 #[test]
+fn only_fixed_solids_block_a_fixed_cast() {
+    let mut world = Physics::default();
+    let half = Vec3::splat(0.5);
+    world.add_box(Vec3::new(0.0, 0.0, 3.0), Quat::IDENTITY, half);
+    world.add_static(Vec3::new(0.0, 0.0, 6.0), Quat::IDENTITY, half);
+    let to = Vec3::new(0.0, 0.0, 10.0);
+    let fixed = world.cast_fixed(Vec3::ZERO, to, 0.1).unwrap();
+    assert!((fixed - 5.4).abs() < 0.05, "{fixed}");
+    assert!(world.cast(Vec3::ZERO, to, 0.1, None).unwrap() < 2.5);
+}
+
+#[test]
 fn a_removed_body_is_gone_from_the_world() {
     let mut world = floored();
     let wall = world.add_static(Vec3::new(2.0, 0.0, 0.0), Quat::IDENTITY, Vec3::ONE);
