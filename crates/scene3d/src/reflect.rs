@@ -6,15 +6,19 @@ use super::stage::{Stage, StageContext, StageView};
 use wgpu::BindingResource::{Sampler, TextureView};
 
 const MOST_LEVELS: u32 = 7;
+const SHRINK: u32 = 4;
+const TILE_DEPTHS: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Float;
 
 struct Blurred {
     size: [u32; 2],
     whole: wgpu::TextureView,
     levels: Vec<wgpu::TextureView>,
+    tiles: [wgpu::TextureView; 2],
 }
 
 pub struct Reflections {
     shrink: wgpu::RenderPipeline,
+    shrink_depth: [wgpu::RenderPipeline; 2],
     reflect: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
     view: wgpu::Buffer,
@@ -23,10 +27,18 @@ pub struct Reflections {
 
 impl Reflections {
     pub fn new(device: &wgpu::Device) -> Reflections {
+        Reflections::marching(device, true)
+    }
+
+    pub(super) fn marching(device: &wgpu::Device, skips_tiles: bool) -> Reflections {
         let post = super::post::shader(device);
         let parts = [
             COMMON,
             "const PARAM_COUNT: u32 = 1u;",
+            &format!(
+                "const SHRINK: i32 = {SHRINK};\nconst TILE: i32 = {};\nconst SKIPS_TILES: bool = {skips_tiles};",
+                SHRINK * SHRINK
+            ),
             include_str!("stage.wgsl"),
             include_str!("reflect.wgsl"),
         ];
@@ -39,6 +51,10 @@ impl Reflections {
                 HDR,
                 None,
             ),
+            shrink_depth: ["shrink_depth_fragment", "shrink_tiles_fragment"].map(|entry| {
+                let entries = ("fullscreen_vertex", entry);
+                fullscreen(device, &shader, entries, TILE_DEPTHS, None)
+            }),
             reflect: fullscreen(
                 device,
                 &shader,
@@ -71,8 +87,18 @@ fn blurred(device: &wgpu::Device, size: [u32; 2]) -> Blurred {
             ..Default::default()
         })
     };
+    let tiles = |across: u32| {
+        let size = size.map(|v| v.div_ceil(across));
+        attachment(
+            device,
+            "scene3d tile depths",
+            Shape::flat(size, TILE_DEPTHS),
+        )
+        .create_view(&Default::default())
+    };
     Blurred {
         size,
+        tiles: [tiles(SHRINK), tiles(SHRINK * SHRINK)],
         whole: texture.create_view(&Default::default()),
         levels: (0..levels).map(level).collect(),
     }
@@ -119,6 +145,13 @@ impl Stage for Reflections {
         context
             .queue
             .write_buffer(&self.view, 0, context.view.as_bytes());
+        let [quarter, tiles] = &blurred.tiles;
+        let steps = [(depth, quarter), (quarter, tiles)];
+        for (pipeline, (source, target)) in self.shrink_depth.iter().zip(steps) {
+            let layout = pipeline.get_bind_group_layout(0);
+            let group = bind(context.device, &layout, &[(3, TextureView(source))]);
+            run(context.encoder, pipeline, &[&group], target, false);
+        }
         let scene = bind(
             context.device,
             &self.reflect.get_bind_group_layout(0),
@@ -137,6 +170,7 @@ impl Stage for Reflections {
                 (1, TextureView(&surface.specular)),
                 (2, TextureView(&surface.mirrored)),
                 (3, TextureView(&blurred.whole)),
+                (4, TextureView(tiles)),
             ],
         );
         context.draw_fullscreen(&self.reflect, &[&scene, &surfaces]);

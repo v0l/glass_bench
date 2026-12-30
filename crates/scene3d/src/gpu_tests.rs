@@ -26,6 +26,11 @@ fn device() -> &'static Device {
     })
 }
 
+pub(crate) fn gpu() -> (&'static wgpu::Device, &'static wgpu::Queue) {
+    let d = device();
+    (&d.device, &d.queue)
+}
+
 pub(crate) fn renderer() -> Renderer3d {
     let d = device();
     Renderer3d::new(&d.adapter, &d.device, &d.queue)

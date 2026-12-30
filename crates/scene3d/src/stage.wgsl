@@ -26,7 +26,10 @@ fn has_surface(px: vec2<f32>) -> bool {
 }
 
 fn view_distance(px: vec2<f32>) -> f32 {
-    let z = textureLoad(depth_map, vec2<i32>(px), 0).r;
+    return distance_of(textureLoad(depth_map, vec2<i32>(px), 0).r);
+}
+
+fn distance_of(z: f32) -> f32 {
     if view.ortho_distance > 0.0 {
         return view.near + z * (view.far - view.near);
     }

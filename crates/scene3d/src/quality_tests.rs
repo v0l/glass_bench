@@ -263,6 +263,55 @@ fn realtime_shading_matches_the_path_tracer() {
 }
 
 #[test]
+fn reflections_that_skip_tiles_match_a_march_over_every_step() {
+    let shiny = finish(0.1, 1.0, 0.0, 0.0);
+    let mut parts = vec![floor(3.0, 0.0, shiny)];
+    for i in 0..9 {
+        let at = [(i % 3) as f32 - 1.0, (i / 3) as f32 - 1.0, 0.5];
+        let colour = [0.9, 0.2 + 0.08 * i as f32, 0.3];
+        parts.push(sphere(at, 0.15 + 0.03 * i as f32, colour, shiny));
+    }
+    let world = scene(parts, 2.5);
+    let effects = Effects {
+        reflections: true,
+        ..Effects::NONE
+    };
+    for (pitch, ortho) in [(0.05, false), (0.4, false), (0.4, true), (1.2, false)] {
+        let camera = Camera {
+            pitch,
+            ortho,
+            ..Camera::default()
+        };
+        let viewer = Viewer::new(world.clone(), camera);
+        let drawn = |skips: Option<bool>| {
+            let mut renderer = crate::gpu_tests::renderer();
+            if let Some(skips) = skips {
+                let device = crate::gpu_tests::gpu().0;
+                renderer.stages_mut().hdr[0] = Box::new(Reflections::marching(device, skips));
+            }
+            let effects = match skips {
+                Some(_) => effects,
+                None => Effects::NONE,
+            };
+            let viewer = viewer.clone().effects(effects);
+            renderer.render_rgba(&viewer, 213, 160).expect("drawn")
+        };
+        let (plain, every, skipping) = (drawn(None), drawn(Some(false)), drawn(Some(true)));
+        let apart =
+            |a: &[u8], b: &[u8]| a.iter().zip(b).filter(|(a, b)| a.abs_diff(**b) > 1).count();
+        assert!(
+            apart(&plain, &every) > 200,
+            "pitch {pitch} reflects nothing"
+        );
+        let off = apart(&every, &skipping);
+        assert!(
+            off <= every.len() / 10_000,
+            "pitch {pitch} ortho {ortho}: {off} bytes differ"
+        );
+    }
+}
+
+#[test]
 fn polished_metal_reflects_the_environment_and_rough_metal_blurs_it() {
     let environment = EnvironmentLight {
         backdrop: false,
