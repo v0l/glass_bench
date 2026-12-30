@@ -1899,10 +1899,7 @@ impl<M: Material> Sieve<'_, M> {
     }
 }
 
-fn draw_spans(pass: &mut wgpu::RenderPass, fitted: Option<&Fitted>, spans: &[Span], instance: u32) {
-    if let Some(fitted) = fitted {
-        pass.set_index_buffer(fitted.indices.slice(..), wgpu::IndexFormat::Uint32);
-    }
+fn draw_spans(pass: &mut wgpu::RenderPass, spans: &[Span], instance: u32) {
     for span in spans {
         span.draw(pass, instance);
     }
@@ -2772,15 +2769,19 @@ fn draw<M: Material>(
         .map(|t| &t.depth);
     let asked = canvas.asked.as_ref();
     let conditional = std::cell::Cell::new(0);
+    let begin = |pass: &mut wgpu::RenderPass| {
+        pass.set_bind_group(0, &canvas.frame_group, &[]);
+        pass.set_vertex_buffer(0, vertices.slice(..));
+        if let Some(fitted) = fitted {
+            pass.set_index_buffer(fitted.indices.slice(..), wgpu::IndexFormat::Uint32);
+        }
+    };
     let spread = |pass: &mut wgpu::RenderPass, item: &Item| match (asked, item.question) {
         (Some(asked), Some(question)) => {
-            if let Some(fitted) = fitted {
-                pass.set_index_buffer(fitted.indices.slice(..), wgpu::IndexFormat::Uint32);
-            }
             conditional.set(conditional.get() + 1);
             asked.draw(pass, question, &item.spans);
         }
-        _ => draw_spans(pass, fitted, &item.spans, 0),
+        _ => draw_spans(pass, &item.spans, 0),
     };
     for (round, group) in [&first_ahead, &second_ahead].into_iter().enumerate() {
         if group.is_empty() {
@@ -2808,8 +2809,7 @@ fn draw<M: Material>(
                 occlusion_query_set: asking.map(Asked::queries),
                 multiview_mask: None,
             });
-            pass.set_bind_group(0, &canvas.frame_group, &[]);
-            pass.set_vertex_buffer(0, vertices.slice(..));
+            begin(&mut pass);
             for i in group {
                 let item = &items[*i];
                 let (Kind::Batch(b), Some(fill)) = (&item.kind, item.ahead()) else {
@@ -2855,8 +2855,7 @@ fn draw<M: Material>(
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        pass.set_bind_group(0, &canvas.frame_group, &[]);
-        pass.set_vertex_buffer(0, vertices.slice(..));
+        begin(&mut pass);
         let shown: Vec<(usize, &[Span])> = match target {
             DepthTarget::Shadow(layer) => shadow_spans[layer]
                 .iter()
@@ -2879,7 +2878,7 @@ fn draw<M: Material>(
                     pass.set_bind_group(2, &batch.bind, &[]);
                 }
                 match target {
-                    DepthTarget::Shadow(_) => draw_spans(&mut pass, fitted, spans, instance),
+                    DepthTarget::Shadow(_) => draw_spans(&mut pass, spans, instance),
                     DepthTarget::Surface => spread(&mut pass, &items[*i]),
                 }
             }
@@ -2935,9 +2934,8 @@ fn draw<M: Material>(
     if let (Some(targets), Some(depth)) = (scatter, surface_depth) {
         {
             let mut pass = over_depth(&mut encoder, "scene3d skin light", &[&targets.light], depth);
-            pass.set_bind_group(0, &canvas.frame_group, &[]);
+            begin(&mut pass);
             pass.set_bind_group(3, &unlit_group, &[]);
-            pass.set_vertex_buffer(0, vertices.slice(..));
             for (i, b) in &skins {
                 let batch = &uploaded.batches[*b];
                 pass.set_pipeline(&state.pipelines.shaders[batch.shader].scatter);
@@ -2959,9 +2957,8 @@ fn draw<M: Material>(
             &surface.mirrored,
         ];
         let mut pass = over_depth(&mut encoder, "scene3d surface buffers", &targets, depth);
-        pass.set_bind_group(0, &canvas.frame_group, &[]);
+        begin(&mut pass);
         pass.set_bind_group(3, &unlit_group, &[]);
-        pass.set_vertex_buffer(0, vertices.slice(..));
         for i in solid.iter().filter(|i| items[**i].seen) {
             if let Kind::Batch(b) = items[*i].kind {
                 let batch = &uploaded.batches[b];
@@ -3028,8 +3025,6 @@ fn draw<M: Material>(
                     let key = (batch.shader, fill, bias, false);
                     pass.set_pipeline(&state.pipelines.surfaces[&key]);
                     pass.set_bind_group(2, &batch.bind, &[]);
-                    pass.set_bind_group(3, &light_group, &[]);
-                    pass.set_vertex_buffer(0, vertices.slice(..));
                     spread(pass, item);
                 }
                 Kind::Stroke(s) => {
@@ -3037,9 +3032,12 @@ fn draw<M: Material>(
                     pass.set_pipeline(&state.pipelines.lines[&item.see_through]);
                     pass.set_vertex_buffer(0, stroke.segments.slice(..));
                     pass.draw(0..6, 0..stroke.count);
+                    pass.set_vertex_buffer(0, vertices.slice(..));
                 }
             }
         };
+        begin(&mut pass);
+        pass.set_bind_group(3, &light_group, &[]);
         for i in front {
             paint(&mut pass, *i, fill(&items[*i]));
         }
@@ -3047,7 +3045,8 @@ fn draw<M: Material>(
             for stage in &stages.scene {
                 stage.draw(&mut pass);
             }
-            pass.set_bind_group(0, &canvas.frame_group, &[]);
+            begin(&mut pass);
+            pass.set_bind_group(3, &light_group, &[]);
         }
         let mut fringes: Vec<usize> = front.to_vec();
         fringes.retain(|i| matches!(fill(&items[*i]), Fill::Covered | Fill::Settled));
