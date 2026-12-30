@@ -16,7 +16,12 @@ pub fn write_png(path: &Path, w: u32, h: u32, rgba: &[u8]) -> Result<()> {
 }
 
 pub fn read_png(path: &Path) -> Result<(u32, u32, Vec<u8>)> {
-    let dec = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path)?));
+    decode_png(std::io::BufReader::new(std::fs::File::open(path)?))
+}
+
+pub fn decode_png(from: impl std::io::BufRead + std::io::Seek) -> Result<(u32, u32, Vec<u8>)> {
+    let mut dec = png::Decoder::new(from);
+    dec.set_transformations(png::Transformations::EXPAND);
     let mut reader = dec.read_info()?;
     let mut buf = vec![0; reader.output_buffer_size().unwrap_or(0)];
     let info = reader.next_frame(&mut buf)?;

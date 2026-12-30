@@ -305,7 +305,6 @@ struct ShaderSet {
 impl ShaderSet {
     fn new(
         device: &wgpu::Device,
-        depth_layout: &wgpu::PipelineLayout,
         bare_layout: &wgpu::PipelineLayout,
         surface_layout: &wgpu::PipelineLayout,
         material: &str,
@@ -328,7 +327,7 @@ impl ShaderSet {
         let depth = |vertex| {
             [Cover::Textured, Cover::Solid, Cover::OneSided].map(|cover| {
                 let (layout, fragment) = match cover {
-                    Cover::Textured => (depth_layout, Some("depth_fragment")),
+                    Cover::Textured => (surface_layout, Some("depth_fragment")),
                     Cover::Solid | Cover::OneSided => (bare_layout, None),
                 };
                 let one_sided = cover == Cover::OneSided;
@@ -356,7 +355,6 @@ struct Pipelines {
     texture_layout: wgpu::BindGroupLayout,
     sky_layout: wgpu::BindGroupLayout,
     light_layout: wgpu::BindGroupLayout,
-    depth_layout: wgpu::PipelineLayout,
     backdrop: wgpu::RenderPipeline,
     surface_layout: wgpu::PipelineLayout,
     line_layout: wgpu::PipelineLayout,
@@ -781,21 +779,12 @@ impl Pipelines {
             ],
             immediate_size: 0,
         });
-        let depth_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("scene3d depth"),
-            bind_group_layouts: &[
-                Some(&frame_layout),
-                Some(&draw_layout),
-                Some(&texture_layout),
-            ],
-            immediate_size: 0,
-        });
         let line_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("scene3d lines"),
             bind_group_layouts: &[Some(&frame_layout), Some(&draw_layout)],
             immediate_size: 0,
         });
-        let plain = ShaderSet::new(device, &depth_layout, &line_layout, &surface_layout, PLAIN);
+        let plain = ShaderSet::new(device, &line_layout, &surface_layout, PLAIN);
         let module = &plain.module;
         let backdrop_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("scene3d backdrop"),
@@ -843,7 +832,6 @@ impl Pipelines {
             texture_layout,
             sky_layout,
             light_layout,
-            depth_layout,
             backdrop,
             surface_layout,
             line_layout,
@@ -855,8 +843,7 @@ impl Pipelines {
 
     fn set(&mut self, device: &wgpu::Device, shader: &'static str) -> &ShaderSet {
         self.shaders.entry(shader).or_insert_with(|| {
-            let (depth, bare) = (&self.depth_layout, &self.line_layout);
-            ShaderSet::new(device, depth, bare, &self.surface_layout, shader)
+            ShaderSet::new(device, &self.line_layout, &self.surface_layout, shader)
         })
     }
 
@@ -871,7 +858,6 @@ impl Pipelines {
         let set = &self.shaders[shader];
         let layout = match fill {
             Fill::Ahead => &self.line_layout,
-            Fill::AheadStrands => &self.depth_layout,
             _ => &self.surface_layout,
         };
         self.surfaces
@@ -2778,6 +2764,35 @@ fn draw<M: Material>(
         .as_ref()
         .filter(|_| screened || wants_depth)
         .map(|t| &t.depth);
+    let reflections = viewer
+        .environment
+        .as_ref()
+        .and_then(|e| state.skies.get(&e.map.id()))
+        .map_or(&state.ibl.blank, |sky| &sky.reflections);
+    let light_with = |shadow_view, screen_view, spread, depth| {
+        use wgpu::BindingResource::{Sampler, TextureView};
+        bind(
+            &device,
+            &state.pipelines.light_layout,
+            &[
+                (0, TextureView(reflections)),
+                (1, TextureView(&state.ibl.table)),
+                (2, TextureView(shadow_view)),
+                (3, Sampler(&state.shadow_sampler)),
+                (4, TextureView(screen_view)),
+                (5, Sampler(&state.ibl.sampler)),
+                (6, TextureView(spread)),
+                (7, TextureView(depth)),
+                (8, TextureView(shadow_view)),
+            ],
+        )
+    };
+    let depth_group = light_with(
+        &state.no_shadow,
+        &state.white,
+        &state.white,
+        &state.no_depth,
+    );
     let asked = canvas.asked.as_ref();
     let conditional = std::cell::Cell::new(0);
     let begin = |pass: &mut wgpu::RenderPass| {
@@ -2821,6 +2836,7 @@ fn draw<M: Material>(
                 multiview_mask: None,
             });
             begin(&mut pass);
+            pass.set_bind_group(3, &depth_group, &[]);
             for i in group {
                 let item = &items[*i];
                 let (Kind::Batch(b), Some(fill)) = (&item.kind, item.ahead()) else {
@@ -2867,6 +2883,7 @@ fn draw<M: Material>(
             multiview_mask: None,
         });
         begin(&mut pass);
+        pass.set_bind_group(3, &depth_group, &[]);
         let shown: Vec<(usize, &[Span])> = match target {
             DepthTarget::Shadow(layer) => shadow_spans[layer]
                 .iter()
@@ -2911,34 +2928,13 @@ fn draw<M: Material>(
             .gather(&device, &mut encoder, targets, (map, &state.shadow_sampler));
         mark(&mut encoder, "screen shadows and occlusion");
     }
-    let reflections = viewer
-        .environment
-        .as_ref()
-        .and_then(|e| state.skies.get(&e.map.id()))
-        .map_or(&state.ibl.blank, |sky| &sky.reflections);
     let shadow_view = shadow.map_or(&state.no_shadow, |map| &map.whole);
     let screen_view = occlusion.map_or(&state.white, |t| &t.smoothed);
-    let light_with = |spread, depth| {
-        use wgpu::BindingResource::{Sampler, TextureView};
-        bind(
-            &device,
-            &state.pipelines.light_layout,
-            &[
-                (0, TextureView(reflections)),
-                (1, TextureView(&state.ibl.table)),
-                (2, TextureView(shadow_view)),
-                (3, Sampler(&state.shadow_sampler)),
-                (4, TextureView(screen_view)),
-                (5, Sampler(&state.ibl.sampler)),
-                (6, TextureView(spread)),
-                (7, TextureView(depth)),
-                (8, TextureView(shadow_view)),
-            ],
-        )
-    };
-    let unlit_group = light_with(&state.white, &state.no_depth);
+    let unlit_group = light_with(shadow_view, screen_view, &state.white, &state.no_depth);
     let scatter = canvas.scatter.as_ref().filter(|_| scattering > 0);
     let light_group = light_with(
+        shadow_view,
+        screen_view,
         scatter.map_or(&state.white, |t| &t.spread),
         surface_depth.unwrap_or(&state.no_depth),
     );

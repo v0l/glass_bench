@@ -202,11 +202,11 @@ fn mapped_normal(in: SurfaceOut, sample: vec3<f32>) -> vec3<f32> {
 
 fn material_at(in: SurfaceOut) -> MaterialPoint {
     let uv = select(in.uv, in.atlas_uv, draw.coat.w > 0.5) * draw.uv_transform.xy + draw.uv_transform.zw;
-    let texel = textureSample(tex, samp, uv);
-    let bump = textureSample(normal_tex, samp, uv).rgb;
-    let metal_rough = textureSample(metal_rough_tex, samp, uv).rgb;
-    let ao_sample = textureSample(occlusion_tex, samp, uv).r;
-    let emission_sample = textureSample(emission_tex, samp, uv).rgb;
+    let texel = sampled(tex, uv);
+    let bump = sampled(normal_tex, uv).rgb;
+    let metal_rough = sampled(metal_rough_tex, uv).rgb;
+    let ao_sample = sampled(occlusion_tex, uv).r;
+    let emission_sample = sampled(emission_tex, uv).rgb;
     var p: MaterialPoint;
     p.position = in.pos;
     p.uv = uv;

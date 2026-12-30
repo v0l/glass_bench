@@ -1,4 +1,12 @@
 pub mod camera;
+pub mod controls;
+#[cfg(all(
+    feature = "gamepad",
+    not(any(target_os = "android", target_os = "ios"))
+))]
+pub mod gamepad;
+#[cfg(feature = "level")]
+pub mod level;
 #[cfg(feature = "physics")]
 pub mod physics;
 pub mod rigs;

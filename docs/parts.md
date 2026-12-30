@@ -12,6 +12,9 @@ These live in `glasswork_game`, plain logic over `glam` 0.33 types with no ECS d
 
 | module | crate | what it is | shown in | tests |
 |---|---|---|---|---|
+| `controls` | game | `Controls` turns `core::keymap` triggers and sticks into held actions and a movement vector, `TouchStick` is an on screen stick drawn with `ui::components::touch_stick` | gallery.rs stick_scene | tests/controls.rs |
+| `gamepad` | game | `Pads` (feature `gamepad`, gilrs 0.11, desktop only) feeds a `Controls` from connected gamepads with a dead zone | gallery.rs stick_scene | tests/gamepad.rs |
+| `level` | game | `Level` (feature `level`): a TOML tile grid into solid `Block`s and named marks, unknown tiles and keys refused | gallery.rs level_scene | tests/level.rs |
 | `camera` | game | `Camera::step(rig, subject, dt, cast)` gives a `Shot` (eye, target, up, fov_y): frame rate independent `Smoothing`, `cut`, and collision through a caller cast `fn(from, to, radius) -> Option<f32>` (free distance) that pulls the eye in at once and releases it at `Smoothing::release` | gallery.rs camera_scene | tests/rigs.rs |
 | `physics` | game | `Physics` (feature `physics`): static boxes, falling boxes with continuous collision, capsule characters that `walk`, fixed `step` with `advance(dt)`, interpolated `pose`, and `cast` for `Camera::step` on the same world | gallery.rs physics_scene | tests/physics.rs |
 | `rigs` | game | `Orbit`, `Follow`, `FirstPerson`, `ThirdPerson`, `Side`, `TopDown`, each a `Rig` over a `Subject` (position, rotation, forward is -Z) | gallery.rs camera_scene | tests/rigs.rs |

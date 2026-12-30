@@ -327,6 +327,82 @@ fn a_shadow_is_sharp_at_the_contact_and_soft_far_from_it() {
     assert!(far > near + 3, "near {near} px, far {far} px");
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+struct SkyKeyed {
+    hair: bool,
+    cut: bool,
+}
+
+impl Material for SkyKeyed {
+    fn shader(&self) -> Option<&'static str> {
+        Some(
+            "fn material(p: MaterialPoint) -> MaterialPoint {
+                let sky = reflected_light(vec3<f32>(0.0, 0.0, 1.0), 0.25);
+                let lit = split_sum(0.5, 0.25).x * shadowed(p.position, p.normal, p.position.xy);
+                if sky.g + lit < p.params.x {
+                    discard;
+                }
+                return p;
+            }",
+        )
+    }
+
+    fn shader_params(&self) -> [f32; 4] {
+        [if self.cut { 1e9 } else { -1.0 }, 0.0, 0.0, 0.0]
+    }
+
+    fn finish(&self) -> Finish {
+        if self.hair {
+            Finish::Hair { strand: [0.0, 1.0] }
+        } else {
+            Finish::Plain
+        }
+    }
+}
+
+#[test]
+fn a_material_that_samples_the_environment_runs_in_every_pass() {
+    for hair in [false, true] {
+        let drawn = |cut| {
+            let of = |half, z| {
+                let plain = card(half, z, [0.8; 3], ModelMaterial::default());
+                Surface {
+                    positions: plain.positions,
+                    normals: plain.normals,
+                    uvs: plain.uvs,
+                    colour: plain.colour,
+                    material: SkyKeyed { hair, cut },
+                    ..Default::default()
+                }
+            };
+            let scene = Scene {
+                surfaces: vec![of(3.0, 0.0), of(0.3, 0.4)],
+                radius: 1.0,
+                ..Default::default()
+            };
+            let camera = Camera {
+                pitch: 1.5699,
+                yaw: 0.0,
+                ..Camera::default()
+            };
+            let viewer = Viewer::new(Arc::new(scene), camera)
+                .style(lamp(0.9, 0.1))
+                .effects(Effects {
+                    shadows: true,
+                    soft_shadows: true,
+                    contact_shadows: 0.5,
+                    occlusion: true,
+                    scatter: 25,
+                    ..Effects::NONE
+                });
+            let bytes = renderer().render_rgba(&viewer, SIZE, SIZE).unwrap();
+            bytes.as_chunks::<4>().0.to_vec()
+        };
+        let (kept, cut) = (drawn(false), drawn(true));
+        assert!(changed(&kept, &cut) > 100, "hair {hair}");
+    }
+}
+
 #[test]
 fn a_contact_shadow_darkens_only_near_the_touching_edge() {
     let grey = material(Finish::Plain, 1.0);

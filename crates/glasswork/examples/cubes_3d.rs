@@ -2,7 +2,7 @@ use glasswork_3d::{
     Camera, Environment, EnvironmentLight, Material, Pbr, Renderer3d, Scene, Surface, Vantage,
     Viewer,
 };
-use glasswork_game::glam::{Quat, Vec3, Vec3Swizzles};
+use glasswork_game::glam::{Quat, Vec3};
 use glasswork_game::physics::{Body, Physics, Pose};
 use std::sync::Arc;
 
@@ -41,30 +41,9 @@ fn settle(world: &mut Physics) -> Vec<Body> {
 }
 
 fn cuboid(pose: Pose, half: Vec3, colour: [f32; 3]) -> Surface<Matte> {
-    let mut positions = Vec::new();
-    let mut normals = Vec::new();
-    for normal in [Vec3::X, Vec3::Y, Vec3::Z].iter().flat_map(|a| [*a, -*a]) {
-        let across = normal.zxy().abs();
-        let up = normal.cross(across);
-        for (s, t) in [
-            (-1., -1.),
-            (1., -1.),
-            (1., 1.),
-            (-1., -1.),
-            (1., 1.),
-            (-1., 1.),
-        ] {
-            let corner = (normal + across * s + up * t) * half;
-            positions.push((pose.rotation * corner + pose.translation).to_array());
-            normals.push((pose.rotation * normal).to_array());
-        }
-    }
-    Surface {
-        positions,
-        normals,
-        colour,
-        ..Default::default()
-    }
+    let axes = [Vec3::X * half.x, Vec3::Y * half.y, Vec3::Z * half.z];
+    let axes = axes.map(|a| (pose.rotation * a).to_array());
+    Surface::cuboid(pose.translation.to_array(), axes, colour, Matte)
 }
 
 fn scene(world: &Physics, cubes: &[Body]) -> Scene<Matte> {

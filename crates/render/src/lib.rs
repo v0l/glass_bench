@@ -15,6 +15,7 @@ pub mod frames;
 pub mod image_out;
 #[cfg(feature = "kit")]
 pub mod showcase;
+mod texture_layer;
 
 #[cfg(feature = "dolby_vision")]
 pub mod dovi;
@@ -35,3 +36,4 @@ pub use renderer::{
 };
 pub use stage::timed;
 pub use text::{FontSet, TextEngine};
+pub use texture_layer::{TextureLayer, TextureLayers};
