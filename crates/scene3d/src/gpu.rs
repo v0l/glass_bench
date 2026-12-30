@@ -46,6 +46,39 @@ pub fn guarded<T>(device: &wgpu::Device, work: impl FnOnce() -> T) -> Result<T, 
     }
 }
 
+pub const MISBOUND_GL: &str =
+    "3D needs OpenGL 4.2 or newer here: wgpu binds shader resources wrongly on this context";
+
+fn misbinds(adapter: &wgpu::Adapter, device: &wgpu::Device) -> bool {
+    let claimed = adapter
+        .get_downlevel_capabilities()
+        .flags
+        .contains(wgpu::DownlevelFlags::COMPUTE_SHADERS);
+    if adapter.get_info().backend != wgpu::Backend::Gl || !claimed {
+        return false;
+    }
+    let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("scene3d compute probe"),
+        source: wgpu::ShaderSource::Wgsl("@compute @workgroup_size(1) fn probe() {}".into()),
+    });
+    let _ = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some("scene3d compute probe"),
+        layout: None,
+        module: &module,
+        entry_point: None,
+        compilation_options: Default::default(),
+        cache: None,
+    });
+    let failures = [popped(internal), popped(validation)];
+    let failure = failures.into_iter().flatten().next();
+    if let Some(error) = &failure {
+        log::warn!("{MISBOUND_GL}: {error}");
+    }
+    failure.is_some()
+}
+
 fn popped(scope: wgpu::ErrorScopeGuard) -> Option<wgpu::Error> {
     let mut answer = std::pin::pin!(scope.pop());
     let mut context = std::task::Context::from_waker(std::task::Waker::noop());
@@ -343,6 +376,7 @@ struct State {
     shadow_sampler: wgpu::Sampler,
     no_shadow: wgpu::TextureView,
     resolved: bool,
+    refusal: Option<&'static str>,
     no_depth: wgpu::TextureView,
     tracer: Option<Tracer>,
     sampler: wgpu::Sampler,
@@ -370,7 +404,9 @@ impl Renderer3d {
             .contains(wgpu::DownlevelFlags::ANISOTROPIC_FILTERING);
         let resolved = adapter.get_info().backend == wgpu::Backend::Gl;
         let pipelines = Pipelines::new(device, resolved);
-        let tracer = trace::supported(device, adapter).then(|| Tracer::new(device));
+        let refusal = misbinds(adapter, device).then_some(MISBOUND_GL);
+        let tracer =
+            (refusal.is_none() && trace::supported(device, adapter)).then(|| Tracer::new(device));
         let white = image_view(
             device,
             queue,
@@ -441,6 +477,7 @@ impl Renderer3d {
                 uploads: 0,
                 deformer: Deformer::new(adapter),
                 hidden: Hidden::new(adapter, device),
+                refusal,
             },
             canvas: None,
             drawn: Drawn::default(),
@@ -449,6 +486,10 @@ impl Renderer3d {
 
     pub fn stages_mut(&mut self) -> &mut Stages {
         &mut self.stages
+    }
+
+    pub fn unsupported(&self) -> Option<&'static str> {
+        self.state.refusal
     }
 
     pub fn traces(&self) -> bool {
@@ -509,6 +550,9 @@ impl Renderer3d {
         width: u32,
         height: u32,
     ) -> Result<Vec<u8>, &'static str> {
+        if let Some(error) = self.unsupported() {
+            return Err(error);
+        }
         let trace = pass_for(viewer);
         if trace.is_some() && self.state.tracer.is_none() {
             return Err("this device cannot trace");
@@ -543,7 +587,7 @@ impl Renderer3d {
         size: [u32; 2],
         (mode, wait): (Mode, bool),
     ) -> Result<Painted, &'static str> {
-        if let Some(error) = viewer.unsupported() {
+        if let Some(error) = self.unsupported().or_else(|| viewer.unsupported()) {
             return Err(error);
         }
         let size = size.map(|v| v.max(1));

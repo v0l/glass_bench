@@ -2,10 +2,22 @@ use super::*;
 use crate::pass::BUILT;
 
 const HARDWARE_RAY_QUERY_ONLY: &str = "trace_query.wgsl";
+const NEEDS_COMPUTE: [&str; 6] = [
+    "deform.wgsl",
+    "hidden.wgsl",
+    "hidden_args.wgsl",
+    "present.wgsl",
+    "trace.wgsl",
+    "trace_bvh.wgsl",
+];
 
 fn gl_renderer() -> Renderer3d {
+    let _ = env_logger::builder().try_init();
     let mut wanted = wgpu::InstanceDescriptor::new_without_display_handle();
     wanted.backends = wgpu::Backends::GL;
+    wanted
+        .flags
+        .remove(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);
     let instance = wgpu::Instance::new(wanted);
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
@@ -16,9 +28,11 @@ fn gl_renderer() -> Renderer3d {
             .features()
             .contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY)
     );
-    let (device, queue) =
-        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
-            .expect("a GL device");
+    let limits = wgpu::DeviceDescriptor {
+        required_limits: adapter.limits(),
+        ..Default::default()
+    };
+    let (device, queue) = pollster::block_on(adapter.request_device(&limits)).expect("a GL device");
     Renderer3d::new(&adapter, &device, &queue)
 }
 
@@ -88,6 +102,11 @@ fn every_scene3d_shader_builds_and_draws_on_gl() {
     BUILT.with_borrow_mut(Vec::clear);
     let mut renderer = gl_renderer();
     let base = every_kind_of_surface();
+    if let Some(reason) = renderer.unsupported() {
+        assert_eq!(reason, MISBOUND_GL);
+        assert_eq!(renderer.render_rgba(&base, 96, 96).err(), Some(reason));
+        return;
+    }
     let everything = Effects {
         reflections: true,
         contact_shadows: 0.5,
@@ -108,11 +127,6 @@ fn every_scene3d_shader_builds_and_draws_on_gl() {
         base.clone()
             .environment(Some(EnvironmentLight::new(Arc::new(Environment::studio())))),
         base.clone().mode(RenderMode::Wireframe),
-        opaque_surface().trace(Some(Trace {
-            samples: 2,
-            bounces: 2,
-            per_frame: 1,
-        })),
     ];
     for viewer in viewers {
         for _ in 0..2 {
@@ -121,6 +135,14 @@ fn every_scene3d_shader_builds_and_draws_on_gl() {
             assert!(pixels.chunks(4).any(|p| p != corner), "nothing was drawn");
         }
     }
+    let traced = opaque_surface().trace(Some(Trace {
+        samples: 2,
+        bounces: 2,
+        per_frame: 1,
+    }));
+    let refusal = renderer.render_rgba(&traced, 96, 96).err();
+    let wanted = (!renderer.traces()).then_some("this device cannot trace");
+    assert_eq!(refusal, wanted);
     crate::rig_gpu_tests::draw_a_bent_rig(&mut renderer);
     let built = BUILT.with_borrow(Vec::clone);
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
@@ -135,5 +157,10 @@ fn every_scene3d_shader_builds_and_draws_on_gl() {
         .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
     missing.sort();
-    assert_eq!(missing, [HARDWARE_RAY_QUERY_ONLY]);
+    let mut unbuildable = vec![HARDWARE_RAY_QUERY_ONLY];
+    if !renderer.traces() {
+        unbuildable.extend(NEEDS_COMPUTE);
+    }
+    unbuildable.sort();
+    assert_eq!(missing, unbuildable);
 }

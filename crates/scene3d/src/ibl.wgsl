@@ -15,8 +15,16 @@ const HALF_MAX: f32 = 60000.0;
 @group(0) @binding(2) var cube: texture_cube<f32>;
 @group(0) @binding(3) var cube_sampler: sampler;
 
+fn mirrored_bits(i: u32) -> u32 {
+    var v = (i << 16u) | (i >> 16u);
+    v = ((v & 0x55555555u) << 1u) | ((v >> 1u) & 0x55555555u);
+    v = ((v & 0x33333333u) << 2u) | ((v >> 2u) & 0x33333333u);
+    v = ((v & 0x0f0f0f0fu) << 4u) | ((v >> 4u) & 0x0f0f0f0fu);
+    return ((v & 0x00ff00ffu) << 8u) | ((v >> 8u) & 0x00ff00ffu);
+}
+
 fn hammersley(i: u32, count: u32) -> vec2<f32> {
-    return vec2<f32>((f32(i) + 0.5) / f32(count), f32(reverseBits(i)) * 2.3283064365386963e-10);
+    return vec2<f32>((f32(i) + 0.5) / f32(count), f32(mirrored_bits(i)) * 2.3283064365386963e-10);
 }
 
 fn face_direction(px: vec2<f32>) -> vec3<f32> {

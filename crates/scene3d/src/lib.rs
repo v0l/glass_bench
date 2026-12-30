@@ -52,7 +52,8 @@ pub use environment::{Environment, EnvironmentLight};
 pub use finish::Finish;
 pub use focus::Focus;
 pub use gpu::{
-    DEPTH as DEPTH_FORMAT, FORMAT, OUT_OF_MEMORY, Renderer3d, SAMPLES as SCENE_SAMPLES, guarded,
+    DEPTH as DEPTH_FORMAT, FORMAT, MISBOUND_GL, OUT_OF_MEMORY, Renderer3d,
+    SAMPLES as SCENE_SAMPLES, guarded,
 };
 #[cfg(feature = "gltf")]
 pub use load::{LoadError, LoadOptions};
