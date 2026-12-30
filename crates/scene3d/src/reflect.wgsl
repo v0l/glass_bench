@@ -72,7 +72,7 @@ fn wholly_behind(a: Seen, b: Seen, range: vec4<f32>, farthest: f32) -> bool {
 }
 
 fn last_step_in_tile(tile: vec2<i32>, start: vec2<f32>, per_px: vec2<f32>, steps: f32, jitter: f32) -> f32 {
-    let edge = vec2<f32>(tile + select(vec2<i32>(0), vec2<i32>(1), per_px > vec2<f32>(0.0))) * f32(TILE);
+    let edge = (vec2<f32>(tile) + step(vec2<f32>(0.0), per_px)) * f32(TILE);
     let leaves = (edge - start) * per_px;
     return floor(min(leaves.x, leaves.y) * steps - 0.26 - 0.75 * jitter);
 }
