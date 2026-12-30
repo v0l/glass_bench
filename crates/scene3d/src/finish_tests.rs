@@ -276,8 +276,9 @@ fn hair_looks_the_same_whether_or_not_its_depth_was_drawn_first() {
         .collect();
     cards.push(card(0.5, 0.2, [0.9; 3], material(Finish::Plain, 0.8)));
     let hair = viewer(cards, vec![fading()]).style(lamp(1.2, 0.05));
-    let drawn = |prepass| {
+    let drawn = |prepass, tiled| {
         let mut renderer = renderer();
+        renderer.assume_tiled(tiled);
         let rules = Culling {
             prepass,
             ..Culling::default()
@@ -287,8 +288,11 @@ fn hair_looks_the_same_whether_or_not_its_depth_was_drawn_first() {
         assert_eq!(renderer.last_drawn().prepass, prepass == When::Always);
         image.as_chunks::<4>().0.to_vec()
     };
-    let off = changed(&drawn(When::Never), &drawn(When::Always));
-    assert!(off <= SIZE as usize, "{off} pixels differ");
+    let plain = drawn(When::Never, false);
+    for tiled in [false, true] {
+        let off = changed(&plain, &drawn(When::Always, tiled));
+        assert!(off <= SIZE as usize, "tiled {tiled}: {off} pixels differ");
+    }
 }
 
 fn penumbra(height: f32) -> usize {

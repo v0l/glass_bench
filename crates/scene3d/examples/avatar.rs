@@ -310,7 +310,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }))?;
     let mut renderer = Renderer3d::new(&adapter, &device, &queue);
     renderer.allow_compute_deform(!args.cpu);
-    println!("adapter: {}", adapter.get_info().name);
+    println!(
+        "adapter: {}, tiled {}",
+        adapter.get_info().name,
+        renderer.tiled()
+    );
 
     let scene = Arc::new(model.scene());
     let (low, high) = model.bounds();

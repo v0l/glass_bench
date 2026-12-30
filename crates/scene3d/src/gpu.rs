@@ -389,6 +389,7 @@ struct State {
     uploads: u64,
     deformer: Deformer,
     hidden: Hidden,
+    tiled: bool,
     mark: Option<PassMark>,
 }
 
@@ -482,6 +483,7 @@ impl Renderer3d {
                 uploads: 0,
                 deformer: Deformer::new(adapter),
                 hidden: Hidden::new(adapter, device),
+                tiled: adapter.get_info().transient_saves_memory == Some(true),
                 mark: None,
                 refusal,
             },
@@ -500,6 +502,15 @@ impl Renderer3d {
 
     pub fn unsupported(&self) -> Option<&'static str> {
         self.state.refusal
+    }
+
+    pub fn tiled(&self) -> bool {
+        self.state.tiled
+    }
+
+    #[cfg(test)]
+    pub(crate) fn assume_tiled(&mut self, tiled: bool) {
+        self.state.tiled = tiled;
     }
 
     pub fn traces(&self) -> bool {
@@ -2641,12 +2652,12 @@ fn draw<M: Material>(
             When::Always => !ahead.is_empty(),
             When::Worthwhile => prepass_pays(&shown, pixels, lit),
         };
-    let prepassed = drawn.prepass;
+    let settles = drawn.prepass && !state.tiled;
     let fill = |item: &Item| match (present.is_some(), viewer.mode, item.see_through) {
         (true, _, _) => Fill::DepthOnly,
         (_, RenderMode::Overdraw, _) => Fill::Additive,
         (_, _, true) => Fill::SeeThrough,
-        _ if item.strands && prepassed => Fill::Settled,
+        _ if item.strands && settles => Fill::Settled,
         _ if item.strands => Fill::Covered,
         _ => Fill::Opaque,
     };
