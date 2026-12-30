@@ -9,32 +9,39 @@ const EDGE: f32 = 0.08;
 @group(1) @binding(1) var specular: texture_2d<f32>;
 @group(1) @binding(2) var mirrored: texture_2d<f32>;
 @group(1) @binding(3) var blurred: texture_2d<f32>;
-@group(1) @binding(4) var tile_depths: texture_2d<f32>;
+@group(1) @binding(4) var tile_depths: texture_2d<u32>;
+@group(0) @binding(5) var finer_depths: texture_2d<u32>;
 
-fn shrunk(at: vec2<f32>, first_level: bool) -> vec4<f32> {
-    let first = vec2<i32>(at) * SHRINK;
+fn finite(depth: f32) -> f32 {
+    return select(depth, 0.0, depth >= 1.0);
+}
+
+@fragment
+fn shrink_depth_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<u32> {
+    let first = vec2<i32>(at.xy) * SHRINK;
     let last = vec2<i32>(textureDimensions(depth_map)) - 1;
-    var nearest = 1.0;
-    var farthest = 0.0;
+    var range = vec2<f32>(1.0, 0.0);
     for (var y = 0; y < SHRINK; y++) {
         for (var x = 0; x < SHRINK; x++) {
-            let texel = textureLoad(depth_map, min(first + vec2<i32>(x, y), last), 0);
-            nearest = min(nearest, texel.r);
-            let far = select(texel.g, texel.r, first_level);
-            farthest = max(farthest, select(far, 0.0, far >= 1.0));
+            let depth = textureLoad(depth_map, min(first + vec2<i32>(x, y), last), 0).r;
+            range = vec2<f32>(min(range.x, depth), max(range.y, finite(depth)));
         }
     }
-    return vec4<f32>(nearest, farthest, 0.0, 0.0);
+    return vec4<u32>(bitcast<vec2<u32>>(range), 0u, 0u);
 }
 
 @fragment
-fn shrink_depth_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
-    return shrunk(at.xy, true);
-}
-
-@fragment
-fn shrink_tiles_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
-    return shrunk(at.xy, false);
+fn shrink_tiles_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<u32> {
+    let first = vec2<i32>(at.xy) * SHRINK;
+    let last = vec2<i32>(textureDimensions(finer_depths)) - 1;
+    var range = vec2<f32>(1.0, 0.0);
+    for (var y = 0; y < SHRINK; y++) {
+        for (var x = 0; x < SHRINK; x++) {
+            let finer = bitcast<vec2<f32>>(textureLoad(finer_depths, min(first + vec2<i32>(x, y), last), 0).rg);
+            range = vec2<f32>(min(range.x, finer.x), max(range.y, finer.y));
+        }
+    }
+    return vec4<u32>(bitcast<vec2<u32>>(range), 0u, 0u);
 }
 
 struct Seen {
@@ -130,7 +137,7 @@ fn reflect_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> 
             inside = tile;
             let last = clamp(last_step_in_tile(tile, start.px, per_px, steps, jitter), i, steps - 1.0);
             let leaving = step_at(last, steps, jitter);
-            let depths = textureLoad(tile_depths, tile, 0).rg;
+            let depths = bitcast<vec2<f32>>(textureLoad(tile_depths, tile, 0).rg);
             let ends = vec2<f32>(z, mix(start.z, end.z, leaving));
             var skips = depths.x >= 1.0 || max(ends.x, ends.y) <= depths.x;
             if !skips && min(ends.x, ends.y) > depths.y {

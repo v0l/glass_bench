@@ -7,7 +7,7 @@ use wgpu::BindingResource::{Sampler, TextureView};
 
 const MOST_LEVELS: u32 = 7;
 const SHRINK: u32 = 4;
-const TILE_DEPTHS: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Float;
+const TILE_DEPTHS: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Uint;
 
 struct Blurred {
     size: [u32; 2],
@@ -146,10 +146,10 @@ impl Stage for Reflections {
             .queue
             .write_buffer(&self.view, 0, context.view.as_bytes());
         let [quarter, tiles] = &blurred.tiles;
-        let steps = [(depth, quarter), (quarter, tiles)];
-        for (pipeline, (source, target)) in self.shrink_depth.iter().zip(steps) {
+        let steps = [(3, depth, quarter), (5, quarter, tiles)];
+        for (pipeline, (binding, source, target)) in self.shrink_depth.iter().zip(steps) {
             let layout = pipeline.get_bind_group_layout(0);
-            let group = bind(context.device, &layout, &[(3, TextureView(source))]);
+            let group = bind(context.device, &layout, &[(binding, TextureView(source))]);
             run(context.encoder, pipeline, &[&group], target, false);
         }
         let scene = bind(
