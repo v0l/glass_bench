@@ -154,6 +154,25 @@ fn every_route_draws_the_pose_as_if_its_vertices_were_uploaded() {
 }
 
 #[test]
+fn a_still_after_a_rigged_draw_is_drawn_like_a_first_one() {
+    let rig = tube();
+    let still = viewer(vec![floor(), surface(&resting(&rig))]);
+    let live = still.clone().rigs([bent(&rig).at_surface(1)]);
+    let drawn = |renderer: &mut Renderer3d, size| {
+        let image = renderer.render_rgba(&still, size, size).unwrap();
+        (renderer.last_drawn(), image)
+    };
+    for size in [8, 16, 32, SIZE] {
+        let first = drawn(&mut renderer(), size);
+        let mut used = renderer();
+        used.render_rgba(&live, size, size).unwrap();
+        let after = drawn(&mut used, size);
+        assert_eq!(after.0, first.0, "at {size}");
+        assert_eq!(after.1, first.1, "at {size}");
+    }
+}
+
+#[test]
 fn one_rig_can_stand_twice_in_a_scene_in_two_poses() {
     let rig = tube();
     let (rest, bent) = (resting(&rig), bent(&rig));
