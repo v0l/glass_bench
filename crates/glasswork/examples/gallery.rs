@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use glasswork_game::glam::{Quat, Vec3};
+use glasswork_game::physics::Physics;
 use glasswork_game::{
     Camera, FirstPerson, Follow, Orbit, Rig, Shot, Side, Subject, ThirdPerson, TopDown,
     no_collision,
@@ -644,8 +645,7 @@ fn box_edges(centre: Vec3, half: Vec3, turn: Quat) -> Vec<(Vec3, Vec3)> {
         .collect()
 }
 
-fn camera_view(p: &mut Painter, skin: &Skin, area: Rect, shot: Shot, subject: Option<Subject>) {
-    let th = skin.theme;
+fn wire(p: &mut Painter, area: Rect, shot: Shot, edges: &[(Vec3, Vec3, Color)]) {
     let forward = (shot.target - shot.eye).normalize();
     let right = forward.cross(shot.up).normalize();
     let up = right.cross(forward);
@@ -661,10 +661,10 @@ fn camera_view(p: &mut Painter, skin: &Skin, area: Rect, shot: Shot, subject: Op
         )
     };
     let near = 0.1;
-    let mut segment = |a: Vec3, b: Vec3, color| {
+    for &(a, b, color) in edges {
         let (mut a, mut b) = (seen(a), seen(b));
         if a.z < near && b.z < near {
-            return;
+            continue;
         }
         if a.z < near {
             a = a.lerp(b, (near - a.z) / (b.z - a.z));
@@ -672,34 +672,113 @@ fn camera_view(p: &mut Painter, skin: &Skin, area: Rect, shot: Shot, subject: Op
             b = b.lerp(a, (near - b.z) / (a.z - b.z));
         }
         p.line(screen(a), screen(b), 1.5, color);
-    };
+    }
+}
+
+fn floor_grid(skin: &Skin) -> Vec<(Vec3, Vec3, Color)> {
+    let mut edges = Vec::new();
     for i in -10..=10 {
         let at = i as f32;
-        segment(
+        edges.push((
             Vec3::new(at, 0.0, -10.0),
             Vec3::new(at, 0.0, 10.0),
             skin.paper(0.18),
-        );
-        segment(
+        ));
+        edges.push((
             Vec3::new(-10.0, 0.0, at),
             Vec3::new(10.0, 0.0, at),
             skin.paper(0.18),
-        );
+        ));
     }
+    edges
+}
+
+fn camera_view(p: &mut Painter, skin: &Skin, area: Rect, shot: Shot, subject: Option<Subject>) {
+    let th = skin.theme;
+    let mut edges = floor_grid(skin);
     for (a, b) in box_edges(
         Vec3::new(-3.0, 1.0, -4.0),
         Vec3::new(0.5, 1.0, 0.5),
         Quat::IDENTITY,
     ) {
-        segment(a, b, skin.paper(0.5));
+        edges.push((a, b, skin.paper(0.5)));
     }
     if let Some(s) = subject {
         let body = s.position + Vec3::Y * 0.9;
         for (a, b) in box_edges(body, Vec3::new(0.35, 0.9, 0.35), s.rotation) {
-            segment(a, b, th.accent);
+            edges.push((a, b, th.accent));
         }
-        segment(body, body + s.rotation * Vec3::NEG_Z, th.accent);
+        edges.push((body, body + s.rotation * Vec3::NEG_Z, th.accent));
     }
+    wire(p, area, shot, &edges);
+}
+
+fn physics_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    let moments = [("Stacked", 0), ("Struck", 24), ("At rest", 180)];
+    let gap = (w.min(h) * 0.025).round();
+    let wide = w > h;
+    let (cols, rows) = if wide { (3, 1) } else { (1, 3) };
+    let cw = (w - gap * (cols + 1) as f32) / cols as f32;
+    let ch = (h - gap * (rows + 1) as f32) / rows as f32;
+    for (i, (name, frames)) in moments.into_iter().enumerate() {
+        let area = Rect::new(
+            gap + (i % cols) as f32 * (cw + gap),
+            gap + (i / cols) as f32 * (ch + gap),
+            cw,
+            ch,
+        );
+        let mut world = Physics::default();
+        world.add_static(
+            Vec3::new(0.0, -0.5, 0.0),
+            Quat::IDENTITY,
+            Vec3::new(10.0, 0.5, 10.0),
+        );
+        let half = Vec3::splat(0.5);
+        let mut boxes = Vec::new();
+        for row in 0..3 {
+            for column in 0..3 - row {
+                let x = column as f32 * 1.05 + row as f32 * 0.525 - 1.05;
+                let at = Vec3::new(x, 0.5 + row as f32, 0.0);
+                boxes.push((world.add_box(at, Quat::IDENTITY, half), half));
+            }
+        }
+        let small = half * 0.6;
+        let shot_box = world.add_box(Vec3::new(-5.0, 1.6, 0.2), Quat::IDENTITY, small);
+        world.set_velocity(shot_box, Vec3::new(14.0, 2.0, 0.0));
+        boxes.push((shot_box, small));
+        for _ in 0..frames {
+            world.advance(world.step());
+        }
+        let rig = Orbit {
+            yaw: 0.3,
+            pitch: 0.35,
+            distance: 9.0,
+            ..Orbit::default()
+        };
+        let shot = Camera::default().step(&rig, &Subject::at(Vec3::Y), 0.0, no_collision);
+        let mut edges = floor_grid(skin);
+        for (body, half) in boxes {
+            if let Some(pose) = world.pose(body) {
+                for (a, b) in box_edges(pose.translation, half, pose.rotation) {
+                    edges.push((a, b, th.accent));
+                }
+            }
+        }
+        p.fill(area, 8.0, skin.paper(0.05));
+        p.push_clip(area);
+        wire(&mut p, area, shot, &edges);
+        p.text(
+            area.x + 10.0,
+            area.y + 8.0,
+            name,
+            TextStyle::new(th.type_scale.title, th.type_scale.bold, skin.paper(0.9)),
+        );
+        p.pop_clip();
+    }
+    p
 }
 
 fn camera_scene(skin: &Skin, w: f32, h: f32) -> Painter {
@@ -1146,12 +1225,20 @@ fn main() {
         ("camera-phone", 390.0, 844.0),
         ("camera-phone-412", 412.0, 900.0),
     ] {
-        let p = camera_scene(&Skin::new(Theme::cinema()), w, h);
-        r.render(&p).unwrap();
-        let (pw, ph, rgba) = r.read_rgba().unwrap();
-        let path = out.join(format!("{name}.png"));
-        write_png(&path, pw, ph, &rgba).unwrap();
-        println!("{}", path.display());
+        let skin = Skin::new(Theme::cinema());
+        for (name, p) in [
+            (name.to_string(), camera_scene(&skin, w, h)),
+            (
+                name.replace("camera", "physics"),
+                physics_scene(&skin, w, h),
+            ),
+        ] {
+            r.render(&p).unwrap();
+            let (pw, ph, rgba) = r.read_rgba().unwrap();
+            let path = out.join(format!("{name}.png"));
+            write_png(&path, pw, ph, &rgba).unwrap();
+            println!("{}", path.display());
+        }
     }
     let toasts = [
         ("toast-cinema", Theme::cinema(), 1280.0, 800.0),
