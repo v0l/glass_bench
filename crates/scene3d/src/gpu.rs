@@ -1,9 +1,16 @@
+use super::cull::{
+    Culling, Drawn, Seen, Shown, Span, When, before_eye, front_to_back, grown, hull, joined,
+    nearest, occluders, on_screen, prepass_pays, seen, worth_asking,
+};
 use super::deform::{DeformRoute, Deformed, Deformer};
 use super::finish::{Finish, pores, strand_flow};
+use super::hidden::{Asked, Hidden};
 use super::ibl::{Ibl, SMOOTHEST_LEVEL};
+use super::levels::{self, Fit, Fitting, MemberFit, RigsAt};
 use super::maps::{tangents, uv_density};
 use super::pass::{COMMON, HDR, Shape, attachment, bind, module};
 use super::post::{Composite, Post, Targets, scene_colour};
+use super::rig::widest;
 use super::scatter::{Scatter, ScatterTargets, taps};
 use super::shade::{
     Cascade, MOST_SHADOWS, Occlusion, OcclusionTargets, Sight, cascade_constants, cascades,
@@ -53,6 +60,8 @@ const _: () = assert!(std::mem::size_of::<DrawUniform>() <= STRIDE as usize);
 const SETTLE: u32 = 16;
 const PENUMBRA: f32 = 0.12;
 const STRAND_CUTOFF: f32 = 0.5;
+const FITTED_AT_ONCE: u32 = 2048;
+const AHEAD_BIAS: i32 = 256;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -106,7 +115,7 @@ pub(super) struct Vertex {
     pub position: [f32; 3],
     pub normal: [f32; 3],
     colour: [f32; 3],
-    uv: [f32; 2],
+    pub uv: [f32; 2],
     pad: f32,
     pub tangent: [f32; 4],
 }
@@ -131,7 +140,21 @@ struct Batch {
     first: u32,
     count: u32,
     aabb: Aabb,
-    members: Vec<(usize, Aabb)>,
+    members: Vec<Member>,
+    double_sided: bool,
+    cuts_holes: bool,
+}
+
+struct Member {
+    surface: usize,
+    aabb: Aabb,
+    corners: std::ops::Range<u32>,
+}
+
+struct Fitted {
+    key: Vec<(u64, usize)>,
+    indices: wgpu::Buffer,
+    batches: Vec<Vec<MemberFit>>,
 }
 
 struct Stroke {
@@ -152,6 +175,8 @@ struct Uploaded {
     traced: Option<Traced>,
     firsts: Vec<Option<u32>>,
     deformed: Option<Deformed>,
+    fitting: Fitting,
+    fitted: Option<Fitted>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -183,6 +208,7 @@ struct Canvas {
     capacity: u64,
     target: Option<Target>,
     last: Option<Snapshot>,
+    asked: Option<Asked>,
 }
 
 struct Sky {
@@ -225,10 +251,17 @@ impl ShadowMap {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Cover {
+    Textured,
+    Solid,
+    OneSided,
+}
+
 struct ShaderSet {
     module: wgpu::ShaderModule,
-    surface_depth: wgpu::RenderPipeline,
-    shadow_depth: wgpu::RenderPipeline,
+    surface_depth: [wgpu::RenderPipeline; 3],
+    shadow_depth: [wgpu::RenderPipeline; 3],
     buffers: wgpu::RenderPipeline,
     scatter: wgpu::RenderPipeline,
 }
@@ -237,6 +270,7 @@ impl ShaderSet {
     fn new(
         device: &wgpu::Device,
         depth_layout: &wgpu::PipelineLayout,
+        bare_layout: &wgpu::PipelineLayout,
         surface_layout: &wgpu::PipelineLayout,
         material: &str,
     ) -> ShaderSet {
@@ -255,11 +289,19 @@ impl ShaderSet {
             material,
         ];
         let module = module(device, "scene3d", &parts);
-        let depth =
-            |vertex| single_sample(device, depth_layout, &module, (vertex, "depth_fragment"), 0);
+        let depth = |vertex| {
+            [Cover::Textured, Cover::Solid, Cover::OneSided].map(|cover| {
+                let (layout, fragment) = match cover {
+                    Cover::Textured => (depth_layout, Some("depth_fragment")),
+                    Cover::Solid | Cover::OneSided => (bare_layout, None),
+                };
+                let one_sided = cover == Cover::OneSided;
+                single_sample(device, layout, &module, (vertex, fragment), 0, one_sided)
+            })
+        };
         let lit = |fragment, colours| {
-            let entries = ("surface_vertex", fragment);
-            single_sample(device, surface_layout, &module, entries, colours)
+            let entries = ("surface_vertex", Some(fragment));
+            single_sample(device, surface_layout, &module, entries, colours, false)
         };
         ShaderSet {
             surface_depth: depth("surface_vertex"),
@@ -282,7 +324,7 @@ struct Pipelines {
     surface_layout: wgpu::PipelineLayout,
     line_layout: wgpu::PipelineLayout,
     shaders: HashMap<&'static str, ShaderSet>,
-    surfaces: HashMap<(&'static str, Fill, i32), wgpu::RenderPipeline>,
+    surfaces: HashMap<(&'static str, Fill, i32, bool), wgpu::RenderPipeline>,
     lines: HashMap<bool, wgpu::RenderPipeline>,
 }
 
@@ -307,12 +349,14 @@ struct State {
     skies: HashMap<u64, Sky>,
     uploads: u64,
     deformer: Deformer,
+    hidden: Hidden,
 }
 
 pub struct Renderer3d {
     stages: Stages,
     state: State,
     canvas: Option<Canvas>,
+    drawn: Drawn,
 }
 
 impl Renderer3d {
@@ -391,8 +435,10 @@ impl Renderer3d {
                 skies: HashMap::new(),
                 uploads: 0,
                 deformer: Deformer::new(adapter),
+                hidden: Hidden::new(adapter, device),
             },
             canvas: None,
+            drawn: Drawn::default(),
         }
     }
 
@@ -425,6 +471,15 @@ impl Renderer3d {
         }
     }
 
+    pub fn last_drawn(&self) -> Drawn {
+        self.drawn
+    }
+
+    pub fn occluded_batches(&self) -> Option<u32> {
+        let asked = self.canvas.as_ref()?.asked.as_ref()?;
+        Some(asked.hidden(&self.state.device, &self.state.queue))
+    }
+
     pub fn uploads(&self) -> u64 {
         self.state.uploads
     }
@@ -440,7 +495,7 @@ impl Renderer3d {
         size: [u32; 2],
     ) -> Result<Painted, &'static str> {
         let mode = pass_for(viewer).map_or(Mode::Raster, Mode::Live);
-        self.run(viewer, target, size, mode)
+        self.run(viewer, target, size, (mode, false))
     }
 
     pub fn render_rgba<M: Material>(
@@ -471,7 +526,8 @@ impl Renderer3d {
         let device = &self.state.device;
         let target = guarded(device, || device.create_texture(&descriptor))?;
         let mode = trace.map_or(Mode::Raster, Mode::Offline);
-        self.run(viewer, &target.create_view(&Default::default()), size, mode)?;
+        let view = target.create_view(&Default::default());
+        self.run(viewer, &view, size, (mode, true))?;
         Ok(read_back(&self.state, &target, size))
     }
 
@@ -480,7 +536,7 @@ impl Renderer3d {
         viewer: &Viewer<M>,
         target: &wgpu::TextureView,
         size: [u32; 2],
-        mode: Mode,
+        (mode, wait): (Mode, bool),
     ) -> Result<Painted, &'static str> {
         if let Some(error) = viewer.unsupported() {
             return Err(error);
@@ -514,9 +570,10 @@ impl Renderer3d {
                 &mut self.stages,
                 viewer,
                 (target, each),
-                mode,
+                (mode, wait),
             )
         });
+        self.drawn = painted.map(|p| p.drawn).unwrap_or_default();
         if painted.is_err() {
             self.state.scenes.clear();
             self.state.skies.clear();
@@ -663,7 +720,7 @@ impl Pipelines {
             bind_group_layouts: &[Some(&frame_layout), Some(&draw_layout)],
             immediate_size: 0,
         });
-        let plain = ShaderSet::new(device, &depth_layout, &surface_layout, PLAIN);
+        let plain = ShaderSet::new(device, &depth_layout, &line_layout, &surface_layout, PLAIN);
         let module = &plain.module;
         let backdrop_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("scene3d backdrop"),
@@ -720,22 +777,39 @@ impl Pipelines {
         }
     }
 
-    fn surface(&mut self, device: &wgpu::Device, shader: &'static str, fill: Fill, bias: i32) {
-        let set = self.shaders.entry(shader).or_insert_with(|| {
-            ShaderSet::new(device, &self.depth_layout, &self.surface_layout, shader)
-        });
+    fn set(&mut self, device: &wgpu::Device, shader: &'static str) -> &ShaderSet {
+        self.shaders.entry(shader).or_insert_with(|| {
+            let (depth, bare) = (&self.depth_layout, &self.line_layout);
+            ShaderSet::new(device, depth, bare, &self.surface_layout, shader)
+        })
+    }
+
+    fn surface(
+        &mut self,
+        device: &wgpu::Device,
+        shader: &'static str,
+        (fill, one_sided): (Fill, bool),
+        bias: i32,
+    ) {
+        self.set(device, shader);
+        let set = &self.shaders[shader];
+        let layout = match fill {
+            Fill::Ahead => &self.line_layout,
+            Fill::AheadStrands => &self.depth_layout,
+            _ => &self.surface_layout,
+        };
         self.surfaces
-            .entry((shader, fill, bias))
+            .entry((shader, fill, bias, one_sided))
             .or_insert_with(|| {
                 pipeline(
                     device,
-                    &self.surface_layout,
+                    layout,
                     &set.module,
                     ("surface_vertex", fill.fragment()),
                     VERTICES,
-                    fill,
+                    (fill, one_sided),
                     wgpu::DepthBiasState {
-                        constant: 1,
+                        constant: if fill.ahead() { AHEAD_BIAS } else { 1 },
                         slope_scale: bias as f32 / 100.0,
                         clamp: 0.0,
                     },
@@ -751,16 +825,16 @@ impl Pipelines {
                 device,
                 layout,
                 module,
-                ("line_vertex", "line_fragment"),
+                ("line_vertex", Some("line_fragment")),
                 wgpu::VertexBufferLayout {
                     array_stride: 24,
                     step_mode: wgpu::VertexStepMode::Instance,
                     attributes: &attributes,
                 },
                 if see_through {
-                    Fill::SeeThrough
+                    (Fill::SeeThrough, false)
                 } else {
-                    Fill::Opaque
+                    (Fill::Opaque, false)
                 },
                 wgpu::DepthBiasState::default(),
             )
@@ -796,9 +870,11 @@ fn single_sample(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     module: &wgpu::ShaderModule,
-    (vertex, fragment): (&str, &str),
+    (vertex, fragment): (&str, Option<&str>),
     colours: usize,
+    one_sided: bool,
 ) -> wgpu::RenderPipeline {
+    let targets = vec![Some(HDR.into()); colours];
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(vertex),
         layout: Some(layout),
@@ -808,13 +884,16 @@ fn single_sample(
             compilation_options: Default::default(),
             buffers: &[Some(VERTICES)],
         },
-        fragment: Some(wgpu::FragmentState {
+        fragment: fragment.map(|entry| wgpu::FragmentState {
             module,
-            entry_point: Some(fragment),
+            entry_point: Some(entry),
             compilation_options: Default::default(),
-            targets: &vec![Some(HDR.into()); colours],
+            targets: &targets,
         }),
-        primitive: wgpu::PrimitiveState::default(),
+        primitive: wgpu::PrimitiveState {
+            cull_mode: one_sided.then_some(wgpu::Face::Back),
+            ..Default::default()
+        },
         depth_stencil: Some(wgpu::DepthStencilState {
             format: DEPTH,
             depth_write_enabled: Some(true),
@@ -836,15 +915,23 @@ enum Fill {
     Additive,
     Covered,
     Fringe,
+    Ahead,
+    AheadStrands,
 }
 
 impl Fill {
-    fn fragment(self) -> &'static str {
+    fn fragment(self) -> Option<&'static str> {
         match self {
-            Fill::Covered => "coverage_fragment",
-            Fill::Fringe => "fringe_fragment",
-            _ => "surface_fragment",
+            Fill::Covered => Some("coverage_fragment"),
+            Fill::Fringe => Some("fringe_fragment"),
+            Fill::Ahead => None,
+            Fill::AheadStrands => Some("coverage_ahead_fragment"),
+            _ => Some("surface_fragment"),
         }
+    }
+
+    fn ahead(self) -> bool {
+        matches!(self, Fill::Ahead | Fill::AheadStrands)
     }
 }
 
@@ -852,9 +939,9 @@ fn pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     module: &wgpu::ShaderModule,
-    (vertex, fragment): (&str, &str),
+    (vertex, fragment): (&str, Option<&str>),
     buffer: wgpu::VertexBufferLayout,
-    fill: Fill,
+    (fill, one_sided): (Fill, bool),
     bias: wgpu::DepthBiasState,
 ) -> wgpu::RenderPipeline {
     let keep = wgpu::BlendComponent {
@@ -883,17 +970,23 @@ fn pipeline(
             },
             alpha: keep,
         }),
-        Fill::Opaque | Fill::DepthOnly | Fill::Covered => None,
+        _ => None,
     };
     let write_mask = match fill {
         Fill::DepthOnly => wgpu::ColorWrites::empty(),
         _ => wgpu::ColorWrites::ALL,
     };
     let (depth_write, depth_compare) = match fill {
-        Fill::Opaque | Fill::DepthOnly | Fill::Covered => (true, wgpu::CompareFunction::Less),
         Fill::SeeThrough | Fill::Fringe => (false, wgpu::CompareFunction::Less),
         Fill::Additive => (false, wgpu::CompareFunction::Always),
+        _ => (true, wgpu::CompareFunction::Less),
     };
+    let targets = [Some(wgpu::ColorTargetState {
+        format: HDR,
+        blend,
+        write_mask,
+    })];
+    let targets: &[_] = if fill.ahead() { &[] } else { &targets };
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(vertex),
         layout: Some(layout),
@@ -903,20 +996,16 @@ fn pipeline(
             compilation_options: Default::default(),
             buffers: &[Some(buffer)],
         },
-        fragment: Some(wgpu::FragmentState {
+        fragment: fragment.map(|entry| wgpu::FragmentState {
             module,
-            entry_point: Some(fragment),
+            entry_point: Some(entry),
             compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: HDR,
-                blend,
-                write_mask,
-            })],
+            targets,
         }),
         primitive: wgpu::PrimitiveState {
             topology: wgpu::PrimitiveTopology::TriangleList,
             front_face: wgpu::FrontFace::Ccw,
-            cull_mode: None,
+            cull_mode: one_sided.then_some(wgpu::Face::Back),
             ..Default::default()
         },
         depth_stencil: Some(wgpu::DepthStencilState {
@@ -1070,14 +1159,14 @@ fn vertex_buffer(state: &State, label: &str, bytes: &[u8]) -> wgpu::Buffer {
     buffer
 }
 
-struct Gathered<M> {
+pub(super) struct Gathered<M> {
     key: BatchKey<M>,
-    vertices: Vec<Vertex>,
+    pub vertices: Vec<Vertex>,
     aabb: Aabb,
-    members: Vec<(usize, usize, Aabb)>,
+    pub members: Vec<(usize, usize, Aabb)>,
 }
 
-fn gather<M: Material>(scene: &Scene<M>) -> Vec<Gathered<M>> {
+pub(super) fn gather<M: Material>(scene: &Scene<M>) -> Vec<Gathered<M>> {
     let (ids, count) = batches(scene);
     let mut out: Vec<Option<Gathered<M>>> = (0..count).map(|_| None).collect();
     for (index, (s, id)) in scene.surfaces.iter().zip(ids).enumerate() {
@@ -1226,7 +1315,22 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             first: all.len() as u32,
             count: g.vertices.len() as u32,
             aabb: g.aabb,
-            members: g.members.iter().map(|(i, _, own)| (*i, *own)).collect(),
+            members: {
+                let ends = g.members.iter().skip(1).map(|(_, start, _)| *start);
+                let ends = ends.chain([g.vertices.len()]);
+                let at = |corner: usize| (all.len() + corner) as u32;
+                g.members
+                    .iter()
+                    .zip(ends)
+                    .map(|((surface, start, own), end)| Member {
+                        surface: *surface,
+                        aabb: *own,
+                        corners: at(*start)..at(end),
+                    })
+                    .collect()
+            },
+            double_sided: material.double_sided(),
+            cuts_holes: material.shader().is_some_and(|s| s.contains("discard")),
         });
         all.extend(g.vertices);
     }
@@ -1282,7 +1386,28 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
         traced: None,
         firsts,
         deformed: None,
+        fitting: Fitting::default(),
+        fitted: None,
     }
+}
+
+fn install(state: &State, fit: Fit) -> Option<Fitted> {
+    let bytes: &[u8] = bytemuck::cast_slice(&fit.indices);
+    let most = state.device.limits().max_buffer_size;
+    if bytes.len() as u64 > most {
+        log::warn!(
+            "scene3d: mesh levels need {} bytes, over this GPU's {most} byte buffer limit",
+            bytes.len()
+        );
+        return None;
+    }
+    let usage = wgpu::BufferUsages::INDEX;
+    let (device, queue) = (&state.device, &state.queue);
+    Some(Fitted {
+        key: fit.key,
+        indices: trace::buffer_with(device, queue, "scene3d levels", bytes, usage),
+        batches: fit.batches,
+    })
 }
 
 fn trace_scene<M: Material>(
@@ -1419,6 +1544,46 @@ impl State {
             capacity: 16,
             target: None,
             last: None,
+            asked: None,
+        }
+    }
+
+    fn fit<M: Material>(&mut self, viewer: &Viewer<M>, wait: bool) {
+        let rules = viewer.culling;
+        if !(rules.back_faces || rules.shared_vertices || rules.levels) {
+            return;
+        }
+        let id = viewer.scene.id;
+        let rigs: RigsAt = viewer
+            .rigs
+            .iter()
+            .map(|posed| (posed.rig.clone(), posed.first))
+            .collect();
+        let uploaded = self.scenes.get_mut(&id).expect("uploaded");
+        let ready = |fitted: &Option<Fitted>| {
+            let suits = |f: &Fitted| rigs.is_empty() || f.key == levels::key(&rigs);
+            fitted.as_ref().is_some_and(suits)
+        };
+        if ready(&uploaded.fitted) && uploaded.fitting.idle() {
+            return;
+        }
+        let mut fit = uploaded.fitting.finished(wait);
+        let suits = |fit: &Fit| rigs.is_empty() || fit.key == levels::key(&rigs);
+        if !ready(&uploaded.fitted) && !fit.as_ref().is_some_and(suits) && uploaded.fitting.idle() {
+            let corners: u32 = uploaded.batches.iter().map(|b| b.count).sum();
+            if wait || corners / 3 <= FITTED_AT_ONCE {
+                fit = Some(levels::fit(&viewer.scene, &rigs));
+            } else {
+                uploaded.fitting = Fitting::start(&viewer.scene, rigs);
+            }
+        }
+        if let Some(fit) = fit {
+            let made = install(self, fit);
+            let uploaded = self.scenes.get_mut(&id).expect("uploaded");
+            if made.is_none() {
+                uploaded.fitting = Fitting::Failed;
+            }
+            uploaded.fitted = made;
         }
     }
 
@@ -1533,6 +1698,112 @@ struct Item {
     strands: bool,
     see_through: bool,
     distance: f32,
+    corners: [V3; 8],
+    members: Vec<[V3; 8]>,
+    cover: Cover,
+    seen: bool,
+    spans: Vec<Span>,
+    question: Option<usize>,
+}
+
+impl Item {
+    fn triangles(&self) -> u64 {
+        self.spans.iter().map(Span::triangles).sum()
+    }
+
+    fn one_sided(&self) -> bool {
+        self.cover == Cover::OneSided
+    }
+
+    fn ahead(&self) -> Option<Fill> {
+        match (self.strands, self.cover) {
+            (true, _) => Some(Fill::AheadStrands),
+            (_, Cover::Textured) => None,
+            _ => Some(Fill::Ahead),
+        }
+    }
+}
+
+struct Sieve<'a, M: Material> {
+    viewer: &'a Viewer<M>,
+    fitted: Option<&'a Fitted>,
+    shared: bool,
+    levels: bool,
+    rig_scale: f32,
+}
+
+impl<M: Material> Sieve<'_, M> {
+    fn spans(
+        &self,
+        (index, batch): (usize, &Batch),
+        (corners, members): (&[V3; 8], &[[V3; 8]]),
+        matrix: &[[f32; 4]; 4],
+        pixels_per_unit: impl Fn(&[V3; 8]) -> f32,
+        coarser: &mut u32,
+    ) -> Vec<Span> {
+        let frustum = self.viewer.culling.frustum;
+        let whole = if frustum {
+            seen(corners, matrix, [0.0; 2])
+        } else {
+            Seen::Whole
+        };
+        if whole == Seen::Outside {
+            return Vec::new();
+        }
+        let look = self.viewer.look(batch.group);
+        let fits = self.fitted.and_then(|f| f.batches.get(index));
+        let fits = fits.filter(|_| self.shared);
+        let levels = self.levels && fits.is_some();
+        if whole == Seen::Whole && fits.is_none() {
+            return vec![Span {
+                indexed: false,
+                range: batch.first..batch.first + batch.count,
+            }];
+        }
+        let scale = widest(&glam::Mat3::from_mat4(glam::Mat4::from_cols_array(
+            &look.placement,
+        )));
+        let mut spans = Vec::new();
+        for (i, (member, own)) in batch.members.iter().zip(members).enumerate() {
+            if whole == Seen::Partly && seen(own, matrix, [0.0; 2]) == Seen::Outside {
+                continue;
+            }
+            let fit = fits.and_then(|f| f.get(i));
+            let next = match fit {
+                Some(fit) if levels && !batch.finish.is_hair() => {
+                    let rigged = self.rig_scale > 0.0;
+                    let rigged = rigged && self.viewer.rig_part(member.surface).is_some();
+                    let bent = if rigged { self.rig_scale } else { 1.0 };
+                    fit.level(pixels_per_unit(own) * scale * bent)
+                }
+                _ => 0,
+            };
+            *coarser += (next > 0) as u32;
+            joined(
+                &mut spans,
+                match fit {
+                    Some(fit) => Span {
+                        indexed: true,
+                        range: fit.levels[next].range.clone(),
+                    },
+                    None => Span {
+                        indexed: false,
+                        range: member.corners.clone(),
+                    },
+                },
+            );
+        }
+        spans
+    }
+}
+
+fn draw_spans(pass: &mut wgpu::RenderPass, fitted: Option<&Fitted>, spans: &[Span], instance: u32) {
+    if let Some(fitted) = fitted {
+        pass.set_index_buffer(fitted.indices.slice(..), wgpu::IndexFormat::Uint32);
+    }
+    for span in spans {
+        span.draw(pass, instance);
+    }
 }
 
 enum Mode {
@@ -1554,15 +1825,21 @@ fn tracing(state: &State, viewer: &Viewer<impl Material>, mode: &Mode) -> Option
     })
 }
 
-fn posed_bounds<M: Material>(viewer: &Viewer<M>, batch: &Batch) -> Aabb {
+fn posed_members<M: Material>(viewer: &Viewer<M>, batch: &Batch) -> Vec<Aabb> {
+    let still = viewer.rigs.is_empty();
+    let own = |m: &Member| match viewer.rig_part(m.surface).filter(|_| !still) {
+        Some((posed, part)) => posed.bounds(part),
+        None => m.aabb,
+    };
+    batch.members.iter().map(own).collect()
+}
+
+fn posed_bounds<M: Material>(viewer: &Viewer<M>, batch: &Batch, members: &[Aabb]) -> Aabb {
     if viewer.rigs.is_empty() {
         return batch.aabb;
     }
     let mut out = EMPTY;
-    for (surface, still) in &batch.members {
-        let own = viewer
-            .rig_part(*surface)
-            .map_or(*still, |(posed, part)| posed.bounds(part));
+    for own in members {
         grow(&mut out, own.0);
         grow(&mut out, own.1);
     }
@@ -1575,12 +1852,14 @@ fn draw<M: Material>(
     stages: &mut Stages,
     viewer: &Viewer<M>,
     (output, each): (&wgpu::TextureView, u32),
-    mode: Mode,
+    (mode, wait): (Mode, bool),
 ) -> Painted {
     let ppp = viewer.line_scale * each as f32;
     let wants = !matches!(mode, Mode::Raster);
     state.prepare(viewer, wants);
+    state.fit(viewer, wait);
     let trace = tracing(state, viewer, &mode);
+    let rules: Culling = viewer.culling;
     let size = canvas.size;
     let scene = &viewer.scene;
     let style: Style = viewer.style;
@@ -1679,12 +1958,25 @@ fn draw<M: Material>(
                 super::AlphaMode::Mask { cutoff } => [2.0, p.base_alpha, cutoff, 0.0],
             },
         });
-        let box_ = placed(&posed_bounds(viewer, batch), &look);
+        let members = posed_members(viewer, batch);
+        let box_ = placed(&posed_bounds(viewer, batch, &members), &look);
+        let members = members.iter().map(|own| placed(own, &look)).collect();
+        let see_through = opacity < 1.0 || (p.alpha == super::AlphaMode::Blend && !strands);
+        let solid = !see_through
+            && viewer.cut.is_none()
+            && p.alpha == super::AlphaMode::Opaque
+            && !batch.cuts_holes;
         items.push(Item {
             kind: Kind::Batch(i),
             strands,
-            see_through: opacity < 1.0 || (p.alpha == super::AlphaMode::Blend && !strands),
+            see_through,
             distance: distance(&box_),
+            corners: box_,
+            members,
+            cover: if solid { Cover::Solid } else { Cover::Textured },
+            seen: true,
+            spans: Vec::new(),
+            question: None,
         });
         corners.push(box_);
     }
@@ -1723,6 +2015,12 @@ fn draw<M: Material>(
             strands: false,
             see_through: opacity < 1.0,
             distance: distance(&box_),
+            corners: box_,
+            members: Vec::new(),
+            cover: Cover::Textured,
+            seen: true,
+            spans: Vec::new(),
+            question: None,
         });
         corners.push(box_);
     }
@@ -1738,6 +2036,91 @@ fn draw<M: Material>(
         .collect();
     corners.extend(&custom);
     let (near, far) = depth_range(&corners, &vw, viewer.camera.ortho);
+    let view_proj = view_projection(&vw, size, viewer.camera.ortho, near, far);
+    let rigs_mirrored = rules.back_faces && viewer.rigs.iter().any(|p| p.mirrored());
+    let sieve = Sieve {
+        viewer,
+        fitted: uploaded.fitted.as_ref().filter(|f| {
+            let at = viewer.rigs.iter().map(|p| (p.rig.id, p.first));
+            viewer.rigs.is_empty() || at.eq(f.key.iter().copied())
+        }),
+        shared: (rules.shared_vertices || rules.levels)
+            && !matches!(viewer.mode, RenderMode::Wireframe | RenderMode::Triangles),
+        levels: rules.levels && viewer.mode == RenderMode::Shaded && trace.is_none(),
+        rig_scale: viewer
+            .rigs
+            .iter()
+            .map(|p| p.largest_scale())
+            .fold(0.0, f32::max),
+    };
+    let mut drawn = Drawn::default();
+    let mut rigs_needed = vec![false; viewer.rigs.len()];
+    let mut need_rigs = |batch: &Batch| {
+        for (needed, posed) in rigs_needed.iter_mut().zip(viewer.rigs.iter()) {
+            let mut members = batch.members.iter();
+            *needed = *needed || members.any(|m| posed.part_of(m.surface).is_some());
+        }
+    };
+    let sees_backs = matches!(
+        viewer.mode,
+        RenderMode::Backfaces | RenderMode::Overdraw | RenderMode::Wireframe
+    );
+    for item in &mut items {
+        match item.kind {
+            Kind::Batch(b) => {
+                let batch = &uploaded.batches[b];
+                let near_pixels = |own: &[V3; 8]| {
+                    let depth = if viewer.camera.ortho {
+                        vw.dist
+                    } else {
+                        nearest(own, &vw).max(near)
+                    };
+                    vw.focal / depth
+                };
+                item.spans = sieve.spans(
+                    (b, batch),
+                    (&item.corners, &item.members),
+                    &view_proj,
+                    near_pixels,
+                    &mut drawn.coarser,
+                );
+                item.seen = !item.spans.is_empty();
+                let shown = item.triangles();
+                drawn.triangles += shown;
+                drawn.triangles_skipped += (batch.count as u64 / 3).saturating_sub(shown);
+                if item.seen {
+                    drawn.batches += 1;
+                    need_rigs(batch);
+                } else {
+                    drawn.batches_skipped += 1;
+                }
+                let rigged = || {
+                    let mut members = batch.members.iter();
+                    members.any(|m| viewer.rig_part(m.surface).is_some())
+                };
+                let placement = glam::Mat4::from_cols_array(&viewer.look(batch.group).placement);
+                if rules.back_faces
+                    && item.cover == Cover::Solid
+                    && !batch.double_sided
+                    && !batch.finish.is_hair()
+                    && !sees_backs
+                    && glam::Mat3::from_mat4(placement).determinant() > 0.0
+                    && !(rigs_mirrored && rigged())
+                    && before_eye(&item.corners, &view_proj)
+                    && let Some(fits) = sieve.fitted.and_then(|f| f.batches.get(b))
+                    && fits.iter().all(|m| m.closed)
+                {
+                    item.cover = Cover::OneSided;
+                    drawn.one_sided += 1;
+                }
+            }
+            Kind::Stroke(_) => {
+                let slack = size.map(|s| widest * 2.0 / s as f32);
+                item.seen =
+                    !rules.frustum || seen(&item.corners, &view_proj, slack) != Seen::Outside;
+            }
+        }
+    }
     let clip = viewer
         .cut
         .map(|c| [c.normal[0], c.normal[1], c.normal[2], c.offset]);
@@ -1758,7 +2141,10 @@ fn draw<M: Material>(
     let skins: Vec<(usize, usize)> = solid
         .iter()
         .filter_map(|i| match items[*i].kind {
-            Kind::Batch(b) => uploaded.batches[b].finish.is_skin().then_some((*i, b)),
+            Kind::Batch(b) => {
+                let skin = items[*i].seen && uploaded.batches[b].finish.is_skin();
+                skin.then_some((*i, b))
+            }
             Kind::Stroke(_) => None,
         })
         .collect();
@@ -1788,6 +2174,42 @@ fn draw<M: Material>(
             whole_cascade(&corners, toward, texels)
         });
     let key_layers = lights.len();
+    let shadow_spans: Vec<Vec<(usize, Vec<Span>)>> = lights
+        .iter()
+        .chain(&fill_layer)
+        .map(|light| {
+            let texels = shadow_size.unwrap_or(1) as f32 / (2.0 * light.radius);
+            solid
+                .iter()
+                .filter_map(|i| {
+                    let Kind::Batch(b) = items[*i].kind else {
+                        return None;
+                    };
+                    let batch = &uploaded.batches[b];
+                    let boxes = (&items[*i].corners, &items[*i].members[..]);
+                    let spans = sieve.spans(
+                        (b, batch),
+                        boxes,
+                        &light.matrix,
+                        |_| texels,
+                        &mut drawn.shadow_coarser,
+                    );
+                    let shown: u64 = spans.iter().map(Span::triangles).sum();
+                    drawn.shadow_triangles += shown;
+                    drawn.shadow_triangles_skipped +=
+                        (batch.count as u64 / 3).saturating_sub(shown);
+                    if spans.is_empty() {
+                        drawn.shadow_batches_skipped += 1;
+                        return None;
+                    }
+                    drawn.shadow_batches += 1;
+                    need_rigs(batch);
+                    Some((*i, spans))
+                })
+                .collect()
+        })
+        .collect();
+    drawn.rigs_skipped = rigs_needed.iter().filter(|needed| !**needed).count() as u32;
     let lights: Vec<Cascade> = lights.into_iter().chain(fill_layer).collect();
     let mapped = shadow_size.is_some() && effects.soft_shadows;
     let screening = matches!(mode, Mode::Raster) && (mapped || touching);
@@ -1828,7 +2250,7 @@ fn draw<M: Material>(
             .environment
             .as_ref()
             .map_or([[0.0; 4]; 9], |e| e.map.irradiance().map(|c| four(c, 0.0))),
-        view_proj: view_projection(&vw, size, viewer.camera.ortho, near, far),
+        view_proj,
         eye: [vw.eye[0], vw.eye[1], vw.eye[2], 1.0],
         key: four(lighting.direction(&lighting.key, &vw), lighting.exposure),
         fill: four(
@@ -1893,9 +2315,13 @@ fn draw<M: Material>(
             || gather(scene).into_iter().flat_map(|g| g.vertices).collect(),
         );
         if let Some(deformed) = &mut uploaded.deformed {
-            state
-                .deformer
-                .run(gpu, &mut encoder, &viewer.rigs, &uploaded.firsts, deformed);
+            state.deformer.run(
+                gpu,
+                &mut encoder,
+                (&viewer.rigs, &rigs_needed),
+                &uploaded.firsts,
+                deformed,
+            );
         }
     }
     let mut painted = Painted {
@@ -2017,10 +2443,18 @@ fn draw<M: Material>(
         .as_ref()
         .filter(|_| !viewer.rigs.is_empty())
         .map_or(&uploaded.vertices, |d| &d.vertices);
+    let fitted = uploaded.fitted.as_ref();
     let mut order: Vec<usize> = (0..items.len())
-        .filter(|i| !items[*i].see_through)
+        .filter(|i| items[*i].seen && !items[*i].see_through)
         .collect();
-    let mut behind: Vec<usize> = (0..items.len()).filter(|i| items[*i].see_through).collect();
+    if rules.front_to_back && viewer.mode != RenderMode::Overdraw {
+        front_to_back(&mut order, |i| {
+            (nearest(&items[i].corners, &vw), hull(&items[i].corners))
+        });
+    }
+    let mut behind: Vec<usize> = (0..items.len())
+        .filter(|i| items[*i].seen && items[*i].see_through)
+        .collect();
     behind.sort_by(|a, b| items[*b].distance.total_cmp(&items[*a].distance));
     order.extend(behind);
     if present.is_some() {
@@ -2033,15 +2467,101 @@ fn draw<M: Material>(
         _ if item.strands => Fill::Covered,
         _ => Fill::Opaque,
     };
+    let shares = present.is_none() && viewer.mode != RenderMode::Overdraw;
+    let ahead: Vec<usize> = order
+        .iter()
+        .copied()
+        .filter(|i| matches!(items[*i].kind, Kind::Batch(_)) && items[*i].ahead().is_some())
+        .collect();
+    let mut shown: Vec<Shown> = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        if item.seen && matches!(item.kind, Kind::Batch(_)) {
+            shown.push(Shown {
+                item: i,
+                screen: on_screen(&item.corners, &view_proj),
+                depth: nearest(&item.corners, &vw),
+                triangles: item.triangles(),
+            });
+        }
+    }
+    let scene_triangles: u64 = shown.iter().map(|s| s.triangles).sum();
+    let (mut solids, mut fronts) = (vec![false; items.len()], vec![false; items.len()]);
+    for i in &ahead {
+        solids[*i] = true;
+        fronts[*i] = !items[*i].strands;
+    }
+    let mut first_ahead: Vec<usize> = Vec::new();
+    let mut questions: Vec<usize> = Vec::new();
+    if shares && state.hidden.supported() && rules.occlusion != When::Never {
+        let offered: Vec<&Shown> = shown.iter().filter(|s| fronts[s.item]).collect();
+        first_ahead = occluders(&offered, scene_triangles);
+        questions = match rules.occlusion {
+            When::Worthwhile => worth_asking(&shown, &first_ahead),
+            _ => shown
+                .iter()
+                .map(|s| s.item)
+                .filter(|i| !first_ahead.contains(i))
+                .collect(),
+        };
+        questions.retain(|i| before_eye(&items[*i].corners, &view_proj));
+        questions.truncate(wgpu::QUERY_SET_MAX_QUERIES as usize);
+        if first_ahead.is_empty() || questions.is_empty() {
+            first_ahead.clear();
+            questions.clear();
+        }
+    }
+    drawn.occlusion = !questions.is_empty();
+    let pixels = size[0] as f32 * size[1] as f32;
+    let lit = shadow_size.is_some() || occluded;
+    let lit = lit && viewer.mode == RenderMode::Shaded;
+    shown.retain(|s| solids[s.item]);
+    drawn.prepass = shares
+        && match rules.prepass {
+            When::Never => false,
+            When::Always => !ahead.is_empty(),
+            When::Worthwhile => prepass_pays(&shown, pixels, lit),
+        };
+    if drawn.prepass && !drawn.occlusion {
+        first_ahead.clone_from(&ahead);
+    }
+    for (question, i) in questions.iter().enumerate() {
+        items[*i].question = Some(question);
+    }
+    let boxes: Vec<([V3; 8], &[Span])> = questions
+        .iter()
+        .map(|i| (grown(&items[*i].corners), &items[*i].spans[..]))
+        .collect();
+    canvas.asked = drawn.occlusion.then(|| {
+        let layout = &state.pipelines.frame_layout;
+        state.hidden.ask((&device, &queue), layout, &boxes)
+    });
+    let second_ahead: Vec<usize> = if drawn.occlusion && drawn.prepass {
+        let rest = ahead.iter().filter(|i| !first_ahead.contains(i));
+        rest.copied().collect()
+    } else {
+        Vec::new()
+    };
+    painted.drawn = drawn;
+    for i in first_ahead.iter().chain(&second_ahead) {
+        if let (Kind::Batch(b), Some(fill)) = (&items[*i].kind, items[*i].ahead()) {
+            let shader = uploaded.batches[*b].shader;
+            let kind = (fill, items[*i].one_sided());
+            state.pipelines.surface(&device, shader, kind, bias);
+        }
+    }
     for item in &items {
         match item.kind {
             Kind::Batch(b) => {
-                state
-                    .pipelines
-                    .surface(&device, uploaded.batches[b].shader, fill(item), bias);
+                let shader = uploaded.batches[b].shader;
+                state.pipelines.set(&device, shader);
+                if !item.seen {
+                    continue;
+                }
+                let kind = (fill(item), false);
+                state.pipelines.surface(&device, shader, kind, bias);
                 if fill(item) == Fill::Covered {
-                    let shader = uploaded.batches[b].shader;
-                    state.pipelines.surface(&device, shader, Fill::Fringe, bias);
+                    let kind = (Fill::Fringe, false);
+                    state.pipelines.surface(&device, shader, kind, bias);
                 }
             }
             Kind::Stroke(_) => {
@@ -2137,21 +2657,28 @@ fn draw<M: Material>(
         });
         pass.set_bind_group(0, &canvas.frame_group, &[]);
         pass.set_vertex_buffer(0, vertices.slice(..));
-        for i in &solid {
+        let shown: Vec<(usize, &[Span])> = match target {
+            DepthTarget::Shadow(layer) => shadow_spans[layer]
+                .iter()
+                .map(|(i, spans)| (*i, &spans[..]))
+                .collect(),
+            DepthTarget::Surface => solid.iter().map(|i| (*i, &items[*i].spans[..])).collect(),
+        };
+        for (i, spans) in shown.iter().filter(|(_, spans)| !spans.is_empty()) {
             if let Kind::Batch(b) = items[*i].kind {
                 let batch = &uploaded.batches[b];
                 let set = &state.pipelines.shaders[batch.shader];
-                let (pipeline, instance) = match target {
+                let (pipelines, instance) = match target {
                     DepthTarget::Shadow(i) => (&set.shadow_depth, i as u32),
                     DepthTarget::Surface => (&set.surface_depth, 0),
                 };
-                pass.set_pipeline(pipeline);
+                let cover = items[*i].cover;
+                pass.set_pipeline(&pipelines[cover as usize]);
                 pass.set_bind_group(1, &canvas.draw_group, &[(*i as u64 * STRIDE) as u32]);
-                pass.set_bind_group(2, &batch.bind, &[]);
-                pass.draw(
-                    batch.first..batch.first + batch.count,
-                    instance..instance + 1,
-                );
+                if cover == Cover::Textured {
+                    pass.set_bind_group(2, &batch.bind, &[]);
+                }
+                draw_spans(&mut pass, fitted, spans, instance);
             }
         }
         for stage in &stages.scene {
@@ -2205,7 +2732,7 @@ fn draw<M: Material>(
                 pass.set_pipeline(&state.pipelines.shaders[batch.shader].scatter);
                 pass.set_bind_group(1, &canvas.draw_group, &[(*i as u64 * STRIDE) as u32]);
                 pass.set_bind_group(2, &batch.bind, &[]);
-                pass.draw(batch.first..batch.first + batch.count, 0..1);
+                draw_spans(&mut pass, fitted, &items[*i].spans, 0);
             }
         }
         state
@@ -2223,14 +2750,74 @@ fn draw<M: Material>(
         pass.set_bind_group(0, &canvas.frame_group, &[]);
         pass.set_bind_group(3, &unlit_group, &[]);
         pass.set_vertex_buffer(0, vertices.slice(..));
-        for i in &solid {
+        for i in solid.iter().filter(|i| items[**i].seen) {
             if let Kind::Batch(b) = items[*i].kind {
                 let batch = &uploaded.batches[b];
                 pass.set_pipeline(&state.pipelines.shaders[batch.shader].buffers);
                 pass.set_bind_group(1, &canvas.draw_group, &[(*i as u64 * STRIDE) as u32]);
                 pass.set_bind_group(2, &batch.bind, &[]);
-                pass.draw(batch.first..batch.first + batch.count, 0..1);
+                draw_spans(&mut pass, fitted, &items[*i].spans, 0);
             }
+        }
+    }
+    let asked = canvas.asked.as_ref();
+    let spread = |pass: &mut wgpu::RenderPass, item: &Item| match (asked, item.question) {
+        (Some(asked), Some(question)) => {
+            if let Some(fitted) = fitted {
+                pass.set_index_buffer(fitted.indices.slice(..), wgpu::IndexFormat::Uint32);
+            }
+            asked.draw(pass, question, &item.spans);
+        }
+        _ => draw_spans(pass, fitted, &item.spans, 0),
+    };
+    for (round, group) in [&first_ahead, &second_ahead].into_iter().enumerate() {
+        if group.is_empty() {
+            continue;
+        }
+        let load = if round == 0 {
+            wgpu::LoadOp::Clear(1.0)
+        } else {
+            wgpu::LoadOp::Load
+        };
+        let asking = asked.filter(|_| round == 0);
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("scene3d ahead"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &canvas.depth,
+                    depth_ops: Some(wgpu::Operations {
+                        load,
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: asking.map(Asked::queries),
+                multiview_mask: None,
+            });
+            pass.set_bind_group(0, &canvas.frame_group, &[]);
+            pass.set_vertex_buffer(0, vertices.slice(..));
+            for i in group {
+                let item = &items[*i];
+                let (Kind::Batch(b), Some(fill)) = (&item.kind, item.ahead()) else {
+                    continue;
+                };
+                let batch = &uploaded.batches[*b];
+                let key = (batch.shader, fill, bias, item.one_sided());
+                pass.set_pipeline(&state.pipelines.surfaces[&key]);
+                pass.set_bind_group(1, &canvas.draw_group, &[(*i as u64 * STRIDE) as u32]);
+                if fill == Fill::AheadStrands {
+                    pass.set_bind_group(2, &batch.bind, &[]);
+                }
+                spread(&mut pass, item);
+            }
+            if let Some(asked) = asking {
+                state.hidden.test(&mut pass, asked);
+            }
+        }
+        if let Some(asked) = asking {
+            state.hidden.settle(&mut encoder, asked);
         }
     }
     {
@@ -2248,7 +2835,11 @@ fn draw<M: Material>(
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &canvas.depth,
                 depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
+                    load: if first_ahead.is_empty() {
+                        wgpu::LoadOp::Clear(1.0)
+                    } else {
+                        wgpu::LoadOp::Load
+                    },
                     store: wgpu::StoreOp::Discard,
                 }),
                 stencil_ops: None,
@@ -2280,12 +2871,12 @@ fn draw<M: Material>(
             match item.kind {
                 Kind::Batch(b) => {
                     let batch = &uploaded.batches[b];
-                    let key = (batch.shader, fill, bias);
+                    let key = (batch.shader, fill, bias, false);
                     pass.set_pipeline(&state.pipelines.surfaces[&key]);
                     pass.set_bind_group(2, &batch.bind, &[]);
                     pass.set_bind_group(3, &light_group, &[]);
                     pass.set_vertex_buffer(0, vertices.slice(..));
-                    pass.draw(batch.first..batch.first + batch.count, 0..1);
+                    spread(pass, item);
                 }
                 Kind::Stroke(s) => {
                     let stroke = &uploaded.strokes[s];
@@ -2304,10 +2895,11 @@ fn draw<M: Material>(
             }
             pass.set_bind_group(0, &canvas.frame_group, &[]);
         }
-        for i in front {
-            if fill(&items[*i]) == Fill::Covered {
-                paint(&mut pass, *i, Fill::Fringe);
-            }
+        let mut fringes: Vec<usize> = front.to_vec();
+        fringes.retain(|i| fill(&items[*i]) == Fill::Covered);
+        fringes.sort_unstable();
+        for i in fringes {
+            paint(&mut pass, i, Fill::Fringe);
         }
         for i in behind {
             paint(&mut pass, *i, fill(&items[*i]));

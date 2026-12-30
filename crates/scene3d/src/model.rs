@@ -21,10 +21,11 @@ pub struct ModelMaterial {
     pub unlit: bool,
     pub tinted: bool,
     pub finish: Finish,
+    pub double_sided: bool,
 }
 
 impl ModelMaterial {
-    fn key(&self) -> ([u32; 18], [u32; 3], [u32; 4]) {
+    fn key(&self) -> ([u32; 18], [u32; 4], [u32; 4]) {
         let p = &self.pbr;
         let (mode, cutoff) = match p.alpha {
             AlphaMode::Opaque => (0, 0.0),
@@ -55,7 +56,12 @@ impl ModelMaterial {
         ];
         (
             floats.map(f32::to_bits),
-            [mode, self.unlit as u32, self.tinted as u32],
+            [
+                mode,
+                self.unlit as u32,
+                self.tinted as u32,
+                self.double_sided as u32,
+            ],
             self.finish.packed().map(f32::to_bits),
         )
     }
@@ -93,6 +99,10 @@ impl Material for ModelMaterial {
 
     fn tints_texture(&self) -> bool {
         self.tinted
+    }
+
+    fn double_sided(&self) -> bool {
+        self.double_sided
     }
 
     fn finish(&self) -> Finish {
@@ -196,7 +206,8 @@ mod tests {
     #[test]
     fn materials_that_differ_in_any_field_are_not_batched_together() {
         let base = ModelMaterial::default();
-        let edits: [fn(&mut ModelMaterial); 19] = [
+        let edits: [fn(&mut ModelMaterial); 20] = [
+            |m| m.double_sided = true,
             |m| m.pbr.uv_transform[0] = 0.5,
             |m| m.pbr.uv_transform[3] = 0.5,
             |m| m.pbr.alpha = AlphaMode::Blend,

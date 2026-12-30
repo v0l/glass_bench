@@ -235,6 +235,17 @@ struct Covered {
 }
 
 @fragment
+fn coverage_ahead_fragment(in: SurfaceOut) -> @builtin(sample_mask) u32 {
+    let p = material_at(in);
+    let share = sharpened(p.opacity, p.uv) - 0.02;
+    let samples = (1u << u32(round(max(share, 0.0) * f32(SCENE_SAMPLES)))) - 1u;
+    if clipped(in.pos) || samples == 0u {
+        discard;
+    }
+    return samples;
+}
+
+@fragment
 fn coverage_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Covered {
     let p = material_at(in);
     let share = sharpened(p.opacity, p.uv);

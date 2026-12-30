@@ -186,6 +186,19 @@ fn both_vrm_versions_give_the_same_names_and_face_the_camera() {
 }
 
 #[test]
+fn a_double_sided_gltf_material_stays_double_sided() {
+    for wanted in [false, true] {
+        let glb = edited(CUBE, |d| {
+            for material in d["materials"].as_array_mut().unwrap() {
+                material["doubleSided"] = json!(wanted);
+            }
+        });
+        let sides = load(&glb).surfaces;
+        assert!(sides.iter().all(|s| s.material.double_sided == wanted));
+    }
+}
+
+#[test]
 fn a_node_constraint_makes_one_node_follow_another_and_a_circle_is_noted() {
     let following = |source: usize| {
         edited(CUBE, |d| {

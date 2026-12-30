@@ -30,6 +30,12 @@ pub(crate) fn renderer() -> Renderer3d {
     Renderer3d::new(&d.adapter, &d.device, &d.queue)
 }
 
+pub(crate) fn live_target(size: u32) -> wgpu::TextureView {
+    let shape = crate::pass::Shape::flat([size; 2], FORMAT);
+    let target = crate::pass::attachment(&device().device, "live", shape);
+    target.create_view(&Default::default())
+}
+
 #[derive(Debug)]
 pub(crate) struct Frame {
     pub pixels: Vec<[u8; 4]>,

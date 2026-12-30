@@ -282,11 +282,12 @@ impl Deformer {
         &mut self,
         (device, queue): (&wgpu::Device, &wgpu::Queue),
         encoder: &mut wgpu::CommandEncoder,
-        rigs: &[Posed],
+        (rigs, needed): (&[Posed], &[bool]),
         firsts: &[Option<u32>],
         deformed: &mut Deformed,
     ) {
-        for (posed, slot) in rigs.iter().zip(&mut deformed.slots) {
+        let wanted = rigs.iter().zip(&mut deformed.slots).zip(needed);
+        for ((posed, slot), _) in wanted.filter(|(_, needed)| **needed) {
             match slot {
                 Slot::Compute(buffers) => {
                     queue.write_buffer(
@@ -319,7 +320,7 @@ impl Deformer {
                 }
             }
         }
-        if deformed.route != DeformRoute::Compute {
+        if deformed.route != DeformRoute::Compute || !needed.contains(&true) {
             return;
         }
         let pipeline = self.pipeline(device);
@@ -328,8 +329,9 @@ impl Deformer {
             timestamp_writes: None,
         });
         pass.set_pipeline(pipeline);
-        for slot in &deformed.slots {
+        for (slot, needed) in deformed.slots.iter().zip(needed) {
             if let Slot::Compute(buffers) = slot
+                && *needed
                 && buffers.groups > 0
             {
                 pass.set_bind_group(0, &buffers.group, &[]);

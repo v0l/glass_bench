@@ -498,6 +498,7 @@ impl<'a> Loader<'a> {
                 unlit: material.unlit() && !relit,
                 tinted: coloured || [red, green, blue] != [1.0; 3],
                 finish,
+                double_sided: material.double_sided(),
             },
             ..Default::default()
         }

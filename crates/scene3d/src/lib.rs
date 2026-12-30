@@ -7,6 +7,9 @@ mod extra_maps_tests;
 mod gpu_tests;
 pub use explicit_image::{ExplicitImage, ImageEncoding, UploadedImage};
 mod clip;
+mod cull;
+#[cfg(test)]
+mod cull_tests;
 mod deform;
 mod environment;
 mod finish;
@@ -14,7 +17,9 @@ mod finish;
 mod finish_tests;
 mod focus;
 mod gpu;
+mod hidden;
 mod ibl;
+mod levels;
 #[cfg(feature = "gltf")]
 mod load;
 mod maps;
@@ -39,6 +44,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use clip::{Channel, ChannelTarget, Clip, Interpolation, Mixer, Playback};
+pub use cull::{Culling, Drawn, When};
 pub use deform::DeformRoute;
 pub use environment::{Environment, EnvironmentLight};
 pub use finish::Finish;
@@ -189,6 +195,10 @@ pub trait Material: Copy + Eq + Hash + Default + Send + Sync + 'static {
 
     fn finish(&self) -> Finish {
         Finish::Plain
+    }
+
+    fn double_sided(&self) -> bool {
+        false
     }
 }
 
@@ -638,6 +648,7 @@ pub struct Painted {
     pub samples: u32,
     pub target: u32,
     pub hardware: bool,
+    pub drawn: Drawn,
 }
 
 impl Painted {
@@ -1156,6 +1167,7 @@ pub struct Viewer<M: Material = ()> {
     effects: Effects,
     globals: [[f32; 4]; 4],
     rigs: Arc<[Posed]>,
+    culling: Culling,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -1277,7 +1289,13 @@ impl<M: Material> Viewer<M> {
             effects: Effects::default(),
             globals: [[0.0; 4]; 4],
             rigs: Arc::new([]),
+            culling: Culling::default(),
         }
+    }
+
+    pub fn culling(mut self, culling: Culling) -> Viewer<M> {
+        self.culling = culling;
+        self
     }
 
     pub fn rigs(mut self, rigs: impl Into<Arc<[Posed]>>) -> Viewer<M> {

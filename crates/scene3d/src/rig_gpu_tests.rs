@@ -163,6 +163,32 @@ fn one_rig_can_stand_twice_in_a_scene_in_two_poses() {
 }
 
 #[test]
+fn a_rig_no_pass_needs_is_not_deformed_and_one_that_moves_into_view_is_drawn() {
+    let rig = tube();
+    let framed = |posed| {
+        let still = viewer(vec![surface(&resting(&rig))]).rigs([posed]);
+        still.effects(Effects {
+            shadows: false,
+            ..Effects::default()
+        })
+    };
+    let mut away = rig.rest();
+    away.nodes[0].translation[0] += 100.0;
+    let mut renderer = renderer();
+    for allowed in [true, false] {
+        renderer.allow_compute_deform(allowed);
+        image(&mut renderer, &framed(rig.solve(&away)));
+        let drawn = renderer.last_drawn();
+        assert_eq!((drawn.batches, drawn.rigs_skipped), (0, 1), "{drawn:?}");
+        let back = framed(bent(&rig));
+        let seen = image(&mut renderer, &back);
+        assert_eq!(renderer.last_drawn().rigs_skipped, 0);
+        let every = back.culling(Culling::OFF);
+        assert_eq!(apart(&seen, &image(&mut renderer, &every)), 0);
+    }
+}
+
+#[test]
 fn a_pick_hits_the_pose_and_not_the_rest_shape() {
     let rig = tube();
     let still = viewer(vec![surface(&resting(&rig))]);

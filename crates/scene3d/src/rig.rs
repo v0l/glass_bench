@@ -148,6 +148,13 @@ pub(super) struct SourceVertex {
     pad: [u32; 2],
 }
 
+pub(super) fn widest(linear: &Mat3) -> f32 {
+    let squared = linear.transpose() * *linear;
+    let rows = [squared.x_axis, squared.y_axis, squared.z_axis];
+    let most = rows.iter().map(|r| r.abs().element_sum());
+    most.fold(0.0, f32::max).sqrt()
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(super) struct Influence {
@@ -428,6 +435,26 @@ impl Rig {
         self.corners() / 3
     }
 
+    pub(super) fn morphed(&self, vertex: u32) -> bool {
+        self.vertices[vertex as usize].delta_count > 0
+    }
+
+    pub(super) fn moves_alike(&self, a: u32, b: u32) -> bool {
+        let run = |start: u32, count: u32| start as usize..(start + count) as usize;
+        let [a, b] = [a, b].map(|i| &self.vertices[i as usize]);
+        let influences = |v: &SourceVertex| {
+            self.influences[run(v.influence_start, v.influence_count)]
+                .iter()
+                .map(|i| (i.joint, i.weight))
+        };
+        let deltas = |v: &SourceVertex| {
+            self.deltas[run(v.delta_start, v.delta_count)]
+                .iter()
+                .map(|d| (d.morph, d.position))
+        };
+        a.position == b.position && influences(a).eq(influences(b)) && deltas(a).eq(deltas(b))
+    }
+
     pub(super) fn corners(&self) -> usize {
         self.parts.iter().map(|p| p.corners.len()).sum()
     }
@@ -578,6 +605,17 @@ impl Posed {
 
     pub(super) fn root(&self) -> Mat4 {
         self.rig.root
+    }
+
+    pub(super) fn largest_scale(&self) -> f32 {
+        let all = self.joints.iter().chain([&self.rig.root]);
+        all.map(|m| widest(&Mat3::from_mat4(*m)))
+            .fold(0.0, f32::max)
+    }
+
+    pub(super) fn mirrored(&self) -> bool {
+        let mut all = self.joints.iter().chain([&self.rig.root]);
+        all.any(|m| Mat3::from_mat4(*m).determinant() <= 0.0)
     }
 
     pub(super) fn part_of(&self, surface: usize) -> Option<usize> {
