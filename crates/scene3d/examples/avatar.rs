@@ -1,9 +1,9 @@
 mod common;
 
-use common::{Clock, median};
+use common::{Passes, median, print_passes, timed_target};
 use glasswork_3d::{
-    Camera, Effects, Environment, EnvironmentLight, FORMAT, Finish, Light, Lighting, LoadOptions,
-    Mixer, Model, ModelMaterial, Playback, Pose, Renderer3d, SpringSim, Style, Tone, Viewer, view,
+    Camera, Effects, Environment, EnvironmentLight, Finish, Light, Lighting, LoadOptions, Mixer,
+    Model, ModelMaterial, Playback, Pose, Renderer3d, SpringSim, Style, Tone, Viewer, view,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,11 +12,13 @@ use std::time::Instant;
 const TIMED_FRAMES: usize = 40;
 const SETTLE_SECONDS: f32 = 2.0;
 const TURN_SECONDS: f32 = 0.2;
+const SIZES: [[u32; 2]; 2] = [[1280, 720], [1920, 1080]];
 const STILLS: [[u32; 2]; 4] = [[1280, 720], [1920, 1080], [390, 844], [412, 900]];
-const USAGE: &str = "avatar MODEL [--out DIR] [--expression NAME=WEIGHT]... [--clip NAME] [--at SECONDS] [--span METRES] [--view full|studio|close] [--quality low|medium|high|ultra] [--without EFFECT]... [--plain] [--stills-only] [--aperture METRES] [--yaw RADIANS] [--relight] [--cpu] [--turn DEGREES [--after SECONDS] [--reduced]]
+const USAGE: &str = "avatar MODEL [--out DIR] [--expression NAME=WEIGHT]... [--clip NAME] [--at SECONDS] [--span METRES] [--view full|studio|close] [--quality low|medium|high|ultra] [--without EFFECT]... [--plain] [--stills-only] [--passes FRAMES] [--aperture METRES] [--yaw RADIANS] [--relight] [--cpu] [--turn DEGREES [--after SECONDS] [--reduced]]
 
 Loads a glTF, GLB or VRM model without a window, prints what was read, writes stills to DIR
 and times frames with and without the rig, then each quality and each effect.
+--passes times each GPU pass of the chosen quality over FRAMES frames instead.
 --plain draws with the old key light and default effects. The camera and lights go to DIR/view.json.";
 
 #[derive(Default)]
@@ -34,6 +36,7 @@ struct Args {
     without: Vec<String>,
     plain: bool,
     stills_only: bool,
+    passes: Option<usize>,
     aperture: f32,
     yaw: Option<f32>,
     turn: Option<f32>,
@@ -59,6 +62,11 @@ fn parsed() -> Result<Option<Args>, String> {
             "--quality" => args.quality = Some(value()?),
             "--without" => args.without.push(value()?),
             "--stills-only" => args.stills_only = true,
+            "--passes" => {
+                let text = value()?;
+                let frames = text.parse().ok().filter(|frames| *frames > 0);
+                args.passes = Some(frames.ok_or(format!("{text}: not a frame count"))?);
+            }
             "--plain" => args.plain = true,
             "--aperture" => args.aperture = number(&value()?)?,
             "--yaw" => args.yaw = Some(number(&value()?)?),
@@ -297,7 +305,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        required_features: adapter.features() & Clock::features(),
+        required_features: adapter.features() & Passes::features(),
         ..Default::default()
     }))?;
     let mut renderer = Renderer3d::new(&adapter, &device, &queue);
@@ -398,24 +406,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.stills_only {
         return Ok(());
     }
-    let clock = Clock::new(&device, &queue);
-    for size @ [width, height] in [[1280, 720], [1920, 1080]] {
-        let target = device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("timed"),
-                size: wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: FORMAT,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-            })
-            .create_view(&Default::default());
+    let moving = |frame: usize| {
+        let mut moved = pose.clone();
+        if let Some(first) = moved.morphs.first_mut() {
+            *first = (frame % TIMED_FRAMES) as f32 / TIMED_FRAMES as f32;
+        }
+        still.clone().rigs([model.rig.solve(&moved)])
+    };
+    if let Some(frames) = args.passes {
+        for size in SIZES {
+            let gpu = (&device, &queue);
+            print_passes(gpu, &mut renderer, size, "avatar", frames, moving)?;
+        }
+        println!("drawn: {:?}", renderer.last_drawn());
+        return Ok(());
+    }
+    let passes = Passes::watch(&device, &queue, &mut renderer);
+    for size @ [width, height] in SIZES {
+        let target = timed_target(&device, size);
         let mut runs = vec![
             ("no effects".to_string(), Effects::NONE, false),
             ("no effects".to_string(), Effects::NONE, true),
@@ -437,26 +445,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let (mut gpu, mut cpu) = (Vec::new(), Vec::new());
             for frame in 0..TIMED_FRAMES {
                 let began = Instant::now();
-                let viewer = if rigged {
-                    let mut moved = pose.clone();
-                    if let Some(first) = moved.morphs.first_mut() {
-                        *first = frame as f32 / TIMED_FRAMES as f32;
-                    }
-                    still.clone().rigs([model.rig.solve(&moved)])
-                } else {
-                    still.clone()
-                }
-                .effects(effects);
-                if let Some(clock) = &clock {
-                    clock.mark(&device, &queue, 0);
-                }
+                let viewer = if rigged { moving(frame) } else { still.clone() }.effects(effects);
                 renderer.render(&viewer, &target, size)?;
-                if let Some(clock) = &clock {
-                    clock.mark(&device, &queue, 1);
-                }
                 cpu.push(began.elapsed().as_secs_f64() * 1.0e3);
-                match &clock {
-                    Some(clock) => gpu.push(clock.milliseconds(&device)?),
+                match &passes {
+                    Some(passes) => {
+                        let each = passes.frame(&device, &queue)?;
+                        gpu.push(each.iter().map(|(_, took)| took).sum());
+                    }
                     None => {
                         device.poll(wgpu::PollType::wait_indefinitely())?;
                         gpu.push(began.elapsed().as_secs_f64() * 1.0e3);
@@ -476,7 +472,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "{width}x{height} {effect}, {}: gpu {spent:.3} ms, cpu {:.3} ms ({}){cost}",
                 if rigged { "rigged" } else { "still" },
                 median(cpu),
-                if clock.is_some() {
+                if passes.is_some() {
                     "timestamps"
                 } else {
                     "gpu is frame wall time"

@@ -388,7 +388,10 @@ struct State {
     uploads: u64,
     deformer: Deformer,
     hidden: Hidden,
+    mark: Option<PassMark>,
 }
+
+pub type PassMark = Arc<dyn Fn(&mut wgpu::CommandEncoder, &'static str) + Send + Sync>;
 
 pub struct Renderer3d {
     stages: Stages,
@@ -478,6 +481,7 @@ impl Renderer3d {
                 uploads: 0,
                 deformer: Deformer::new(adapter),
                 hidden: Hidden::new(adapter, device),
+                mark: None,
                 refusal,
             },
             canvas: None,
@@ -487,6 +491,10 @@ impl Renderer3d {
 
     pub fn stages_mut(&mut self) -> &mut Stages {
         &mut self.stages
+    }
+
+    pub fn mark_passes(&mut self, mark: Option<PassMark>) {
+        self.state.mark = mark;
     }
 
     pub fn unsupported(&self) -> Option<&'static str> {
@@ -2397,7 +2405,14 @@ fn draw<M: Material>(
     }
     let device = state.device.clone();
     let queue = state.queue.clone();
+    let mark = state.mark.clone();
+    let mark = |encoder: &mut wgpu::CommandEncoder, label| {
+        if let Some(mark) = &mark {
+            mark(encoder, label);
+        }
+    };
     let mut encoder = device.create_command_encoder(&Default::default());
+    mark(&mut encoder, "start");
     if !viewer.rigs.is_empty() {
         let uploaded = state.scenes.get_mut(&scene.id).expect("uploaded");
         let gpu = (&device, &queue);
@@ -2418,6 +2433,7 @@ fn draw<M: Material>(
                 deformed,
             );
         }
+        mark(&mut encoder, "deform");
     }
     let mut painted = Painted {
         hardware: state.tracer.as_ref().is_some_and(|t| t.hardware),
@@ -2524,6 +2540,7 @@ fn draw<M: Material>(
                 &shot,
                 count,
             );
+            mark(&mut encoder, "trace");
         }
         painted.target = trace.samples;
         if target.samples >= SETTLE.min(trace.samples) {
@@ -2796,6 +2813,7 @@ fn draw<M: Material>(
         if let Some(asked) = asking {
             state.hidden.settle(&mut encoder, asked);
         }
+        mark(&mut encoder, "depth prepass");
     }
     let shadow_layers = shadow
         .into_iter()
@@ -2851,12 +2869,19 @@ fn draw<M: Material>(
         for stage in &stages.scene {
             stage.draw_depth(&mut pass, target);
         }
+        drop(pass);
+        let label = match target {
+            DepthTarget::Shadow(_) => "shadow maps",
+            DepthTarget::Surface => "surface depth",
+        };
+        mark(&mut encoder, label);
     }
     if let Some(targets) = occlusion {
         let map = shadow.map_or(&state.no_shadow, |map| &map.whole);
         state
             .occlusion
             .gather(&device, &mut encoder, targets, (map, &state.shadow_sampler));
+        mark(&mut encoder, "screen shadows and occlusion");
     }
     let reflections = viewer
         .environment
@@ -2906,6 +2931,7 @@ fn draw<M: Material>(
         state
             .scatter
             .spread(&queue, &mut encoder, targets, scattering);
+        mark(&mut encoder, "skin scatter");
     }
     let surface = canvas.surface.as_ref().filter(|_| wants_surface);
     if let (Some(surface), Some(depth)) = (surface, surface_depth) {
@@ -2927,6 +2953,8 @@ fn draw<M: Material>(
                 spread(&mut pass, &items[*i]);
             }
         }
+        drop(pass);
+        mark(&mut encoder, "surface buffers");
     }
     {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -3013,6 +3041,7 @@ fn draw<M: Material>(
             paint(&mut pass, *i, fill(&items[*i]));
         }
     }
+    mark(&mut encoder, "scene");
     painted.drawn.conditional_draws = conditional.get();
     let finish = Composite {
         background: rgb(style.background),
@@ -3029,11 +3058,12 @@ fn draw<M: Material>(
         &mut canvas.post,
         stages,
         &finish,
-        shown,
+        (shown, &mark),
     );
     if each > 1 {
         let gpu = (&device, &queue);
         state.post.average(gpu, &mut encoder, shown, output, each);
+        mark(&mut encoder, "average");
     }
     queue.submit([encoder.finish()]);
     painted

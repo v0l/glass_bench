@@ -1,13 +1,38 @@
+mod common;
+
+use common::{median, print_passes, timed_target};
 use glasswork_3d::{
-    Camera, Effects, Environment, EnvironmentLight, FORMAT, Light, Lighting, Material, Pbr,
-    Renderer3d, Scene, Style, Surface, Trace, Viewer,
+    Camera, Effects, Environment, EnvironmentLight, Light, Lighting, Material, Pbr, Renderer3d,
+    Scene, Style, Surface, Trace, Viewer,
 };
 use std::sync::Arc;
 use std::time::Instant;
 
 const BARS: usize = 24;
 const ROWS: usize = 8;
-const TIMED_FRAMES: u32 = 60;
+const TIMED_FRAMES: usize = 60;
+const USAGE: &str = "scene3d [DIR] [--passes FRAMES]
+
+Draws a small landscape without a window, writes stills to DIR (default out) and times each effect.
+--passes writes nothing and times each GPU pass of every quality over FRAMES frames.";
+
+fn parsed() -> Result<Option<(std::path::PathBuf, Option<usize>)>, String> {
+    let (mut out, mut passes) = ("out".into(), None);
+    let mut given = std::env::args().skip(1);
+    while let Some(word) = given.next() {
+        match word.as_str() {
+            "--help" | "-h" => return Ok(None),
+            "--passes" => {
+                let frames = given.next().and_then(|n| n.parse().ok());
+                let frames = frames.filter(|frames| *frames > 0);
+                passes = Some(frames.ok_or("--passes needs a frame count")?);
+            }
+            other if other.starts_with('-') => return Err(format!("unknown argument {other}")),
+            other => out = other.into(),
+        }
+    }
+    Ok(Some((out, passes)))
+}
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 enum Finish {
@@ -135,14 +160,25 @@ fn landscape() -> Scene<Finish> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let out = std::path::PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "out".into()));
-    std::fs::create_dir_all(&out)?;
+    let (out, passes) = match parsed() {
+        Ok(Some(given)) => given,
+        Ok(None) => {
+            println!("{USAGE}");
+            return Ok(());
+        }
+        Err(error) => {
+            eprintln!("{error}\n\n{USAGE}");
+            std::process::exit(2);
+        }
+    };
     let instance =
         wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
-    let (device, queue) =
-        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))?;
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        required_features: adapter.features() & common::Passes::features(),
+        ..Default::default()
+    }))?;
     let mut renderer = Renderer3d::new(&adapter, &device, &queue);
     let camera = Camera {
         yaw: 0.35,
@@ -172,6 +208,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ..Style::default()
         })
         .environment(Some(light));
+    if let Some(frames) = passes {
+        println!("adapter: {}", adapter.get_info().name);
+        for size in [[1280, 720], [1920, 1080]] {
+            for (name, effects) in Effects::LEVELS {
+                let viewer = |_| raster.clone().effects(effects);
+                print_passes((&device, &queue), &mut renderer, size, name, frames, viewer)?;
+            }
+        }
+        return Ok(());
+    }
+    std::fs::create_dir_all(&out)?;
     let write = |name: &str, [w, h]: [u32; 2], image: &[u8]| {
         glasswork_render::image_out::write_png(
             &out.join(format!("scene3d-{name}.png")),
@@ -205,22 +252,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     println!("adapter: {}", adapter.get_info().name);
     let size = [1920, 1080];
-    let target = device
-        .create_texture(&wgpu::TextureDescriptor {
-            label: Some("timed"),
-            size: wgpu::Extent3d {
-                width: size[0],
-                height: size[1],
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        })
-        .create_view(&Default::default());
+    let target = timed_target(&device, size);
     for (name, effects) in [
         ("no effects", Effects::NONE),
         (
@@ -261,13 +293,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             device.poll(wgpu::PollType::wait_indefinitely())?;
             frames.push(began.elapsed().as_secs_f64() * 1000.0);
         }
-        frames.sort_by(f64::total_cmp);
-        let at = |share: f64| frames[(share * (frames.len() - 1) as f64) as usize];
-        println!(
-            "1920x1080 {name}: median {:.2} ms, p95 {:.2} ms",
-            at(0.5),
-            at(0.95)
-        );
+        println!("1920x1080 {name}: median {:.2} ms", median(frames));
     }
     Ok(())
 }

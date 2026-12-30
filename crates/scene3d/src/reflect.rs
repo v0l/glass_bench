@@ -79,6 +79,10 @@ fn blurred(device: &wgpu::Device, size: [u32; 2]) -> Blurred {
 }
 
 impl Stage for Reflections {
+    fn label(&self) -> &'static str {
+        "reflections"
+    }
+
     fn active(&self, effects: &Effects) -> bool {
         effects.reflections
     }

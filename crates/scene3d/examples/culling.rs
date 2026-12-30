@@ -1,16 +1,16 @@
 mod common;
 
-use common::{Clock, median};
+use common::{Passes, median, print_passes, timed_target};
 use glasswork_3d::{
-    Camera, Culling, Effects, Environment, EnvironmentLight, FORMAT, IDENTITY, LoadOptions, Look,
-    Material, Model, Renderer3d, Scene, Style, Surface, Viewer, When,
+    Camera, Culling, Effects, Environment, EnvironmentLight, IDENTITY, LoadOptions, Look, Material,
+    Model, Renderer3d, Scene, Style, Surface, Viewer, When,
 };
 use std::sync::Arc;
 use std::time::Instant;
 
 const TIMED_FRAMES: usize = 60;
 const SIZE: [u32; 2] = [1920, 1080];
-const USAGE: &str = "culling [--model FILE] [--copies N] [--inside] [--close] [--parts N] [--balls N] [--rings N] [--wall] [--far TIMES] [--quality low|medium|high|ultra|none]
+const USAGE: &str = "culling [--model FILE] [--copies N] [--inside] [--close] [--parts N] [--balls N] [--rings N] [--wall] [--far TIMES] [--quality low|medium|high|ultra|none] [--passes FRAMES]
 
 Draws a scene without a window at 1920x1080 with every culling rule off, then with each one alone,
 then with the defaults. Prints GPU and CPU time, what was drawn and skipped, and how far the
@@ -18,7 +18,8 @@ picture is from the one with every rule off.
 --model draws N by N copies of a rigged model, --inside stands the camera among them and
 --close frames the first one's head. --far makes everything that many times smaller.
 Without a model it draws N by N by N balls (--balls) of
---rings rings, behind a wall with --wall, or one material split over N small parts (--parts).";
+--rings rings, behind a wall with --wall, or one material split over N small parts (--parts).
+--passes times each GPU pass with the default rules over FRAMES frames instead.";
 
 type Failure = Box<dyn std::error::Error>;
 
@@ -33,6 +34,7 @@ struct Args {
     wall: bool,
     far: f32,
     quality: String,
+    passes: Option<usize>,
 }
 
 fn parsed() -> Result<Option<Args>, Failure> {
@@ -47,6 +49,7 @@ fn parsed() -> Result<Option<Args>, Failure> {
         wall: false,
         far: 1.0,
         quality: "high".into(),
+        passes: None,
     };
     let mut given = std::env::args().skip(1);
     while let Some(word) = given.next() {
@@ -61,6 +64,7 @@ fn parsed() -> Result<Option<Args>, Failure> {
             "--wall" => args.wall = true,
             "--far" => args.far = value()?.parse()?,
             "--quality" => args.quality = value()?,
+            "--passes" => args.passes = Some(value()?.parse::<std::num::NonZeroUsize>()?.get()),
             "--inside" => args.inside = true,
             "--close" => args.close = true,
             _ => return Err(format!("unknown argument {word}").into()),
@@ -203,6 +207,7 @@ fn rules() -> Vec<(&'static str, Culling)> {
 
 fn compare<M: Material>(
     viewer: &Viewer<M>,
+    passes: Option<usize>,
     mut frame: impl FnMut(usize) -> Viewer<M>,
 ) -> Result<(), Failure> {
     let instance =
@@ -210,30 +215,22 @@ fn compare<M: Material>(
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        required_features: adapter.features() & Clock::features(),
+        required_features: adapter.features() & Passes::features(),
         required_limits: adapter.limits(),
         ..Default::default()
     }))?;
     println!("adapter: {}", adapter.get_info().name);
     let mut renderer = Renderer3d::new(&adapter, &device, &queue);
-    let clock = Clock::new(&device, &queue);
+    if let Some(frames) = passes {
+        for size in [[1280, 720], SIZE] {
+            let gpu = (&device, &queue);
+            print_passes(gpu, &mut renderer, size, "defaults", frames, &mut frame)?;
+        }
+        println!("drawn: {:?}", renderer.last_drawn());
+        return Ok(());
+    }
     let [width, height] = SIZE;
-    let target = device
-        .create_texture(&wgpu::TextureDescriptor {
-            label: Some("timed"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        })
-        .create_view(&Default::default());
+    let target = timed_target(&device, SIZE);
     let mut plain = Vec::new();
     let rules = rules();
     let mut stills = Vec::new();
@@ -253,22 +250,20 @@ fn compare<M: Material>(
         let hidden = renderer.occluded_batches();
         stills.push((changed.count(), most, mean, hidden, renderer.last_drawn()));
     }
+    let passes = Passes::watch(&device, &queue, &mut renderer);
     let mut times = vec![(Vec::new(), Vec::new()); rules.len()];
     for i in 0..TIMED_FRAMES {
         for k in 0..rules.len() {
             let k = (k + i) % rules.len();
             let (gpu, cpu) = &mut times[k];
             let next = frame(i).culling(rules[k].1);
-            if let Some(clock) = &clock {
-                clock.mark(&device, &queue, 0);
-            }
             let began = Instant::now();
             renderer.render(&next, &target, SIZE)?;
             cpu.push(began.elapsed().as_secs_f64() * 1.0e3);
-            match &clock {
-                Some(clock) => {
-                    clock.mark(&device, &queue, 1);
-                    gpu.push(clock.milliseconds(&device)?);
+            match &passes {
+                Some(passes) => {
+                    let each = passes.frame(&device, &queue)?;
+                    gpu.push(each.iter().map(|(_, took)| took).sum());
                 }
                 None => {
                     device.poll(wgpu::PollType::wait_indefinitely())?;
@@ -375,7 +370,7 @@ fn main() -> Result<(), Failure> {
             .style(style)
             .environment(Some(light))
             .effects(effects);
-        return compare(&viewer, |_| viewer.clone());
+        return compare(&viewer, args.passes, |_| viewer.clone());
     };
     let model = Model::open(std::path::Path::new(path), LoadOptions::default())?;
     let one = model.scene();
@@ -436,5 +431,5 @@ fn main() -> Result<(), Failure> {
             .collect();
         viewer.clone().rigs(rigs)
     };
-    compare(&posed(0), posed)
+    compare(&posed(0), args.passes, posed)
 }
