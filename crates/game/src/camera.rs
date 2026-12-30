@@ -1,4 +1,4 @@
-use glam::{Quat, Vec2, Vec3, Vec4};
+use glam::{Quat, Vec3, Vec4};
 use std::ops::{Add, Mul, Sub};
 
 const MIN_FOCUS: f32 = 1.0e-3;
@@ -152,18 +152,6 @@ impl State {
 
     fn orientation(&self) -> Quat {
         Quat::from_vec4(self.orientation.value.normalize_or(self.orientation.goal))
-    }
-}
-
-impl Shot {
-    pub fn ray(&self, uv: Vec2, aspect: f32) -> (Vec3, Vec3) {
-        let ahead = (self.target - self.eye).normalize_or(Vec3::NEG_Z);
-        let right = ahead.cross(self.up).normalize_or(Vec3::X);
-        let up = right.cross(ahead);
-        let half = (self.fov_y * 0.5).tan();
-        let across = (uv.x * 2.0 - 1.0) * half * aspect;
-        let rise = (1.0 - uv.y * 2.0) * half;
-        (self.eye, (ahead + right * across + up * rise).normalize())
     }
 }
 

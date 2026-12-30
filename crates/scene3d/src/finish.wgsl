@@ -30,8 +30,23 @@ fn finish_kind() -> u32 {
     return u32(draw.finish.x);
 }
 
+const LEAST_GRADIENT: f32 = 1.0e-6;
+
+fn sampled(map: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
+    let dx = dpdx(uv);
+    let dy = dpdy(uv);
+    let still = max(dot(dx, dx), dot(dy, dy)) < LEAST_GRADIENT * LEAST_GRADIENT;
+    return textureSampleGrad(
+        map,
+        samp,
+        uv,
+        select(dx, vec2<f32>(LEAST_GRADIENT, 0.0), still),
+        select(dy, vec2<f32>(0.0, LEAST_GRADIENT), still),
+    );
+}
+
 fn detail_sample(uv: vec2<f32>) -> vec4<f32> {
-    return textureSample(detail_tex, samp, uv * draw.detail.x);
+    return sampled(detail_tex, uv * draw.detail.x);
 }
 
 fn detailed_normal(in: SurfaceOut, n: vec3<f32>, texel: vec4<f32>) -> vec3<f32> {

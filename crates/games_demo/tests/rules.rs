@@ -1,269 +1,188 @@
 use glasswork_game::glam::{Vec2, Vec3};
-use glasswork_games_demo::levels;
-use glasswork_games_demo::rules::{LIVES, Outcome, THROWS};
-use glasswork_games_demo::world::{Demo, Intent, World};
+use glasswork_games_demo::bot::Bot;
+use glasswork_games_demo::course::Course;
+use glasswork_games_demo::world::{HEARTS, Happened, Intent, Outcome, RUN, World};
 
 const DT: f32 = 1.0 / 60.0;
 
-fn world(demo: Demo) -> World {
-    let level = levels(None).unwrap()[demo as usize].clone();
-    World::new(demo, level)
+fn world(course: usize) -> World {
+    World::new(Course::all().unwrap().swap_remove(course))
 }
 
-fn run(world: &mut World, steps: u32) {
+fn run(w: &mut World, steps: u32, intent: Intent) {
     for _ in 0..steps {
-        world.step(Intent::default(), DT, 1.6);
-    }
-}
-
-#[test]
-fn collecting_every_gem_wins_the_run() {
-    let mut w = world(Demo::Walk);
-    w.guards.clear();
-    let gems = w.gems.clone();
-    assert!(gems.len() >= 5);
-    for gem in gems {
-        assert_eq!(w.rules.outcome, Outcome::Playing);
-        w.put(gem);
-        run(&mut w, 2);
-    }
-    assert_eq!(w.rules.outcome, Outcome::Won);
-    assert!(w.gems.is_empty() && w.rules.score > 0);
-}
-
-#[test]
-fn a_guard_costs_a_life_and_sends_you_back_until_none_are_left() {
-    let mut w = world(Demo::Walk);
-    let start = w.player();
-    for life in (0..LIVES).rev() {
-        w.put(w.guards[0].at);
-        run(&mut w, 2);
-        assert_eq!(w.rules.lives, life);
-        assert!(w.player().distance(start) < 0.5);
-        run(&mut w, 120);
-    }
-    assert_eq!(w.rules.outcome, Outcome::Lost);
-}
-
-#[test]
-fn guards_patrol_without_walking_through_walls() {
-    let mut w = world(Demo::Walk);
-    let before: Vec<Vec3> = w.guards.iter().map(|g| g.at).collect();
-    let (width, _) = w.level.size();
-    for _ in 0..20 {
-        run(&mut w, 37);
-        assert!(w.guards.iter().all(|g| g.at.x.abs() < width * 0.5 - 2.0));
-    }
-    assert!(
-        w.guards
-            .iter()
-            .zip(before)
-            .any(|(g, b)| g.at.distance(b) > 1.0)
-    );
-}
-
-#[test]
-fn knockdown_is_lost_when_the_balls_run_out_and_won_when_the_stacks_are_down() {
-    let mut w = world(Demo::Sandbox);
-    run(&mut w, 120);
-    assert_eq!(w.rules.done, 0, "stacks must stand on their own");
-    for _ in 0..THROWS + 3 {
-        w.step(
-            Intent {
-                act: true,
-                ..Intent::default()
-            },
-            DT,
-            1.6,
-        );
-        w.look(1.2, 0.0);
-    }
-    assert_eq!(w.rules.throws, 0);
-    run(&mut w, 400);
-    assert_eq!(w.rules.outcome, Outcome::Lost);
-
-    let mut w = world(Demo::Sandbox);
-    for cube in &mut w.cubes {
-        cube.down = true;
-    }
-    run(&mut w, 1);
-    assert_eq!(w.rules.outcome, Outcome::Won);
-}
-
-fn uv_of(world: &World, at: Vec3, aspect: f32) -> Vec2 {
-    let shot = world.shot;
-    let ahead = (shot.target - shot.eye).normalize();
-    let right = ahead.cross(shot.up).normalize();
-    let up = right.cross(ahead);
-    let away = at - shot.eye;
-    let half = (shot.fov_y * 0.5).tan() * away.dot(ahead);
-    let x = away.dot(right) / (half * aspect);
-    let y = away.dot(up) / half;
-    Vec2::new((x + 1.0) * 0.5, (1.0 - y) * 0.5)
-}
-
-#[test]
-fn knockdown_can_be_won_by_aiming_at_the_stacks_on_any_screen() {
-    for aspect in [1280.0 / 720.0, 390.0 / 844.0, 412.0 / 900.0] {
-        let mut w = world(Demo::Sandbox);
-        w.step(Intent::default(), DT, aspect);
-        for cube in &w.cubes {
-            let uv = uv_of(&w, cube.home, aspect);
-            let seen = (0.0..=1.0).contains(&uv.x) && (0.0..=1.0).contains(&uv.y);
-            assert!(seen, "{aspect}: {} is at {uv}", cube.home);
-        }
-        while w.rules.playing() && w.rules.throws > 0 {
-            let Some(low) = w
-                .cubes
-                .iter()
-                .filter(|c| !c.down)
-                .min_by(|a, b| a.home.y.total_cmp(&b.home.y))
-            else {
-                break;
-            };
-            let at = w.physics.current(low.solid.body).unwrap().translation;
-            let uv = uv_of(&w, at, aspect);
-            w.point(uv, aspect);
-            for _ in 0..150 {
-                w.step(Intent::default(), DT, aspect);
-            }
-        }
-        assert_eq!(
-            w.rules.outcome,
-            Outcome::Won,
-            "{aspect}: {}/{}",
-            w.rules.done,
-            w.rules.goal
-        );
-    }
-}
-
-#[test]
-fn walking_forward_from_the_start_picks_up_a_gem() {
-    let mut w = world(Demo::Walk);
-    w.guards.clear();
-    for _ in 0..110 {
-        let intent = Intent {
-            walk: Vec2::Y,
-            ..Intent::default()
-        };
         w.step(intent, DT, 1.6);
     }
-    assert_eq!(w.rules.done, 1);
 }
 
-fn route(world: &World, from: Vec3, to: Vec3) -> Vec<Vec3> {
-    let level = &world.level;
-    let rows: Vec<Vec<char>> = level.rows.iter().map(|r| r.chars().collect()).collect();
-    let (width, depth) = level.size();
-    let cell_of = |at: Vec3| {
-        (
-            ((at.x + width * 0.5) / level.cell) as usize,
-            ((at.z + depth * 0.5) / level.cell) as usize,
-        )
-    };
-    let centre = |(x, z): (usize, usize)| {
-        Vec3::new(
-            (x as f32 + 0.5) * level.cell - width * 0.5,
-            0.0,
-            (z as f32 + 0.5) * level.cell - depth * 0.5,
-        )
-    };
-    let (start, goal) = (cell_of(from), cell_of(to));
-    let mut came = std::collections::BTreeMap::from([(goal, goal)]);
-    let mut queue = std::collections::VecDeque::from([goal]);
-    while let Some((x, z)) = queue.pop_front() {
-        let near = [
-            (x + 1, z),
-            (x.wrapping_sub(1), z),
-            (x, z + 1),
-            (x, z.wrapping_sub(1)),
-        ];
-        for next in near {
-            let open = rows
-                .get(next.1)
-                .and_then(|r| r.get(next.0))
-                .is_some_and(|c| level.tiles[c].height == 0.0);
-            if open && !came.contains_key(&next) {
-                came.insert(next, (x, z));
-                queue.push_back(next);
-            }
-        }
+fn hold() -> Intent {
+    Intent {
+        hold: true,
+        ..Intent::default()
     }
-    let mut at = start;
-    let mut path = Vec::new();
-    while at != goal {
-        at = *came.get(&at).unwrap_or_else(|| {
-            panic!(
-                "no way from {from} {start:?} to {to} {goal:?}, {} done",
-                world.rules.done
-            )
-        });
-        path.push(centre(at));
-    }
-    path
 }
 
-fn travel(world: &mut World, to: Vec3) {
-    let done = world.rules.done;
-    for stop in route(world, world.player(), to) {
-        for _ in 0..600 {
-            let away = stop - world.player();
-            if away.x.hypot(away.z) < 0.3 || world.rules.done > done || !world.rules.playing() {
+#[test]
+fn every_course_can_be_finished_with_all_three_stars_by_pressing_the_controls() {
+    let mut failed = Vec::new();
+    for course in 0..Course::all().unwrap().len() {
+        let mut w = world(course);
+        let mut bot = Bot::new(&w, true);
+        for _ in 0..60 * 150 {
+            let intent = bot.intent(&w);
+            w.step(intent, DT, 1.6);
+            if !w.playing() {
                 break;
             }
-            world.destination = Some(stop);
-            let walk = if world.demo == Demo::Walk {
-                Vec2::new(away.x, -away.z).normalize_or_zero()
-            } else {
-                Vec2::ZERO
-            };
-            let intent = Intent {
-                walk,
-                ..Intent::default()
-            };
-            world.step(intent, DT, 1.6);
+        }
+        let line = format!(
+            "{}: {:?} {:.1} s of {} jewels {}/{} hearts {} at {}",
+            w.course.name,
+            w.outcome,
+            w.clock,
+            w.course.par,
+            w.jewels_taken(),
+            w.jewels.len(),
+            w.hearts,
+            w.feet()
+        );
+        println!("{line}");
+        if w.stars() != [true; 3] {
+            failed.push(line);
         }
     }
+    assert!(failed.is_empty(), "{failed:#?}");
 }
 
 #[test]
-fn the_courier_can_be_finished_on_time_by_driving() {
-    let mut w = world(Demo::Map);
-    while let Some(drop) = w.target().filter(|_| w.rules.playing()) {
-        travel(&mut w, drop);
-    }
-    assert_eq!(w.rules.outcome, Outcome::Won, "{:?}", w.rules);
+fn a_held_jump_goes_higher_than_a_tap_and_a_second_jump_higher_still() {
+    let peak = |held: bool, second: bool| {
+        let mut w = world(0);
+        run(&mut w, 10, Intent::default());
+        let floor = w.feet().y;
+        let mut top = 0.0f32;
+        for i in 0..80 {
+            let jump = i == 0 || (second && i == 22);
+            w.step(
+                Intent {
+                    jump,
+                    hold: held,
+                    ..Intent::default()
+                },
+                DT,
+                1.6,
+            );
+            top = top.max(w.feet().y - floor);
+        }
+        top
+    };
+    let (tap, full, double) = (peak(false, false), peak(true, false), peak(true, true));
+    assert!(tap < full - 0.3, "{tap} {full}");
+    assert!((1.2..1.6).contains(&full), "{full}");
+    assert!(double > full + 0.7, "{double}");
 }
 
 #[test]
-fn every_gem_can_be_walked_to() {
-    let mut w = world(Demo::Walk);
-    w.guards.clear();
-    w.rig = glasswork_games_demo::world::RigKind::TopDown;
-    w.step(Intent::default(), DT, 1.6);
-    while let Some(gem) = w.gems.first().copied().filter(|_| w.rules.playing()) {
-        let done = w.rules.done;
-        travel(&mut w, gem);
-        assert!(w.rules.done > done, "stuck at {} for {gem}", w.player());
-    }
-    assert_eq!(w.rules.outcome, Outcome::Won);
+fn the_run_is_the_same_at_any_frame_rate() {
+    let ends: Vec<Vec3> = [30.0, 60.0, 144.0]
+        .map(|rate: f32| {
+            let mut w = world(0);
+            for _ in 0..rate as u32 {
+                let walk = Vec2::new(0.6, 0.0);
+                w.step(Intent { walk, ..hold() }, 1.0 / rate, 1.6);
+            }
+            w.feet()
+        })
+        .to_vec();
+    assert!(ends[0].distance(ends[1]) < 0.15, "{ends:?}");
+    assert!(ends[2].distance(ends[1]) < 0.15, "{ends:?}");
 }
 
 #[test]
-fn the_courier_wins_by_delivering_and_loses_to_the_clock() {
-    let mut w = world(Demo::Map);
-    let first = w.target().unwrap();
-    while let Some(drop) = w.target() {
-        let before = w.rules.seconds;
-        w.put(drop);
-        run(&mut w, 2);
-        assert!(w.rules.seconds > before);
-        assert_ne!(w.target(), Some(first));
-    }
-    assert_eq!(w.rules.outcome, Outcome::Won);
+fn landing_on_a_foe_flattens_it_and_touching_one_costs_a_heart() {
+    let mut w = world(0);
+    let above = w.foes[0].at + Vec3::Y * 1.6;
+    w.put(above);
+    run(&mut w, 30, hold());
+    assert!(w.foes[0].flat.is_some());
+    assert_eq!(w.hearts, HEARTS);
+    assert!(w.happened.contains(&Happened::Stomped));
 
-    let mut late = world(Demo::Map);
-    run(&mut late, 60 * 26);
-    assert_eq!(late.rules.outcome, Outcome::Lost);
+    let mut w = world(0);
+    let beside = w.foes[0].at;
+    w.put(beside);
+    run(&mut w, 2, hold());
+    assert_eq!(w.hearts, HEARTS - 1);
+    run(&mut w, 5, hold());
+    assert_eq!(w.hearts, HEARTS - 1, "a moment of safety after a hit");
+}
+
+#[test]
+fn falling_goes_back_to_the_last_flag_and_the_third_fall_ends_the_run() {
+    let mut w = world(0);
+    let flag = w.flags[0].at;
+    w.put(flag);
+    run(&mut w, 2, hold());
+    assert!(w.flags[0].taken);
+    for left in (0..HEARTS).rev() {
+        w.put(Vec3::new(40.0, 0.0, 0.0));
+        run(&mut w, 90, hold());
+        assert_eq!(w.hearts, left);
+        if left > 0 {
+            assert!(w.feet().distance(flag) < 1.0, "{}", w.feet());
+        }
+    }
+    assert_eq!(w.outcome, Outcome::Lost);
+}
+
+#[test]
+fn a_moving_platform_carries_whoever_stands_on_it() {
+    let mut w = world(3);
+    let at = w.movers[0].at;
+    w.put(at);
+    for _ in 0..200 {
+        w.step(hold(), DT, 1.6);
+        let away = w.feet() - w.movers[0].at;
+        assert!(away.length() < 0.6, "{away} after {}", w.time);
+    }
+    assert!(w.feet().distance(at) > 4.0);
+}
+
+#[test]
+fn a_spring_throws_the_hero_up_three_blocks() {
+    let mut w = world(2);
+    let spring = w.springs[0].0;
+    w.put(spring);
+    let mut top = 0.0f32;
+    for _ in 0..90 {
+        w.step(hold(), DT, 1.6);
+        top = top.max(w.feet().y - spring.y);
+    }
+    assert!((3.4..5.0).contains(&top), "{top}");
+}
+
+#[test]
+fn running_reaches_full_speed_and_a_broken_course_is_refused_with_the_reason() {
+    let mut w = world(0);
+    let from = w.feet();
+    run(
+        &mut w,
+        60,
+        Intent {
+            walk: Vec2::Y,
+            ..hold()
+        },
+    );
+    assert!(from.distance(w.feet()) > RUN * 0.8);
+
+    let good = include_str!("../courses/1-first-steps.toml");
+    for (from, to, why) in [
+        ("...s...", ".......", "start"),
+        ("..tgt..", "..tzt..", "'z'"),
+        ("..222..", "..22..", "shape"),
+        ("par =", "pace =", "pace"),
+    ] {
+        let error = Course::parse(&good.replacen(from, to, 1)).unwrap_err();
+        assert!(error.contains(why), "{error}");
+    }
 }

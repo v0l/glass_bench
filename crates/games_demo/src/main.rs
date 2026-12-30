@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, anyhow, bail};
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Parser, Subcommand};
 use flexi_logger::{
     Cleanup, Criterion, Duplicate, FileSpec, LogSpecification, Logger, LoggerHandle, Naming,
 };
@@ -7,12 +7,10 @@ use glasswork::core::input::{Event, KeyName};
 use glasswork::winit_run::{self, Options, WindowApp};
 use glasswork::{Painter, Renderer};
 use glasswork_game::gamepad::Pads;
-use glasswork_game::level::Level;
-use glasswork_games_demo::app::App;
+use glasswork_games_demo::app::{App, TITLE, time_text};
+use glasswork_games_demo::course::Course;
 use glasswork_games_demo::headless::{self, Report, Run, STEPS_PER_SECOND};
-use glasswork_games_demo::levels;
 use glasswork_games_demo::script::Script;
-use glasswork_games_demo::world::{Demo, RigKind};
 use std::path::{Path, PathBuf};
 
 const APP: &str = "glasswork-games-demo";
@@ -20,25 +18,12 @@ const LOG_BYTES: u64 = 1 << 20;
 const LOG_FILES: usize = 3;
 const PAD_WAIT_MS: u64 = 250;
 
-#[derive(Clone, Copy, ValueEnum)]
-enum Picked {
-    Walk,
-    Sandbox,
-    Map,
-}
-
-impl From<Picked> for Demo {
-    fn from(p: Picked) -> Demo {
-        match p {
-            Picked::Walk => Demo::Walk,
-            Picked::Sandbox => Demo::Sandbox,
-            Picked::Map => Demo::Map,
-        }
-    }
-}
-
 #[derive(Parser)]
-#[command(name = "games_demo", about = "Small games on glasswork", version)]
+#[command(
+    name = "games_demo",
+    about = "Island Hop, a small platform game on glasswork",
+    version
+)]
 struct Cli {
     #[arg(long, global = true, help = "Folder for the rotating log")]
     log_dir: Option<PathBuf>,
@@ -46,18 +31,20 @@ struct Cli {
     software: bool,
     #[arg(long, help = "Close the window after this long")]
     seconds: Option<f32>,
-    #[arg(long, value_enum, help = "Open the window in this demo")]
-    demo: Option<Picked>,
+    #[arg(long, help = "Open the window on this course, from 1")]
+    course: Option<usize>,
+    #[arg(long, help = "Let the game play itself")]
+    bot: bool,
     #[command(subcommand)]
     command: Option<Command>,
 }
 
 #[derive(Subcommand)]
 enum Command {
-    #[command(about = "Play a demo without a window from a script")]
+    #[command(about = "Play without a window, from a script or by itself")]
     Run {
-        #[arg(value_enum)]
-        demo: Picked,
+        #[arg(help = "Course number from 1, or nothing for the title screen")]
+        course: Option<usize>,
         #[arg(long, default_value_t = 180)]
         steps: u32,
         #[arg(long, default_value_t = STEPS_PER_SECOND)]
@@ -65,19 +52,21 @@ enum Command {
         #[arg(
             long,
             default_value = "",
-            help = "STEP:VERB=VALUE words: down=w up=w press=c tap=x,y drag=x,y,x,y touch=id,start|move|end,x,y"
+            help = "STEP:VERB=VALUE words: down=w up=w press=space tap=x,y drag=x,y,x,y touch=id,start|move|end,x,y"
         )]
         script: String,
+        #[arg(long, help = "Let the game play itself")]
+        bot: bool,
         #[arg(long, value_parser = size, default_value = "1280x720")]
         size: Vec<[u32; 2]>,
         #[arg(long, help = "Write a still per size here")]
         out: Option<PathBuf>,
-        #[arg(long, help = "Level file instead of the built in one")]
-        level: Option<PathBuf>,
+        #[arg(long, help = "Course file to play instead of the built in ones")]
+        file: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
-    #[command(about = "Print the demos, cameras, levels and gamepads")]
+    #[command(about = "Print the courses and gamepads")]
     Info,
 }
 
@@ -92,7 +81,7 @@ fn spec(level: &str) -> String {
     format!("warn, glasswork_games_demo={level}, games_demo={level}")
 }
 
-fn start_log(dir: Option<&Path>) -> Result<(LoggerHandle, PathBuf)> {
+fn start_log(dir: Option<&Path>) -> Result<LoggerHandle> {
     let dir = match dir {
         Some(dir) => dir.to_path_buf(),
         None => directories::ProjectDirs::from("", "", APP)
@@ -122,7 +111,7 @@ fn start_log(dir: Option<&Path>) -> Result<(LoggerHandle, PathBuf)> {
         std::env::consts::ARCH,
         dir.display()
     );
-    Ok((handle, dir))
+    Ok(handle)
 }
 
 struct Window {
@@ -176,11 +165,7 @@ impl WindowApp for Window {
             }
         }
         let events = std::mem::take(&mut self.events);
-        let painted = self.app.frame(r, &events, dt, width, height);
-        if let Some(world) = &self.app.world {
-            log::debug!("player {:?} eye {:?}", world.player(), world.shot.eye);
-        }
-        painted
+        self.app.frame(r, &events, dt, width, height)
     }
 
     fn needs_redraw(&self) -> bool {
@@ -202,17 +187,30 @@ fn open_pads() -> Option<Pads> {
     }
 }
 
-fn summary(level: &Level) -> String {
-    let (width, depth) = level.size();
-    format!("{width}x{depth} m, {} blocks", level.blocks().len())
+fn courses() -> Result<Vec<Course>> {
+    Course::all().map_err(|e| anyhow!(e))
+}
+
+fn pick(course: usize, of: usize) -> Result<usize> {
+    if (1..=of).contains(&course) {
+        Ok(course - 1)
+    } else {
+        bail!("there is no course {course}, pick 1 to {of}")
+    }
 }
 
 fn info() -> Result<()> {
-    for (demo, level) in Demo::ALL.into_iter().zip(levels(None)?) {
-        println!("demo {}: {}, {}", demo.key(), demo.title(), summary(&level));
+    for (i, course) in courses()?.iter().enumerate() {
+        let (width, depth) = course.ground.size();
+        println!(
+            "course {}: {}, {width}x{depth} m, {} jewels, {} coins, beat {}",
+            i + 1,
+            course.name,
+            course.places("jewel").len(),
+            course.places("coin").len(),
+            time_text(course.par)
+        );
     }
-    let cameras: Vec<_> = RigKind::ALL.iter().map(|r| r.name()).collect();
-    println!("cameras: {}", cameras.join(", "));
     match Pads::open() {
         Ok(pads) => println!("gamepads: {:?}", pads.names()),
         Err(e) => println!("gamepads: unavailable, {e}"),
@@ -222,17 +220,18 @@ fn info() -> Result<()> {
 
 fn print(report: &Report) {
     for s in &report.samples {
-        let [x, y, z] = s.player;
-        let [a, b, c] = s.eye;
-        let top = s.bodies.iter().fold(0.0f32, |top, p| top.max(p[1]));
+        let [x, y, z] = s.hero;
         println!(
-            "{} step {} camera {:?} player {x:.2} {y:.2} {z:.2} eye {a:.2} {b:.2} {c:.2} bodies {} top {top:.2} score {} {}",
-            report.demo,
+            "{} step {} {} {} time {} hero {x:.2} {y:.2} {z:.2} hearts {} coins {} jewels {} stars {}",
+            report.course,
             s.step,
-            s.camera,
-            s.bodies.len(),
-            s.score,
-            s.outcome
+            s.screen,
+            s.outcome,
+            time_text(s.seconds),
+            s.hearts,
+            s.coins,
+            s.jewels,
+            s.stars
         );
     }
     if let Some(still) = &report.still {
@@ -244,35 +243,41 @@ fn execute(cli: Cli, log: LoggerHandle) -> Result<()> {
     match cli.command {
         Some(Command::Info) => info(),
         Some(Command::Run {
-            demo,
+            course,
             steps,
             every,
             script,
+            bot,
             size,
             out,
-            level,
+            file,
             json,
         }) => {
-            let demo = Demo::from(demo);
             let script = Script::parse(&script).map_err(|e| anyhow!(e))?;
+            let (courses, open) = match file {
+                Some(path) => (vec![Course::load(&path).map_err(|e| anyhow!(e))?], Some(0)),
+                None => {
+                    let courses = courses()?;
+                    let open = course.map(|c| pick(c, courses.len())).transpose()?;
+                    (courses, open)
+                }
+            };
             let began = std::time::Instant::now();
-            log::info!("run {} for {steps} steps", demo.key());
-            let levels = levels(level.as_deref().map(|p| (demo, p)))?;
+            log::info!("run {open:?} for {steps} steps, by itself: {bot}");
             let mut reports = Vec::new();
             for size in size {
                 let mut r = headless::renderer()?;
-                reports.push(headless::run(
-                    &mut r,
-                    Run {
-                        demo,
-                        levels: levels.clone(),
-                        script: &script,
-                        steps,
-                        every,
-                        size,
-                        out: out.as_deref(),
-                    },
-                )?);
+                let run = Run {
+                    courses: courses.clone(),
+                    open,
+                    script: &script,
+                    bot,
+                    steps,
+                    every,
+                    size,
+                    out: out.as_deref(),
+                };
+                reports.push(headless::run(&mut r, run)?);
             }
             if json {
                 println!("{}", serde_json::to_string(&reports)?);
@@ -286,9 +291,14 @@ fn execute(cli: Cli, log: LoggerHandle) -> Result<()> {
             }
         }
         None => {
-            let mut app = App::new(levels(None)?);
-            if let Some(demo) = cli.demo {
-                app.open(demo.into());
+            let courses = courses()?;
+            let open = cli.course.map(|c| pick(c, courses.len())).transpose()?;
+            let mut app = App::new(courses)?;
+            if let Some(course) = open {
+                app.open(course);
+            }
+            if cli.bot {
+                app.play_by_itself();
             }
             let window = Window {
                 app,
@@ -299,7 +309,7 @@ fn execute(cli: Cli, log: LoggerHandle) -> Result<()> {
                 verbose: false,
             };
             let options = Options {
-                title: "glasswork games".into(),
+                title: TITLE.into(),
                 size: Some((1280, 720)),
                 software: cli.software,
                 max_seconds: cli.seconds,
@@ -313,6 +323,6 @@ fn execute(cli: Cli, log: LoggerHandle) -> Result<()> {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    let (log, _) = start_log(cli.log_dir.as_deref())?;
+    let log = start_log(cli.log_dir.as_deref())?;
     execute(cli, log).inspect_err(|e| log::error!("{e:?}"))
 }
