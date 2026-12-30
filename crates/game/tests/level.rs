@@ -1,3 +1,5 @@
+#![cfg(feature = "level")]
+
 use glasswork_game::glam::Vec3;
 use glasswork_game::level::Level;
 
