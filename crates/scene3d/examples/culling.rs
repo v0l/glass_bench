@@ -10,13 +10,14 @@ use std::time::Instant;
 
 const TIMED_FRAMES: usize = 60;
 const SIZE: [u32; 2] = [1920, 1080];
-const USAGE: &str = "culling [--model FILE] [--copies N] [--inside] [--close] [--parts N] [--balls N] [--rings N] [--wall] [--quality low|medium|high|ultra|none]
+const USAGE: &str = "culling [--model FILE] [--copies N] [--inside] [--close] [--parts N] [--balls N] [--rings N] [--wall] [--far TIMES] [--quality low|medium|high|ultra|none]
 
 Draws a scene without a window at 1920x1080 with every culling rule off, then with each one alone,
 then with the defaults. Prints GPU and CPU time, what was drawn and skipped, and how far the
 picture is from the one with every rule off.
 --model draws N by N copies of a rigged model, --inside stands the camera among them and
---close frames the first one's head. Without a model it draws N by N by N balls (--balls) of
+--close frames the first one's head. --far makes everything that many times smaller.
+Without a model it draws N by N by N balls (--balls) of
 --rings rings, behind a wall with --wall, or one material split over N small parts (--parts).";
 
 type Failure = Box<dyn std::error::Error>;
@@ -30,6 +31,7 @@ struct Args {
     parts: usize,
     rings: usize,
     wall: bool,
+    far: f32,
     quality: String,
 }
 
@@ -43,6 +45,7 @@ fn parsed() -> Result<Option<Args>, Failure> {
         parts: 0,
         rings: 24,
         wall: false,
+        far: 1.0,
         quality: "high".into(),
     };
     let mut given = std::env::args().skip(1);
@@ -56,6 +59,7 @@ fn parsed() -> Result<Option<Args>, Failure> {
             "--parts" => args.parts = value()?.parse()?,
             "--rings" => args.rings = value()?.parse()?,
             "--wall" => args.wall = true,
+            "--far" => args.far = value()?.parse()?,
             "--quality" => args.quality = value()?,
             "--inside" => args.inside = true,
             "--close" => args.close = true,
@@ -364,7 +368,7 @@ fn main() -> Result<(), Failure> {
             ortho: false,
             pitch: 0.2,
             yaw: 0.3,
-            zoom: if args.inside { 3.0 } else { 1.0 },
+            zoom: if args.inside { 3.0 } else { 1.0 } / args.far,
             ..Camera::default()
         };
         let viewer = Viewer::new(Arc::new(scene), camera)
@@ -414,7 +418,7 @@ fn main() -> Result<(), Failure> {
         ortho: false,
         ..Camera::default()
     }
-    .framed(&scene, focus, span);
+    .framed(&scene, focus, span * args.far);
     let viewer = Viewer::new(scene, camera)
         .style(style)
         .environment(Some(light))

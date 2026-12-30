@@ -9,12 +9,12 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
-const PIXELS_OFF: f32 = 0.03;
+const PIXELS_OFF: f32 = 0.02;
 const FURTHEST_OFF: f32 = 0.05;
 const FEWEST_TRIANGLES: usize = 64;
 const WORTH_KEEPING: f32 = 0.8;
-const NORMAL_WEIGHT: f32 = 0.2;
-const COLOUR_WEIGHT: f32 = 0.5;
+const NORMAL_WEIGHT: f32 = 1.0;
+const COLOUR_WEIGHT: f32 = 1.0;
 
 pub(super) type RigsAt = Vec<(Arc<Rig>, usize)>;
 
