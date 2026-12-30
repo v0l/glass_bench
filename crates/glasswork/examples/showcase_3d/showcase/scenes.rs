@@ -244,42 +244,9 @@ fn floor(half: f32, z: f32, colour: V3, material: Finish, repeats: f32) -> Surfa
 }
 
 fn block([x, y, z]: V3, [w, d, h]: V3, colour: V3, material: Finish) -> Surface<Finish> {
-    let mut made = Surface {
-        colour,
-        material,
-        ..Default::default()
-    };
-    let faces: [(V3, V3, V3); 6] = [
-        ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
-        ([0.0, 0.0, -1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
-        ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
-        ([-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]),
-        ([0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
-        ([0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
-    ];
-    for (n, right, up) in faces {
-        for (u, v) in [
-            (0.0, 0.0),
-            (1.0, 0.0),
-            (1.0, 1.0),
-            (0.0, 0.0),
-            (1.0, 1.0),
-            (0.0, 1.0),
-        ] {
-            let p = add(
-                n,
-                add(scale(right, u * 2.0 - 1.0), scale(up, v * 2.0 - 1.0)),
-            );
-            made.positions.push([
-                x + p[0] * w * 0.5,
-                y + p[1] * d * 0.5,
-                z + (p[2] + 1.0) * h * 0.5,
-            ]);
-            made.normals.push(n);
-            made.uvs.push([u, v]);
-        }
-    }
-    made
+    let [a, b, c] = [w * 0.5, d * 0.5, h * 0.5];
+    let axes = [[a, 0.0, 0.0], [0.0, b, 0.0], [0.0, 0.0, c]];
+    Surface::cuboid([x, y, z + c], axes, colour, material)
 }
 
 fn grouped(mut surface: Surface<Finish>, group: usize) -> Surface<Finish> {

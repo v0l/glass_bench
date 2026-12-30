@@ -13,6 +13,7 @@ pub mod aa;
 pub mod frames;
 #[cfg(feature = "kit")]
 pub mod image_out;
+mod texture_layer;
 #[cfg(feature = "kit")]
 pub mod showcase;
 
@@ -34,4 +35,5 @@ pub use renderer::{
     set_device_opener,
 };
 pub use stage::timed;
+pub use texture_layer::{TextureLayer, TextureLayers};
 pub use text::{FontSet, TextEngine};

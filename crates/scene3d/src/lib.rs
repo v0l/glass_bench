@@ -228,6 +228,47 @@ pub struct Surface<M = ()> {
     pub group: usize,
 }
 
+impl<M: Default> Surface<M> {
+    pub fn cuboid(centre: V3, half_axes: [V3; 3], colour: V3, material: M) -> Surface<M> {
+        const FACES: [[(usize, f32); 3]; 6] = [
+            [(2, 1.0), (0, 1.0), (1, 1.0)],
+            [(2, -1.0), (1, 1.0), (0, 1.0)],
+            [(0, 1.0), (1, 1.0), (2, 1.0)],
+            [(0, -1.0), (1, -1.0), (2, 1.0)],
+            [(1, 1.0), (0, -1.0), (2, 1.0)],
+            [(1, -1.0), (0, 1.0), (2, 1.0)],
+        ];
+        const CORNERS: [[f32; 2]; 6] = [
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [1.0, 1.0],
+            [0.0, 0.0],
+            [1.0, 1.0],
+            [0.0, 1.0],
+        ];
+        let mut made = Surface {
+            colour,
+            material,
+            ..Default::default()
+        };
+        for face in FACES {
+            let [n, right, up] = face.map(|(axis, sign)| scale(half_axes[axis], sign));
+            let length = n.iter().map(|v| v * v).sum::<f32>().sqrt();
+            let normal = scale(n, 1.0 / length.max(f32::MIN_POSITIVE));
+            for [u, v] in CORNERS {
+                let across = add(
+                    scale(right, u * 2.0 - 1.0),
+                    scale(up, v * 2.0 - 1.0),
+                );
+                made.positions.push(add(centre, add(n, across)));
+                made.normals.push(normal);
+                made.uvs.push([u, v]);
+            }
+        }
+        made
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Lines<M = ()> {
     pub segments: Vec<[V3; 2]>,
