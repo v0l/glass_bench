@@ -65,8 +65,8 @@ fn dotted(image: &Image) -> Surface<ModelMaterial> {
     all
 }
 
-fn middle_light(viewer: &Viewer<ModelMaterial>, size: u32) -> f32 {
-    let image = renderer().render_rgba(viewer, size, size).unwrap();
+fn middle_light(renderer: &mut Renderer3d, viewer: &Viewer<ModelMaterial>, size: u32) -> f32 {
+    let image = renderer.render_rgba(viewer, size, size).unwrap();
     let pixels = image.as_chunks::<4>().0;
     let middle = size * 3 / 8..size * 5 / 8;
     middle
@@ -78,7 +78,8 @@ fn middle_light(viewer: &Viewer<ModelMaterial>, size: u32) -> f32 {
 
 #[test]
 fn a_blended_brow_darkens_skin_as_much_as_traced_strands_up_close_and_at_phone_size() {
-    if !renderer().traces() {
+    let mut renderer = renderer();
+    if !renderer.traces() {
         return;
     }
     let trace = Trace {
@@ -94,10 +95,10 @@ fn a_blended_brow_darkens_skin_as_much_as_traced_strands_up_close_and_at_phone_s
     for peak in [255, 120] {
         let image = hairs(TEXELS, [DARK; 3], peak);
         for size in [CLOSE, PHONE] {
-            let darkened = |surface, trace: Option<Trace>| {
-                let light = |surfaces| {
+            let mut darkened = |surface, trace: Option<Trace>| {
+                let mut light = |surfaces| {
                     let seen = viewer(surfaces, vec![image.clone()]).style(lamp(0.8, 0.05));
-                    middle_light(&seen.effects(effects).trace(trace), size)
+                    middle_light(&mut renderer, &seen.effects(effects).trace(trace), size)
                 };
                 1.0 - light(vec![skin(), surface]) / light(vec![skin()])
             };
@@ -114,6 +115,7 @@ fn a_blended_brow_darkens_skin_as_much_as_traced_strands_up_close_and_at_phone_s
 
 #[test]
 fn a_blended_brow_lying_on_skin_darkens_it_as_much_as_its_opacity_says() {
+    let mut renderer = renderer();
     let mut unlit = lamp(0.8, 0.05);
     unlit.lighting.key.intensity = 0.0;
     let effects = Effects {
@@ -124,9 +126,9 @@ fn a_blended_brow_lying_on_skin_darkens_it_as_much_as_its_opacity_says() {
     };
     for peak in [255, 120, 60] {
         let image = hairs(TEXELS, [DARK; 3], peak);
-        let light = |surfaces, style| {
+        let mut light = |surfaces, style| {
             let seen = viewer(surfaces, vec![image.clone()]).style(style);
-            middle_light(&seen.effects(effects), CLOSE)
+            middle_light(&mut renderer, &seen.effects(effects), CLOSE)
         };
         let lit = lamp(0.8, 0.05);
         let bare = light(vec![skin()], lit);
