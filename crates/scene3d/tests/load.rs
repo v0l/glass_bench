@@ -71,6 +71,30 @@ fn a_skinned_gltf_stands_z_up_and_bends_with_its_clip() {
 }
 
 #[test]
+fn a_flat_mixamo_skeleton_gets_bones_and_parents() {
+    let mut document: Value = serde_json::from_slice(SKIN).unwrap();
+    document.as_object_mut().unwrap().remove("animations");
+    document["nodes"] = json!([
+        {"skin": 0, "mesh": 0},
+        {"name": "mixamorig:LeftArm"},
+        {"name": "mixamorig:LeftForeArm", "translation": [0.0, 1.0, 0.0]}
+    ]);
+    document["scenes"][0]["nodes"] = json!([0, 1, 2]);
+    let bytes = serde_json::to_vec(&document).unwrap();
+    let model = load(&bytes);
+    assert_eq!(model.rig.nodes()[2].parent, Some(1));
+    assert_eq!(model.bones["leftLowerArm"], 2);
+    assert!(model.notes[0].contains("nested"), "{:?}", model.notes);
+    let (low, high) = model.bounds();
+    assert!(near(low, [-0.5, 0.0, 0.0]) && near(high, [0.5, 0.0, 2.0]));
+    let file = std::env::temp_dir().join(format!("glasswork-bones-{}.gltf", std::process::id()));
+    std::fs::write(&file, &bytes).unwrap();
+    let bones = Model::bones_in(&file);
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(bones.unwrap(), model.bones);
+}
+
+#[test]
 fn a_morph_glb_keeps_its_names_and_follows_its_weights() {
     let model = load(&edited(CUBE, |d| {
         d["meshes"][0]["extras"] = json!({"targetNames": ["thin", "angle"]});

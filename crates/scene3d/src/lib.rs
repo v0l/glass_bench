@@ -23,6 +23,7 @@ mod fringe;
 mod gl_tests;
 mod gpu;
 mod hidden;
+mod humanoid;
 mod ibl;
 mod levels;
 mod live;
@@ -65,6 +66,7 @@ pub use gpu::{
     DEPTH as DEPTH_FORMAT, FORMAT, MISBOUND_GL, OUT_OF_MEMORY, PassMark, Renderer3d,
     SAMPLES as SCENE_SAMPLES, guarded,
 };
+pub use humanoid::{HandRest, HumanArm, SkinPatch};
 #[cfg(feature = "gltf")]
 pub use load::{LoadError, LoadOptions};
 pub use model::{Model, ModelMaterial};
