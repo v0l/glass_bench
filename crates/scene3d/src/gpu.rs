@@ -54,34 +54,12 @@ pub fn guarded<T>(device: &wgpu::Device, work: impl FnOnce() -> T) -> Result<T, 
 pub const MISBOUND_GL: &str =
     "3D needs OpenGL 4.2 or newer here: wgpu binds shader resources wrongly on this context";
 
-fn misbinds(adapter: &wgpu::Adapter, device: &wgpu::Device) -> bool {
-    let claimed = adapter
-        .get_downlevel_capabilities()
-        .flags
-        .contains(wgpu::DownlevelFlags::COMPUTE_SHADERS);
-    if adapter.get_info().backend != wgpu::Backend::Gl || !claimed {
-        return false;
-    }
-    let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
-    let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("scene3d compute probe"),
-        source: wgpu::ShaderSource::Wgsl("@compute @workgroup_size(1) fn probe() {}".into()),
-    });
-    let _ = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-        label: Some("scene3d compute probe"),
-        layout: None,
-        module: &module,
-        entry_point: None,
-        compilation_options: Default::default(),
-        cache: None,
-    });
-    let failures = [popped(internal), popped(validation)];
-    let failure = failures.into_iter().flatten().next();
-    if let Some(error) = &failure {
+fn misbinds(adapter: &wgpu::Adapter) -> bool {
+    let refused = glasswork_gpu::check_adapter(adapter);
+    if let Err(error) = &refused {
         log::warn!("{MISBOUND_GL}: {error}");
     }
-    failure.is_some()
+    refused.is_err()
 }
 
 fn popped(scope: wgpu::ErrorScopeGuard) -> Option<wgpu::Error> {
@@ -453,7 +431,7 @@ impl Renderer3d {
                 .get_downlevel_capabilities()
                 .flags
                 .contains(wgpu::DownlevelFlags::MULTISAMPLED_SHADING);
-        let refusal = misbinds(adapter, device).then_some(MISBOUND_GL);
+        let refusal = misbinds(adapter).then_some(MISBOUND_GL);
         let tracer =
             (refusal.is_none() && trace::supported(device, adapter)).then(|| Tracer::new(device));
         let white = image_view(

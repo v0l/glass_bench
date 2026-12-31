@@ -180,6 +180,7 @@ impl Gpu {
     }
 
     fn with_adapter(adapter: wgpu::Adapter, instance: wgpu::Instance) -> Result<Gpu> {
+        glasswork_gpu::check_adapter(&adapter)?;
         let offered = adapter.limits();
         let limits = wgpu::Limits {
             max_storage_buffers_per_shader_stage: offered.max_storage_buffers_per_shader_stage,

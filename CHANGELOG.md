@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On an OpenGL context older than 4.2 that claims compute shaders (NVIDIA's driver gives wgpu a 3.3 one), `Gpu` now fails with that cause instead of `Device(Lost)`. `glasswork_gpu::check_adapter` makes the same check for apps that open their own device.
 - 3D: `Renderer3d::set_pass_profiling(true)` times every GPU pass and `pass_times` gives the milliseconds by label, empty when off or when the adapter has no timestamp queries. `cargo run --release -p glasswork_3d --example scene3d -- --passes 60 --scene skin --quality high --json` prints them. A custom `Stage` is timed as a whole; one that implements `Stage::render_timed` can time each of its passes.
 - New crate `glasswork_gpu` holds `GpuTimer`, still reachable as `glasswork_render::gpu_timer`. It times compute passes too, and as many passes as a query set holds instead of 64.
 - Text that changes scale every frame reuses glyphs drawn at the nearest half pixel of font size and settles to the exact size when it stops. `Renderer::text_settling` says that one more frame is needed; the bundled runners draw it, and `Renderer::frame_key` is `None` until then.

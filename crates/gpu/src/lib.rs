@@ -1,5 +1,9 @@
 use std::cell::{Cell, RefCell};
 
+mod gl;
+
+pub use gl::{MisboundGl, check_adapter};
+
 pub const MAX_PASSES: u32 = wgpu::QUERY_SET_MAX_QUERIES / 2;
 
 #[derive(Clone, Debug, PartialEq)]
