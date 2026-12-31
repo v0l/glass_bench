@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 3D: cut out and blended textures such as brows, lashes and hair no longer thin out or darken with distance. Mips weigh colour by alpha in linear light and keep coverage at the material's cutoff. `ExplicitImage` mips are used as given.
 - 3D: `Pose::reach` bends a two bone limb so its end lands on a point, with the elbow or knee toward a direction and every bone at its own length. `Pose::orient` sets the scene rotation of a node. `Pose::reach_through` takes the three joints, for limbs with twist bones between them.
 - 3D: a `Material::shader` that samples the environment (`reflected_light`) no longer panics at pipeline creation. Every pass that runs `material()` can read it; the depth and shadow passes read an empty shadow map.
 - `glasswork_game`: `Controls` and `TouchStick` (held actions over `core::keymap`), `Physics::cast_fixed`, feature `level` (TOML tile maps) and feature `gamepad` (gilrs).

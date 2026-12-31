@@ -11,7 +11,6 @@ const CUTICLE_SHIFT: f32 = 0.035;
 const LEAST_SKIN: f32 = 0.7;
 const CORNEA_BULGE: f32 = 0.4;
 const STRAND_SHEEN: f32 = 0.2;
-const MIP_THINNING: f32 = 0.25;
 
 @group(2) @binding(6) var detail_tex: texture_2d<f32>;
 @group(3) @binding(6) var scattered: texture_2d<f32>;
@@ -237,10 +236,7 @@ fn lit_hair(s: Surface, in: SurfaceOut, v: vec3<f32>, ao: f32, open: vec2<f32>, 
     return light * frame.key.w;
 }
 
-fn sharpened(thinned: f32, uv: vec2<f32>) -> f32 {
-    let texels = uv * vec2<f32>(textureDimensions(tex));
-    let step = max(dot(dpdx(texels), dpdx(texels)), dot(dpdy(texels), dpdy(texels)));
-    let opacity = thinned * (1.0 + max(0.5 * log2(max(step, 1.0)), 0.0) * MIP_THINNING);
+fn sharpened(opacity: f32) -> f32 {
     return clamp((opacity - draw.alpha.z) / max(fwidth(opacity), 1.0e-3) + 0.5, 0.0, 1.0);
 }
 
@@ -252,7 +248,7 @@ struct Covered {
 @fragment
 fn coverage_ahead_fragment(in: SurfaceOut) -> @builtin(sample_mask) u32 {
     let p = material_at(in);
-    let share = sharpened(p.opacity, p.uv) - 0.02;
+    let share = sharpened(p.opacity) - 0.02;
     let samples = (1u << u32(round(max(share, 0.0) * f32(SCENE_SAMPLES)))) - 1u;
     if clipped(in.pos) || samples == 0u {
         discard;
@@ -263,7 +259,7 @@ fn coverage_ahead_fragment(in: SurfaceOut) -> @builtin(sample_mask) u32 {
 @fragment
 fn coverage_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Covered {
     let p = material_at(in);
-    let share = sharpened(p.opacity, p.uv);
+    let share = sharpened(p.opacity);
     let samples = (1u << u32(round(share * f32(SCENE_SAMPLES)))) - 1u;
     if clipped(in.pos) || samples == 0u {
         discard;
@@ -276,7 +272,7 @@ const CUTOUT: f32 = 0.5;
 @fragment
 fn cutout_ahead_fragment(in: SurfaceOut) {
     let p = material_at(in);
-    let share = sharpened(p.opacity, p.uv) - 0.02;
+    let share = sharpened(p.opacity) - 0.02;
     if clipped(in.pos) || share < CUTOUT {
         discard;
     }
@@ -285,7 +281,7 @@ fn cutout_ahead_fragment(in: SurfaceOut) {
 @fragment
 fn cutout_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let p = material_at(in);
-    let share = sharpened(p.opacity, p.uv);
+    let share = sharpened(p.opacity);
     if clipped(in.pos) || share < CUTOUT {
         discard;
     }
@@ -295,7 +291,7 @@ fn cutout_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> @locat
 @fragment
 fn fringe_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let p = material_at(in);
-    if clipped(in.pos) || p.opacity < 0.02 || sharpened(p.opacity, p.uv) > 0.99 {
+    if clipped(in.pos) || p.opacity < 0.02 || sharpened(p.opacity) > 0.99 {
         discard;
     }
     let shown = shade_fragment(in, front, p);
