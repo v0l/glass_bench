@@ -360,7 +360,7 @@ impl Coder {
         match self {
             Coder::Bc7 => Ok(ctt_bc7f::compress_blocks(
                 &strip.block_by_block(),
-                ctt_bc7f::bindings::cPackBC7FlagDefaultFast as u32,
+                ctt_bc7f::bindings::cPackBC7FlagDefaultFast,
             )),
             Coder::Astc { quick, careful } => {
                 let few = strip.width.max(strip.height) <= SIDE * BLOCK_ROWS_A_WORKER as u32;

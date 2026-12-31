@@ -52,6 +52,7 @@ const STRIDE: u32 = 16u;
 @group(0) @binding(4) var<storage, read> texels: array<u32>;
 @group(0) @binding(5) var<storage, read> pictures: array<vec4<u32>>;
 @group(0) @binding(8) var<storage, read> sky: array<f32>;
+@group(0) @binding(9) var area_lights: texture_2d<f32>;
 
 var<private> visits: u32;
 var<private> filtered: vec3<f32>;
@@ -422,6 +423,28 @@ fn direct(s: Surface, v: vec3<f32>, light: vec4<f32>, radiance: vec4<f32>, eps: 
     return brdf(s, v, l) * radiance.rgb * filtered * PI * nl;
 }
 
+fn direct_areas(s: Surface, v: vec3<f32>, eps: f32, seed: ptr<function, u32>) -> vec3<f32> {
+    var sum = vec3<f32>(0.0);
+    for (var i = 0u; i < params.env_size.z; i++) {
+        let light = area_light(i);
+        let spot = (vec2<f32>(rand(seed), rand(seed)) * 2.0 - 1.0) * light.half_size;
+        let to = light.centre + light.across * spot.x + light.up * spot.y - s.pos;
+        let away = length(to);
+        let l = to / away;
+        let nl = dot(s.n, l);
+        let shown = -dot(l, light.normal);
+        if shown <= 0.0 || nl <= 0.0 || dot(s.ng, l) <= 0.0 {
+            continue;
+        }
+        let shadow = trace_ray(s.pos + s.ng * eps, l, eps, away, true, seed);
+        if !shadow.found {
+            let solid = 4.0 * light.half_size.x * light.half_size.y * shown / (away * away);
+            sum += brdf(s, v, l) * light.radiance * filtered * nl * solid;
+        }
+    }
+    return sum;
+}
+
 fn camera_ray(px: vec2<f32>) -> array<vec3<f32>, 2> {
     let focal = params.right.w;
     let dx = (px.x - f32(params.size.x) * 0.5) / focal;
@@ -488,6 +511,7 @@ fn path(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {
             s.alpha = min(s.alpha, 0.01);
             sum += through * direct(s, v, params.key, params.key_radiance, eps, seed);
             sum += through * direct(s, v, params.fill, params.fill_radiance, eps, seed);
+            sum += through * direct_areas(s, v, eps, seed);
             let reflected = fresnel(s.f0, max(dot(s.n, v), 0.0)).x;
             if passes < GLASS_PASSES && rand(seed) >= reflected {
                 through *= tint;
@@ -509,6 +533,7 @@ fn path(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {
         }
         sum += through * direct(s, v, params.key, params.key_radiance, eps, seed);
         sum += through * direct(s, v, params.fill, params.fill_radiance, eps, seed);
+        sum += through * direct_areas(s, v, eps, seed);
         sum += through * direct_sky(s, v, eps, seed);
         let p = lobes(s, v);
         if p.x + p.y + p.z + p.w <= 0.0 {

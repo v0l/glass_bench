@@ -1,3 +1,4 @@
+use super::area::{self, AreaLight, Cone};
 use super::blend_order::{self, Eye, MOST_SORTED, Sorted, Step};
 use super::blocks::{self, Packed, SceneTexture, packed};
 use super::cull::{
@@ -13,14 +14,16 @@ use super::levels::{self, Fit, Fitting, MemberFit, RigsAt};
 use super::live::LiveImages;
 use super::maps::{tangents, uv_density};
 use super::mips::{Shrink, mip_levels, treatment};
-use super::pass::{COMMON, HDR, PassTiming, Shape, attachment, bind, module, texture};
+use super::pass::{
+    COMMON, HDR, PassTiming, Shape, attachment, bind, module, texture, uniform_buffer,
+};
 use super::post::{Composite, Post, Targets, scene_colour};
 use super::recorder::{Bound, DrawTable, Paging, Recorder};
 use super::rig::widest;
 use super::scatter::{Scatter, ScatterTargets, taps};
 use super::shade::{
-    Cascade, MOST_SHADOWS, Occlusion, OcclusionTargets, Sight, cascade_constants, cascades,
-    whole_cascade,
+    AreaScreens, Cascade, MOST_SHADOWS, Occlusion, OcclusionTargets, Sight, cascade_constants,
+    cascades, whole_cascade,
 };
 use super::stage::{DepthTarget, ScenePrepare, StageView, Stages, SurfaceBuffers};
 use super::trace::{self, Frame, Piece, Shot, Target, Traced, Tracer};
@@ -106,6 +109,7 @@ struct FrameUniform {
     irradiance: [[f32; 4]; 9],
     globals: [[f32; 4]; 4],
     strands: [f32; 4],
+    areas: [f32; 4],
 }
 
 #[repr(C)]
@@ -253,6 +257,52 @@ struct Snapshot {
     trace: Trace,
     mode: RenderMode,
     environment: Option<super::EnvironmentLight>,
+    areas: Vec<AreaLight>,
+}
+
+struct AreaTable {
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+}
+
+impl AreaTable {
+    fn new(device: &wgpu::Device, lights: u32) -> AreaTable {
+        let usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
+        let shape = Shape::flat([area::TEXELS, lights], wgpu::TextureFormat::Rgba32Float);
+        let texture = texture(device, "scene3d area lights", shape, usage);
+        AreaTable {
+            view: texture.create_view(&Default::default()),
+            texture,
+        }
+    }
+
+    fn write(&self, queue: &wgpu::Queue, rows: &[[[f32; 4]; area::TEXELS as usize]]) {
+        queue.write_texture(
+            self.texture.as_image_copy(),
+            bytemuck::cast_slice(rows),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(std::mem::size_of_val(&rows[0]) as u32),
+                rows_per_image: None,
+            },
+            self.texture.size(),
+        );
+    }
+}
+
+type Sharpness<'a> = Box<dyn Fn(&[V3; 8]) -> f32 + 'a>;
+
+struct FrameBinding {
+    buffer: wgpu::Buffer,
+    group: wgpu::BindGroup,
+}
+
+impl FrameBinding {
+    fn new(device: &wgpu::Device, layout: &wgpu::BindGroupLayout) -> FrameBinding {
+        let buffer = uniform_buffer(device, std::mem::size_of::<FrameUniform>() as u64);
+        let group = bind(device, layout, &[(0, buffer.as_entire_binding())]);
+        FrameBinding { buffer, group }
+    }
 }
 
 struct Canvas {
@@ -267,6 +317,9 @@ struct Canvas {
     occlusion: Option<OcclusionTargets>,
     scatter: Option<ScatterTargets>,
     fringe: Option<FringeTargets>,
+    areas: Option<AreaTable>,
+    area_screens: Option<AreaScreens>,
+    area_frames: Vec<FrameBinding>,
     frame: wgpu::Buffer,
     frame_group: wgpu::BindGroup,
     draws: DrawTable,
@@ -350,6 +403,9 @@ impl ShaderSet {
             include_str!("shader.wgsl"),
             include_str!("shadow.wgsl"),
             include_str!("finish.wgsl"),
+            area::SHARED,
+            include_str!("area_shadow.wgsl"),
+            include_str!("area.wgsl"),
             include_str!("backdrop.wgsl"),
             material,
         ];
@@ -423,6 +479,7 @@ struct State {
     clear: wgpu::TextureView,
     shadow_sampler: wgpu::Sampler,
     no_shadow: wgpu::TextureView,
+    no_areas: wgpu::TextureView,
     resolved: bool,
     refusal: Option<&'static str>,
     no_depth: wgpu::TextureView,
@@ -529,6 +586,15 @@ impl Renderer3d {
                 ),
                 shadow_sampler,
                 no_shadow,
+                no_areas: attachment(
+                    device,
+                    "scene3d no areas",
+                    Shape {
+                        layers: 2,
+                        ..Shape::flat([1, 1], HDR)
+                    },
+                )
+                .create_view(&Default::default()),
                 no_depth: attachment(device, "scene3d no depth", Shape::flat([1, 1], DEPTH))
                     .create_view(&Default::default()),
                 tracer,
@@ -862,6 +928,12 @@ impl Pipelines {
                 ),
                 view_entry(
                     8,
+                    wgpu::TextureSampleType::Float { filterable: false },
+                    wgpu::TextureViewDimension::D2Array,
+                ),
+                texture_entry(9, false),
+                view_entry(
+                    10,
                     wgpu::TextureSampleType::Float { filterable: false },
                     wgpu::TextureViewDimension::D2Array,
                 ),
@@ -1709,20 +1781,7 @@ impl State {
             size,
             resolved.as_ref().unwrap_or(&multisampled),
         );
-        let frame = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("scene3d frame"),
-            size: std::mem::size_of::<FrameUniform>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let frame_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("scene3d frame"),
-            layout: &self.pipelines.frame_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: frame.as_entire_binding(),
-            }],
-        });
+        let frame = FrameBinding::new(&self.device, &self.pipelines.frame_layout);
         let draws = self.draw_table(1);
         Canvas {
             size,
@@ -1736,8 +1795,11 @@ impl State {
             occlusion: None,
             scatter: None,
             fringe: None,
-            frame,
-            frame_group,
+            areas: None,
+            area_screens: None,
+            area_frames: Vec::new(),
+            frame: frame.buffer,
+            frame_group: frame.group,
             draws,
             target: None,
             last: None,
@@ -2423,7 +2485,14 @@ fn draw<M: Material>(
         .collect();
     let realtime = !untouched && !(solid.is_empty() && stages.scene.is_empty());
     let key_lit = lighting.key.radiance().iter().any(|v| *v > 0.0);
-    let shadow_size = (realtime && effects.shadows && key_lit).then(|| {
+    let panels: Vec<AreaLight> = viewer
+        .area_lights
+        .iter()
+        .filter(|light| light.shines())
+        .copied()
+        .collect();
+    let shaded = key_lit || !panels.is_empty();
+    let shadow_size = (realtime && effects.shadows && shaded).then(|| {
         effects
             .shadow_size
             .clamp(64, state.device.limits().max_texture_dimension_2d)
@@ -2455,22 +2524,40 @@ fn draw<M: Material>(
         near,
         far,
     };
-    let lights = shadow_size.map_or(Vec::new(), |texels| {
+    let key_shadow = shadow_size.filter(|_| key_lit);
+    let lights = key_shadow.map_or(Vec::new(), |texels| {
         cascades(&corners, toward, texels, softness, &sight)
     });
     let filling = lighting.fill.radiance().iter().any(|v| *v > 0.0);
-    let fill_layer = shadow_size
+    let fill_layer = key_shadow
         .filter(|_| effects.fill_shadows && filling)
         .and_then(|texels| {
             let toward = lighting.direction(&lighting.fill, &vw);
             whole_cascade(&corners, toward, texels)
         });
     let key_layers = lights.len();
-    let shadow_spans: Vec<Vec<(usize, Vec<Span>)>> = lights
-        .iter()
-        .chain(&fill_layer)
-        .map(|light| {
-            let texels = shadow_size.unwrap_or(1) as f32 / (2.0 * light.radius);
+    let sun_layers = key_layers + fill_layer.iter().len();
+    let free_layers = state.device.limits().max_texture_array_layers as usize - sun_layers;
+    let cones: Vec<(usize, Cone)> = shadow_size.map_or(Vec::new(), |texels| {
+        let cone = |light| Cone::around(light, &corners, &sight, texels);
+        let made = panels.iter().enumerate();
+        made.filter_map(|(i, light)| Some((i, cone(light)?)))
+            .take(free_layers)
+            .collect()
+    });
+    let suns = lights.iter().chain(&fill_layer).map(|light| {
+        let texels = shadow_size.unwrap_or(1) as f32 / (2.0 * light.radius);
+        let sharpness: Sharpness = Box::new(move |_| texels);
+        (light.matrix, sharpness)
+    });
+    let coned = cones.iter().map(|(i, cone)| {
+        let (light, texels) = (&panels[*i], shadow_size.unwrap_or(1) as f32);
+        let sharpness: Sharpness = Box::new(move |own| cone.texels_per_unit(light, own, texels));
+        (cone.matrix, sharpness)
+    });
+    let shadow_spans: Vec<Vec<(usize, Vec<Span>)>> = suns
+        .chain(coned)
+        .map(|(matrix, sharpness)| {
             solid
                 .iter()
                 .filter_map(|i| {
@@ -2482,8 +2569,8 @@ fn draw<M: Material>(
                     let spans = sieve.spans(
                         (b, batch),
                         boxes,
-                        &light.matrix,
-                        |_| texels,
+                        &matrix,
+                        &sharpness,
                         &mut drawn.shadow_coarser,
                     );
                     let shown: u64 = spans.iter().map(Span::triangles).sum();
@@ -2537,7 +2624,18 @@ fn draw<M: Material>(
         .collect();
     let lights: Vec<Cascade> = lights.into_iter().chain(fill_layer).collect();
     let mapped = shadow_size.is_some() && effects.soft_shadows;
-    let screening = matches!(mode, Mode::Raster) && (mapped || touching);
+    let screening = matches!(mode, Mode::Raster) && (mapped || touching || !cones.is_empty());
+    let area_rows: Vec<_> = panels
+        .iter()
+        .enumerate()
+        .map(|(i, light)| {
+            let own = cones.iter().position(|(panel, _)| *panel == i);
+            area::packed(
+                light,
+                own.map(|at| ((sun_layers + at) as u32, &cones[at].1)),
+            )
+        })
+        .collect();
     let frame = FrameUniform {
         light_proj: std::array::from_fn(|i| lights.get(i).map_or([[0.0; 4]; 4], |c| c.matrix)),
         cascades: std::array::from_fn(|i| {
@@ -2560,6 +2658,16 @@ fn draw<M: Material>(
         }),
         globals: viewer.globals,
         strands: strand_depths(&items, &vw),
+        areas: [
+            panels.len() as f32,
+            if screening && !cones.is_empty() {
+                1.0
+            } else {
+                0.0
+            },
+            0.0,
+            0.0,
+        ],
         shadow: [
             key_layers as f32,
             if effects.soft_shadows { 1.0 } else { 0.0 },
@@ -2590,8 +2698,8 @@ fn draw<M: Material>(
         key_radiance: four(lighting.key.radiance(), lighting.key.spread.max(0.0)),
         fill_radiance: four(
             lighting.fill.radiance(),
-            if lights.len() > key_layers {
-                lights.len() as f32
+            if sun_layers > key_layers {
+                sun_layers as f32
             } else {
                 0.0
             },
@@ -2663,6 +2771,17 @@ fn draw<M: Material>(
         hardware: state.tracer.as_ref().is_some_and(|t| t.hardware),
         ..Painted::default()
     };
+    if panels.is_empty() {
+        canvas.areas = None;
+    } else {
+        let wanted = panels.len() as u32;
+        if canvas.areas.as_ref().map(|t| t.texture.height()) != Some(wanted) {
+            canvas.areas = Some(AreaTable::new(&device, wanted));
+        }
+        if let Some(table) = &canvas.areas {
+            table.write(&queue, &area_rows);
+        }
+    }
     let mut present = None;
     if let Some(trace) = trace {
         let snapshot = Snapshot {
@@ -2675,6 +2794,7 @@ fn draw<M: Material>(
             trace,
             mode: viewer.mode,
             environment: viewer.environment.clone(),
+            areas: panels.clone(),
         };
         if canvas.target.as_ref().is_none_or(|t| t.size() != size) {
             canvas.target = Some(Target::new(&device, size));
@@ -2728,12 +2848,14 @@ fn draw<M: Material>(
                     backdrop: e.backdrop,
                     size: b.size,
                 }),
+            areas: panels.len() as u32,
         };
         let frame_data = Frame {
             looks,
             style: &style,
             vertices,
             sky: sky_buffers,
+            areas: canvas.areas.as_ref().map_or(&state.white, |t| &t.view),
         };
         if offline {
             while target.samples < trace.samples {
@@ -2955,8 +3077,20 @@ fn draw<M: Material>(
     let screened = (occluded || screening) && raster;
     let scattering = if raster { scattering } else { 0 };
     let wants_depth = wants_depth || scattering > 0;
-    let layers = if raster { lights.len() } else { 0 };
-    let light_matrices: Vec<[[f32; 4]; 4]> = lights.iter().map(|c| c.matrix).collect();
+    let layers = if raster { sun_layers + cones.len() } else { 0 };
+    let coned = cones.iter().map(|(_, cone)| cone.matrix);
+    let light_matrices: Vec<[[f32; 4]; 4]> = lights.iter().map(|c| c.matrix).chain(coned).collect();
+    if raster {
+        while canvas.area_frames.len() < cones.len() {
+            let layout = &state.pipelines.frame_layout;
+            canvas.area_frames.push(FrameBinding::new(&device, layout));
+        }
+        for ((_, cone), own) in cones.iter().zip(&canvas.area_frames) {
+            let mut frame = frame;
+            frame.light_proj[0] = cone.matrix;
+            queue.write_buffer(&own.buffer, 0, bytemuck::bytes_of(&frame));
+        }
+    }
     if !untouched {
         let prepare = ScenePrepare {
             device: &device,
@@ -2986,6 +3120,15 @@ fn draw<M: Material>(
     if (screened || wants_depth) && canvas.occlusion.is_none() {
         canvas.occlusion = Some(state.occlusion.targets(&device, size, DEPTH, &canvas.frame));
     }
+    let wanted = (raster && !cones.is_empty()).then_some(panels.len() as u32);
+    if canvas.area_screens.as_ref().map(|s| s.lights) != wanted {
+        canvas.area_screens = wanted.zip(canvas.occlusion.as_ref()).map(|(lights, to)| {
+            let shape = (size, lights, state.resolved);
+            state
+                .occlusion
+                .area_screens(&device, shape, to, &canvas.frame)
+        });
+    }
     if scattering > 0
         && canvas.scatter.is_none()
         && let Some(screen) = &canvas.occlusion
@@ -3010,7 +3153,8 @@ fn draw<M: Material>(
         .as_ref()
         .and_then(|e| state.skies.get(&e.map.id()))
         .map_or(&state.ibl.blank, |sky| &sky.reflections);
-    let light_with = |shadow_view, screen_view, spread, depth| {
+    let area_table = canvas.areas.as_ref().map_or(&state.white, |t| &t.view);
+    let light_with = |shadow_view, screen_view, spread, depth, areas| {
         use wgpu::BindingResource::{Sampler, TextureView};
         bind(
             &device,
@@ -3025,6 +3169,8 @@ fn draw<M: Material>(
                 (6, TextureView(spread)),
                 (7, TextureView(depth)),
                 (8, TextureView(shadow_view)),
+                (9, TextureView(area_table)),
+                (10, TextureView(areas)),
             ],
         )
     };
@@ -3033,6 +3179,7 @@ fn draw<M: Material>(
         &state.white,
         &state.white,
         &state.no_depth,
+        &state.no_areas,
     );
     let asked = canvas.asked.as_ref();
     let conditional = std::cell::Cell::new(0);
@@ -3133,6 +3280,13 @@ fn draw<M: Material>(
             multiview_mask: None,
         });
         begin(&mut pass, &depth_group);
+        let cone = match target {
+            DepthTarget::Shadow(layer) => layer.checked_sub(sun_layers),
+            DepthTarget::Surface => None,
+        };
+        if let Some(cone) = cone {
+            pass.set_bind_group(0, &canvas.area_frames[cone].group, &[]);
+        }
         let mut to = Recorder::new(&mut pass, table, &calls);
         let shown: Vec<(usize, &[Span])> = match target {
             DepthTarget::Shadow(layer) => shadow_spans[layer]
@@ -3146,6 +3300,7 @@ fn draw<M: Material>(
                 let batch = &uploaded.batches[b];
                 let set = &state.pipelines.built.shaders[batch.shader];
                 let (pipelines, instance) = match target {
+                    DepthTarget::Shadow(_) if cone.is_some() => (&set.shadow_depth, 0),
                     DepthTarget::Shadow(i) => (&set.shadow_depth, i as u32),
                     DepthTarget::Surface => (&set.surface_depth, 0),
                 };
@@ -3172,17 +3327,35 @@ fn draw<M: Material>(
         state
             .occlusion
             .gather(&device, (&mut encoder, timed(label)), targets, maps);
+        if let Some(screens) = &canvas.area_screens {
+            let maps = (map, area_table);
+            let timing = timed("area shadows");
+            state
+                .occlusion
+                .shade_areas(&device, (&mut encoder, timing), (targets, screens), maps);
+        }
         mark(&mut encoder, label);
     }
     let shadow_view = shadow.map_or(&state.no_shadow, |map| &map.whole);
     let screen_view = occlusion.map_or(&state.white, |t| &t.smoothed);
-    let unlit_group = light_with(shadow_view, screen_view, &state.white, &state.no_depth);
+    let area_view = canvas
+        .area_screens
+        .as_ref()
+        .map_or(&state.no_areas, |s| &s.whole);
+    let unlit_group = light_with(
+        shadow_view,
+        screen_view,
+        &state.white,
+        &state.no_depth,
+        area_view,
+    );
     let scatter = canvas.scatter.as_ref().filter(|_| scattering > 0);
     let light_group = light_with(
         shadow_view,
         screen_view,
         scatter.map_or(&state.white, |t| &t.spread),
         surface_depth.unwrap_or(&state.no_depth),
+        area_view,
     );
     if let (Some(targets), Some(depth)) = (scatter, surface_depth) {
         {

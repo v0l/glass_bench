@@ -1,5 +1,8 @@
 #[cfg(test)]
 mod alpha_scene_tests;
+mod area;
+#[cfg(test)]
+mod area_tests;
 mod explicit_image;
 #[cfg(test)]
 mod extra_maps_tests;
@@ -9,11 +12,11 @@ pub use explicit_image::{ExplicitImage, ImageEncoding, UploadedImage};
 mod blend_order;
 #[cfg(test)]
 mod blend_order_tests;
-#[cfg(test)]
-mod brow_tests;
 mod blocks;
 #[cfg(test)]
 mod blocks_tests;
+#[cfg(test)]
+mod brow_tests;
 mod clip;
 mod cull;
 #[cfg(test)]
@@ -63,6 +66,7 @@ use std::hash::Hash;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub use area::AreaLight;
 pub use blocks::{MOST_COVERAGE_CHANGE, MOST_TEXTURE_ERROR, SceneTexture};
 pub use clip::{Channel, ChannelTarget, Clip, Interpolation, Mixer, Playback};
 pub use cull::{Culling, Drawn, When};
@@ -1281,6 +1285,7 @@ pub struct Viewer<M: Material = ()> {
     rigs: Arc<[Posed]>,
     culling: Culling,
     live: live::LiveImages,
+    area_lights: Arc<[AreaLight]>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -1405,6 +1410,7 @@ impl<M: Material> Viewer<M> {
             rigs: Arc::new([]),
             culling: Culling::default(),
             live: Default::default(),
+            area_lights: Arc::new([]),
         }
     }
 
@@ -1454,6 +1460,11 @@ impl<M: Material> Viewer<M> {
             Some(e) => (e.up(), e.down()),
             None => (self.style.lighting.sky(), self.style.lighting.ground()),
         }
+    }
+
+    pub fn area_lights(mut self, lights: impl Into<Arc<[AreaLight]>>) -> Viewer<M> {
+        self.area_lights = lights.into();
+        self
     }
 
     pub fn environment(mut self, environment: Option<EnvironmentLight>) -> Viewer<M> {

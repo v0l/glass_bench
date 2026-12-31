@@ -1,4 +1,4 @@
-use super::blocks::{MOST_COVERAGE_CHANGE, MOST_TEXTURE_ERROR, Packed, packed};
+use super::blocks::{MOST_TEXTURE_ERROR, Packed, packed};
 use super::gpu_tests::hairs;
 use super::mips::{Shrink, mip_levels};
 use super::*;
@@ -183,7 +183,6 @@ fn cut_out_hair_keeps_its_coverage_or_stays_plain() {
             assert!(why.contains("coverage") || why.contains("rms"), "{why}");
         }
     }
-    assert!(MOST_COVERAGE_CHANGE < 0.05);
 }
 
 const STILL: u32 = 160;

@@ -1,4 +1,7 @@
-use super::pass::{COMMON, PassTiming, Shape, attachment, bind, fullscreen, module, run};
+use super::area::{self, LANES};
+use super::pass::{
+    COMMON, PassTiming, Shape, attachment, bind, fullscreen, module, run, run_layer,
+};
 use super::{V3, View, add, cross, dot, norm, scale, sub};
 use wgpu::BindingResource::TextureView;
 
@@ -7,6 +10,16 @@ const COVERAGE: wgpu::TextureFormat = super::pass::HDR;
 pub(super) struct Occlusion {
     gather: wgpu::RenderPipeline,
     smooth: wgpu::RenderPipeline,
+    areas: wgpu::RenderPipeline,
+    smooth_areas: wgpu::RenderPipeline,
+}
+
+pub(super) struct AreaScreens {
+    pub lights: u32,
+    pub whole: wgpu::TextureView,
+    layers: Vec<wgpu::TextureView>,
+    frame: wgpu::BindGroup,
+    smooth: [wgpu::BindGroup; 2],
 }
 
 pub(super) struct OcclusionTargets {
@@ -19,7 +32,7 @@ pub(super) struct OcclusionTargets {
 
 pub(super) fn cascade_constants() -> String {
     format!(
-        "const MOST_SHADOWS: u32 = {MOST_SHADOWS}u;\nconst CASCADE_BLEND: f32 = {CASCADE_BLEND:?};"
+        "const MOST_SHADOWS: u32 = {MOST_SHADOWS}u;\nconst CASCADE_BLEND: f32 = {CASCADE_BLEND:?};\nconst AREA_LANES: u32 = {LANES}u;"
     )
 }
 
@@ -32,21 +45,99 @@ impl Occlusion {
             include_str!("frame.wgsl"),
             include_str!("depth.wgsl"),
             include_str!("shadow.wgsl"),
+            area::SHARED,
+            include_str!("area_shadow.wgsl"),
             include_str!("occlusion.wgsl"),
         ];
         let shader = module(device, "scene3d occlusion", &parts);
-        let make = |fragment| {
-            fullscreen(
-                device,
-                &shader,
-                ("fullscreen_vertex", fragment),
-                COVERAGE,
-                None,
-            )
-        };
+        let make =
+            |vertex, fragment| fullscreen(device, &shader, (vertex, fragment), COVERAGE, None);
         Occlusion {
-            gather: make("occlusion_fragment"),
-            smooth: make("smooth_fragment"),
+            gather: make("fullscreen_vertex", "occlusion_fragment"),
+            smooth: make("fullscreen_vertex", "smooth_fragment"),
+            areas: make("areas_vertex", "areas_fragment"),
+            smooth_areas: make("fullscreen_vertex", "smooth_areas_fragment"),
+        }
+    }
+
+    pub(super) fn area_screens(
+        &self,
+        device: &wgpu::Device,
+        (size, lights, gl): ([u32; 2], u32, bool),
+        targets: &OcclusionTargets,
+        frame: &wgpu::Buffer,
+    ) -> AreaScreens {
+        let layers = lights.div_ceil(LANES).max(1);
+        let shape = Shape {
+            layers: if gl { layers.max(2) } else { layers },
+            ..Shape::flat(size, COVERAGE)
+        };
+        let texture = attachment(device, "scene3d area shadows", shape);
+        let view = |dimension, first, count| {
+            texture.create_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(dimension),
+                base_array_layer: first,
+                array_layer_count: Some(count),
+                ..Default::default()
+            })
+        };
+        let framed = |pipeline: &wgpu::RenderPipeline| {
+            let layout = pipeline.get_bind_group_layout(0);
+            bind(device, &layout, &[(0, frame.as_entire_binding())])
+        };
+        AreaScreens {
+            lights,
+            whole: view(wgpu::TextureViewDimension::D2Array, 0, layers),
+            layers: (0..layers)
+                .map(|i| view(wgpu::TextureViewDimension::D2, i, 1))
+                .collect(),
+            frame: framed(&self.areas),
+            smooth: [
+                framed(&self.smooth_areas),
+                bind(
+                    device,
+                    &self.smooth_areas.get_bind_group_layout(1),
+                    &[
+                        (0, TextureView(&targets.depth)),
+                        (1, TextureView(&targets.raw)),
+                    ],
+                ),
+            ],
+        }
+    }
+
+    pub(super) fn shade_areas(
+        &self,
+        device: &wgpu::Device,
+        (encoder, timing): (&mut wgpu::CommandEncoder, PassTiming),
+        (targets, screens): (&OcclusionTargets, &AreaScreens),
+        (shadow, table): (&wgpu::TextureView, &wgpu::TextureView),
+    ) {
+        let maps = bind(
+            device,
+            &self.areas.get_bind_group_layout(1),
+            &[
+                (0, TextureView(&targets.depth)),
+                (2, TextureView(shadow)),
+                (4, TextureView(shadow)),
+                (5, TextureView(table)),
+            ],
+        );
+        for (layer, into) in screens.layers.iter().enumerate() {
+            run_layer(
+                (&mut *encoder, timing),
+                &self.areas,
+                &[&screens.frame, &maps],
+                &targets.raw,
+                (false, layer as u32),
+            );
+            run(
+                (&mut *encoder, timing),
+                &self.smooth_areas,
+                &screens.smooth.each_ref(),
+                into,
+                false,
+            );
         }
     }
 
@@ -197,7 +288,7 @@ const FACES: [[usize; 4]; 6] = [
     [1, 3, 7, 5],
 ];
 
-fn clip(polygon: &[V3], inside: impl Fn(V3) -> f32) -> Vec<V3> {
+pub(super) fn clip(polygon: &[V3], inside: impl Fn(V3) -> f32) -> Vec<V3> {
     let mut kept = Vec::new();
     for (i, a) in polygon.iter().enumerate() {
         let b = polygon[(i + 1) % polygon.len()];
@@ -212,7 +303,7 @@ fn clip(polygon: &[V3], inside: impl Fn(V3) -> f32) -> Vec<V3> {
     kept
 }
 
-fn visible_range(corners: &[[V3; 8]], sight: &Sight) -> [f32; 2] {
+pub(super) fn each_visible(corners: &[[V3; 8]], sight: &Sight, mut show: impl FnMut(&[V3])) {
     let view = sight.view;
     let away = |p: V3| dot(sub(p, view.eye), view.forward);
     let edge = |axis: V3, side: f32, length: u32| {
@@ -221,7 +312,6 @@ fn visible_range(corners: &[[V3; 8]], sight: &Sight) -> [f32; 2] {
             length as f32 * across - side * dot(sub(p, view.eye), axis)
         }
     };
-    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
     for box_ in corners {
         let mut whole = true;
         let mut outside = false;
@@ -242,15 +332,16 @@ fn visible_range(corners: &[[V3; 8]], sight: &Sight) -> [f32; 2] {
         if outside {
             continue;
         }
-        if whole {
-            for p in box_ {
-                lo = lo.min(away(*p));
-                hi = hi.max(away(*p));
-            }
-            continue;
+        if !sight.ortho && holds(box_, view.eye) {
+            show(&[view.eye]);
         }
         for face in FACES {
-            let mut polygon = face.map(|i| box_[i]).to_vec();
+            let face = face.map(|i| box_[i]);
+            if whole {
+                show(&face);
+                continue;
+            }
+            let mut polygon = face.to_vec();
             if !sight.ortho {
                 polygon = clip(&polygon, |p| away(p) - sight.near);
                 polygon = clip(&polygon, |p| sight.far - away(p));
@@ -260,12 +351,21 @@ fn visible_range(corners: &[[V3; 8]], sight: &Sight) -> [f32; 2] {
                     polygon = clip(&polygon, edge(axis, side, length));
                 }
             }
-            for p in polygon {
-                lo = lo.min(away(p));
-                hi = hi.max(away(p));
-            }
+            show(&polygon);
         }
     }
+}
+
+fn visible_range(corners: &[[V3; 8]], sight: &Sight) -> [f32; 2] {
+    let view = sight.view;
+    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+    each_visible(corners, sight, |polygon| {
+        for p in polygon {
+            let away = dot(sub(*p, view.eye), view.forward);
+            lo = lo.min(away);
+            hi = hi.max(away);
+        }
+    });
     if hi < lo {
         return [sight.near, sight.far];
     }

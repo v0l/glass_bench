@@ -191,6 +191,7 @@ fn lit(s: Surface, v: vec3<f32>, ao: f32, open: vec2<f32>) -> vec3<f32> {
     if fill > 0.0 {
         light += brdf(s, v, frame.fill.xyz) * frame.fill_radiance.rgb * PI * fill * open.y;
     }
+    light += area_lit(s, v);
     return light * frame.key.w;
 }
 
@@ -346,6 +347,7 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
     } else {
         open = vec2<f32>(shadowed(in.pos, ng, px), fill_shadowed(in.pos, ng, px));
     }
+    place_areas(px, alpha > 0.999 && on_screen && finish_kind() != HAIR_FINISH);
     if capped_mode && cap_shows(front) && alpha > 0.999 {
         return vec4<f32>(lit(cut_face(in, v), v, 1.0, open), 1.0);
     }
