@@ -702,7 +702,8 @@ fn a_masked_hair_edge_fades_in_without_a_step() {
     let steps = lights.windows(2).map(|w| (w[0] - w[1]).abs());
     let widest = steps.fold(0.0f32, f32::max) / (high - low);
     println!("widest step {widest}");
-    assert!(widest < 0.2, "{widest}");
+    let one_sample = 1.0 / SCENE_SAMPLES as f32;
+    assert!(widest < one_sample, "{widest} against {one_sample}");
 }
 
 #[test]
