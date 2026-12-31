@@ -4,7 +4,7 @@ const WIDEST: f32 = 0.25;
 
 const CONTACT_STEPS: u32 = 14u;
 const SAME_SURFACE: f32 = 6.0;
-const STEEPEST: f32 = 8.0;
+const STEEPEST: f32 = 2.0;
 
 @group(1) @binding(1) var raw_occlusion: texture_2d<f32>;
 @group(1) @binding(2) var shadow_map: texture_depth_2d_array;
@@ -16,15 +16,23 @@ fn nearer(a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {
     return select(b, a, abs(a.z) < abs(b.z));
 }
 
+fn torn(a: vec3<f32>, b: vec3<f32>, pixel: f32) -> bool {
+    let least = min(abs(a.z), abs(b.z));
+    return least > STEEPEST * pixel && abs(a.z - b.z) > least * 0.5;
+}
+
 fn view_normal(px: vec2<i32>, p: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
     let x = vec2<i32>(1, 0);
     let y = vec2<i32>(0, 1);
     let pixel = 1.0 / pixels_per_unit(p.z);
-    let across = nearer(view_position(px + x) - p, p - view_position(px - x));
-    let down = nearer(view_position(px + y) - p, p - view_position(px - y));
-    let dx = select(across, vec3<f32>(pixel, 0.0, 0.0), abs(across.z) > STEEPEST * pixel);
-    let dy = select(down, vec3<f32>(0.0, -pixel, 0.0), abs(down.z) > STEEPEST * pixel);
-    let n = normalize(cross(dx, dy));
+    let right = view_position(px + x) - p;
+    let left = p - view_position(px - x);
+    let below = view_position(px + y) - p;
+    let above = p - view_position(px - y);
+    if torn(right, left, pixel) || torn(below, above, pixel) {
+        return v;
+    }
+    let n = normalize(cross(nearer(right, left), nearer(below, above)));
     return select(n, -n, dot(n, v) < 0.0);
 }
 

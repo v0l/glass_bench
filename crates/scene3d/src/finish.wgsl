@@ -46,6 +46,32 @@ fn screen_match(at: vec4<f32>) -> vec3<f32> {
     return vec3<f32>(vec2<f32>(best), select(0.0, 1.0, least < 1.0));
 }
 
+const SAME_SHEET: f32 = 2.0;
+
+fn beside_a_break(at: vec4<f32>) -> bool {
+    let px = vec2<i32>(at.xy);
+    let away = distance_of(at.z);
+    let pixel = select(away, frame.up.w, orthographic()) / frame.right.w;
+    let slope = vec2<f32>(dpdx(at.z), dpdy(at.z));
+    let last = vec2<i32>(textureDimensions(screen_depth)) - 1;
+    var widest = 0.0;
+    for (var i = 0u; i < 4u; i++) {
+        let step = vec2<i32>(select(0, 1, i < 2u), select(1, 0, i < 2u)) * select(-1, 1, i % 2u == 0u);
+        let near = clamp(px + step, vec2<i32>(0), last);
+        let expected = distance_of(at.z + dot(slope, vec2<f32>(near - px)));
+        widest = max(widest, expected - distance_of(textureLoad(screen_depth, near, 0).r));
+    }
+    return widest > pixel * SAME_SHEET;
+}
+
+fn open_beside_breaks(screen: vec3<f32>, pos: vec3<f32>, ng: vec3<f32>, at: vec4<f32>) -> vec3<f32> {
+    if !beside_a_break(at) {
+        return screen;
+    }
+    let lamps = vec2<f32>(shadowed(pos, ng, at.xy), fill_shadowed(pos, ng, at.xy));
+    return min(screen, vec3<f32>(sky_open(pos, ng, at.xy), lamps));
+}
+
 fn screened() -> bool {
     return frame.shadow.z > 0.5;
 }
@@ -428,7 +454,7 @@ fn scatter_fragment(in: SurfaceOut) -> @location(0) vec4<f32> {
     }
     let v = towards_eye(in.pos);
     let s = layered(p, in, v, facing(normalize(facet), v), bend);
-    let screen = textureLoad(screen_occlusion, vec2<i32>(in.clip.xy), 0);
+    let screen = open_beside_breaks(textureLoad(screen_occlusion, vec2<i32>(in.clip.xy), 0).rgb, s.pos, s.ng, in.clip);
     let ao = select(1.0, screen.r, occlusion_drawn()) * p.occlusion;
     var open = screen.gb;
     if !screened() {
