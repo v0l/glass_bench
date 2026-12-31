@@ -21,6 +21,7 @@ mod fringe;
 mod gl_tests;
 mod gpu;
 mod hidden;
+mod humanoid;
 mod ibl;
 mod levels;
 mod live;
@@ -65,6 +66,7 @@ pub use gpu::{
 };
 #[cfg(feature = "gltf")]
 pub use load::{LoadError, LoadOptions};
+pub use humanoid::{HandRest, HumanArm, SkinPatch};
 pub use model::{Model, ModelMaterial};
 pub use pass::HDR as SCENE_FORMAT;
 pub use post::{Bloom, NeutralToneMap};

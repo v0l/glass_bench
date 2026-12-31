@@ -18,6 +18,8 @@
 - 3D: faster reflections, rig deform, hair after a depth prepass and supersampled occlusion.
 - 3D: soft hair edges no longer depend on triangle order, and a blended hair card covers as much as its opacity says.
 - 3D: reflections no longer smear an edge into the gap between an object and the glossy surface under it.
+- 3D: `Model::bones` is filled from Mixamo bone names when a glTF is not a VRM, and a Mixamo skeleton exported with every bone side by side is nested by name. `Model::bones_in` reads only the bones of a file.
+- 3D: `HumanArm`, `Pose::rest_hand` and `Pose::aim` put a humanoid hand on a surface palm down, `Pose::shift` moves a node along scene axes, `Pose::place` says where a node is, `SkinPatch` finds the skin a bone moves, and `Model::plain_face_hair` draws brows and lashes without the hair finish.
 
 ## 0.4.0
 
