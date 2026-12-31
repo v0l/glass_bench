@@ -1,3 +1,4 @@
+use super::area;
 use super::environment::{Environment, sampling};
 use super::gpu::{DEPTH, SAMPLES, columns, normal_matrix};
 use super::pass::{COMMON, HDR, PassTiming, module};
@@ -148,6 +149,7 @@ pub(super) struct Shot<'a> {
     pub ambient: (V3, V3),
     pub backdrop: V3,
     pub sky: Option<Sky>,
+    pub areas: u32,
 }
 
 fn four(v: V3, w: f32) -> [f32; 4] {
@@ -184,10 +186,9 @@ impl Params {
             env: shot.sky.as_ref().map_or([0.0; 4], |s| {
                 [s.turn, s.strength, if s.backdrop { 1.0 } else { 0.0 }, 1.0]
             }),
-            env_size: shot
-                .sky
-                .as_ref()
-                .map_or([1, 1, 0, 0], |s| [s.size[0], s.size[1], 0, 0]),
+            env_size: shot.sky.as_ref().map_or([1, 1, shot.areas, 0], |s| {
+                [s.size[0], s.size[1], shot.areas, 0]
+            }),
         }
     }
 }
@@ -379,6 +380,16 @@ impl Tracer {
             storage(4, true, compute),
             storage(5, true, compute),
             storage(8, true, compute),
+            wgpu::BindGroupLayoutEntry {
+                binding: 9,
+                visibility: compute,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
         ];
         if hardware {
             entries.push(wgpu::BindGroupLayoutEntry {
@@ -409,7 +420,13 @@ impl Tracer {
         let module = module(
             device,
             "scene3d trace",
-            &[enable, COMMON, include_str!("trace.wgsl"), query],
+            &[
+                enable,
+                COMMON,
+                area::SHARED,
+                include_str!("trace.wgsl"),
+                query,
+            ],
         );
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("scene3d trace"),
@@ -719,6 +736,7 @@ pub(super) struct Frame<'a> {
     pub style: &'a Style,
     pub vertices: &'a wgpu::Buffer,
     pub sky: Option<&'a SkyBuffers>,
+    pub areas: &'a wgpu::TextureView,
 }
 
 pub(super) struct SkyBuffers {
@@ -815,6 +833,10 @@ impl Tracer {
                     .sky
                     .map_or(&self.no_sky, |s| &s.data)
                     .as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 9,
+                resource: wgpu::BindingResource::TextureView(frame.areas),
             },
         ];
         if let Some(accel) = &traced.accel {

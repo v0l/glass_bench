@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 3D: `Viewer::area_lights` takes any number of rectangular `AreaLight` panels (position, target, size, power, colour) beside the key and fill. They light every finish, cast shadows as soft as the panel is large, and the path tracer draws them too.
 - 3D: scenes of hundreds of small batches take about a third to a half of the CPU time they did. Neighbouring batches that share a pipeline and textures are drawn together, on every backend. Smaller scenes draw as before. `Drawn` has `draw_calls`.
 - 3D: see through surfaces that are not hair blend triangle by triangle from back to front, across materials, so crossing and nested panes no longer depend on triangle order. At most 16384 triangles are sorted a frame, smallest batches first. `Drawn` has `triangles_sorted` and `sorted_draws`.
 - 3D: a blended surface without texture coordinates no longer draws black on Mesa's software OpenGL.
