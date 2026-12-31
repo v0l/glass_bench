@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 3D: cut out and blended textures such as brows, lashes and hair no longer thin out or darken with distance. Mips weigh colour by alpha in linear light and keep coverage at the material's cutoff. `ExplicitImage` mips are used as given.
 - 3D: a `Material::shader` that samples the environment (`reflected_light`) no longer panics at pipeline creation. Every pass that runs `material()` can read it; the depth and shadow passes read an empty shadow map.
 - `glasswork_game`: `Controls` and `TouchStick` (held actions over `core::keymap`), `Physics::cast_fixed`, feature `level` (TOML tile maps) and feature `gamepad` (gilrs).
 - `TextureLayers` draws a texture under the UI, `Surface::cuboid` builds a box mesh, `components::touch_stick` draws a stick.
