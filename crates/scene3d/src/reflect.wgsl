@@ -192,8 +192,8 @@ fn reflect_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> 
                 let refined = first_behind(start, end, before, t);
                 if meets_surface(start, end, refined, r) {
                     hit = refined;
-                    break;
                 }
+                break;
             }
         }
         before = t;
