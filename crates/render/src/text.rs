@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 
 use glyphon::{
-    Attrs, Buffer, Color as GColor, Family, FontSystem, Metrics, Shaping, SwashCache, TextArea,
-    TextAtlas, TextBounds, TextRenderer, Viewport, Weight, Wrap,
+    Attrs, Buffer, Color as GColor, CustomGlyph, Family, FontSystem, Metrics, Shaping, SwashCache,
+    TextArea, TextAtlas, TextBounds, TextRenderer, Viewport, Weight, Wrap,
     cosmic_text::{Align, fontdb},
 };
 
+use crate::moving_text::{MovingGlyphs, ScaleHistory, moving_glyph_scale};
 use glasswork_paint::{TextAlign, TextItem, TextMetrics, TextStyle};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -140,6 +141,7 @@ struct Entry {
     buffer: Buffer,
     metrics: TextMetrics,
     used: u64,
+    scales: ScaleHistory,
 }
 
 pub struct TextEngine {
@@ -148,6 +150,10 @@ pub struct TextEngine {
     optical: Vec<(&'static str, f32, &'static str)>,
     cache: HashMap<Key, HashMap<String, Entry>>,
     generation: u64,
+    blank: Buffer,
+    placed: Vec<CustomGlyph>,
+    moving_at: Option<u64>,
+    motion_since: u64,
 }
 
 impl TextEngine {
@@ -177,6 +183,10 @@ impl TextEngine {
             optical: Vec::new(),
             cache: HashMap::new(),
             generation: 0,
+            blank: Buffer::new_empty(Metrics::new(1.0, 1.0)),
+            placed: Vec::new(),
+            moving_at: None,
+            motion_since: 0,
         }
     }
 
@@ -304,6 +314,7 @@ impl TextEngine {
                     truncated,
                 },
                 used: self.generation,
+                scales: ScaleHistory::default(),
             },
         );
         key
@@ -326,6 +337,14 @@ impl TextEngine {
         break_lines(&mut self.font_system, text, style)
     }
 
+    pub(crate) fn forget_motion(&mut self) {
+        self.motion_since = self.generation + 1;
+    }
+
+    pub(crate) fn settling(&self) -> bool {
+        self.moving_at == Some(self.generation)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn prepare(
         &mut self,
@@ -335,35 +354,70 @@ impl TextEngine {
         atlas: &mut TextAtlas,
         viewport: &Viewport,
         swash: &mut SwashCache,
+        moving: &mut MovingGlyphs,
         items: &[TextItem],
     ) -> Result<(), glyphon::PrepareError> {
         let keys: Vec<Key> = items
             .iter()
             .map(|it| self.ensure(&it.text, &it.style))
             .collect();
-        let cache = &self.cache;
-        let scales: Vec<f32> = keys
+        let has_room = moving.has_room();
+        self.placed.clear();
+        let scales: Vec<(f32, Option<std::ops::Range<usize>>)> = keys
             .iter()
             .zip(items)
             .map(|(k, it)| {
-                ladder_scale(
-                    it.style.size,
-                    it.scale,
-                    cache[k][it.text.as_str()].metrics.width,
-                )
+                let entry = self
+                    .cache
+                    .get_mut(k)
+                    .and_then(|m| m.get_mut(it.text.as_str()))
+                    .expect("ensure cached this text");
+                let changing = entry
+                    .scales
+                    .is_moving(it.scale, self.generation, self.motion_since);
+                let scale = ladder_scale(it.style.size, it.scale, entry.metrics.width);
+                if !changing || !has_room {
+                    return (scale, None);
+                }
+                self.moving_at = Some(self.generation);
+                let glyph_scale = moving_glyph_scale(it.style.size, scale);
+                let start = self.placed.len();
+                for run in entry.buffer.layout_runs() {
+                    let top = it.y + run.line_top * scale;
+                    if top > it.clip.bottom() || top + run.line_height * scale < it.clip.y {
+                        continue;
+                    }
+                    self.placed.extend(run.glyphs.iter().filter_map(|g| {
+                        moving.place(
+                            g,
+                            (it.x, it.y),
+                            run.line_y,
+                            (scale, glyph_scale),
+                            &mut self.font_system,
+                            swash,
+                        )
+                    }));
+                }
+                (scale, Some(start..self.placed.len()))
             })
             .collect();
+        let cache = &self.cache;
         let areas: Vec<TextArea> = keys
             .iter()
             .zip(items)
             .zip(scales)
-            .map(|((k, it), scale)| {
+            .map(|((k, it), (scale, range))| {
                 let c = it.clip;
                 let big = 1.0e6;
+                let glyphs = range.map(|r| &self.placed[r]);
+                let (buffer, left, top, scale) = match glyphs {
+                    Some(_) => (&self.blank, 0.0, 0.0, 1.0),
+                    None => (&cache[k][it.text.as_str()].buffer, it.x, it.y, scale),
+                };
                 TextArea {
-                    buffer: &cache[k][it.text.as_str()].buffer,
-                    left: it.x,
-                    top: it.y,
+                    buffer,
+                    left,
+                    top,
                     scale,
                     bounds: TextBounds {
                         left: c.x.clamp(-big, big) as i32,
@@ -377,11 +431,11 @@ impl TextEngine {
                         (it.style.color.b * 255.0).round() as u8,
                         (it.style.color.a * 255.0).round() as u8,
                     ),
-                    custom_glyphs: &[],
+                    custom_glyphs: glyphs.unwrap_or_default(),
                 }
             })
             .collect();
-        renderer.prepare(
+        renderer.prepare_with_custom(
             device,
             queue,
             &mut self.font_system,
@@ -389,6 +443,7 @@ impl TextEngine {
             viewport,
             areas,
             swash,
+            |ask| moving.image(ask),
         )
     }
 }

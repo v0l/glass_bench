@@ -133,6 +133,12 @@ impl Default for Pacer {
 }
 
 impl Pacer {
+    pub(crate) fn settle(&mut self, presented: bool, text_settling: bool) -> bool {
+        let again = presented && text_settling;
+        self.dirty |= again;
+        again
+    }
+
     pub(crate) fn step(&mut self, now: Instant, animating: bool, wait_ms: u64) -> Next {
         let due = self.redraw_at.is_some_and(|t| now >= t);
         let dirty = std::mem::take(&mut self.dirty);
@@ -357,6 +363,18 @@ mod tests {
         let mut p = settled();
         p.dirty = true;
         assert_eq!(p.step(Instant::now(), false, 0), Next::Redraw);
+        assert_eq!(p.step(Instant::now(), false, 0), Next::Sleep);
+    }
+
+    #[test]
+    fn text_that_moved_asks_for_one_frame_to_settle() {
+        let mut p = settled();
+        assert!(!p.settle(false, true));
+        assert!(!p.settle(true, false));
+        assert_eq!(p.step(Instant::now(), false, 0), Next::Sleep);
+        assert!(p.settle(true, true));
+        assert_eq!(p.step(Instant::now(), false, 0), Next::Redraw);
+        assert!(!p.settle(true, false));
         assert_eq!(p.step(Instant::now(), false, 0), Next::Sleep);
     }
 

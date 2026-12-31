@@ -2,6 +2,7 @@ mod emoji;
 pub mod governor;
 mod hole;
 pub mod mips;
+mod moving_text;
 mod renderer;
 mod stage;
 mod text;

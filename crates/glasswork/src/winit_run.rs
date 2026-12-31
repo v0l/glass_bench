@@ -568,14 +568,15 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
                         self.app.input(Event::Ime(ime));
                     }
                 }
-                let times = match draw(&mut self.app, &mut l.renderer, &l.surface, &l.config, dt) {
-                    Ok((times, _)) => times,
-                    Err(e) => {
-                        self.error = Some(e);
-                        el.exit();
-                        return;
-                    }
-                };
+                let (times, presented) =
+                    match draw(&mut self.app, &mut l.renderer, &l.surface, &l.config, dt) {
+                        Ok(drawn) => drawn,
+                        Err(e) => {
+                            self.error = Some(e);
+                            el.exit();
+                            return;
+                        }
+                    };
                 l.keyboard(self.app.keyboard_requests(), self.app.text_input());
                 if crate::clipboard::pump(&mut self.app, l.clipboard.as_deref_mut()) {
                     l.pacer.dirty = true;
@@ -586,6 +587,9 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
                     log::info!("first frame presented");
                 }
                 self.app.after(&mut l.renderer, times);
+                if l.pacer.settle(presented, l.renderer.text_settling()) {
+                    l.window.request_redraw();
+                }
                 if l.fullscreen.sync(&mut self.app, &mut l.screen) {
                     l.pacer.dirty = true;
                     l.window.request_redraw();
