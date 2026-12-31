@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 3D: `Pose::reach` bends a two bone limb so its end lands on a point, with the elbow or knee toward a direction and every bone at its own length. `Pose::orient` sets the scene rotation of a node.
 - 3D: a `Material::shader` that samples the environment (`reflected_light`) no longer panics at pipeline creation. Every pass that runs `material()` can read it; the depth and shadow passes read an empty shadow map.
 - `glasswork_game`: `Controls` and `TouchStick` (held actions over `core::keymap`), `Physics::cast_fixed`, feature `level` (TOML tile maps) and feature `gamepad` (gilrs).
 - `TextureLayers` draws a texture under the UI, `Surface::cuboid` builds a box mesh, `components::touch_stick` draws a stick.

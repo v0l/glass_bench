@@ -1,3 +1,4 @@
+mod reach;
 mod spring;
 
 pub use spring::{ColliderShape, SpringChain, SpringCollider, SpringLink, SpringSet, SpringSim};
@@ -560,6 +561,10 @@ impl Pose {
         let Some(axis) = Vec3::from(axis).try_normalize() else {
             return;
         };
+        self.spin(rig, node, Quat::from_axis_angle(axis, angle));
+    }
+
+    fn parent_rotation(&self, rig: &Rig, node: usize) -> Quat {
         let mut parent = Quat::from_mat4(&rig.root);
         let mut chain = Vec::new();
         let mut at = rig.nodes.get(node).and_then(|n| n.parent);
@@ -570,11 +575,13 @@ impl Pose {
         for i in chain.into_iter().rev() {
             parent *= Quat::from_array(self.nodes[i].rotation);
         }
+        parent
+    }
+
+    fn spin(&mut self, rig: &Rig, node: usize, by: Quat) {
+        let parent = self.parent_rotation(rig, node);
         if let Some(local) = self.nodes.get_mut(node) {
-            let turned = parent.inverse()
-                * Quat::from_axis_angle(axis, angle)
-                * parent
-                * Quat::from_array(local.rotation);
+            let turned = parent.inverse() * by * parent * Quat::from_array(local.rotation);
             local.rotation = turned.normalize().to_array();
         }
     }
