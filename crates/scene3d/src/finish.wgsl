@@ -11,7 +11,6 @@ const CUTICLE_SHIFT: f32 = 0.035;
 const LEAST_SKIN: f32 = 0.7;
 const CORNEA_BULGE: f32 = 0.4;
 const STRAND_SHEEN: f32 = 0.2;
-const MIP_THINNING: f32 = 0.25;
 
 @group(2) @binding(6) var detail_tex: texture_2d<f32>;
 @group(3) @binding(6) var scattered: texture_2d<f32>;
@@ -237,23 +236,27 @@ fn lit_hair(s: Surface, in: SurfaceOut, v: vec3<f32>, ao: f32, open: vec2<f32>, 
     return light * frame.key.w;
 }
 
-fn sharpened(thinned: f32, uv: vec2<f32>) -> f32 {
-    let texels = uv * vec2<f32>(textureDimensions(tex));
-    let step = max(dot(dpdx(texels), dpdx(texels)), dot(dpdy(texels), dpdy(texels)));
-    let opacity = thinned * (1.0 + max(0.5 * log2(max(step, 1.0)), 0.0) * MIP_THINNING);
+fn sharpened(opacity: f32) -> f32 {
     return clamp((opacity - draw.alpha.z) / max(fwidth(opacity), 1.0e-3) + 0.5, 0.0, 1.0);
 }
 
 const AHEAD_SLACK: f32 = 0.002;
 
+fn strand_blended() -> bool {
+    return draw.alpha.w > 0.0;
+}
+
 fn strand_share(p: MaterialPoint, less: f32) -> f32 {
-    let cut = sharpened(p.opacity, p.uv);
-    return max(select(cut, p.opacity, draw.alpha.w > 0.5) - less, 0.0);
+    let cut = sharpened(p.opacity);
+    return max(select(cut, p.opacity, strand_blended()) - less, 0.0);
 }
 
 fn strand_samples(p: MaterialPoint, less: f32) -> u32 {
-    let up = select(0.5, 0.25, draw.alpha.w > 0.5);
-    return u32(floor(strand_share(p, less) * f32(SCENE_SAMPLES) + up));
+    let share = strand_share(p, less);
+    if strand_blended() {
+        return select(0u, SCENE_SAMPLES, share >= draw.alpha.w);
+    }
+    return u32(round(share * f32(SCENE_SAMPLES)));
 }
 
 struct Covered {
@@ -282,6 +285,10 @@ fn coverage_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Cove
 }
 
 const CUTOUT: f32 = 0.5;
+
+fn cutout() -> f32 {
+    return select(CUTOUT, draw.alpha.w, strand_blended());
+}
 const FAINTEST: f32 = 0.02;
 const FRINGE_FALLOFF: f32 = 8.0;
 const BRIGHTEST_FRINGE: f32 = 16.0;
@@ -290,7 +297,7 @@ const BRIGHTEST_FRINGE: f32 = 16.0;
 fn cutout_ahead_fragment(in: SurfaceOut) {
     let p = material_at(in);
     let share = strand_share(p, AHEAD_SLACK);
-    if clipped(in.pos) || share < CUTOUT {
+    if clipped(in.pos) || share < cutout() {
         discard;
     }
 }
@@ -299,7 +306,7 @@ fn cutout_ahead_fragment(in: SurfaceOut) {
 fn cutout_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let p = material_at(in);
     let share = strand_share(p, 0.0);
-    if clipped(in.pos) || share < CUTOUT {
+    if clipped(in.pos) || share < cutout() {
         discard;
     }
     return shade_fragment(in, front, p);
@@ -317,8 +324,8 @@ fn nearness(pos: vec3<f32>) -> f32 {
 
 fn fringe_of(in: SurfaceOut, front: bool, p: MaterialPoint, solid: f32) -> Fringe {
     var rest = (p.opacity - solid) / max(1.0 - solid, 1.0e-3);
-    if draw.alpha.w < 0.5 {
-        rest = select(p.opacity, 0.0, sharpened(p.opacity, p.uv) > 0.99);
+    if !strand_blended() {
+        rest = select(p.opacity, 0.0, sharpened(p.opacity) > 0.99);
     }
     if clipped(in.pos) || rest < FAINTEST {
         discard;
@@ -338,7 +345,7 @@ fn fringe_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Fringe
 @fragment
 fn cutout_fringe_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Fringe {
     let p = material_at(in);
-    return fringe_of(in, front, p, select(0.0, 1.0, strand_share(p, 0.0) >= CUTOUT));
+    return fringe_of(in, front, p, select(0.0, 1.0, strand_share(p, 0.0) >= cutout()));
 }
 
 @fragment

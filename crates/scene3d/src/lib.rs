@@ -29,6 +29,7 @@ mod live_tests;
 #[cfg(feature = "gltf")]
 mod load;
 mod maps;
+mod mips;
 mod model;
 mod pass;
 mod post;

@@ -10,6 +10,7 @@ use super::ibl::{Ibl, SMOOTHEST_LEVEL};
 use super::levels::{self, Fit, Fitting, MemberFit, RigsAt};
 use super::live::LiveImages;
 use super::maps::{tangents, uv_density};
+use super::mips::{Shrink, mip_levels, treatment};
 use super::pass::{COMMON, HDR, Shape, attachment, bind, module, texture};
 use super::post::{Composite, Post, Targets, scene_colour};
 use super::rig::widest;
@@ -95,6 +96,7 @@ const _: () = assert!(std::mem::size_of::<DrawUniform>() <= STRIDE as usize);
 const SETTLE: u32 = 16;
 const PENUMBRA: f32 = 0.12;
 const STRAND_CUTOFF: f32 = 0.5;
+const STRAND_SOLID: f32 = 0.9;
 const FITTED_AT_ONCE: u32 = 2048;
 const AHEAD_BIAS: i32 = 256;
 
@@ -181,6 +183,7 @@ struct Batch {
     members: Vec<Member>,
     double_sided: bool,
     cuts_holes: bool,
+    shown: [Option<wgpu::TextureView>; 5],
 }
 
 struct LiveBind {
@@ -234,7 +237,6 @@ struct Stroke {
 
 struct Uploaded {
     owner: Weak<dyn Any + Send + Sync>,
-    views: Vec<wgpu::TextureView>,
     vertices: wgpu::Buffer,
     batches: Vec<Batch>,
     strokes: Vec<Stroke>,
@@ -458,6 +460,7 @@ impl Renderer3d {
                 height: 1,
                 rgba: vec![255; 4],
             },
+            Shrink::Plain,
         );
         let flat = image_view(
             device,
@@ -467,6 +470,7 @@ impl Renderer3d {
                 height: 1,
                 rgba: vec![128, 128, 255, 255],
             },
+            Shrink::Plain,
         );
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("scene3d image"),
@@ -498,7 +502,7 @@ impl Renderer3d {
                 occlusion: Occlusion::new(device),
                 scatter: Scatter::new(device),
                 fringe: Fringe::new(device, per_sample),
-                pores: image_view(device, queue, &pores()),
+                pores: image_view(device, queue, &pores(), Shrink::Plain),
                 clear: image_view(
                     device,
                     queue,
@@ -507,6 +511,7 @@ impl Renderer3d {
                         height: 1,
                         rgba: vec![0; 4],
                     },
+                    Shrink::Plain,
                 ),
                 shadow_sampler,
                 no_shadow,
@@ -1143,34 +1148,12 @@ fn pipeline(
     })
 }
 
-fn mip_levels(image: &Image) -> Vec<(u32, u32, Vec<u8>)> {
-    let mut levels = vec![(image.width as u32, image.height as u32, image.rgba.clone())];
-    while levels.len() < 12 {
-        let (w, h, data) = levels.last().expect("first level");
-        if *w == 1 && *h == 1 {
-            break;
-        }
-        let (nw, nh) = ((*w / 2).max(1), (*h / 2).max(1));
-        let mut next = vec![0u8; (nw * nh * 4) as usize];
-        for y in 0..nh {
-            for x in 0..nw {
-                for k in 0..4 {
-                    let mut sum = 0u32;
-                    for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                        let sx = (x * 2 + dx).min(w - 1);
-                        let sy = (y * 2 + dy).min(h - 1);
-                        sum += data[((sy * w + sx) * 4 + k) as usize] as u32;
-                    }
-                    next[((y * nw + x) * 4 + k) as usize] = ((sum + 2) / 4) as u8;
-                }
-            }
-        }
-        levels.push((nw, nh, next));
-    }
-    levels
-}
-
-fn image_view(device: &wgpu::Device, queue: &wgpu::Queue, image: &Image) -> wgpu::TextureView {
+fn image_view(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    image: &Image,
+    shrink: Shrink,
+) -> wgpu::TextureView {
     let image = if image.width == 0
         || image.height == 0
         || image.rgba.len() < image.width * image.height * 4
@@ -1183,7 +1166,7 @@ fn image_view(device: &wgpu::Device, queue: &wgpu::Queue, image: &Image) -> wgpu
     } else {
         image
     };
-    let levels = mip_levels(image);
+    let levels = mip_levels(image, shrink);
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("scene3d image"),
         size: wgpu::Extent3d {
@@ -1222,14 +1205,13 @@ fn image_view(device: &wgpu::Device, queue: &wgpu::Queue, image: &Image) -> wgpu
     texture.create_view(&Default::default())
 }
 
-fn material_group(
-    state: &State,
-    views: &[wgpu::TextureView],
-    maps: [Option<usize>; 5],
+fn material_group<'a>(
+    state: &'a State,
+    maps: [Option<&'a wgpu::TextureView>; 5],
     explicit_lod: Option<u32>,
-    detail: &wgpu::TextureView,
+    detail: &'a wgpu::TextureView,
 ) -> wgpu::BindGroup {
-    let view = |m: Option<usize>, blank| m.and_then(|i| views.get(i)).unwrap_or(blank);
+    let view = |m: Option<&'a wgpu::TextureView>, blank: &'a wgpu::TextureView| m.unwrap_or(blank);
     let [colour, normal, metal_rough, occlusion, emission] = maps;
     let entries = [
         (0, view(colour, &state.white)),
@@ -1341,20 +1323,7 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
         .validate_explicit_images()
         .expect("invalid explicit scene images");
     let device = &state.device;
-    let views: Vec<wgpu::TextureView> = scene
-        .images
-        .iter()
-        .enumerate()
-        .map(|(index, image)| match scene.explicit_images.get(&index) {
-            Some(explicit) => {
-                explicit
-                    .upload(device, &state.queue)
-                    .expect("validated explicit GPU image")
-                    .view
-            }
-            None => image_view(device, &state.queue, image),
-        })
-        .collect();
+    let mut views: HashMap<(usize, Shrink), wgpu::TextureView> = HashMap::new();
     let gathered = gather(scene);
     let mut all: Vec<Vertex> = Vec::new();
     let mut batches = Vec::with_capacity(gathered.len());
@@ -1397,7 +1366,7 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             .filter(|_| material.finish().is_hair())
             .and_then(|i| Some((i, scene.images.get(i)?)))
             .map(|(i, image)| {
-                let made = || image_view(device, &state.queue, &strand_flow(image));
+                let made = || image_view(device, &state.queue, &strand_flow(image), Shrink::Plain);
                 flows.entry(i).or_insert_with(made).clone()
             });
         let detail = match (&flow, material.finish()) {
@@ -1405,6 +1374,23 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             (None, Finish::Skin { .. }) => &state.pores,
             _ => &state.clear,
         };
+        let colour_shrink = Shrink::colour(material.pbr());
+        let shown = std::array::from_fn(|slot| {
+            let index = maps[slot]?;
+            let image = scene.images.get(index)?;
+            let explicit = scene.explicit_images.get(&index);
+            let shrink = treatment(slot, explicit.is_some(), colour_shrink);
+            let made = || match explicit {
+                Some(explicit) => {
+                    explicit
+                        .upload(device, &state.queue)
+                        .expect("validated explicit GPU image")
+                        .view
+                }
+                None => image_view(device, &state.queue, image, shrink),
+            };
+            Some(views.entry((index, shrink)).or_insert_with(made).clone())
+        });
         batches.push(Batch {
             finish: material.finish(),
             metres_per_uv: uv_density(
@@ -1425,7 +1411,8 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             metal_rough_map,
             occlusion_map,
             emission_map,
-            bind: material_group(state, &views, maps, lod, detail),
+            bind: material_group(state, shown.each_ref().map(Option::as_ref), lod, detail),
+            shown,
             detail: detail.clone(),
             live: None,
             explicit_colour: texture.is_some_and(|i| scene.explicit_images.contains_key(&i)),
@@ -1501,7 +1488,6 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
         .collect();
     Uploaded {
         owner: Arc::downgrade(&held),
-        views,
         vertices,
         batches,
         strokes,
@@ -1783,14 +1769,9 @@ impl State {
             {
                 continue;
             }
-            let mut shown = uploaded.views.clone();
-            for (slot, view) in maps.iter().zip(&views) {
-                if let (Some(slot), Some(view)) = (slot, view) {
-                    shown[*slot] = view.clone();
-                }
-            }
+            let shown = std::array::from_fn(|i| views[i].as_ref().or(batch.shown[i].as_ref()));
             batch.live = Some(LiveBind {
-                bind: material_group(self, &shown, maps, None, &batch.detail),
+                bind: material_group(self, shown, None, &batch.detail),
                 views,
                 decoded,
             });
@@ -2140,7 +2121,7 @@ fn draw<M: Material>(
             ],
             alpha: match p.alpha {
                 super::AlphaMode::Opaque => [0.0, 1.0, 0.0, 0.0],
-                super::AlphaMode::Blend if strands => [2.0, p.base_alpha, STRAND_CUTOFF, 1.0],
+                super::AlphaMode::Blend if strands => [2.0, p.base_alpha, STRAND_CUTOFF, STRAND_SOLID],
                 super::AlphaMode::Blend => [1.0, p.base_alpha, 0.0, 0.0],
                 super::AlphaMode::Mask { cutoff } => [2.0, p.base_alpha, cutoff, 0.0],
             },
