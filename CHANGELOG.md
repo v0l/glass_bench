@@ -17,6 +17,7 @@
 - 3D: `Renderer3d::mark_passes` calls back after each GPU pass, so an app can write a timestamp there. `Stage::label` names a custom stage, and the `avatar`, `scene3d` and `culling` examples print pass times with `--passes FRAMES`. `Drawn::vertices_deformed` counts the vertices a rig moved.
 - 3D: faster reflections, rig deform, hair after a depth prepass and supersampled occlusion.
 - 3D: soft hair edges no longer depend on triangle order, and a blended hair card covers as much as its opacity says.
+- 3D: blended hair such as brows and lashes casts a shadow as strong as its opacity. Strands under half opacity used to cast none, so faint brows looked pale and thin.
 - 3D: reflections no longer smear an edge into the gap between an object and the glossy surface under it.
 
 ## 0.4.0

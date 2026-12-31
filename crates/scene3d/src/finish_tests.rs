@@ -44,7 +44,12 @@ fn ball(centre: V3, radius: f32, colour: V3, material: ModelMaterial) -> Surface
     }
 }
 
-fn card(half: f32, z: f32, colour: V3, material: ModelMaterial) -> Surface<ModelMaterial> {
+pub(crate) fn card(
+    half: f32,
+    z: f32,
+    colour: V3,
+    material: ModelMaterial,
+) -> Surface<ModelMaterial> {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
     let picked = [0, 1, 2, 0, 2, 3].map(|i| corners[i]);
     Surface {
@@ -57,7 +62,10 @@ fn card(half: f32, z: f32, colour: V3, material: ModelMaterial) -> Surface<Model
     }
 }
 
-fn viewer(surfaces: Vec<Surface<ModelMaterial>>, images: Vec<Image>) -> Viewer<ModelMaterial> {
+pub(crate) fn viewer(
+    surfaces: Vec<Surface<ModelMaterial>>,
+    images: Vec<Image>,
+) -> Viewer<ModelMaterial> {
     let scene = Scene {
         surfaces,
         images,
@@ -72,7 +80,7 @@ fn viewer(surfaces: Vec<Surface<ModelMaterial>>, images: Vec<Image>) -> Viewer<M
     Viewer::new(Arc::new(scene), camera)
 }
 
-fn lamp(elevation: f32, spread: f32) -> Style {
+pub(crate) fn lamp(elevation: f32, spread: f32) -> Style {
     let mut lighting = Lighting {
         ambient: 0.05,
         follow: false,
@@ -92,12 +100,12 @@ fn lamp(elevation: f32, spread: f32) -> Style {
     }
 }
 
-fn shot(viewer: &Viewer<ModelMaterial>) -> Vec<[u8; 4]> {
+pub(crate) fn shot(viewer: &Viewer<ModelMaterial>) -> Vec<[u8; 4]> {
     let bytes = renderer().render_rgba(viewer, SIZE, SIZE).unwrap();
     bytes.as_chunks::<4>().0.to_vec()
 }
 
-fn row(image: &[[u8; 4]]) -> Vec<[u8; 4]> {
+pub(crate) fn row(image: &[[u8; 4]]) -> Vec<[u8; 4]> {
     let first = (SIZE / 2 * SIZE) as usize;
     image[first..first + SIZE as usize].to_vec()
 }
@@ -205,7 +213,7 @@ fn fading() -> Image {
     }
 }
 
-fn flat(size: usize, rgba: [u8; 4]) -> Image {
+pub(crate) fn flat(size: usize, rgba: [u8; 4]) -> Image {
     Image {
         width: size,
         height: size,

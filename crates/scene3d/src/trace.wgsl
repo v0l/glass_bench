@@ -59,12 +59,6 @@ var<private> filtered: vec3<f32>;
 const GLASS_F0: f32 = 0.04;
 const GLASS_PASSES: u32 = 16u;
 
-fn pcg(v: u32) -> u32 {
-    let s = v * 747796405u + 2891336453u;
-    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
-    return (w >> 22u) ^ w;
-}
-
 fn rand(seed: ptr<function, u32>) -> f32 {
     *seed = pcg(*seed);
     return f32(*seed >> 8u) / 16777216.0;
