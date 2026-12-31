@@ -2,6 +2,7 @@ use super::*;
 use crate::pass::BUILT;
 
 const HARDWARE_RAY_QUERY_ONLY: &str = "trace_query.wgsl";
+const NEEDS_SAMPLE_SHADING: &str = "fringe_sample.wgsl";
 const NEEDS_COMPUTE: [&str; 6] = [
     "deform.wgsl",
     "hidden.wgsl",
@@ -144,6 +145,7 @@ fn every_scene3d_shader_builds_and_draws_on_gl() {
     let wanted = (!renderer.traces()).then_some("this device cannot trace");
     assert_eq!(refusal, wanted);
     crate::rig_gpu_tests::draw_a_bent_rig(&mut renderer);
+    crate::finish_tests::hair_ignores_card_order(&mut renderer);
     let built = BUILT.with_borrow(Vec::clone);
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
     let mut missing: Vec<String> = std::fs::read_dir(folder)
@@ -157,7 +159,7 @@ fn every_scene3d_shader_builds_and_draws_on_gl() {
         .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
     missing.sort();
-    let mut unbuildable = vec![HARDWARE_RAY_QUERY_ONLY];
+    let mut unbuildable = vec![HARDWARE_RAY_QUERY_ONLY, NEEDS_SAMPLE_SHADING];
     if !renderer.traces() {
         unbuildable.extend(NEEDS_COMPUTE);
     }

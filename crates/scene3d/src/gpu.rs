@@ -4,6 +4,7 @@ use super::cull::{
 };
 use super::deform::{DeformRoute, Deformed, Deformer};
 use super::finish::{Finish, pores, strand_flow};
+use super::fringe::{Fringe, FringeTargets, gathering};
 use super::hidden::{Asked, Hidden};
 use super::ibl::{Ibl, SMOOTHEST_LEVEL};
 use super::levels::{self, Fit, Fitting, MemberFit, RigsAt};
@@ -122,6 +123,7 @@ struct FrameUniform {
     effects: [f32; 4],
     irradiance: [[f32; 4]; 9],
     globals: [[f32; 4]; 4],
+    strands: [f32; 4],
 }
 
 #[repr(C)]
@@ -267,6 +269,7 @@ struct Canvas {
     surface: Option<SurfaceBuffers>,
     occlusion: Option<OcclusionTargets>,
     scatter: Option<ScatterTargets>,
+    fringe: Option<FringeTargets>,
     frame: wgpu::Buffer,
     frame_group: wgpu::BindGroup,
     draws: wgpu::Buffer,
@@ -401,6 +404,7 @@ struct State {
     post: Post,
     occlusion: Occlusion,
     scatter: Scatter,
+    fringe: Fringe,
     pores: wgpu::TextureView,
     clear: wgpu::TextureView,
     shadow_sampler: wgpu::Sampler,
@@ -438,6 +442,11 @@ impl Renderer3d {
             .contains(wgpu::DownlevelFlags::ANISOTROPIC_FILTERING);
         let resolved = adapter.get_info().backend == wgpu::Backend::Gl;
         let pipelines = Pipelines::new(device, resolved);
+        let per_sample = !resolved
+            && adapter
+                .get_downlevel_capabilities()
+                .flags
+                .contains(wgpu::DownlevelFlags::MULTISAMPLED_SHADING);
         let refusal = misbinds(adapter, device).then_some(MISBOUND_GL);
         let tracer =
             (refusal.is_none() && trace::supported(device, adapter)).then(|| Tracer::new(device));
@@ -488,6 +497,7 @@ impl Renderer3d {
                 resolved,
                 occlusion: Occlusion::new(device),
                 scatter: Scatter::new(device),
+                fringe: Fringe::new(device, per_sample),
                 pores: image_view(device, queue, &pores()),
                 clear: image_view(
                     device,
@@ -908,7 +918,7 @@ impl Pipelines {
                     VERTICES,
                     (fill, one_sided),
                     wgpu::DepthBiasState {
-                        constant: if fill.ahead() { AHEAD_BIAS } else { 1 },
+                        constant: if fill == Fill::Ahead { AHEAD_BIAS } else { 1 },
                         slope_scale: bias as f32 / 100.0,
                         clamp: 0.0,
                     },
@@ -1025,6 +1035,7 @@ impl Fill {
             Fill::Covered | Fill::Settled if cutout => Some("cutout_fragment"),
             Fill::AheadStrands if cutout => Some("cutout_ahead_fragment"),
             Fill::Covered | Fill::Settled => Some("coverage_fragment"),
+            Fill::Fringe if cutout => Some("cutout_fringe_fragment"),
             Fill::Fringe => Some("fringe_fragment"),
             Fill::Ahead => None,
             Fill::AheadStrands => Some("coverage_ahead_fragment"),
@@ -1052,7 +1063,7 @@ fn pipeline(
         operation: wgpu::BlendOperation::Add,
     };
     let blend = match fill {
-        Fill::SeeThrough | Fill::Fringe => Some(wgpu::BlendState {
+        Fill::SeeThrough => Some(wgpu::BlendState {
             color: wgpu::BlendComponent {
                 src_factor: wgpu::BlendFactor::SrcAlpha,
                 dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
@@ -1080,7 +1091,8 @@ fn pipeline(
     };
     let (depth_write, depth_compare) = match fill {
         Fill::SeeThrough | Fill::Fringe => (false, wgpu::CompareFunction::Less),
-        Fill::Settled => (false, wgpu::CompareFunction::Less),
+        Fill::Settled => (false, wgpu::CompareFunction::Equal),
+        Fill::Covered => (true, wgpu::CompareFunction::LessEqual),
         Fill::Additive => (false, wgpu::CompareFunction::Always),
         _ => (true, wgpu::CompareFunction::Less),
     };
@@ -1089,7 +1101,11 @@ fn pipeline(
         blend,
         write_mask,
     })];
-    let targets: &[_] = if fill.ahead() { &[] } else { &targets };
+    let targets: &[_] = match fill {
+        Fill::Fringe => &gathering(),
+        _ if fill.ahead() => &[],
+        _ => &targets,
+    };
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(vertex),
         layout: Some(layout),
@@ -1675,6 +1691,7 @@ impl State {
             surface: None,
             occlusion: None,
             scatter: None,
+            fringe: None,
             frame,
             frame_group,
             draws,
@@ -2123,7 +2140,7 @@ fn draw<M: Material>(
             ],
             alpha: match p.alpha {
                 super::AlphaMode::Opaque => [0.0, 1.0, 0.0, 0.0],
-                super::AlphaMode::Blend if strands => [2.0, p.base_alpha, STRAND_CUTOFF, 0.0],
+                super::AlphaMode::Blend if strands => [2.0, p.base_alpha, STRAND_CUTOFF, 1.0],
                 super::AlphaMode::Blend => [1.0, p.base_alpha, 0.0, 0.0],
                 super::AlphaMode::Mask { cutoff } => [2.0, p.base_alpha, cutoff, 0.0],
             },
@@ -2420,6 +2437,7 @@ fn draw<M: Material>(
             })
         }),
         globals: viewer.globals,
+        strands: strand_depths(&items, &vw),
         shadow: [
             key_layers as f32,
             if effects.soft_shadows { 1.0 } else { 0.0 },
@@ -3052,34 +3070,49 @@ fn draw<M: Material>(
         drop(pass);
         mark(&mut encoder, "surface buffers");
     }
-    {
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("scene3d"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &canvas.multisampled,
-                depth_slice: None,
-                resolve_target: canvas.resolved.as_ref(),
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &canvas.depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: if first_ahead.is_empty() {
-                        wgpu::LoadOp::Clear(1.0)
-                    } else {
-                        wgpu::LoadOp::Load
-                    },
-                    store: wgpu::StoreOp::Discard,
-                }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
+    let solid_count = order.iter().filter(|i| !items[**i].see_through).count();
+    let (front, behind) = order.split_at(solid_count);
+    let mut fringes: Vec<usize> = front.to_vec();
+    fringes.retain(|i| matches!(fill(&items[*i]), Fill::Covered | Fill::Settled));
+    if !fringes.is_empty() && canvas.fringe.is_none() {
+        canvas.fringe = Some(state.fringe.targets(&device, size));
+    }
+    let fringe = canvas.fringe.as_ref().filter(|_| !fringes.is_empty());
+    let mut strands_at = EMPTY;
+    for i in &fringes {
+        let (low, high) = on_screen(&items[*i].corners, &view_proj);
+        grow(&mut strands_at, low);
+        grow(&mut strands_at, high);
+    }
+    let strands_at = scissor(&strands_at, size);
+    let paint = |pass: &mut wgpu::RenderPass, i: usize, fill: Fill| {
+        let item = &items[i];
+        let offset = uniform_at(i);
+        pass.set_bind_group(1, &canvas.draw_group, &[offset]);
+        match item.kind {
+            Kind::Batch(b) => {
+                let batch = &uploaded.batches[b];
+                let key = (batch.shader, fill, bias, false);
+                pass.set_pipeline(&state.pipelines.surfaces[&key]);
+                pass.set_bind_group(2, batch.material(), &[]);
+                spread(pass, item);
+            }
+            Kind::Stroke(s) => {
+                let stroke = &uploaded.strokes[s];
+                pass.set_pipeline(&state.pipelines.lines[&item.see_through]);
+                pass.set_vertex_buffer(0, stroke.segments.slice(..));
+                pass.draw(0..6, 0..stroke.count);
+                pass.set_vertex_buffer(0, vertices.slice(..));
+            }
+        }
+    };
+    let mut pass = {
+        let opening = Opening {
+            kept: false,
+            depth_laid: !first_ahead.is_empty(),
+            last: fringe.is_none(),
+        };
+        let mut pass = scene_pass(&mut encoder, canvas, opening);
         if let (Some(group), Some(tracer)) = (&present, &state.tracer) {
             pass.set_pipeline(&tracer.present);
             pass.set_bind_group(0, group, &[]);
@@ -3094,29 +3127,6 @@ fn draw<M: Material>(
             pass.set_bind_group(1, &sky.group, &[]);
             pass.draw(0..3, 0..1);
         }
-        let solid_count = order.iter().filter(|i| !items[**i].see_through).count();
-        let (front, behind) = order.split_at(solid_count);
-        let paint = |pass: &mut wgpu::RenderPass, i: usize, fill: Fill| {
-            let item = &items[i];
-            let offset = uniform_at(i);
-            pass.set_bind_group(1, &canvas.draw_group, &[offset]);
-            match item.kind {
-                Kind::Batch(b) => {
-                    let batch = &uploaded.batches[b];
-                    let key = (batch.shader, fill, bias, false);
-                    pass.set_pipeline(&state.pipelines.surfaces[&key]);
-                    pass.set_bind_group(2, batch.material(), &[]);
-                    spread(pass, item);
-                }
-                Kind::Stroke(s) => {
-                    let stroke = &uploaded.strokes[s];
-                    pass.set_pipeline(&state.pipelines.lines[&item.see_through]);
-                    pass.set_vertex_buffer(0, stroke.segments.slice(..));
-                    pass.draw(0..6, 0..stroke.count);
-                    pass.set_vertex_buffer(0, vertices.slice(..));
-                }
-            }
-        };
         begin(&mut pass);
         pass.set_bind_group(3, &light_group, &[]);
         for i in front {
@@ -3129,16 +3139,35 @@ fn draw<M: Material>(
             begin(&mut pass);
             pass.set_bind_group(3, &light_group, &[]);
         }
-        let mut fringes: Vec<usize> = front.to_vec();
-        fringes.retain(|i| matches!(fill(&items[*i]), Fill::Covered | Fill::Settled));
-        fringes.sort_unstable();
+        pass
+    };
+    if let Some(targets) = fringe {
+        drop(pass);
+        let mut edges = targets.gather(&mut encoder, &canvas.depth);
+        begin(&mut edges);
+        let [x, y, w, h] = strands_at;
+        edges.set_scissor_rect(x, y, w, h);
+        edges.set_bind_group(3, &light_group, &[]);
         for i in fringes {
-            paint(&mut pass, i, Fill::Fringe);
+            paint(&mut edges, i, Fill::Fringe);
         }
-        for i in behind {
-            paint(&mut pass, *i, fill(&items[*i]));
-        }
+        drop(edges);
+        let opening = Opening {
+            kept: true,
+            depth_laid: true,
+            last: true,
+        };
+        pass = scene_pass(&mut encoder, canvas, opening);
+        pass.set_scissor_rect(x, y, w, h);
+        state.fringe.lay(&mut pass, targets);
+        pass.set_scissor_rect(0, 0, size[0], size[1]);
+        begin(&mut pass);
+        pass.set_bind_group(3, &light_group, &[]);
     }
+    for i in behind {
+        paint(&mut pass, *i, fill(&items[*i]));
+    }
+    drop(pass);
     mark(&mut encoder, "scene");
     painted.drawn.conditional_draws = conditional.get();
     let finish = Composite {
@@ -3165,6 +3194,76 @@ fn draw<M: Material>(
     }
     queue.submit([encoder.finish()]);
     painted
+}
+
+fn scissor((lo, hi): &Aabb, size: [u32; 2]) -> [u32; 4] {
+    let [w, h] = size.map(|v| v as f32);
+    let left = ((lo[0] * 0.5 + 0.5) * w).floor().clamp(0.0, w);
+    let right = ((hi[0] * 0.5 + 0.5) * w).ceil().clamp(left, w);
+    let top = ((0.5 - hi[1] * 0.5) * h).floor().clamp(0.0, h);
+    let foot = ((0.5 - lo[1] * 0.5) * h).ceil().clamp(top, h);
+    [left, top, right - left, foot - top].map(|v| v as u32)
+}
+
+struct Opening {
+    kept: bool,
+    depth_laid: bool,
+    last: bool,
+}
+
+fn scene_pass<'a>(
+    encoder: &'a mut wgpu::CommandEncoder,
+    canvas: &Canvas,
+    opening: Opening,
+) -> wgpu::RenderPass<'a> {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("scene3d"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: &canvas.multisampled,
+            depth_slice: None,
+            resolve_target: canvas.resolved.as_ref().filter(|_| opening.last),
+            ops: wgpu::Operations {
+                load: if opening.kept {
+                    wgpu::LoadOp::Load
+                } else {
+                    wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                },
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: &canvas.depth,
+            depth_ops: Some(wgpu::Operations {
+                load: if opening.depth_laid {
+                    wgpu::LoadOp::Load
+                } else {
+                    wgpu::LoadOp::Clear(1.0)
+                },
+                store: if opening.last {
+                    wgpu::StoreOp::Discard
+                } else {
+                    wgpu::StoreOp::Store
+                },
+            }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    })
+}
+
+fn strand_depths(items: &[Item], view: &View) -> [f32; 4] {
+    let away = items
+        .iter()
+        .filter(|item| item.strands && item.seen)
+        .flat_map(|item| item.corners)
+        .map(|p| dot(sub(p, view.eye), view.forward));
+    let (near, far) = away.fold((f32::MAX, f32::MIN), |(near, far), d| {
+        (near.min(d), far.max(d))
+    });
+    let deep = far - near;
+    [near, if deep > 0.0 { 1.0 / deep } else { 0.0 }, 0.0, 0.0]
 }
 
 fn over_depth<'a>(

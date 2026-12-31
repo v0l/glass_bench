@@ -21,6 +21,7 @@ struct Frame {
     effects: vec4<f32>,
     irradiance: array<vec4<f32>, 9>,
     globals: array<vec4<f32>, 4>,
+    strands: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;

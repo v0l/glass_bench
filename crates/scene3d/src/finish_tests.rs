@@ -295,6 +295,117 @@ fn hair_looks_the_same_whether_or_not_its_depth_was_drawn_first() {
     }
 }
 
+const FAN: usize = 8;
+
+fn fan(alpha: AlphaMode, order: &[usize]) -> Viewer<ModelMaterial> {
+    let cards: Vec<_> = (0..FAN)
+        .map(|i| {
+            let share = i as f32 / (FAN - 1) as f32;
+            let mut one = card(
+                1.0,
+                share * 0.6,
+                [share, 0.4, 1.0 - share],
+                ModelMaterial::default(),
+            );
+            for p in &mut one.positions {
+                p[0] += share * 0.5 - 0.25;
+            }
+            one
+        })
+        .collect();
+    let mut hair = Surface {
+        texture: Some(0),
+        material: ModelMaterial {
+            pbr: Pbr {
+                alpha,
+                roughness: 0.6,
+                ..Default::default()
+            },
+            tinted: true,
+            finish: Finish::HAIR,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    for i in order {
+        let one = &cards[*i];
+        hair.positions.extend(&one.positions);
+        hair.normals.extend(&one.normals);
+        hair.uvs.extend(&one.uvs);
+        hair.colours.extend([one.colour; 6]);
+    }
+    viewer(vec![hair], vec![fading()]).style(lamp(1.2, 0.05))
+}
+
+pub(crate) fn hair_ignores_card_order(renderer: &mut Renderer3d) {
+    let sorted: Vec<usize> = (0..FAN).collect();
+    let reversed: Vec<usize> = (0..FAN).rev().collect();
+    let shuffled: Vec<usize> = (0..FAN).map(|i| (i * 5 + 3) % FAN).collect();
+    for alpha in [AlphaMode::Blend, AlphaMode::Mask { cutoff: 0.35 }] {
+        for (prepass, tiled) in [
+            (When::Never, false),
+            (When::Always, false),
+            (When::Always, true),
+        ] {
+            renderer.assume_tiled(tiled);
+            let mut drawn = |order: &[usize]| {
+                let rules = Culling {
+                    prepass,
+                    ..Culling::default()
+                };
+                let hair = fan(alpha, order).culling(rules).effects(Effects::NONE);
+                let image = renderer.render_rgba(&hair, SIZE, SIZE).unwrap();
+                image.as_chunks::<4>().0.to_vec()
+            };
+            let wanted = drawn(&sorted);
+            let colours: std::collections::BTreeSet<_> = row(&wanted).into_iter().collect();
+            assert!(colours.len() > 16, "only {} colours", colours.len());
+            for order in [&reversed, &shuffled] {
+                let off = changed(&wanted, &drawn(order));
+                assert_eq!(
+                    off, 0,
+                    "{alpha:?}, prepass {prepass:?}, tiled {tiled}, order {order:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn hair_looks_the_same_whatever_order_its_cards_are_in() {
+    hair_ignores_card_order(&mut renderer());
+}
+
+#[test]
+fn a_blended_hair_card_covers_as_much_as_its_opacity_says() {
+    let blue = |opacity: u8| {
+        let image = Image {
+            width: 1,
+            height: 1,
+            rgba: vec![255, 255, 255, opacity],
+        };
+        let pbr = Pbr {
+            alpha: AlphaMode::Blend,
+            roughness: 0.6,
+            ..Default::default()
+        };
+        let hair = ModelMaterial {
+            pbr,
+            tinted: true,
+            finish: Finish::HAIR,
+            ..Default::default()
+        };
+        let one = Surface {
+            texture: Some(0),
+            ..card(1.0, 0.0, [0.0, 0.0, 1.0], hair)
+        };
+        let lit = viewer(vec![one], vec![image]).style(lamp(1.2, 0.05));
+        row(&shot(&lit.effects(Effects::NONE)))[SIZE as usize / 2][2]
+    };
+    let shades: Vec<u8> = (0..=8).map(|i| blue((i * 255 / 8) as u8)).collect();
+    assert!(shades.is_sorted_by(|a, b| a < b), "{shades:?}");
+}
+
 fn penumbra(height: f32) -> usize {
     let grey = material(Finish::Plain, 1.0);
     let mut blocker = card(0.5, height, [0.8; 3], grey);
