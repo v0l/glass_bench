@@ -2,13 +2,38 @@ use super::cull::{Span, joined};
 use super::hidden::Asked;
 use std::cell::Cell;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Paging {
+    pub draws: u64,
+    pub bytes: u64,
+}
+
+impl Paging {
+    pub fn alone(limits: &wgpu::Limits, bytes: u64) -> Paging {
+        let align = limits.min_uniform_buffer_offset_alignment as u64;
+        Paging {
+            draws: 1,
+            bytes: bytes.next_multiple_of(align),
+        }
+    }
+
+    pub fn merged(limits: &wgpu::Limits, bytes: u64) -> Paging {
+        let draws = draws_a_page(limits, bytes);
+        Paging {
+            draws,
+            bytes: draws * bytes,
+        }
+    }
+}
+
 pub(super) struct DrawTable {
     pub buffer: wgpu::Buffer,
     pub group: wgpu::BindGroup,
     pub pages: u64,
+    pub paging: Paging,
 }
 
-pub(super) fn draws_a_page(limits: &wgpu::Limits, bytes: u64) -> u64 {
+fn draws_a_page(limits: &wgpu::Limits, bytes: u64) -> u64 {
     let widest = limits
         .max_uniform_buffer_binding_size
         .min(wgpu::Limits::default().max_uniform_buffer_binding_size);
@@ -142,9 +167,14 @@ mod tests {
                         min_uniform_buffer_offset_alignment: align,
                         ..Default::default()
                     };
-                    let page = draws_a_page(&limits, bytes) * bytes;
-                    assert!(page > 0 && page <= binding.min(64 << 10));
-                    assert!(page.is_multiple_of(align as u64));
+                    let merged = Paging::merged(&limits, bytes);
+                    assert_eq!(merged.bytes, merged.draws * bytes);
+                    let alone = Paging::alone(&limits, bytes);
+                    assert_eq!(alone.draws, 1);
+                    for page in [merged.bytes, alone.bytes] {
+                        assert!(page >= bytes && page <= binding.min(64 << 10));
+                        assert!(page.is_multiple_of(align as u64));
+                    }
                 }
             }
         }

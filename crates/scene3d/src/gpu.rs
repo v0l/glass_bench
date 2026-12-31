@@ -14,7 +14,7 @@ use super::maps::{tangents, uv_density};
 use super::mips::{Shrink, mip_levels, treatment};
 use super::pass::{COMMON, HDR, PassTiming, Shape, attachment, bind, module, texture};
 use super::post::{Composite, Post, Targets, scene_colour};
-use super::recorder::{Bound, DrawTable, Recorder, draws_a_page};
+use super::recorder::{Bound, DrawTable, Paging, Recorder};
 use super::rig::widest;
 use super::scatter::{Scatter, ScatterTargets, taps};
 use super::shade::{
@@ -73,6 +73,7 @@ fn popped(scope: wgpu::ErrorScopeGuard) -> Option<wgpu::Error> {
     }
 }
 const DRAW_BYTES: u64 = std::mem::size_of::<DrawUniform>() as u64;
+const WORTH_MERGING: usize = 128;
 const SETTLE: u32 = 16;
 const PENUMBRA: f32 = 0.12;
 const STRAND_SOLID: f32 = 0.9;
@@ -189,6 +190,11 @@ impl Batch {
         ]
     }
 
+    fn joins(&self, next: &Batch) -> bool {
+        let sorted = |b: &Batch| b.pbr.alpha == super::AlphaMode::Blend;
+        self.shader == next.shader && self.bind == next.bind && !sorted(self) && !sorted(next)
+    }
+
     fn material(&self) -> &wgpu::BindGroup {
         self.live.as_ref().map_or(&self.bind, |l| &l.bind)
     }
@@ -232,6 +238,7 @@ struct Uploaded {
     deformed: Option<Deformed>,
     fitting: Fitting,
     fitted: Option<Fitted>,
+    merges: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -328,11 +335,11 @@ impl ShaderSet {
         device: &wgpu::Device,
         bare_layout: &wgpu::PipelineLayout,
         surface_layout: &wgpu::PipelineLayout,
-        material: &str,
+        (material, paging): (&str, Paging),
     ) -> ShaderSet {
         let levels = format!(
             "const SMOOTHEST_LEVEL: f32 = {SMOOTHEST_LEVEL:.1};\nconst SCENE_SAMPLES: u32 = {SAMPLES}u;\nconst DRAWS_A_PAGE: u32 = {}u;",
-            draws_a_page(&device.limits(), DRAW_BYTES)
+            paging.draws
         );
         let parts = [
             COMMON,
@@ -380,9 +387,26 @@ struct Pipelines {
     backdrop: wgpu::RenderPipeline,
     surface_layout: wgpu::PipelineLayout,
     line_layout: wgpu::PipelineLayout,
+    built: Built,
+    spare: Built,
+}
+
+struct Built {
+    paging: Paging,
     shaders: HashMap<&'static str, ShaderSet>,
     surfaces: HashMap<(&'static str, Fill, i32, bool), wgpu::RenderPipeline>,
     lines: HashMap<bool, wgpu::RenderPipeline>,
+}
+
+impl Built {
+    fn new(paging: Paging) -> Built {
+        Built {
+            paging,
+            shaders: HashMap::new(),
+            surfaces: HashMap::new(),
+            lines: HashMap::new(),
+        }
+    }
 }
 
 struct State {
@@ -846,7 +870,10 @@ impl Pipelines {
             bind_group_layouts: &[Some(&frame_layout), Some(&draw_layout)],
             immediate_size: 0,
         });
-        let plain = ShaderSet::new(device, &line_layout, &surface_layout, PLAIN);
+        let limits = device.limits();
+        let mut built = Built::new(Paging::alone(&limits, DRAW_BYTES));
+        let look = (PLAIN, built.paging);
+        let plain = ShaderSet::new(device, &line_layout, &surface_layout, look);
         let module = &plain.module;
         let backdrop_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("scene3d backdrop"),
@@ -887,6 +914,7 @@ impl Pipelines {
             multiview_mask: None,
             cache: None,
         });
+        built.shaders.insert(PLAIN, plain);
         Pipelines {
             cutout,
             frame_layout,
@@ -897,15 +925,21 @@ impl Pipelines {
             backdrop,
             surface_layout,
             line_layout,
-            shaders: HashMap::from([(PLAIN, plain)]),
-            surfaces: HashMap::new(),
-            lines: HashMap::new(),
+            built,
+            spare: Built::new(Paging::merged(&limits, DRAW_BYTES)),
+        }
+    }
+
+    fn merge(&mut self, merged: bool) {
+        if merged != (self.built.paging.draws > 1) && self.spare.paging != self.built.paging {
+            std::mem::swap(&mut self.built, &mut self.spare);
         }
     }
 
     fn set(&mut self, device: &wgpu::Device, shader: &'static str) -> &ShaderSet {
-        self.shaders.entry(shader).or_insert_with(|| {
-            ShaderSet::new(device, &self.line_layout, &self.surface_layout, shader)
+        let look = (shader, self.built.paging);
+        self.built.shaders.entry(shader).or_insert_with(|| {
+            ShaderSet::new(device, &self.line_layout, &self.surface_layout, look)
         })
     }
 
@@ -917,12 +951,13 @@ impl Pipelines {
         bias: i32,
     ) {
         self.set(device, shader);
-        let set = &self.shaders[shader];
+        let set = &self.built.shaders[shader];
         let layout = match fill {
             Fill::Ahead => &self.line_layout,
             _ => &self.surface_layout,
         };
-        self.surfaces
+        self.built
+            .surfaces
             .entry((shader, fill, bias, one_sided))
             .or_insert_with(|| {
                 pipeline(
@@ -942,8 +977,9 @@ impl Pipelines {
     }
 
     fn line(&mut self, device: &wgpu::Device, see_through: bool) -> &wgpu::RenderPipeline {
-        let (layout, module) = (&self.line_layout, &self.shaders[PLAIN].module);
-        self.lines.entry(see_through).or_insert_with(|| {
+        self.set(device, PLAIN);
+        let (layout, module) = (&self.line_layout, &self.built.shaders[PLAIN].module);
+        self.built.lines.entry(see_through).or_insert_with(|| {
             let attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Uint32];
             pipeline(
                 device,
@@ -1510,7 +1546,9 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             }
         })
         .collect();
+    let joined = batches.windows(2).filter(|b: &&[Batch]| b[0].joins(&b[1]));
     Uploaded {
+        merges: joined.count() >= WORTH_MERGING,
         owner: Arc::downgrade(&held),
         vertices,
         batches,
@@ -1754,10 +1792,10 @@ impl State {
     }
 
     fn draw_table(&self, pages: u64) -> DrawTable {
-        let page = draws_a_page(&self.device.limits(), DRAW_BYTES) * DRAW_BYTES;
+        let paging = self.pipelines.built.paging;
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene3d draws"),
-            size: pages * page,
+            size: pages * paging.bytes,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -1769,7 +1807,7 @@ impl State {
                 resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                     buffer: &buffer,
                     offset: 0,
-                    size: wgpu::BufferSize::new(page),
+                    size: wgpu::BufferSize::new(paging.draws * DRAW_BYTES),
                 }),
             }],
         });
@@ -1777,6 +1815,7 @@ impl State {
             buffer,
             group,
             pages,
+            paging,
         }
     }
 
@@ -2109,6 +2148,7 @@ fn draw<M: Material>(
     let wants = !matches!(mode, Mode::Raster);
     state.prepare(viewer, wants);
     state.fit(viewer, wait);
+    state.pipelines.merge(state.scenes[&viewer.scene.id].merges);
     let trace = tracing(state, viewer, &mode);
     let rules: Culling = viewer.culling;
     let size = canvas.size;
@@ -2471,27 +2511,33 @@ fn draw<M: Material>(
     for (i, _) in shadow_spans.iter().flatten() {
         used[*i] = true;
     }
-    let a_page = draws_a_page(&state.device.limits(), DRAW_BYTES);
-    let place_of = |item: &Item| match item.kind {
-        Kind::Batch(b) => b,
-        Kind::Stroke(s) => uploaded.batches.len() + s,
-    };
-    let spots: Vec<usize> = items.iter().map(place_of).collect();
-    let place = |i: usize| spots[i];
-    let page_of = |i: usize| (place(i) as u64 / a_page) as u32;
+    let paging = state.pipelines.built.paging;
     let placed: Vec<usize> = (0..items.len()).filter(|i| used[*i]).collect();
+    let mut spots = vec![0u64; items.len()];
+    for (rank, i) in placed.iter().enumerate() {
+        let place = match items[*i].kind {
+            _ if paging.draws == 1 => rank,
+            Kind::Batch(b) => b,
+            Kind::Stroke(s) => uploaded.batches.len() + s,
+        };
+        spots[*i] = place as u64;
+    }
+    let page_of = |i: usize| (spots[i] / paging.draws) as u32;
+    let at = |i: usize| page_of(i) as u64 * paging.bytes + spots[i] % paging.draws * DRAW_BYTES;
     drawn.uniforms = placed.len() as u32;
     let pages = placed.last().map_or(0, |i| page_of(*i) as u64 + 1);
-    let written: Vec<(u64, Vec<DrawUniform>)> = placed
-        .chunk_by(|a, b| page_of(*a) == page_of(*b))
-        .map(|page| {
-            let first = place(page[0]);
-            let count = place(page[page.len() - 1]) + 1 - first;
-            let mut rows = vec![DrawUniform::zeroed(); count];
-            for i in page {
-                rows[place(*i) - first] = draws[*i];
+    let written: Vec<(u64, Vec<u8>)> = placed
+        .chunk_by(|a, b| page_of(*b) - page_of(*a) <= 1)
+        .map(|run| {
+            let first = at(run[0]);
+            let end = at(run[run.len() - 1]) + DRAW_BYTES;
+            let mut bytes = vec![0u8; (end - first) as usize];
+            for i in run {
+                let from = (at(*i) - first) as usize;
+                bytes[from..from + DRAW_BYTES as usize]
+                    .copy_from_slice(bytemuck::bytes_of(&draws[*i]));
             }
-            (first as u64 * DRAW_BYTES, rows)
+            (first, bytes)
         })
         .collect();
     let lights: Vec<Cascade> = lights.into_iter().chain(fill_layer).collect();
@@ -2578,8 +2624,8 @@ fn draw<M: Material>(
     };
     let stage_view = StageView::new(&vw, frame.view_proj, viewer.ortho(), (near, far), size);
     let bias = ((widest * 0.5 + 1.0) * 100.0).round() as i32;
-    if canvas.draws.pages < pages {
-        canvas.draws = state.draw_table(pages);
+    if canvas.draws.pages < pages || canvas.draws.paging != paging {
+        canvas.draws = state.draw_table(pages.max(1).next_power_of_two());
     }
     let device = state.device.clone();
     let queue = state.queue.clone();
@@ -2848,7 +2894,7 @@ fn draw<M: Material>(
     };
     let solids_first = order.iter().filter(|i| !items[**i].see_through).count();
     let laid = |i: &usize| solids[*i] || matches!(items[*i].kind, Kind::Stroke(_));
-    if drawn.prepass && order[..solids_first].iter().all(laid) {
+    if paging.draws > 1 && drawn.prepass && order[..solids_first].iter().all(laid) {
         order[..solids_first].sort_unstable();
         ahead.sort_unstable();
     }
@@ -2901,8 +2947,8 @@ fn draw<M: Material>(
         }
     }
     queue.write_buffer(&canvas.frame, 0, bytemuck::bytes_of(&frame));
-    for (at, rows) in &written {
-        queue.write_buffer(&canvas.draws.buffer, *at, bytemuck::cast_slice(rows));
+    for (at, bytes) in &written {
+        queue.write_buffer(&canvas.draws.buffer, *at, bytes);
     }
     let raster = present.is_none();
     let effects = super::Effects {
@@ -2996,7 +3042,7 @@ fn draw<M: Material>(
     let asked = canvas.asked.as_ref();
     let conditional = std::cell::Cell::new(0);
     let calls = std::cell::Cell::new(0);
-    let table = (&canvas.draws.group, (a_page * DRAW_BYTES) as u32);
+    let table = (&canvas.draws.group, paging.bytes as u32);
     let begin = |pass: &mut wgpu::RenderPass, lights: &wgpu::BindGroup| {
         pass.set_bind_group(0, &canvas.frame_group, &[]);
         pass.set_bind_group(3, lights, &[]);
@@ -3051,7 +3097,7 @@ fn draw<M: Material>(
                 let batch = &uploaded.batches[*b];
                 let key = (batch.shader, fill, bias, item.one_sided());
                 let material = (fill == Fill::AheadStrands).then(|| batch.material());
-                to.bind(bound(*i, &state.pipelines.surfaces[&key], material));
+                to.bind(bound(*i, &state.pipelines.built.surfaces[&key], material));
                 spread(&mut to, item);
             }
             drop(to);
@@ -3103,7 +3149,7 @@ fn draw<M: Material>(
         for (i, spans) in shown.iter().filter(|(_, spans)| !spans.is_empty()) {
             if let Kind::Batch(b) = items[*i].kind {
                 let batch = &uploaded.batches[b];
-                let set = &state.pipelines.shaders[batch.shader];
+                let set = &state.pipelines.built.shaders[batch.shader];
                 let (pipelines, instance) = match target {
                     DepthTarget::Shadow(i) => (&set.shadow_depth, i as u32),
                     DepthTarget::Surface => (&set.surface_depth, 0),
@@ -3152,7 +3198,7 @@ fn draw<M: Material>(
             let mut to = Recorder::new(&mut pass, table, &calls);
             for (i, b) in &skins {
                 let batch = &uploaded.batches[*b];
-                let pipeline = &state.pipelines.shaders[batch.shader].scatter;
+                let pipeline = &state.pipelines.built.shaders[batch.shader].scatter;
                 to.bind(bound(*i, pipeline, Some(batch.material())));
                 spread(&mut to, &items[*i]);
             }
@@ -3184,7 +3230,7 @@ fn draw<M: Material>(
         for i in solid.iter().filter(|i| items[**i].seen) {
             if let Kind::Batch(b) = items[*i].kind {
                 let batch = &uploaded.batches[b];
-                let pipeline = &state.pipelines.shaders[batch.shader].buffers;
+                let pipeline = &state.pipelines.built.shaders[batch.shader].buffers;
                 to.bind(bound(*i, pipeline, Some(batch.material())));
                 spread(&mut to, &items[*i]);
             }
@@ -3215,7 +3261,7 @@ fn draw<M: Material>(
             Kind::Batch(b) => {
                 let batch = &uploaded.batches[b];
                 let key = (batch.shader, fill, bias, false);
-                let pipeline = &state.pipelines.surfaces[&key];
+                let pipeline = &state.pipelines.built.surfaces[&key];
                 let whole = bound(i, pipeline, Some(batch.material()));
                 match (run, sorted) {
                     (Some(run), Some(_)) => {
@@ -3235,7 +3281,7 @@ fn draw<M: Material>(
                 let stroke = &uploaded.strokes[s];
                 to.bind(Bound {
                     vertices: &stroke.segments,
-                    ..bound(i, &state.pipelines.lines[&item.see_through], None)
+                    ..bound(i, &state.pipelines.built.lines[&item.see_through], None)
                 });
                 to.draw_strokes(stroke.count);
             }

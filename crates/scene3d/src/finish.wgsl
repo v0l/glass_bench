@@ -26,7 +26,7 @@ fn screened() -> bool {
 }
 
 fn finish_kind() -> u32 {
-    return u32(draws[drawn].finish.x);
+    return u32(draw.finish.x);
 }
 
 const LEAST_GRADIENT: f32 = 1.0e-6;
@@ -41,17 +41,17 @@ fn sampled(map: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
 }
 
 fn detail_sample(uv: vec2<f32>) -> vec4<f32> {
-    return sampled(detail_tex, uv * draws[drawn].detail.x);
+    return sampled(detail_tex, uv * draw.detail.x);
 }
 
 fn detailed_normal(in: SurfaceOut, n: vec3<f32>, texel: vec4<f32>) -> vec3<f32> {
-    if draws[drawn].detail.y <= 0.0 || dot(in.tangent.xyz, in.tangent.xyz) < 1.0e-12 {
+    if draw.detail.y <= 0.0 || dot(in.tangent.xyz, in.tangent.xyz) < 1.0e-12 {
         return n;
     }
     let t = normalize(in.tangent.xyz - n * dot(n, in.tangent.xyz));
     let b = cross(n, t) * in.tangent.w;
     let m = texel.xyz * 2.0 - 1.0;
-    return normalize(t * m.x * draws[drawn].detail.y + b * m.y * draws[drawn].detail.y + n * max(m.z, 0.1));
+    return normalize(t * m.x * draw.detail.y + b * m.y * draw.detail.y + n * max(m.z, 0.1));
 }
 
 fn through_skin(thickness: f32) -> vec3<f32> {
@@ -65,7 +65,7 @@ fn through_skin(thickness: f32) -> vec3<f32> {
 }
 
 fn transmitted(s: Surface, px: vec2<f32>) -> vec3<f32> {
-    let scatter = draws[drawn].finish.y;
+    let scatter = draw.finish.y;
     let behind = clamp(0.3 - dot(s.n, frame.key.xyz), 0.0, 1.0);
     if !screened() || scatter <= 0.0 || behind <= 0.0 {
         return vec3<f32>(0.0);
@@ -128,7 +128,7 @@ fn skin_lobes(s: Surface, v: vec3<f32>, l: vec3<f32>) -> f32 {
 
 fn lit_skin(surface: Surface, v: vec3<f32>, ao: f32, open: vec2<f32>, px: vec2<f32>, cavity: f32) -> vec3<f32> {
     let s = surface;
-    let skin_f0 = SKIN_F0 * min(draws[drawn].surface.z * 2.0, 1.0);
+    let skin_f0 = SKIN_F0 * min(draw.surface.z * 2.0, 1.0);
     let spread = spread_skin_light(vec2<i32>(px));
     var light = spread.rgb;
     if spread.a < 0.5 {
@@ -148,7 +148,7 @@ fn wet_eye(surface: Surface, v: vec3<f32>) -> Surface {
     var s = surface;
     s.nb = normalize(s.nb - v * CORNEA_BULGE * smoothstep(0.6, 0.95, dot(s.nb, v)));
     s.coat = 1.0;
-    s.coat_alpha = max(draws[drawn].finish.y * draws[drawn].finish.y, 0.25 * frame.key_radiance.w);
+    s.coat_alpha = max(draw.finish.y * draw.finish.y, 0.25 * frame.key_radiance.w);
     s.f0 = vec3<f32>(0.0);
     return s;
 }
@@ -160,7 +160,7 @@ fn strand_along(in: SurfaceOut, n: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
     }
     let t = normalize(raw);
     let b = cross(n, t) * in.tangent.w;
-    var run = draws[drawn].finish.yz;
+    var run = draw.finish.yz;
     let flow = textureSampleLevel(detail_tex, samp, uv, 0.0);
     let twice = flow.rg * 2.0 - 1.0;
     if flow.a > 0.02 && dot(twice, twice) > 1.0e-3 {
@@ -233,14 +233,14 @@ fn lit_hair(s: Surface, in: SurfaceOut, v: vec3<f32>, ao: f32, open: vec2<f32>, 
 }
 
 fn sharpened(opacity: f32) -> f32 {
-    return clamp((opacity - draws[drawn].alpha.z) / max(fwidth(opacity), 1.0e-3) + 0.5, 0.0, 1.0);
+    return clamp((opacity - draw.alpha.z) / max(fwidth(opacity), 1.0e-3) + 0.5, 0.0, 1.0);
 }
 
 const AHEAD_SLACK: f32 = 0.002;
 const FRINGE_SLACK: f32 = 2.0 * AHEAD_SLACK;
 
 fn strand_blended() -> bool {
-    return draws[drawn].alpha.w > 0.0;
+    return draw.alpha.w > 0.0;
 }
 
 fn shadow_threshold(uv: vec2<f32>) -> f32 {
@@ -252,8 +252,8 @@ fn shadow_threshold(uv: vec2<f32>) -> f32 {
 @fragment
 fn shadow_fragment(in: SurfaceOut) {
     let p = material_at(in);
-    let least = select(draws[drawn].alpha.z, shadow_threshold(p.uv), strand_blended());
-    if clipped(in.pos) || (draws[drawn].alpha.x > 1.5 && p.opacity < least) {
+    let least = select(draw.alpha.z, shadow_threshold(p.uv), strand_blended());
+    if clipped(in.pos) || (draw.alpha.x > 1.5 && p.opacity < least) {
         discard;
     }
 }
@@ -266,7 +266,7 @@ fn strand_share(p: MaterialPoint, less: f32) -> f32 {
 fn strand_samples(p: MaterialPoint, less: f32) -> u32 {
     let share = strand_share(p, less);
     if strand_blended() {
-        return select(0u, SCENE_SAMPLES, share >= draws[drawn].alpha.w);
+        return select(0u, SCENE_SAMPLES, share >= draw.alpha.w);
     }
     return u32(round(share * f32(SCENE_SAMPLES)));
 }
@@ -299,7 +299,7 @@ fn coverage_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Cove
 const CUTOUT: f32 = 0.5;
 
 fn cutout() -> f32 {
-    return select(CUTOUT, draws[drawn].alpha.w, strand_blended());
+    return select(CUTOUT, draw.alpha.w, strand_blended());
 }
 const FAINTEST: f32 = 0.02;
 const FRINGE_FALLOFF: f32 = 8.0;
@@ -376,5 +376,5 @@ fn scatter_fragment(in: SurfaceOut) -> @location(0) vec4<f32> {
     if !screened() {
         open = vec2<f32>(shadowed(s.pos, s.ng, in.clip.xy), fill_shadowed(s.pos, s.ng, in.clip.xy));
     }
-    return vec4<f32>(skin_light(s, ao, open, in.clip.xy), draws[drawn].finish.y);
+    return vec4<f32>(skin_light(s, ao, open, in.clip.xy), draw.finish.y);
 }

@@ -34,7 +34,7 @@ fn global(index: u32) -> vec4<f32> {
 }
 
 @group(1) @binding(0) var<uniform> draws: array<Draw, DRAWS_A_PAGE>;
-var<private> drawn: u32;
+var<private> draw: Draw;
 
 @group(2) @binding(0) var tex: texture_2d<f32>;
 @group(2) @binding(1) var samp: sampler;
@@ -72,7 +72,7 @@ struct SurfaceOut {
     @location(4) bary: vec3<f32>,
     @location(5) tangent: vec4<f32>,
     @location(6) @interpolate(perspective, centroid) atlas_uv: vec2<f32>,
-    @location(7) @interpolate(flat) drawn: u32,
+    @location(7) @interpolate(flat) place: u32,
 }
 
 const SHADED: u32 = 0u;
@@ -93,17 +93,17 @@ fn surface_vertex(v: SurfaceIn, @builtin(vertex_index) index: u32) -> SurfaceOut
 }
 
 fn placed_vertex(v: SurfaceIn, index: u32) -> SurfaceOut {
-    drawn = v.place % DRAWS_A_PAGE;
-    let world = draws[drawn].model * vec4<f32>(v.position, 1.0);
+    draw = draws[v.place % DRAWS_A_PAGE];
+    let world = draw.model * vec4<f32>(v.position, 1.0);
     var out: SurfaceOut;
     out.clip = frame.view_proj * world;
     out.pos = world.xyz / world.w;
-    out.nor = (draws[drawn].normal * vec4<f32>(v.normal, 0.0)).xyz;
+    out.nor = (draw.normal * vec4<f32>(v.normal, 0.0)).xyz;
     out.col = v.colour;
     out.uv = v.uv;
     out.atlas_uv = v.uv;
-    out.tangent = vec4<f32>((draws[drawn].model * vec4<f32>(v.tangent.xyz, 0.0)).xyz, v.tangent.w);
-    out.drawn = drawn;
+    out.tangent = vec4<f32>((draw.model * vec4<f32>(v.tangent.xyz, 0.0)).xyz, v.tangent.w);
+    out.place = v.place;
     let corner = index % 3u;
     out.bary = vec3<f32>(f32(corner == 0u), f32(corner == 1u), f32(corner == 2u));
     return out;
@@ -196,19 +196,19 @@ fn lit(s: Surface, v: vec3<f32>, ao: f32, open: vec2<f32>) -> vec3<f32> {
 
 fn mapped_normal(in: SurfaceOut, sample: vec3<f32>) -> vec3<f32> {
     let n = normalize(in.nor);
-    if draws[drawn].params.w < 0.5 || dot(in.tangent.xyz, in.tangent.xyz) < 1.0e-12 {
+    if draw.params.w < 0.5 || dot(in.tangent.xyz, in.tangent.xyz) < 1.0e-12 {
         return n;
     }
     let t = normalize(in.tangent.xyz - n * dot(n, in.tangent.xyz));
     let b = cross(n, t) * in.tangent.w;
     let m = sample * 2.0 - 1.0;
-    let scale = draws[drawn].emission.w;
+    let scale = draw.emission.w;
     return normalize(t * m.x * scale + b * m.y * scale + n * m.z);
 }
 
 fn material_at(in: SurfaceOut) -> MaterialPoint {
-    drawn = in.drawn;
-    let uv = select(in.uv, in.atlas_uv, draws[drawn].coat.w > 0.5) * draws[drawn].uv_transform.xy + draws[drawn].uv_transform.zw;
+    draw = draws[in.place % DRAWS_A_PAGE];
+    let uv = select(in.uv, in.atlas_uv, draw.coat.w > 0.5) * draw.uv_transform.xy + draw.uv_transform.zw;
     let texel = sampled(tex, uv);
     let bump = sampled(normal_tex, uv).rgb;
     let metal_rough = sampled(metal_rough_tex, uv).rgb;
@@ -217,35 +217,35 @@ fn material_at(in: SurfaceOut) -> MaterialPoint {
     var p: MaterialPoint;
     p.position = in.pos;
     p.uv = uv;
-    p.params = draws[drawn].custom;
+    p.params = draw.custom;
     p.colour = in.col;
-    if draws[drawn].params.y > 0.5 {
-        p.colour = select(to_linear(texel.rgb), texel.rgb, draws[drawn].params.y > 1.5)
-            * select(vec3<f32>(1.0), in.col, draws[drawn].extra_maps.w > 0.5);
+    if draw.params.y > 0.5 {
+        p.colour = select(to_linear(texel.rgb), texel.rgb, draw.params.y > 1.5)
+            * select(vec3<f32>(1.0), in.col, draw.extra_maps.w > 0.5);
     }
     let pores = detail_sample(uv);
     p.normal = detailed_normal(in, mapped_normal(in, bump), pores);
-    p.cavity = select(1.0, mix(1.0, pores.a, min(draws[drawn].detail.y, 1.0)), draws[drawn].detail.y > 0.0);
-    p.roughness = draws[drawn].surface.x;
-    p.metallic = draws[drawn].surface.y;
-    if draws[drawn].coat.z > 0.5 {
+    p.cavity = select(1.0, mix(1.0, pores.a, min(draw.detail.y, 1.0)), draw.detail.y > 0.0);
+    p.roughness = draw.surface.x;
+    p.metallic = draw.surface.y;
+    if draw.coat.z > 0.5 {
         p.roughness *= metal_rough.g;
         p.metallic *= metal_rough.b;
     }
-    p.emission = draws[drawn].emission.rgb;
-    if draws[drawn].extra_maps.z > 0.5 {
-        p.emission *= select(to_linear(emission_sample), emission_sample, draws[drawn].extra_maps.z > 1.5);
+    p.emission = draw.emission.rgb;
+    if draw.extra_maps.z > 0.5 {
+        p.emission *= select(to_linear(emission_sample), emission_sample, draw.extra_maps.z > 1.5);
     }
-    p.occlusion = select(1.0, mix(1.0, ao_sample, draws[drawn].extra_maps.y), draws[drawn].extra_maps.x > 0.5);
-    p.opacity = texel.a * draws[drawn].alpha.y;
+    p.occlusion = select(1.0, mix(1.0, ao_sample, draw.extra_maps.y), draw.extra_maps.x > 0.5);
+    p.opacity = texel.a * draw.alpha.y;
     p = material(p);
-    p.colour = mix(p.colour, draws[drawn].tint.rgb, draws[drawn].tint.a);
+    p.colour = mix(p.colour, draw.tint.rgb, draw.tint.a);
     return p;
 }
 
 fn masked_out(p: MaterialPoint) -> bool {
     let slack = select(0.0, AHEAD_SLACK, strand_blended());
-    return draws[drawn].alpha.x > 1.5 && p.opacity < draws[drawn].alpha.z + slack;
+    return draw.alpha.x > 1.5 && p.opacity < draw.alpha.z + slack;
 }
 
 fn normal_spread(n: vec3<f32>) -> f32 {
@@ -261,18 +261,18 @@ fn towards_eye(pos: vec3<f32>) -> vec3<f32> {
 fn layered(p: MaterialPoint, in: SurfaceOut, v: vec3<f32>, ng: vec3<f32>, bend: f32) -> Surface {
     let rough = clamp(p.roughness, 0.02, 1.0);
     let metal = clamp(p.metallic, 0.0, 1.0);
-    let coat_alpha = max(draws[drawn].coat.y * draws[drawn].coat.y, 4.0e-4);
+    let coat_alpha = max(draw.coat.y * draw.coat.y, 4.0e-4);
     var s: Surface;
     s.pos = in.pos;
     s.ng = ng;
     s.n = turned_with(normalize(p.normal), in.nor, ng);
     s.nb = turned_with(normalize(in.nor), in.nor, ng);
     s.albedo = p.colour;
-    s.f0 = mix(vec3<f32>(0.08 * clamp(draws[drawn].surface.z, 0.0, 2.5)), p.colour, metal);
+    s.f0 = mix(vec3<f32>(0.08 * clamp(draw.surface.z, 0.0, 2.5)), p.colour, metal);
     s.diffuse = 1.0 - metal;
     s.alpha = sqrt(min(rough * rough * rough * rough + bend, 1.0));
     s.emission = p.emission;
-    s.coat = clamp(draws[drawn].coat.x, 0.0, 1.0);
+    s.coat = clamp(draw.coat.x, 0.0, 1.0);
     s.coat_alpha = sqrt(min(coat_alpha * coat_alpha + bend, 1.0));
     s.transmission = 0.0;
     return s;
@@ -292,8 +292,8 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
     let edge = wire(in.bary);
     let facet = cross(dpdx(in.pos), dpdy(in.pos));
     let mode = u32(frame.debug.x);
-    var alpha = draws[drawn].params.x;
-    if draws[drawn].alpha.x > 0.5 && draws[drawn].alpha.x < 1.5 {
+    var alpha = draw.params.x;
+    if draw.alpha.x > 0.5 && draw.alpha.x < 1.5 {
         alpha *= p.opacity;
     }
     let albedo = p.colour;
@@ -350,7 +350,7 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
         return vec4<f32>(lit(cut_face(in, v), v, 1.0, open), 1.0);
     }
     if mode == GROUPS || mode == BATCHES {
-        p.colour = draws[drawn].colour.rgb;
+        p.colour = draw.colour.rgb;
     } else if mode == BACKFACES {
         p.colour = select(vec3<f32>(0.85, 0.2, 0.15), vec3<f32>(0.2, 0.4, 0.85), front);
     } else if mode == FACETS {
@@ -379,7 +379,7 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
 }
 
 fn cap_shows(front: bool) -> bool {
-    return frame.viewport.z > 0.5 && draws[drawn].surface.w > 0.5 && !front;
+    return frame.viewport.z > 0.5 && draw.surface.w > 0.5 && !front;
 }
 
 fn cut_face(in: SurfaceOut, v: vec3<f32>) -> Surface {
@@ -455,7 +455,7 @@ struct LineIn {
 struct LineOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) pos: vec3<f32>,
-    @location(1) @interpolate(flat) drawn: u32,
+    @location(1) @interpolate(flat) place: u32,
 }
 
 @vertex
@@ -468,10 +468,10 @@ fn line_vertex(@builtin(vertex_index) index: u32, l: LineIn) -> LineOut {
         vec2<f32>(1.0, 1.0),
         vec2<f32>(1.0, -1.0),
     );
-    drawn = l.place % DRAWS_A_PAGE;
+    draw = draws[l.place % DRAWS_A_PAGE];
     let corner = corners[index];
-    let a = frame.view_proj * draws[drawn].model * vec4<f32>(l.start, 1.0);
-    let b = frame.view_proj * draws[drawn].model * vec4<f32>(l.end, 1.0);
+    let a = frame.view_proj * draw.model * vec4<f32>(l.start, 1.0);
+    let b = frame.view_proj * draw.model * vec4<f32>(l.end, 1.0);
     let first = corner.x < 0.5;
     let here = select(b, a, first);
     let size = frame.viewport.xy;
@@ -479,25 +479,25 @@ fn line_vertex(@builtin(vertex_index) index: u32, l: LineIn) -> LineOut {
     let length_px = length(along);
     let dir = select(vec2<f32>(1.0, 0.0), along / length_px, length_px > 1.0e-6);
     let across = vec2<f32>(-dir.y, dir.x);
-    let offset = (across * corner.y + dir * select(0.5, -0.5, first)) * draws[drawn].params.z / size;
+    let offset = (across * corner.y + dir * select(0.5, -0.5, first)) * draw.params.z / size;
     var out: LineOut;
     out.clip = here + vec4<f32>(offset * here.w, 0.0, 0.0);
-    let world = draws[drawn].model * vec4<f32>(select(l.end, l.start, first), 1.0);
+    let world = draw.model * vec4<f32>(select(l.end, l.start, first), 1.0);
     out.pos = world.xyz / world.w;
-    out.drawn = drawn;
+    out.place = l.place;
     return out;
 }
 
 @fragment
 fn line_fragment(in: LineOut) -> @location(0) vec4<f32> {
-    drawn = in.drawn;
+    draw = draws[in.place % DRAWS_A_PAGE];
     if clipped(in.pos) {
         discard;
     }
-    let asked = to_linear(draws[drawn].colour.rgb);
+    let asked = to_linear(draw.colour.rgb);
     let brightest = max(asked.r, max(asked.g, asked.b));
     let calm = select(1.0, min(1.0, NEUTRAL_START / max(brightest, 1.0e-4)), frame.effects.z > 0.5);
-    let colour = select(neutral_inverse(asked * calm), draws[drawn].colour.rgb, frame.effects.y > 0.5);
-    return vec4<f32>(colour, draws[drawn].params.x);
+    let colour = select(neutral_inverse(asked * calm), draw.colour.rgb, frame.effects.y > 0.5);
+    return vec4<f32>(colour, draw.params.x);
 }
 
