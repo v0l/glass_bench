@@ -154,6 +154,28 @@ fn every_route_draws_the_pose_as_if_its_vertices_were_uploaded() {
 }
 
 #[test]
+fn a_faded_rig_blends_in_the_order_of_its_pose() {
+    let rig = tube();
+    let posed = bent(&rig);
+    let faded = |surface: Surface| {
+        let look = Look {
+            opacity: 0.5,
+            ..Look::default()
+        };
+        viewer(vec![surface]).looks(vec![look])
+    };
+    let mut renderer = renderer();
+    let wanted = image(&mut renderer, &faded(surface(&posed)));
+    let live = faded(surface(&resting(&rig))).rigs([posed]);
+    for allowed in [true, false] {
+        renderer.allow_compute_deform(allowed);
+        let off = apart(&image(&mut renderer, &live), &wanted);
+        assert!(off < 60, "compute {allowed}: {off} channels differ");
+        assert!(renderer.last_drawn().triangles_sorted > 0);
+    }
+}
+
+#[test]
 fn compute_deforms_only_the_vertices_the_draws_share() {
     let rig = tube();
     let mut renderer = renderer();
