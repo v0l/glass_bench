@@ -1460,7 +1460,13 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             occlusion_map,
             emission_map,
             bind: groups
-                .entry((shown.clone(), lod, detail.clone()))
+                .entry((
+                    maps,
+                    colour_shrink,
+                    lod,
+                    material.finish().is_hair(),
+                    material.finish().is_skin(),
+                ))
                 .or_insert_with(|| {
                     material_group(state, shown.each_ref().map(Option::as_ref), lod, detail)
                 })
