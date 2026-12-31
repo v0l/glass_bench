@@ -148,6 +148,7 @@ fn every_scene3d_shader_builds_and_draws_on_gl() {
     crate::finish_tests::hair_ignores_card_order(&mut renderer);
     crate::blend_order_tests::glass_without_uvs_looks_like_glass_with_them(&mut renderer);
     crate::blend_order_tests::glass_ignores_triangle_order(&mut renderer);
+    crate::cull_tests::each_of_many_batches_keeps_its_own_look(&mut renderer);
     let built = BUILT.with_borrow(Vec::clone);
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
     let mut missing: Vec<String> = std::fs::read_dir(folder)

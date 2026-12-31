@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 3D: scenes of many small batches take less than half the CPU time. Batches that share a pipeline and textures are drawn together, on every backend. `Drawn` has `draw_calls`.
 - 3D: see through surfaces that are not hair blend triangle by triangle from back to front, across materials, so crossing and nested panes no longer depend on triangle order. At most 16384 triangles are sorted a frame, smallest batches first. `Drawn` has `triangles_sorted` and `sorted_draws`.
 - 3D: a blended surface without texture coordinates no longer draws black on Mesa's software OpenGL.
 - On an OpenGL context older than 4.2 that claims compute shaders (NVIDIA's driver gives wgpu a 3.3 one), `Gpu` now fails with that cause instead of `Device(Lost)`. `glasswork_gpu::check_adapter` makes the same check for apps that open their own device.

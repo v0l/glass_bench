@@ -223,6 +223,32 @@ fn visible_range(corners: &[[V3; 8]], sight: &Sight) -> [f32; 2] {
     };
     let (mut lo, mut hi) = (f32::MAX, f32::MIN);
     for box_ in corners {
+        let mut whole = true;
+        let mut outside = false;
+        let mut against = |inside: &dyn Fn(V3) -> f32| {
+            let kept = box_.iter().filter(|p| inside(**p) >= 0.0).count();
+            whole &= kept == box_.len();
+            outside |= kept == 0;
+        };
+        if !sight.ortho {
+            against(&|p| away(p) - sight.near);
+            against(&|p| sight.far - away(p));
+        }
+        for (axis, length) in [(view.right, sight.size[0]), (view.up, sight.size[1])] {
+            for side in [-1.0, 1.0] {
+                against(&edge(axis, side, length));
+            }
+        }
+        if outside {
+            continue;
+        }
+        if whole {
+            for p in box_ {
+                lo = lo.min(away(*p));
+                hi = hi.max(away(*p));
+            }
+            continue;
+        }
         for face in FACES {
             let mut polygon = face.map(|i| box_[i]).to_vec();
             if !sight.ortho {

@@ -41,6 +41,7 @@ mod pass;
 mod post;
 #[cfg(test)]
 mod quality_tests;
+mod recorder;
 mod reflect;
 mod rig;
 #[cfg(test)]

@@ -112,14 +112,38 @@ impl Fitting {
 pub(super) fn fit<M: Material>(scene: &Scene<M>, rigs: &RigsAt) -> Fit {
     let mut indices = Vec::new();
     let mut base = 0u32;
-    let batches = gather(scene)
+    let made: Vec<Vec<(Simplified, bool)>> = gather(scene)
         .iter()
         .map(|batch| {
-            let made = batch_levels(batch, base, rigs, &mut indices);
+            let made = batch_levels(batch, base, rigs);
             base += batch.vertices.len() as u32;
             made
         })
         .collect();
+    let mut batches: Vec<Vec<MemberFit>> = made
+        .iter()
+        .map(|members| {
+            let fit = |(_, closed): &(Simplified, bool)| MemberFit {
+                levels: Vec::new(),
+                closed: *closed,
+            };
+            members.iter().map(fit).collect()
+        })
+        .collect();
+    let members = made.iter().flatten();
+    let deepest = members.map(|(l, _)| l.len()).max().unwrap_or(0);
+    for depth in 0..deepest {
+        for ((levels, _), fit) in made.iter().flatten().zip(batches.iter_mut().flatten()) {
+            if let Some((level, error)) = levels.get(depth) {
+                let from = indices.len() as u32;
+                indices.extend(level);
+                fit.levels.push(Level {
+                    range: from..indices.len() as u32,
+                    error: *error,
+                });
+            }
+        }
+    }
     Fit {
         key: key(rigs),
         indices,
@@ -127,15 +151,10 @@ pub(super) fn fit<M: Material>(scene: &Scene<M>, rigs: &RigsAt) -> Fit {
     }
 }
 
-fn batch_levels<M>(
-    batch: &Gathered<M>,
-    base: u32,
-    rigs: &RigsAt,
-    indices: &mut Vec<u32>,
-) -> Vec<MemberFit> {
+fn batch_levels<M>(batch: &Gathered<M>, base: u32, rigs: &RigsAt) -> Vec<(Simplified, bool)> {
     let ends = batch.members.iter().skip(1).map(|(_, start, _)| *start);
     let ends = ends.chain([batch.vertices.len()]);
-    let made: Vec<(Simplified, bool)> = batch
+    batch
         .members
         .iter()
         .zip(ends)
@@ -164,28 +183,7 @@ fn batch_levels<M>(
                 .collect();
             (levels, closed(&corners, rig))
         })
-        .collect();
-    let mut fits: Vec<MemberFit> = made
-        .iter()
-        .map(|(_, closed)| MemberFit {
-            levels: Vec::new(),
-            closed: *closed,
-        })
-        .collect();
-    let deepest = made.iter().map(|(l, _)| l.len()).max().unwrap_or(0);
-    for depth in 0..deepest {
-        for ((levels, _), fit) in made.iter().zip(&mut fits) {
-            if let Some((level, error)) = levels.get(depth) {
-                let from = indices.len() as u32;
-                indices.extend(level);
-                fit.levels.push(Level {
-                    range: from..indices.len() as u32,
-                    error: *error,
-                });
-            }
-        }
-    }
-    fits
+        .collect()
 }
 
 type Simplified = Vec<(Vec<u32>, f32)>;

@@ -124,6 +124,89 @@ fn crowd() -> Viewer<Paint> {
     Viewer::new(scene(surfaces, 2.0), camera).style(low_sun())
 }
 
+const TILES: usize = 24;
+
+fn tiled(moved: bool) -> Viewer<Paint> {
+    let (mut surfaces, mut lines, mut looks) = (Vec::new(), Vec::new(), Vec::new());
+    let shift = |p: V3, at: V3| if moved { p } else { add(p, at) };
+    let mut add_look = |at: V3| {
+        if moved {
+            let mut look = Look::default();
+            look.placement[12..15].copy_from_slice(&at);
+            looks.push(look);
+        }
+        looks.len().saturating_sub(1)
+    };
+    for i in 0..TILES * TILES {
+        let [x, y] = [i % TILES, i / TILES].map(|v| (v as f32 - TILES as f32 * 0.5) * 0.125);
+        let group = add_look([x, y, 0.0]);
+        let mut tile = floor(0.05, 0.0);
+        tile.group = group;
+        tile.colour = [i % 3, i % 5, i % 7].map(|v| 0.2 + v as f32 * 0.1);
+        tile.positions = tile
+            .positions
+            .iter()
+            .map(|p| shift(*p, [x, y, 0.0]))
+            .collect();
+        surfaces.push(tile);
+    }
+    for y in [-0.75, 0.75] {
+        let at = [0.0, y, 0.25];
+        lines.push(Lines {
+            segments: vec![[[-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]].map(|p| shift(p, at))],
+            colour: [0.9, 0.1, 0.1],
+            width: 3.0,
+            group: add_look(at),
+            ..Default::default()
+        });
+    }
+    let scene = Scene {
+        surfaces,
+        lines,
+        radius: 1.6,
+        ..Default::default()
+    };
+    Viewer::new(Arc::new(scene), from_above(1.0)).looks(looks)
+}
+
+pub(crate) fn each_of_many_batches_keeps_its_own_look(r: &mut Renderer3d) {
+    for effects in [Effects::NONE, Effects::HIGH] {
+        let mut shot = |moved| {
+            let viewer = tiled(moved).effects(effects);
+            let image = r.render_rgba(&viewer, SIZE, SIZE).expect("a frame");
+            (image, r.last_drawn())
+        };
+        let (baked, one) = shot(false);
+        let (placed, many) = shot(true);
+        assert_eq!((one.batches, many.batches), (1, (TILES * TILES) as u32));
+        let off = furthest(&baked, &placed);
+        assert!(off <= 2, "{off} off, {many:?}");
+    }
+}
+
+#[test]
+fn batches_in_different_pages_of_the_draw_table_keep_their_own_look() {
+    each_of_many_batches_keeps_its_own_look(&mut renderer());
+}
+
+#[test]
+fn small_batches_that_share_their_state_become_few_draws() {
+    let (_, drawn, _) = shot(&tiled(true).effects(Effects::HIGH));
+    let asked = drawn.batches + drawn.shadow_batches;
+    assert!(drawn.draw_calls * 20 < asked, "{drawn:?}");
+}
+
+#[test]
+fn an_unseen_batch_between_two_seen_ones_is_left_out_of_their_draw() {
+    let viewer = tiled(true).effects(Effects::NONE);
+    let mut looks: Vec<Look> = (0..TILES * TILES + 2).map(|i| viewer.look(i)).collect();
+    looks[TILES * TILES / 2 + TILES / 2] = Look::HIDDEN;
+    let (all, _, _) = shot(&viewer);
+    let (holed, drawn, _) = shot(&viewer.looks(looks));
+    assert_eq!(drawn.batches as usize, TILES * TILES - 1);
+    assert!(furthest(&all, &holed) > 30, "the tile is in view");
+}
+
 #[test]
 fn every_rule_leaves_the_picture_as_it_was() {
     let viewer = crowd();

@@ -14,6 +14,7 @@ use super::maps::{tangents, uv_density};
 use super::mips::{Shrink, mip_levels, treatment};
 use super::pass::{COMMON, HDR, PassTiming, Shape, attachment, bind, module, texture};
 use super::post::{Composite, Post, Targets, scene_colour};
+use super::recorder::{Bound, DrawTable, Recorder, draws_a_page};
 use super::rig::widest;
 use super::scatter::{Scatter, ScatterTargets, taps};
 use super::shade::{
@@ -71,8 +72,7 @@ fn popped(scope: wgpu::ErrorScopeGuard) -> Option<wgpu::Error> {
         }
     }
 }
-const STRIDE: u64 = 512;
-const _: () = assert!(std::mem::size_of::<DrawUniform>() <= STRIDE as usize);
+const DRAW_BYTES: u64 = std::mem::size_of::<DrawUniform>() as u64;
 const SETTLE: u32 = 16;
 const PENUMBRA: f32 = 0.12;
 const STRAND_SOLID: f32 = 0.9;
@@ -109,6 +109,13 @@ struct FrameUniform {
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
+struct Segment {
+    ends: [V3; 2],
+    place: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
 struct DrawUniform {
     model: [[f32; 4]; 4],
     normal: [[f32; 4]; 4],
@@ -133,7 +140,7 @@ pub(super) struct Vertex {
     pub normal: [f32; 3],
     colour: [f32; 3],
     pub uv: [f32; 2],
-    pad: f32,
+    place: u32,
     pub tangent: [f32; 4],
 }
 
@@ -254,9 +261,7 @@ struct Canvas {
     fringe: Option<FringeTargets>,
     frame: wgpu::Buffer,
     frame_group: wgpu::BindGroup,
-    draws: wgpu::Buffer,
-    draw_group: wgpu::BindGroup,
-    capacity: u64,
+    draws: DrawTable,
     target: Option<Target>,
     last: Option<Snapshot>,
     asked: Option<Asked>,
@@ -326,7 +331,8 @@ impl ShaderSet {
         material: &str,
     ) -> ShaderSet {
         let levels = format!(
-            "const SMOOTHEST_LEVEL: f32 = {SMOOTHEST_LEVEL:.1};\nconst SCENE_SAMPLES: u32 = {SAMPLES}u;"
+            "const SMOOTHEST_LEVEL: f32 = {SMOOTHEST_LEVEL:.1};\nconst SCENE_SAMPLES: u32 = {SAMPLES}u;\nconst DRAWS_A_PAGE: u32 = {}u;",
+            draws_a_page(&device.limits(), DRAW_BYTES)
         );
         let parts = [
             COMMON,
@@ -938,14 +944,14 @@ impl Pipelines {
     fn line(&mut self, device: &wgpu::Device, see_through: bool) -> &wgpu::RenderPipeline {
         let (layout, module) = (&self.line_layout, &self.shaders[PLAIN].module);
         self.lines.entry(see_through).or_insert_with(|| {
-            let attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
+            let attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Uint32];
             pipeline(
                 device,
                 layout,
                 module,
                 ("line_vertex", Some("line_fragment")),
                 wgpu::VertexBufferLayout {
-                    array_stride: 24,
+                    array_stride: std::mem::size_of::<Segment>() as u64,
                     step_mode: wgpu::VertexStepMode::Instance,
                     attributes: &attributes,
                 },
@@ -981,6 +987,7 @@ const VERTICES: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
         attribute(2, wgpu::VertexFormat::Float32x3, 24),
         attribute(3, wgpu::VertexFormat::Float32x2, 36),
         attribute(4, wgpu::VertexFormat::Float32x4, 48),
+        attribute(5, wgpu::VertexFormat::Uint32, 44),
     ],
 };
 
@@ -1309,7 +1316,7 @@ pub(super) fn gather<M: Material>(scene: &Scene<M>) -> Vec<Gathered<M>> {
                     colour
                 },
                 uv: s.uvs.get(i).copied().unwrap_or_default(),
-                pad: 0.0,
+                place: id as u32,
                 tangent: tangents.get(i).copied().unwrap_or_default(),
             });
         }
@@ -1344,6 +1351,7 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
     let mut full = false;
     let mut firsts = vec![None; scene.surfaces.len()];
     let mut flows: HashMap<usize, wgpu::TextureView> = HashMap::new();
+    let mut groups = HashMap::new();
     for g in gathered {
         full = full || all.len() + g.vertices.len() > fits;
         if full {
@@ -1379,7 +1387,7 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             _ => &state.clear,
         };
         let colour_shrink = Shrink::colour(material.pbr());
-        let shown = std::array::from_fn(|slot| {
+        let shown: [Option<wgpu::TextureView>; 5] = std::array::from_fn(|slot| {
             let index = maps[slot]?;
             let image = scene.images.get(index)?;
             let explicit = scene.explicit_images.get(&index);
@@ -1415,7 +1423,12 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             metal_rough_map,
             occlusion_map,
             emission_map,
-            bind: material_group(state, shown.each_ref().map(Option::as_ref), lod, detail),
+            bind: groups
+                .entry((shown.clone(), lod, detail.clone()))
+                .or_insert_with(|| {
+                    material_group(state, shown.each_ref().map(Option::as_ref), lod, detail)
+                })
+                .clone(),
             shown,
             detail: detail.clone(),
             live: None,
@@ -1473,19 +1486,26 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
         .lines
         .iter()
         .filter(|l| !l.segments.is_empty())
-        .map(|l| {
+        .enumerate()
+        .map(|(i, l)| {
             let mut aabb = EMPTY;
             for [a, b] in &l.segments {
                 grow(&mut aabb, *a);
                 grow(&mut aabb, *b);
             }
+            let place = (batches.len() + i) as u32;
+            let segments: Vec<Segment> = l
+                .segments
+                .iter()
+                .map(|ends| Segment { ends: *ends, place })
+                .collect();
             Stroke {
                 group: l.group,
                 colour: l.colour,
                 width: l.width,
                 tinted: l.material.shading().tinted,
                 count: l.segments.len() as u32,
-                segments: vertex_buffer(state, "scene3d lines", bytemuck::cast_slice(&l.segments)),
+                segments: vertex_buffer(state, "scene3d lines", bytemuck::cast_slice(&segments)),
                 aabb,
             }
         })
@@ -1670,7 +1690,7 @@ impl State {
                 resource: frame.as_entire_binding(),
             }],
         });
-        let (draws, draw_group) = self.draw_buffer(16);
+        let draws = self.draw_table(1);
         Canvas {
             size,
             large: None,
@@ -1686,8 +1706,6 @@ impl State {
             frame,
             frame_group,
             draws,
-            draw_group,
-            capacity: 16,
             target: None,
             last: None,
             asked: None,
@@ -1735,10 +1753,11 @@ impl State {
         }
     }
 
-    fn draw_buffer(&self, capacity: u64) -> (wgpu::Buffer, wgpu::BindGroup) {
+    fn draw_table(&self, pages: u64) -> DrawTable {
+        let page = draws_a_page(&self.device.limits(), DRAW_BYTES) * DRAW_BYTES;
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene3d draws"),
-            size: capacity * STRIDE,
+            size: pages * page,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -1750,11 +1769,15 @@ impl State {
                 resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                     buffer: &buffer,
                     offset: 0,
-                    size: wgpu::BufferSize::new(std::mem::size_of::<DrawUniform>() as u64),
+                    size: wgpu::BufferSize::new(page),
                 }),
             }],
         });
-        (buffer, group)
+        DrawTable {
+            buffer,
+            group,
+            pages,
+        }
     }
 
     fn bind_live(&mut self, scene: u64, live: &LiveImages) {
@@ -1980,12 +2003,6 @@ impl<M: Material> Sieve<'_, M> {
             );
         }
         spans
-    }
-}
-
-fn draw_spans(pass: &mut wgpu::RenderPass, spans: &[Span], instance: u32) {
-    for span in spans {
-        span.draw(pass, instance);
     }
 }
 
@@ -2454,14 +2471,29 @@ fn draw<M: Material>(
     for (i, _) in shadow_spans.iter().flatten() {
         used[*i] = true;
     }
-    let mut slots = vec![0u64; items.len()];
-    for (i, slot) in slots.iter_mut().enumerate().filter(|(i, _)| used[*i]) {
-        *slot = drawn.uniforms as u64;
-        draws[drawn.uniforms as usize] = draws[i];
-        drawn.uniforms += 1;
-    }
-    draws.truncate(drawn.uniforms as usize);
-    let uniform_at = |i: usize| (slots[i] * STRIDE) as u32;
+    let a_page = draws_a_page(&state.device.limits(), DRAW_BYTES);
+    let place_of = |item: &Item| match item.kind {
+        Kind::Batch(b) => b,
+        Kind::Stroke(s) => uploaded.batches.len() + s,
+    };
+    let spots: Vec<usize> = items.iter().map(place_of).collect();
+    let place = |i: usize| spots[i];
+    let page_of = |i: usize| (place(i) as u64 / a_page) as u32;
+    let placed: Vec<usize> = (0..items.len()).filter(|i| used[*i]).collect();
+    drawn.uniforms = placed.len() as u32;
+    let pages = placed.last().map_or(0, |i| page_of(*i) as u64 + 1);
+    let written: Vec<(u64, Vec<DrawUniform>)> = placed
+        .chunk_by(|a, b| page_of(*a) == page_of(*b))
+        .map(|page| {
+            let first = place(page[0]);
+            let count = place(page[page.len() - 1]) + 1 - first;
+            let mut rows = vec![DrawUniform::zeroed(); count];
+            for i in page {
+                rows[place(*i) - first] = draws[*i];
+            }
+            (first as u64 * DRAW_BYTES, rows)
+        })
+        .collect();
     let lights: Vec<Cascade> = lights.into_iter().chain(fill_layer).collect();
     let mapped = shadow_size.is_some() && effects.soft_shadows;
     let screening = matches!(mode, Mode::Raster) && (mapped || touching);
@@ -2546,12 +2578,8 @@ fn draw<M: Material>(
     };
     let stage_view = StageView::new(&vw, frame.view_proj, viewer.ortho(), (near, far), size);
     let bias = ((widest * 0.5 + 1.0) * 100.0).round() as i32;
-    if canvas.capacity < draws.len() as u64 {
-        let capacity = (draws.len() as u64).next_power_of_two();
-        let (buffer, group) = state.draw_buffer(capacity);
-        canvas.draws = buffer;
-        canvas.draw_group = group;
-        canvas.capacity = capacity;
+    if canvas.draws.pages < pages {
+        canvas.draws = state.draw_table(pages);
     }
     let device = state.device.clone();
     let queue = state.queue.clone();
@@ -2756,7 +2784,7 @@ fn draw<M: Material>(
         order.retain(|i| matches!(items[*i].kind, Kind::Stroke(_)) || !items[*i].see_through);
     }
     let shares = present.is_none() && viewer.mode != RenderMode::Overdraw;
-    let ahead: Vec<usize> = order
+    let mut ahead: Vec<usize> = order
         .iter()
         .copied()
         .filter(|i| matches!(items[*i].kind, Kind::Batch(_)) && items[*i].ahead().is_some())
@@ -2818,6 +2846,12 @@ fn draw<M: Material>(
         _ if item.strands => Fill::Covered,
         _ => Fill::Opaque,
     };
+    let solids_first = order.iter().filter(|i| !items[**i].see_through).count();
+    let laid = |i: &usize| solids[*i] || matches!(items[*i].kind, Kind::Stroke(_));
+    if drawn.prepass && order[..solids_first].iter().all(laid) {
+        order[..solids_first].sort_unstable();
+        ahead.sort_unstable();
+    }
     if drawn.prepass && !drawn.occlusion {
         first_ahead.clone_from(&ahead);
     }
@@ -2867,13 +2901,8 @@ fn draw<M: Material>(
         }
     }
     queue.write_buffer(&canvas.frame, 0, bytemuck::bytes_of(&frame));
-    let mut packed = vec![0u8; draws.len() * STRIDE as usize];
-    for (k, d) in draws.iter().enumerate() {
-        let at = k * STRIDE as usize;
-        packed[at..at + std::mem::size_of::<DrawUniform>()].copy_from_slice(bytemuck::bytes_of(d));
-    }
-    if !packed.is_empty() {
-        queue.write_buffer(&canvas.draws, 0, &packed);
+    for (at, rows) in &written {
+        queue.write_buffer(&canvas.draws.buffer, *at, bytemuck::cast_slice(rows));
     }
     let raster = present.is_none();
     let effects = super::Effects {
@@ -2966,19 +2995,25 @@ fn draw<M: Material>(
     );
     let asked = canvas.asked.as_ref();
     let conditional = std::cell::Cell::new(0);
-    let begin = |pass: &mut wgpu::RenderPass| {
+    let calls = std::cell::Cell::new(0);
+    let table = (&canvas.draws.group, (a_page * DRAW_BYTES) as u32);
+    let begin = |pass: &mut wgpu::RenderPass, lights: &wgpu::BindGroup| {
         pass.set_bind_group(0, &canvas.frame_group, &[]);
-        pass.set_vertex_buffer(0, vertices.slice(..));
-        if let Some(fitted) = fitted {
-            pass.set_index_buffer(fitted.indices.slice(..), wgpu::IndexFormat::Uint32);
-        }
+        pass.set_bind_group(3, lights, &[]);
     };
-    let spread = |pass: &mut wgpu::RenderPass, item: &Item| match (asked, item.question) {
+    let bound = |i: usize, pipeline, material| Bound {
+        pipeline,
+        page: page_of(i),
+        material,
+        vertices,
+        indices: fitted.map(|f| &f.indices),
+    };
+    let spread = |to: &mut Recorder, item: &Item| match (asked, item.question) {
         (Some(asked), Some(question)) => {
             conditional.set(conditional.get() + 1);
-            asked.draw(pass, question, &item.spans);
+            to.draw_asked(asked, question, &item.spans);
         }
-        _ => draw_spans(pass, &item.spans, 0),
+        _ => to.draw(&item.spans, 0),
     };
     for (round, group) in [&first_ahead, &second_ahead].into_iter().enumerate() {
         if group.is_empty() {
@@ -3006,8 +3041,8 @@ fn draw<M: Material>(
                 occlusion_query_set: asking.map(Asked::queries),
                 multiview_mask: None,
             });
-            begin(&mut pass);
-            pass.set_bind_group(3, &depth_group, &[]);
+            begin(&mut pass, &depth_group);
+            let mut to = Recorder::new(&mut pass, table, &calls);
             for i in group {
                 let item = &items[*i];
                 let (Kind::Batch(b), Some(fill)) = (&item.kind, item.ahead()) else {
@@ -3015,13 +3050,11 @@ fn draw<M: Material>(
                 };
                 let batch = &uploaded.batches[*b];
                 let key = (batch.shader, fill, bias, item.one_sided());
-                pass.set_pipeline(&state.pipelines.surfaces[&key]);
-                pass.set_bind_group(1, &canvas.draw_group, &[uniform_at(*i)]);
-                if fill == Fill::AheadStrands {
-                    pass.set_bind_group(2, batch.material(), &[]);
-                }
-                spread(&mut pass, item);
+                let material = (fill == Fill::AheadStrands).then(|| batch.material());
+                to.bind(bound(*i, &state.pipelines.surfaces[&key], material));
+                spread(&mut to, item);
             }
+            drop(to);
             if let Some(asked) = asking {
                 state.hidden.test(&mut pass, asked);
             }
@@ -3058,8 +3091,8 @@ fn draw<M: Material>(
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        begin(&mut pass);
-        pass.set_bind_group(3, &depth_group, &[]);
+        begin(&mut pass, &depth_group);
+        let mut to = Recorder::new(&mut pass, table, &calls);
         let shown: Vec<(usize, &[Span])> = match target {
             DepthTarget::Shadow(layer) => shadow_spans[layer]
                 .iter()
@@ -3076,17 +3109,15 @@ fn draw<M: Material>(
                     DepthTarget::Surface => (&set.surface_depth, 0),
                 };
                 let cover = items[*i].cover;
-                pass.set_pipeline(&pipelines[cover as usize]);
-                pass.set_bind_group(1, &canvas.draw_group, &[uniform_at(*i)]);
-                if cover == Cover::Textured {
-                    pass.set_bind_group(2, batch.material(), &[]);
-                }
+                let material = (cover == Cover::Textured).then(|| batch.material());
+                to.bind(bound(*i, &pipelines[cover as usize], material));
                 match target {
-                    DepthTarget::Shadow(_) => draw_spans(&mut pass, spans, instance),
-                    DepthTarget::Surface => spread(&mut pass, &items[*i]),
+                    DepthTarget::Shadow(_) => to.draw(spans, instance),
+                    DepthTarget::Surface => spread(&mut to, &items[*i]),
                 }
             }
         }
+        drop(to);
         for stage in &stages.scene {
             stage.draw_depth(&mut pass, target);
         }
@@ -3117,14 +3148,13 @@ fn draw<M: Material>(
             let light = [&targets.light];
             let timing = timed("skin scatter");
             let mut pass = over_depth((&mut encoder, timing), "scene3d skin light", &light, depth);
-            begin(&mut pass);
-            pass.set_bind_group(3, &unlit_group, &[]);
+            begin(&mut pass, &unlit_group);
+            let mut to = Recorder::new(&mut pass, table, &calls);
             for (i, b) in &skins {
                 let batch = &uploaded.batches[*b];
-                pass.set_pipeline(&state.pipelines.shaders[batch.shader].scatter);
-                pass.set_bind_group(1, &canvas.draw_group, &[uniform_at(*i)]);
-                pass.set_bind_group(2, batch.material(), &[]);
-                spread(&mut pass, &items[*i]);
+                let pipeline = &state.pipelines.shaders[batch.shader].scatter;
+                to.bind(bound(*i, pipeline, Some(batch.material())));
+                spread(&mut to, &items[*i]);
             }
         }
         state.scatter.spread(
@@ -3149,17 +3179,17 @@ fn draw<M: Material>(
             &targets,
             depth,
         );
-        begin(&mut pass);
-        pass.set_bind_group(3, &unlit_group, &[]);
+        begin(&mut pass, &unlit_group);
+        let mut to = Recorder::new(&mut pass, table, &calls);
         for i in solid.iter().filter(|i| items[**i].seen) {
             if let Kind::Batch(b) = items[*i].kind {
                 let batch = &uploaded.batches[b];
-                pass.set_pipeline(&state.pipelines.shaders[batch.shader].buffers);
-                pass.set_bind_group(1, &canvas.draw_group, &[uniform_at(*i)]);
-                pass.set_bind_group(2, batch.material(), &[]);
-                spread(&mut pass, &items[*i]);
+                let pipeline = &state.pipelines.shaders[batch.shader].buffers;
+                to.bind(bound(*i, pipeline, Some(batch.material())));
+                spread(&mut to, &items[*i]);
             }
         }
+        drop(to);
         drop(pass);
         mark(&mut encoder, "surface buffers");
     }
@@ -3178,33 +3208,39 @@ fn draw<M: Material>(
         grow(&mut strands_at, high);
     }
     let strands_at = scissor(&strands_at, size);
-    let paint = |pass: &mut wgpu::RenderPass, i: usize, fill: Fill, run: Option<&Span>| {
+    let sorted = canvas.sorted.buffer.as_ref();
+    let paint = painter(|to, i, fill, run| {
         let item = &items[i];
-        let offset = uniform_at(i);
-        pass.set_bind_group(1, &canvas.draw_group, &[offset]);
         match item.kind {
             Kind::Batch(b) => {
                 let batch = &uploaded.batches[b];
                 let key = (batch.shader, fill, bias, false);
-                pass.set_pipeline(&state.pipelines.surfaces[&key]);
-                pass.set_bind_group(2, batch.material(), &[]);
-                match (run, &canvas.sorted.buffer) {
-                    (Some(run), Some(sorted)) => {
-                        pass.set_index_buffer(sorted.slice(..), wgpu::IndexFormat::Uint32);
-                        run.draw(pass, 0);
+                let pipeline = &state.pipelines.surfaces[&key];
+                let whole = bound(i, pipeline, Some(batch.material()));
+                match (run, sorted) {
+                    (Some(run), Some(_)) => {
+                        to.bind(Bound {
+                            indices: sorted,
+                            ..whole
+                        });
+                        to.draw(&[run], 0);
                     }
-                    _ => spread(pass, item),
+                    _ => {
+                        to.bind(whole);
+                        spread(to, item);
+                    }
                 }
             }
             Kind::Stroke(s) => {
                 let stroke = &uploaded.strokes[s];
-                pass.set_pipeline(&state.pipelines.lines[&item.see_through]);
-                pass.set_vertex_buffer(0, stroke.segments.slice(..));
-                pass.draw(0..6, 0..stroke.count);
-                pass.set_vertex_buffer(0, vertices.slice(..));
+                to.bind(Bound {
+                    vertices: &stroke.segments,
+                    ..bound(i, &state.pipelines.lines[&item.see_through], None)
+                });
+                to.draw_strokes(stroke.count);
             }
         }
-    };
+    });
     let mut pass = {
         let opening = Opening {
             kept: false,
@@ -3226,30 +3262,31 @@ fn draw<M: Material>(
             pass.set_bind_group(1, &sky.group, &[]);
             pass.draw(0..3, 0..1);
         }
-        begin(&mut pass);
-        pass.set_bind_group(3, &light_group, &[]);
+        begin(&mut pass, &light_group);
+        let mut to = Recorder::new(&mut pass, table, &calls);
         for i in front {
-            paint(&mut pass, *i, fill(&items[*i]), None);
+            paint(&mut to, *i, fill(&items[*i]), None);
         }
+        drop(to);
         if !untouched {
             for stage in &stages.scene {
                 stage.draw(&mut pass);
             }
-            begin(&mut pass);
-            pass.set_bind_group(3, &light_group, &[]);
+            begin(&mut pass, &light_group);
         }
         pass
     };
     if let Some(targets) = fringe {
         drop(pass);
         let mut edges = targets.gather(&mut encoder, timed("scene"), &canvas.depth);
-        begin(&mut edges);
+        begin(&mut edges, &light_group);
         let [x, y, w, h] = strands_at;
         edges.set_scissor_rect(x, y, w, h);
-        edges.set_bind_group(3, &light_group, &[]);
+        let mut to = Recorder::new(&mut edges, table, &calls);
         for i in fringes {
-            paint(&mut edges, i, Fill::Fringe, None);
+            paint(&mut to, i, Fill::Fringe, None);
         }
+        drop(to);
         drop(edges);
         let opening = Opening {
             kept: true,
@@ -3260,27 +3297,26 @@ fn draw<M: Material>(
         pass.set_scissor_rect(x, y, w, h);
         state.fringe.lay(&mut pass, targets);
         pass.set_scissor_rect(0, 0, size[0], size[1]);
-        begin(&mut pass);
-        pass.set_bind_group(3, &light_group, &[]);
+        begin(&mut pass, &light_group);
     }
+    let mut to = Recorder::new(&mut pass, table, &calls);
     for step in &canvas.sorted.steps {
         match step {
-            Step::Whole(i) => {
-                begin(&mut pass);
-                paint(&mut pass, *i, fill(&items[*i]), None);
-            }
+            Step::Whole(i) => paint(&mut to, *i, fill(&items[*i]), None),
             Step::Run(i, range) => {
                 let run = Span {
                     indexed: true,
                     range: range.clone(),
                 };
-                paint(&mut pass, *i, fill(&items[*i]), Some(&run));
+                paint(&mut to, *i, fill(&items[*i]), Some(run));
             }
         }
     }
+    drop(to);
     drop(pass);
     mark(&mut encoder, "scene");
     painted.drawn.conditional_draws = conditional.get();
+    painted.drawn.draw_calls = calls.get();
     let finish = Composite {
         background: rgb(style.background),
         untouched,
@@ -3311,6 +3347,13 @@ fn draw<M: Material>(
     }
     queue.submit([encoder.finish()]);
     painted
+}
+
+fn painter<'a, F>(paint: F) -> F
+where
+    F: Fn(&mut Recorder<'a, '_, '_>, usize, Fill, Option<Span>),
+{
+    paint
 }
 
 fn scissor((lo, hi): &Aabb, size: [u32; 2]) -> [u32; 4] {
