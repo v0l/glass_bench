@@ -19,6 +19,9 @@ const STRAND_SHEEN: f32 = 0.2;
 var<private> fringing: bool = false;
 
 fn screen_match(at: vec4<f32>) -> vec3<f32> {
+    if fringing || strand_blended() {
+        return vec3<f32>(0.0);
+    }
     let px = vec2<i32>(at.xy);
     let away = distance_of(at.z);
     let pixel = select(away, frame.up.w, orthographic()) / frame.right.w;
@@ -65,8 +68,11 @@ fn in_a_slit(at: vec4<f32>) -> bool {
     if any(vec2<i32>(textureDimensions(screen_depth)) != vec2<i32>(frame.viewport.xy)) {
         return false;
     }
-    let slack = select(distance_of(at.z), frame.up.w, orthographic()) / frame.right.w * SAME_SHEET;
     let slope = vec2<f32>(dpdx(at.z), dpdy(at.z));
+    let away = distance_of(at.z);
+    let pixel = select(away, frame.up.w, orthographic()) / frame.right.w;
+    let lean = abs(distance_of(at.z + abs(slope.x) + abs(slope.y)) - away);
+    let slack = pixel * SAME_SHEET + lean * f32(SLIT_REACH);
     let x = vec2<i32>(1, 0);
     let y = vec2<i32>(0, 1);
     return (covered_beside(at, x, slope, slack) && covered_beside(at, -x, slope, slack))

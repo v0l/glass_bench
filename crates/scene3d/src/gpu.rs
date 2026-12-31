@@ -19,8 +19,7 @@ use super::rig::widest;
 use super::scatter::{Scatter, ScatterTargets, taps};
 use super::shade::{
     Cascade, MOST_LIGHT_SHADOWS, MOST_SHADOWS, Occlusion, OcclusionTargets, Sight,
-    cascade_constants, cascades, sky_cascade,
-    whole_cascade,
+    cascade_constants, cascades, sky_cascade, whole_cascade,
 };
 use super::stage::{DepthTarget, ScenePrepare, StageView, Stages, SurfaceBuffers};
 use super::trace::{self, Frame, Piece, Shot, Target, Traced, Tracer};
@@ -3246,10 +3245,7 @@ fn draw<M: Material>(
             .gather(&device, (&mut encoder, timed(label)), targets, maps);
         mark(&mut encoder, label);
     }
-    let shadow_view = (
-        shadow.map_or(&state.no_shadow, |map| &map.whole),
-        sky_view,
-    );
+    let shadow_view = (shadow.map_or(&state.no_shadow, |map| &map.whole), sky_view);
     let screen_view = occlusion.map_or(&state.white, |t| &t.smoothed);
     let unlit_group = light_with(shadow_view, screen_view, &state.white, &state.no_depth);
     let scatter = canvas.scatter.as_ref().filter(|_| scattering > 0);

@@ -91,6 +91,29 @@ fn occlusion_drawn() -> bool {
     return frame.effects.x > 0.5 || frame.sky.w > 0.5;
 }
 
+fn sky_glimpsed(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
+    let patches = u32(frame.sky.w);
+    let size = vec2<f32>(textureDimensions(sky_depth));
+    let noise = gradient_noise(px);
+    var seen = 0.0;
+    var whole = 0.0;
+    for (var i = 0u; i < patches; i++) {
+        let layer = u32(frame.ground.w) + i;
+        let settings = frame.cascades[layer];
+        let m = frame.light_proj[layer];
+        let light = max(-dot(ng, normalize(vec3<f32>(m[0].z, m[1].z, m[2].z))), 0.0) * settings.x;
+        if light <= 0.0 {
+            continue;
+        }
+        let s = shade_at(pos, ng, layer);
+        let offset = vogel(i % SKY_TAPS, SKY_TAPS, noise * TAU) * 1.5 / size.x;
+        let lifted = s.at.z - 1.5 / (size.x * s.per_world * s.range) + dot(s.slope, offset);
+        whole += light;
+        seen += select(light, 0.0, sky_map_depth(s.at.xy + offset, i, size) < lifted);
+    }
+    return select(1.0, seen / whole, whole > 0.0);
+}
+
 fn sky_open(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
     let patches = u32(frame.sky.w);
     if patches == 0u {
@@ -98,6 +121,7 @@ fn sky_open(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
     }
     let size = vec2<f32>(textureDimensions(sky_depth));
     let noise = gradient_noise(px);
+    let taps = shared_out(SKY_TAPS);
     var seen = 0.0;
     var whole = 0.0;
     for (var i = 0u; i < patches; i++) {
@@ -130,12 +154,12 @@ fn sky_open(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
         }
         let width = clamp(gap / found * s.range * settings.w * s.per_world, texel, settings.z * WIDEST_PENUMBRA);
         var clear = 0.0;
-        for (var k = 0u; k < SKY_TAPS; k++) {
-            let offset = vogel(k, SKY_TAPS, turn + 1.0) * width;
+        for (var k = 0u; k < taps; k++) {
+            let offset = vogel(k, taps, turn + 1.0) * width;
             let deep = sky_map_depth(s.at.xy + offset, i, size);
             clear += select(1.0, 0.0, deep < lifted + dot(s.slope, offset));
         }
-        seen += light * clear / f32(SKY_TAPS);
+        seen += light * clear / f32(taps);
     }
     return select(1.0, seen / whole, whole > 0.0);
 }

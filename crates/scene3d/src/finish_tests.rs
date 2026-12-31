@@ -605,7 +605,7 @@ fn light_of(p: &[u8; 4]) -> f32 {
     to_linear(p[1] as f32 / 255.0)
 }
 
-fn even_sky() -> Style {
+pub(crate) fn even_sky() -> Style {
     let mut style = lamp(1.2, 0.05);
     style.lighting.key.intensity = 0.0;
     style.lighting.ambient = 0.6;
@@ -694,17 +694,15 @@ fn a_masked_hair_edge_fades_in_without_a_step() {
     let wall = card(3.0, 0.0, [0.8; 3], material(Finish::Plain, 1.0));
     let seen = viewer(vec![wall, strands], vec![fading()]).style(style);
     let line = row(&shot(&seen.effects(Effects::NONE)));
-    let lights: Vec<f32> = line.iter().map(light_of).collect();
-    println!("{lights:.3?}");
+    let inside = SIZE as usize / 16..SIZE as usize * 15 / 16;
+    let lights: Vec<f32> = line[inside].iter().map(light_of).collect();
     let (low, high) = lights
         .iter()
         .fold((f32::MAX, 0.0f32), |(l, h), v| (l.min(*v), h.max(*v)));
-    let first = lights.iter().position(|v| *v < high * 0.97).unwrap();
-    let last = lights.iter().position(|v| *v <= low + 0.02).unwrap();
-    let steps = lights[first..=last].windows(2).map(|w| (w[0] - w[1]).abs());
+    let steps = lights.windows(2).map(|w| (w[0] - w[1]).abs());
     let widest = steps.fold(0.0f32, f32::max) / (high - low);
-    println!("widest step {widest} over {} px", last - first);
-    assert!(widest < 0.3, "{widest}");
+    println!("widest step {widest}");
+    assert!(widest < 0.2, "{widest}");
 }
 
 #[test]
@@ -732,7 +730,6 @@ fn skin_in_a_slit_between_hair_stays_in_their_shadow() {
         let line = row(&shot(&seen.effects(effects)));
         let middle = SIZE as usize / 2;
         let span = &line[middle - 2..middle + 8];
-        println!("{:.3?}", span.iter().map(light_of).collect::<Vec<_>>());
         span.iter().map(light_of).fold(0.0f32, f32::max)
     };
     for gap in [0.02, 0.03, 0.05] {
