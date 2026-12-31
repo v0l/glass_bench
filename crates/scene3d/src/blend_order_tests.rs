@@ -106,6 +106,28 @@ fn redness(image: &[u8], x: u32) -> i32 {
     image[at] as i32 - image[at + 2] as i32
 }
 
+pub(crate) fn glass_without_uvs_looks_like_glass_with_them(renderer: &mut Renderer3d) {
+    let pbr = Pbr {
+        alpha: AlphaMode::Blend,
+        base_alpha: 0.5,
+        ..Default::default()
+    };
+    let bare = surface(&pane(RED, 1, |_| 0.0), pbr);
+    let mut mapped = bare.clone();
+    mapped.uvs = bare.positions.iter().map(|p| [p[0], p[1]]).collect();
+    let [bare, mapped] = [bare, mapped].map(|one| {
+        let viewer = viewer(vec![one], Vec::new()).effects(Effects::NONE);
+        renderer.render_rgba(&viewer, SIZE, SIZE).unwrap()
+    });
+    let most = bare.iter().zip(&mapped).map(|(a, b)| a.abs_diff(*b)).max();
+    assert!(most <= Some(1), "channels differ by up to {most:?}");
+}
+
+#[test]
+fn a_surface_without_uvs_samples_its_maps_like_one_with_them() {
+    glass_without_uvs_looks_like_glass_with_them(&mut renderer());
+}
+
 pub(crate) fn glass_ignores_triangle_order(renderer: &mut Renderer3d) {
     for kind in [Glass::Blended, Glass::Faded, Glass::TwoMaterials] {
         for culling in [Culling::default(), Culling::OFF] {
@@ -118,7 +140,11 @@ pub(crate) fn glass_ignores_triangle_order(renderer: &mut Renderer3d) {
                 let [first, others @ ..] = shuffles(&scene).map(|order| drawn(&order));
                 for other in others {
                     let off = first.iter().zip(&other).filter(|(a, b)| a != b).count();
-                    assert_eq!(off, 0, "{kind:?}, {count} triangles, {culling:?}");
+                    let most = first.iter().zip(&other).map(|(a, b)| a.abs_diff(*b)).max();
+                    assert_eq!(
+                        off, 0,
+                        "{kind:?}, {count} triangles, most {most:?}, {culling:?}"
+                    );
                 }
             }
             for order in shuffles(&crossing(8)) {

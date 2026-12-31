@@ -34,14 +34,10 @@ const LEAST_GRADIENT: f32 = 1.0e-6;
 fn sampled(map: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
     let dx = dpdx(uv);
     let dy = dpdy(uv);
-    let still = max(dot(dx, dx), dot(dy, dy)) < LEAST_GRADIENT * LEAST_GRADIENT;
-    return textureSampleGrad(
-        map,
-        samp,
-        uv,
-        select(dx, vec2<f32>(LEAST_GRADIENT, 0.0), still),
-        select(dy, vec2<f32>(0.0, LEAST_GRADIENT), still),
-    );
+    if max(dot(dx, dx), dot(dy, dy)) < LEAST_GRADIENT * LEAST_GRADIENT {
+        return textureSampleLevel(map, samp, uv, 0.0);
+    }
+    return textureSampleGrad(map, samp, uv, dx, dy);
 }
 
 fn detail_sample(uv: vec2<f32>) -> vec4<f32> {

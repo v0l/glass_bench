@@ -146,6 +146,7 @@ fn every_scene3d_shader_builds_and_draws_on_gl() {
     assert_eq!(refusal, wanted);
     crate::rig_gpu_tests::draw_a_bent_rig(&mut renderer);
     crate::finish_tests::hair_ignores_card_order(&mut renderer);
+    crate::blend_order_tests::glass_without_uvs_looks_like_glass_with_them(&mut renderer);
     crate::blend_order_tests::glass_ignores_triangle_order(&mut renderer);
     let built = BUILT.with_borrow(Vec::clone);
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
