@@ -336,7 +336,7 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
     let on_screen = matched.z > 0.5;
     var screen = textureLoad(screen_occlusion, vec2<i32>(select(px, matched.xy, on_screen)), 0).rgb;
     if on_screen && alpha > 0.999 && (screened() || occlusion_drawn()) {
-        screen = open_beside_breaks(screen, in.pos, ng, in.clip);
+        screen = open_in_slits(screen, in.pos, ng, in.clip);
     }
     if occlusion_drawn() && alpha > 0.999 && on_screen {
         ao = screen.r;
@@ -367,7 +367,7 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
     var colour = vec3<f32>(0.0);
     switch select(PLAIN_FINISH, finish_kind(), mode == SHADED || mode == TRIANGLES) {
         case SKIN_FINISH: {
-            colour = lit_skin(s, v, ao * p.occlusion, open, px, p.cavity);
+            colour = lit_skin(s, v, ao * p.occlusion, open, in.clip, p.cavity);
         }
         case EYE_FINISH: {
             colour = lit(wet_eye(s, v), v, ao * p.occlusion, open);
