@@ -3,7 +3,7 @@
 ## Unreleased
 
 - 3D: cut out and blended textures such as brows, lashes and hair no longer thin out or darken with distance. Mips weigh colour by alpha in linear light and keep coverage at the material's cutoff. `ExplicitImage` mips are used as given.
-- 3D: `Pose::reach` bends a two bone limb so its end lands on a point, with the elbow or knee toward a direction and every bone at its own length. `Pose::orient` sets the scene rotation of a node.
+- 3D: `Pose::reach` bends a two bone limb so its end lands on a point, with the elbow or knee toward a direction and every bone at its own length. `Pose::orient` sets the scene rotation of a node. `Pose::reach_through` takes the three joints, for limbs with twist bones between them.
 - 3D: a `Material::shader` that samples the environment (`reflected_light`) no longer panics at pipeline creation. Every pass that runs `material()` can read it; the depth and shadow passes read an empty shadow map.
 - `glasswork_game`: `Controls` and `TouchStick` (held actions over `core::keymap`), `Physics::cast_fixed`, feature `level` (TOML tile maps) and feature `gamepad` (gilrs).
 - `TextureLayers` draws a texture under the UI, `Surface::cuboid` builds a box mesh, `components::touch_stick` draws a stick.
@@ -17,6 +17,7 @@
 - 3D: `Renderer3d::mark_passes` calls back after each GPU pass, so an app can write a timestamp there. `Stage::label` names a custom stage, and the `avatar`, `scene3d` and `culling` examples print pass times with `--passes FRAMES`. `Drawn::vertices_deformed` counts the vertices a rig moved.
 - 3D: faster reflections, rig deform, hair after a depth prepass and supersampled occlusion.
 - 3D: soft hair edges no longer depend on triangle order, and a blended hair card covers as much as its opacity says.
+- 3D: reflections no longer smear an edge into the gap between an object and the glossy surface under it.
 
 ## 0.4.0
 

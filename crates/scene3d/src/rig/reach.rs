@@ -33,6 +33,18 @@ impl Pose {
         let Some((middle, start)) = parent(end).and_then(|m| Some((m, parent(m)?))) else {
             return false;
         };
+        self.reach_through(rig, [start, middle, end], target, bend)
+    }
+
+    pub fn reach_through(&mut self, rig: &Rig, joints: [usize; 3], target: V3, bend: V3) -> bool {
+        let above = |joint: usize, node: usize| {
+            let parent = |n: &usize| rig.nodes.get(*n).and_then(|n| n.parent);
+            std::iter::successors(parent(&node), parent).any(|n| n == joint)
+        };
+        let [start, middle, end] = joints;
+        if !above(start, middle) || !above(middle, end) {
+            return false;
+        }
         let (target, bend) = (Vec3::from(target), Vec3::from(bend));
         if !target.is_finite() || !bend.is_finite() || self.nodes.len() < rig.nodes.len() {
             return false;
@@ -133,6 +145,40 @@ mod tests {
             assert!((e.distance(w) - LOWER).abs() < 1.0e-4);
             assert!((e - s).reject_from(way).dot(bend) > -1.0e-3, "wrong way");
         }
+    }
+
+    #[test]
+    fn joints_with_twist_bones_between_them_still_reach() {
+        let node = |parent, x: f32| Node {
+            parent,
+            rest: Transform {
+                translation: [x, 0.0, 0.0],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let source = RigSource {
+            nodes: vec![
+                node(None, 0.0),
+                node(Some(0), UPPER / 2.0),
+                node(Some(1), UPPER / 2.0),
+                node(Some(2), LOWER / 2.0),
+                node(Some(3), LOWER / 2.0),
+            ],
+            ..Default::default()
+        };
+        let rig = Arc::new(Rig::new(source).unwrap());
+        let mut pose = rig.rest();
+        let target = Vec3::new(0.5, 0.6, 0.2);
+        assert!(pose.reach_through(&rig, [0, 2, 4], target.to_array(), [0.0, 0.0, 1.0]));
+        let solved = rig.solve(&pose);
+        let [elbow, tip] = [2, 4].map(|n| Vec3::from_slice(&solved.node(n).unwrap()[12..15]));
+        assert!(tip.distance(target) < 1.0e-5);
+        assert!((elbow.length() - UPPER).abs() < 1.0e-5);
+        assert!((elbow.distance(tip) - LOWER).abs() < 1.0e-5);
+        let before = pose.clone();
+        assert!(!pose.reach_through(&rig, [2, 0, 4], target.to_array(), [0.0, 0.0, 1.0]));
+        assert_eq!(pose.nodes, before.nodes);
     }
 
     #[test]
