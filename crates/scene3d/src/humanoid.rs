@@ -39,10 +39,13 @@ impl HumanArm {
         "LittleProximal",
     ];
 
-    pub fn find(bones: &BTreeMap<String, usize>, side: &str) -> Option<HumanArm> {
-        let [upper, lower, hand, middle, index, little] =
-            Self::BONES.map(|name| bones.get(&format!("{side}{name}")).copied());
-        Some(HumanArm {
+    pub fn find(bones: &BTreeMap<String, usize>, side: &str) -> Result<HumanArm, String> {
+        let bone = |name: &str| {
+            let name = format!("{side}{name}");
+            bones.get(&name).copied().ok_or(name)
+        };
+        let [upper, lower, hand, middle, index, little] = Self::BONES.map(bone);
+        Ok(HumanArm {
             upper: upper?,
             lower: lower?,
             hand: hand?,
@@ -245,6 +248,16 @@ mod tests {
             little: 5,
         };
         (Arc::new(Rig::new(source).unwrap()), arm)
+    }
+
+    #[test]
+    fn an_arm_with_a_bone_missing_says_which() {
+        let named = |(i, name): (usize, &str)| (format!("left{name}"), i);
+        let mut bones: BTreeMap<String, usize> =
+            HumanArm::BONES.into_iter().enumerate().map(named).collect();
+        assert_eq!(HumanArm::find(&bones, "left"), Ok(arm().1));
+        bones.remove("leftHand");
+        assert_eq!(HumanArm::find(&bones, "left"), Err("leftHand".into()));
     }
 
     #[test]
