@@ -47,7 +47,7 @@ var<private> draw: Draw;
 @group(3) @binding(2) var shadow_map: texture_depth_2d_array;
 @group(3) @binding(3) var shadow_sampler: sampler_comparison;
 @group(3) @binding(8) var shadow_depth: texture_2d_array<f32>;
-@group(3) @binding(9) var sky_depth: texture_2d_array<f32>;
+@group(3) @binding(11) var sky_depth: texture_2d_array<f32>;
 @group(3) @binding(4) var screen_occlusion: texture_2d<f32>;
 @group(3) @binding(5) var smooth_sampler: sampler;
 
@@ -192,6 +192,7 @@ fn lit(s: Surface, v: vec3<f32>, ao: f32, open: vec2<f32>) -> vec3<f32> {
     if fill > 0.0 {
         light += brdf(s, v, frame.fill.xyz) * frame.fill_radiance.rgb * PI * fill * open.y;
     }
+    light += area_lit(s, v);
     return light * frame.key.w;
 }
 
@@ -353,6 +354,10 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
     } else {
         open = vec2<f32>(shadowed(in.pos, ng, px), fill_shadowed(in.pos, ng, px));
     }
+    place_areas(
+        select(px, matched.xy, on_screen),
+        alpha > 0.999 && on_screen && finish_kind() != HAIR_FINISH && !in_a_slit(in.clip),
+    );
     if capped_mode && cap_shows(front) && alpha > 0.999 {
         return vec4<f32>(lit(cut_face(in, v), v, 1.0, open), 1.0);
     }

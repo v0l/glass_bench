@@ -10,7 +10,8 @@ const STEEPEST: f32 = 2.0;
 @group(1) @binding(2) var shadow_map: texture_depth_2d_array;
 @group(1) @binding(3) var shadow_sampler: sampler_comparison;
 @group(1) @binding(4) var shadow_depth: texture_2d_array<f32>;
-@group(1) @binding(5) var sky_depth: texture_2d_array<f32>;
+@group(1) @binding(5) var area_lights: texture_2d<f32>;
+@group(1) @binding(6) var sky_depth: texture_2d_array<f32>;
 
 fn nearer(a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {
     return select(b, a, abs(a.z) < abs(b.z));
@@ -146,6 +147,73 @@ fn widest_shadow_edge(p: vec3<f32>, px: vec2<f32>) -> vec2<f32> {
     return max(2.0 * WIDEST_PENUMBRA * vec2<f32>(key, fill), vec2<f32>(1.0e-9));
 }
 
+fn depth_slope(px: vec2<i32>, here: f32) -> vec2<f32> {
+    return vec2<f32>(
+        nearer(vec3<f32>(0.0, 0.0, distance_at(px + vec2<i32>(1, 0)) - here), vec3<f32>(0.0, 0.0, here - distance_at(px - vec2<i32>(1, 0)))).z,
+        nearer(vec3<f32>(0.0, 0.0, distance_at(px + vec2<i32>(0, 1)) - here), vec3<f32>(0.0, 0.0, here - distance_at(px - vec2<i32>(0, 1)))).z,
+    );
+}
+
+fn same_surface(px: vec2<i32>, expected: f32) -> f32 {
+    let widest = max(frame.shadow.w * 0.1, frame.fill.w * 0.2);
+    let tolerance = min(widest, SAME_SURFACE / pixels_per_unit(expected));
+    return max(1.0 - abs(distance_at(px) - expected) / tolerance, 0.0) + 1.0e-4;
+}
+
+struct Lanes {
+    @builtin(position) at: vec4<f32>,
+    @location(0) @interpolate(flat) first: u32,
+}
+
+@vertex
+fn areas_vertex(@builtin(vertex_index) index: u32, @builtin(instance_index) layer: u32) -> Lanes {
+    return Lanes(screen_corner(index), layer * AREA_LANES);
+}
+
+fn window_noise(px: vec2<i32>) -> f32 {
+    return f32((px.x * 7 + px.y * 10) % 25) / 25.0;
+}
+
+@fragment
+fn areas_fragment(in: Lanes) -> @location(0) vec4<f32> {
+    let px = vec2<i32>(in.at.xy);
+    var open = vec4<f32>(1.0);
+    if !covered(px) {
+        return open;
+    }
+    let p = view_position(px);
+    let v = select(normalize(-p), vec3<f32>(0.0, 0.0, -1.0), orthographic());
+    let pos = placed_in_world(p);
+    let ng = turned_to_world(view_normal(px, p, v));
+    let turn = window_noise(px) * TAU;
+    for (var i = 0u; i < min(AREA_LANES, u32(frame.areas.x) - in.first); i++) {
+        let light = area_light(in.first + i);
+        open[i] = area_shadow(light, pos, ng, turn);
+    }
+    return open;
+}
+
+@fragment
+fn smooth_areas_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+    let px = vec2<i32>(at.xy);
+    if !covered(px) {
+        return vec4<f32>(1.0);
+    }
+    let here = distance_at(px);
+    let slope = depth_slope(px, here);
+    let last = vec2<i32>(frame.viewport.xy) - 1;
+    var sum = vec4<f32>(0.0);
+    var total = 0.0;
+    for (var i = 0; i < 25; i++) {
+        let step = vec2<i32>(i % 5, i / 5) - 2;
+        let q = clamp(px + step, vec2<i32>(0), last);
+        let weight = same_surface(q, here + dot(slope, vec2<f32>(q - px)));
+        sum += textureLoad(raw_occlusion, q, 0) * weight;
+        total += weight;
+    }
+    return sum / total;
+}
+
 @fragment
 fn smooth_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     let px = vec2<i32>(at.xy);
@@ -154,12 +222,7 @@ fn smooth_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     }
     let size = vec2<i32>(frame.viewport.xy);
     let here = distance_at(px);
-    let slope = vec2<f32>(
-        nearer(vec3<f32>(0.0, 0.0, distance_at(px + vec2<i32>(1, 0)) - here), vec3<f32>(0.0, 0.0, here - distance_at(px - vec2<i32>(1, 0)))).z,
-        nearer(vec3<f32>(0.0, 0.0, distance_at(px + vec2<i32>(0, 1)) - here), vec3<f32>(0.0, 0.0, here - distance_at(px - vec2<i32>(0, 1)))).z,
-    );
-    let widest = max(frame.shadow.w * 0.1, frame.fill.w * 0.2);
-    let tolerance = min(widest, SAME_SURFACE / pixels_per_unit(here));
+    let slope = depth_slope(px, here);
     let pixels = widest_shadow_edge(view_position(px), at.xy) * pixels_per_unit(here);
     var sum = vec4<f32>(0.0);
     var total = vec4<f32>(0.0);
@@ -169,8 +232,7 @@ fn smooth_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
             if any(q < vec2<i32>(0)) || any(q >= size) {
                 continue;
             }
-            let expected = here + dot(slope, vec2<f32>(f32(x), f32(y)));
-            let weight = max(1.0 - abs(distance_at(q) - expected) / tolerance, 0.0) + 1.0e-4;
+            let weight = same_surface(q, here + dot(slope, vec2<f32>(f32(x), f32(y))));
             let within = clamp(pixels - length(vec2<f32>(f32(x), f32(y))), vec2<f32>(0.0), vec2<f32>(1.0));
             let weights = weight * vec4<f32>(1.0, within, 1.0);
             sum += textureLoad(raw_occlusion, q, 0) * weights;

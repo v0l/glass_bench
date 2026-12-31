@@ -5,7 +5,7 @@
 - 3D: the sky and environment light is now blocked by geometry. `Effects::sky_shadows` (on in `HIGH` and `ULTRA`) draws a small shadow map for each lit part of the sky, so a neck under hair or a floor under a roof goes dark as it does in a path trace. It costs GPU time: turn it off with `sky_shadows: false`.
 - 3D: rough surfaces and skin keep their diffuse light at grazing angles. A strong normal map no longer draws a black line round nostrils and along the jaw.
 - 3D: cut out hair fades in by its opacity instead of stepping at the cutoff, skin seen through a narrow gap in hair is lit by its own shadows, and blended brows and lashes block sky light from the skin under them.
-
+- 3D: `Viewer::area_lights` takes any number of rectangular `AreaLight` panels (position, target, size, power, colour) beside the key and fill. They light every finish, cast shadows as soft as the panel is large, and the path tracer draws them too.
 - 3D: scenes of hundreds of small batches take about a third to a half of the CPU time they did. Neighbouring batches that share a pipeline and textures are drawn together, on every backend. Smaller scenes draw as before. `Drawn` has `draw_calls`.
 - 3D: see through surfaces that are not hair blend triangle by triangle from back to front, across materials, so crossing and nested panes no longer depend on triangle order. At most 16384 triangles are sorted a frame, smallest batches first. `Drawn` has `triangles_sorted` and `sorted_draws`.
 - 3D: a blended surface without texture coordinates no longer draws black on Mesa's software OpenGL.

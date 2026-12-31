@@ -2,12 +2,12 @@ use super::*;
 use crate::gpu_tests::renderer;
 use crate::post::glow_sizes;
 
-const SIZE: u32 = 96;
+pub(crate) const SIZE: u32 = 96;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
-struct Finish([u32; 4]);
+pub(crate) struct Finish([u32; 4]);
 
-fn finish(roughness: f32, metallic: f32, clearcoat: f32, emission: f32) -> Finish {
+pub(crate) fn finish(roughness: f32, metallic: f32, clearcoat: f32, emission: f32) -> Finish {
     Finish([roughness, metallic, clearcoat, emission].map(f32::to_bits))
 }
 
@@ -24,7 +24,7 @@ impl Material for Finish {
     }
 }
 
-fn sphere(centre: V3, radius: f32, colour: V3, material: Finish) -> Surface<Finish> {
+pub(crate) fn sphere(centre: V3, radius: f32, colour: V3, material: Finish) -> Surface<Finish> {
     let (rows, columns) = (48, 96);
     let at = |r: usize, c: usize| {
         let (theta, phi) = (
@@ -63,7 +63,7 @@ fn sphere(centre: V3, radius: f32, colour: V3, material: Finish) -> Surface<Fini
     }
 }
 
-fn floor(half: f32, z: f32, material: Finish) -> Surface<Finish> {
+pub(crate) fn floor(half: f32, z: f32, material: Finish) -> Surface<Finish> {
     let [a, b, c, d] = [
         [-half, -half, z],
         [half, -half, z],
@@ -87,7 +87,7 @@ fn above() -> Camera {
     }
 }
 
-fn scene(surfaces: Vec<Surface<Finish>>, radius: f32) -> Arc<Scene<Finish>> {
+pub(crate) fn scene(surfaces: Vec<Surface<Finish>>, radius: f32) -> Arc<Scene<Finish>> {
     Arc::new(Scene {
         surfaces,
         radius,
@@ -119,7 +119,7 @@ fn shot(viewer: &Viewer<Finish>) -> Vec<[u8; 4]> {
         .to_vec()
 }
 
-fn at(image: &[[u8; 4]], x: u32, y: u32) -> [f32; 3] {
+pub(crate) fn at(image: &[[u8; 4]], x: u32, y: u32) -> [f32; 3] {
     let mut sum = [0.0; 3];
     for dy in 0..3 {
         for dx in 0..3 {
@@ -132,11 +132,11 @@ fn at(image: &[[u8; 4]], x: u32, y: u32) -> [f32; 3] {
     sum
 }
 
-fn brightness(c: [f32; 3]) -> f32 {
+pub(crate) fn brightness(c: [f32; 3]) -> f32 {
     c.iter().sum::<f32>() / 3.0
 }
 
-fn difference(a: &[[u8; 4]], b: &[[u8; 4]]) -> f32 {
+pub(crate) fn difference(a: &[[u8; 4]], b: &[[u8; 4]]) -> f32 {
     let total: u32 = a
         .iter()
         .zip(b)

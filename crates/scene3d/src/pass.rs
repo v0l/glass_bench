@@ -137,11 +137,21 @@ impl Edge<'_> {
 }
 
 pub(super) fn run(
-    (encoder, timing): (&mut wgpu::CommandEncoder, PassTiming),
+    timed: (&mut wgpu::CommandEncoder, PassTiming),
     pipeline: &wgpu::RenderPipeline,
     groups: &[&wgpu::BindGroup],
     target: &wgpu::TextureView,
     keep: bool,
+) {
+    run_layer(timed, pipeline, groups, target, (keep, 0));
+}
+
+pub(super) fn run_layer(
+    (encoder, timing): (&mut wgpu::CommandEncoder, PassTiming),
+    pipeline: &wgpu::RenderPipeline,
+    groups: &[&wgpu::BindGroup],
+    target: &wgpu::TextureView,
+    (keep, layer): (bool, u32),
 ) {
     let load = if keep {
         wgpu::LoadOp::Load
@@ -168,7 +178,7 @@ pub(super) fn run(
     for (i, group) in groups.iter().enumerate() {
         pass.set_bind_group(i as u32, *group, &[]);
     }
-    pass.draw(0..3, 0..1);
+    pass.draw(0..3, layer..layer + 1);
 }
 
 pub(super) struct Shape {

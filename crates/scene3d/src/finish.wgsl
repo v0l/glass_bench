@@ -151,6 +151,7 @@ fn skin_light(s: Surface, ao: f32, open: vec2<f32>, px: vec2<f32>) -> vec3<f32> 
     return irradiance(s.n) / PI * bounced(ao, s.albedo)
         + frame.key_radiance.rgb * max(dot(s.n, frame.key.xyz), 0.0) * open.x
         + frame.fill_radiance.rgb * max(dot(s.n, frame.fill.xyz), 0.0) * open.y
+        + area_skin_light(s)
         + transmitted(s, px);
 }
 
@@ -177,6 +178,10 @@ fn spread_skin_light(px: vec2<i32>) -> vec4<f32> {
     return vec4<f32>(sum / max(count, 1.0), min(count, 1.0));
 }
 
+fn skin_alphas(alpha: f32) -> vec2<f32> {
+    return vec2<f32>(max(alpha * SHARP_LOBE, 4.0e-4), min(alpha * BROAD_LOBE, 1.0));
+}
+
 fn skin_lobes(s: Surface, v: vec3<f32>, l: vec3<f32>) -> f32 {
     let nl = dot(s.n, l);
     if nl <= 0.0 {
@@ -185,9 +190,8 @@ fn skin_lobes(s: Surface, v: vec3<f32>, l: vec3<f32>) -> f32 {
     let nv = max(dot(s.n, v), 1.0e-3);
     let h = normalize(v + l);
     let nh = max(dot(s.n, h), 0.0);
-    let sharp = max(s.alpha * SHARP_LOBE, 4.0e-4);
-    let broad = min(s.alpha * BROAD_LOBE, 1.0);
-    let d = mix(ggx_distribution(broad, nh), ggx_distribution(sharp, nh), SHARP_SHARE);
+    let lobes = skin_alphas(s.alpha);
+    let d = mix(ggx_distribution(lobes.y, nh), ggx_distribution(lobes.x, nh), SHARP_SHARE);
     let f = fresnel(vec3<f32>(SKIN_F0), dot(v, h)).x;
     return f * d * smith(s.alpha, nv) * smith(s.alpha, nl) / (4.0 * nv);
 }
@@ -206,7 +210,8 @@ fn lit_skin(surface: Surface, v: vec3<f32>, ao: f32, open: vec2<f32>, at: vec4<f
     let mirror = reflected_light(reflect(-v, s.n), s.alpha) * skin_f0 / SKIN_F0 * (SKIN_F0 * ab.x + ab.y);
     let gloss = mirror * grazing_occlusion(nv, ao, s.alpha)
         + skin_lobes(s, v, frame.key.xyz) * skin_f0 / SKIN_F0 * frame.key_radiance.rgb * PI * open.x
-        + skin_lobes(s, v, frame.fill.xyz) * skin_f0 / SKIN_F0 * frame.fill_radiance.rgb * PI * open.y;
+        + skin_lobes(s, v, frame.fill.xyz) * skin_f0 / SKIN_F0 * frame.fill_radiance.rgb * PI * open.y
+        + area_skin_gloss(s, v) * skin_f0 / SKIN_F0;
     let kept = 1.0 - skin_f0 / SKIN_F0 * (SKIN_F0 * ab.x + ab.y);
     return (s.albedo * light * kept + gloss * cavity + s.emission) * frame.key.w;
 }
@@ -296,6 +301,7 @@ fn lit_hair(s: Surface, in: SurfaceOut, v: vec3<f32>, ao: f32, open: vec2<f32>, 
         + s.emission;
     light += strand_light(s.albedo, rough, along, v, frame.key.xyz, dot(s.n, frame.key.xyz), open.x) * frame.key_radiance.rgb * PI;
     light += strand_light(s.albedo, rough, along, v, frame.fill.xyz, dot(s.n, frame.fill.xyz), open.y) * frame.fill_radiance.rgb * PI;
+    light += area_hair_light(s, along, rough, v);
     return light * frame.key.w;
 }
 
@@ -468,5 +474,6 @@ fn scatter_fragment(in: SurfaceOut) -> @location(0) vec4<f32> {
     if !screened() {
         open = vec2<f32>(shadowed(s.pos, s.ng, in.clip.xy), fill_shadowed(s.pos, s.ng, in.clip.xy));
     }
+    place_areas(in.clip.xy, true);
     return vec4<f32>(skin_light(s, ao, open, in.clip.xy), draw.finish.y);
 }
