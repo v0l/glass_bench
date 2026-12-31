@@ -9,7 +9,7 @@ const LIT_PREPASS_TRIANGLES_PER_PIXEL: f32 = 4.0;
 const WORTH_ASKING: u64 = 4096;
 const HIDDEN_SHARE: u64 = 4;
 const FEWEST_HIDDEN: u64 = 500_000;
-const FURTHEST_MOVE: usize = 64;
+pub(super) const FURTHEST_MOVE: usize = 64;
 const SMALLEST_OCCLUDER: f32 = 0.002;
 const OCCLUDER_SHARE: u64 = 4;
 
@@ -75,6 +75,8 @@ pub struct Drawn {
     pub vertices_deformed: u32,
     pub uniforms: u32,
     pub conditional_draws: u32,
+    pub triangles_sorted: u32,
+    pub sorted_draws: u32,
     pub prepass: bool,
     pub occlusion: bool,
 }

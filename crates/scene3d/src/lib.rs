@@ -6,6 +6,9 @@ mod extra_maps_tests;
 #[cfg(test)]
 mod gpu_tests;
 pub use explicit_image::{ExplicitImage, ImageEncoding, UploadedImage};
+mod blend_order;
+#[cfg(test)]
+mod blend_order_tests;
 #[cfg(test)]
 mod brow_tests;
 mod clip;

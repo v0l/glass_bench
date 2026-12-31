@@ -1,3 +1,4 @@
+use super::blend_order::{self, Eye, MOST_SORTED, Step};
 use super::cull::{
     Culling, Drawn, Seen, Shown, Span, When, before_eye, front_to_back, grown, hull, joined,
     nearest, occluders, on_screen, prepass_pays, seen, worth_asking,
@@ -221,6 +222,7 @@ struct Member {
 struct Fitted {
     key: Vec<(u64, usize)>,
     indices: wgpu::Buffer,
+    corners: Vec<u32>,
     reached: Vec<bool>,
     batches: Vec<Vec<MemberFit>>,
 }
@@ -280,6 +282,7 @@ struct Canvas {
     target: Option<Target>,
     last: Option<Snapshot>,
     asked: Option<Asked>,
+    sorted: Option<wgpu::Buffer>,
 }
 
 struct Sky {
@@ -1546,6 +1549,7 @@ fn install(state: &State, fit: Fit, vertices: usize) -> Option<Fitted> {
     Some(Fitted {
         key: fit.key,
         indices: trace::buffer_with(device, queue, "scene3d levels", bytes, usage),
+        corners: fit.indices,
         batches: fit.batches,
         reached,
     })
@@ -1709,6 +1713,7 @@ impl State {
             target: None,
             last: None,
             asked: None,
+            sorted: None,
         }
     }
 
@@ -2023,6 +2028,57 @@ fn tracing(state: &State, viewer: &Viewer<impl Material>, mode: &Mode) -> Option
         per_frame: trace.per_frame.max(1),
         bounces: trace.bounces.max(1),
     })
+}
+
+fn blended_pieces<M: Material>(
+    (viewer, uploaded): (&Viewer<M>, &Uploaded),
+    (items, behind): (&[Item], &[usize]),
+) -> Vec<blend_order::Piece> {
+    let mut wanted: Vec<(usize, &Batch)> = behind
+        .iter()
+        .filter_map(|i| match items[*i].kind {
+            Kind::Batch(b) => Some((*i, &uploaded.batches[b])),
+            Kind::Stroke(_) => None,
+        })
+        .collect();
+    wanted.sort_by_key(|(i, _)| items[*i].triangles());
+    let mut room = MOST_SORTED;
+    let mut pieces = Vec::new();
+    for (item, batch) in wanted {
+        let Some(left) = room.checked_sub(items[item].triangles() as usize) else {
+            break;
+        };
+        room = left;
+        let look = viewer.look(batch.group);
+        let mut places: Vec<V3> = Vec::with_capacity(batch.count as usize);
+        for member in &batch.members {
+            let own = member.corners.len();
+            match viewer.rig_part(member.surface) {
+                Some((posed, part)) => {
+                    places.extend(posed.bent(part).take(own).map(|b| look.place(b.position)));
+                }
+                None => {
+                    let rest = &viewer.scene.surfaces[member.surface].positions[..own];
+                    places.extend(rest.iter().map(|p| look.place(*p)));
+                }
+            }
+        }
+        for span in &items[item].spans {
+            let corner = |at: u32| match uploaded.fitted.as_ref().filter(|_| span.indexed) {
+                Some(fitted) => fitted.corners[at as usize],
+                None => at,
+            };
+            pieces.extend(span.range.clone().step_by(3).map(|at| {
+                let indices = [at, at + 1, at + 2].map(corner);
+                blend_order::Piece {
+                    item,
+                    corners: indices.map(|i| places[(i - batch.first) as usize]),
+                    indices,
+                }
+            }));
+        }
+    }
+    pieces
 }
 
 fn posed_members<M: Material>(viewer: &Viewer<M>, batch: &Batch) -> Vec<Aabb> {
@@ -2691,6 +2747,35 @@ fn draw<M: Material>(
         .filter(|i| items[*i].seen && items[*i].see_through)
         .collect();
     behind.sort_by(|a, b| items[*b].distance.total_cmp(&items[*a].distance));
+    let sorts = present.is_none() && viewer.mode != RenderMode::Overdraw;
+    let pieces = if sorts {
+        blended_pieces((viewer, uploaded), (&items, &behind))
+    } else {
+        Vec::new()
+    };
+    let eye = Eye {
+        view: &vw,
+        ortho: viewer.ortho(),
+    };
+    let (steps, sorted) = eye.arrange(&behind, &pieces);
+    drawn.triangles_sorted = pieces.len() as u32;
+    drawn.sorted_draws = steps.iter().filter(|s| matches!(s, Step::Run(..))).count() as u32;
+    let mut in_runs = vec![false; items.len()];
+    for piece in &pieces {
+        in_runs[piece.item] = true;
+    }
+    if !sorted.is_empty() {
+        let bytes: &[u8] = bytemuck::cast_slice(&sorted);
+        let holds = |b: &wgpu::Buffer| b.size() >= bytes.len() as u64;
+        match canvas.sorted.as_ref().filter(|b| holds(b)) {
+            Some(buffer) => queue.write_buffer(buffer, 0, bytes),
+            None => {
+                let usage = wgpu::BufferUsages::INDEX;
+                let made = trace::buffer_with(&device, &queue, "scene3d sorted", bytes, usage);
+                canvas.sorted = Some(made);
+            }
+        }
+    }
     order.extend(behind);
     if present.is_some() {
         order.retain(|i| matches!(items[*i].kind, Kind::Stroke(_)) || !items[*i].see_through);
@@ -2731,7 +2816,7 @@ fn draw<M: Material>(
                 .filter(|i| !first_ahead.contains(i))
                 .collect(),
         };
-        questions.retain(|i| before_eye(&items[*i].corners, &view_proj));
+        questions.retain(|i| !in_runs[*i] && before_eye(&items[*i].corners, &view_proj));
         questions.truncate(wgpu::QUERY_SET_MAX_QUERIES as usize);
         if first_ahead.is_empty() || questions.is_empty() {
             first_ahead.clear();
@@ -3104,7 +3189,7 @@ fn draw<M: Material>(
         mark(&mut encoder, "surface buffers");
     }
     let solid_count = order.iter().filter(|i| !items[**i].see_through).count();
-    let (front, behind) = order.split_at(solid_count);
+    let front = &order[..solid_count];
     let mut fringes: Vec<usize> = front.to_vec();
     fringes.retain(|i| matches!(fill(&items[*i]), Fill::Covered | Fill::Settled));
     if !fringes.is_empty() && canvas.fringe.is_none() {
@@ -3118,7 +3203,7 @@ fn draw<M: Material>(
         grow(&mut strands_at, high);
     }
     let strands_at = scissor(&strands_at, size);
-    let paint = |pass: &mut wgpu::RenderPass, i: usize, fill: Fill| {
+    let paint = |pass: &mut wgpu::RenderPass, i: usize, fill: Fill, run: Option<&Span>| {
         let item = &items[i];
         let offset = uniform_at(i);
         pass.set_bind_group(1, &canvas.draw_group, &[offset]);
@@ -3128,7 +3213,13 @@ fn draw<M: Material>(
                 let key = (batch.shader, fill, bias, false);
                 pass.set_pipeline(&state.pipelines.surfaces[&key]);
                 pass.set_bind_group(2, batch.material(), &[]);
-                spread(pass, item);
+                match (run, &canvas.sorted) {
+                    (Some(run), Some(sorted)) => {
+                        pass.set_index_buffer(sorted.slice(..), wgpu::IndexFormat::Uint32);
+                        run.draw(pass, 0);
+                    }
+                    _ => spread(pass, item),
+                }
             }
             Kind::Stroke(s) => {
                 let stroke = &uploaded.strokes[s];
@@ -3163,7 +3254,7 @@ fn draw<M: Material>(
         begin(&mut pass);
         pass.set_bind_group(3, &light_group, &[]);
         for i in front {
-            paint(&mut pass, *i, fill(&items[*i]));
+            paint(&mut pass, *i, fill(&items[*i]), None);
         }
         if !untouched {
             for stage in &stages.scene {
@@ -3182,7 +3273,7 @@ fn draw<M: Material>(
         edges.set_scissor_rect(x, y, w, h);
         edges.set_bind_group(3, &light_group, &[]);
         for i in fringes {
-            paint(&mut edges, i, Fill::Fringe);
+            paint(&mut edges, i, Fill::Fringe, None);
         }
         drop(edges);
         let opening = Opening {
@@ -3197,8 +3288,20 @@ fn draw<M: Material>(
         begin(&mut pass);
         pass.set_bind_group(3, &light_group, &[]);
     }
-    for i in behind {
-        paint(&mut pass, *i, fill(&items[*i]));
+    for step in steps {
+        match step {
+            Step::Whole(i) => {
+                begin(&mut pass);
+                paint(&mut pass, i, fill(&items[i]), None);
+            }
+            Step::Run(i, range) => {
+                let run = Span {
+                    indexed: true,
+                    range,
+                };
+                paint(&mut pass, i, fill(&items[i]), Some(&run));
+            }
+        }
     }
     drop(pass);
     mark(&mut encoder, "scene");
