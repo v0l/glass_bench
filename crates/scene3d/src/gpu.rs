@@ -11,7 +11,7 @@ use super::levels::{self, Fit, Fitting, MemberFit, RigsAt};
 use super::live::LiveImages;
 use super::maps::{tangents, uv_density};
 use super::mips::{Shrink, mip_levels, treatment};
-use super::pass::{COMMON, HDR, Shape, attachment, bind, module, texture};
+use super::pass::{COMMON, HDR, PassTiming, Shape, attachment, bind, module, texture};
 use super::post::{Composite, Post, Targets, scene_colour};
 use super::rig::widest;
 use super::scatter::{Scatter, ScatterTargets, taps};
@@ -27,6 +27,7 @@ use super::{
     dot, grow, palette, placed, point, rgb, sub, to_linear,
 };
 use bytemuck::{Pod, Zeroable};
+use glasswork_gpu::{GpuTimer, PassTime};
 use std::any::Any;
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
@@ -425,6 +426,7 @@ struct State {
     hidden: Hidden,
     tiled: bool,
     mark: Option<PassMark>,
+    timer: Option<GpuTimer>,
 }
 
 pub type PassMark = Arc<dyn Fn(&mut wgpu::CommandEncoder, &'static str) + Send + Sync>;
@@ -528,6 +530,7 @@ impl Renderer3d {
                 hidden: Hidden::new(adapter, device),
                 tiled: adapter.get_info().transient_saves_memory == Some(true),
                 mark: None,
+                timer: None,
                 refusal,
             },
             canvas: None,
@@ -541,6 +544,21 @@ impl Renderer3d {
 
     pub fn mark_passes(&mut self, mark: Option<PassMark>) {
         self.state.mark = mark;
+    }
+
+    pub fn set_pass_profiling(&mut self, on: bool) {
+        self.state.timer = on
+            .then(|| GpuTimer::when_supported(&self.state.device, &self.state.queue))
+            .flatten();
+    }
+
+    pub fn pass_profiling(&self) -> bool {
+        self.state.timer.is_some()
+    }
+
+    pub fn pass_times(&self) -> Vec<PassTime> {
+        let timer = self.state.timer.as_ref();
+        timer.map_or_else(Vec::new, |timer| timer.read(&self.state.device))
     }
 
     pub fn unsupported(&self) -> Option<&'static str> {
@@ -651,6 +669,9 @@ impl Renderer3d {
         size: [u32; 2],
         (mode, wait): (Mode, bool),
     ) -> Result<Painted, &'static str> {
+        if let Some(timer) = &self.state.timer {
+            timer.begin_frame();
+        }
         let refused = self
             .unsupported()
             .or_else(|| viewer.unsupported())
@@ -695,6 +716,9 @@ impl Renderer3d {
         });
         self.drawn = painted.map(|p| p.drawn).unwrap_or_default();
         if painted.is_err() {
+            if let Some(timer) = &self.state.timer {
+                timer.begin_frame();
+            }
             self.state.scenes.clear();
             self.state.skies.clear();
             self.release();
@@ -1854,7 +1878,16 @@ impl State {
         let group = bind(&self.device, &self.pipelines.sky_layout, &resource);
         (
             group,
-            self.ibl.prefilter(&self.device, &self.queue, &view, w),
+            self.ibl.prefilter(
+                &self.device,
+                &self.queue,
+                &view,
+                w,
+                PassTiming {
+                    timer: self.timer.as_ref(),
+                    label: "environment",
+                },
+            ),
         )
     }
 }
@@ -2495,6 +2528,10 @@ fn draw<M: Material>(
             mark(encoder, label);
         }
     };
+    let timed = |label| PassTiming {
+        timer: state.timer.as_ref(),
+        label,
+    };
     let mut encoder = device.create_command_encoder(&Default::default());
     mark(&mut encoder, "start");
     if !viewer.rigs.is_empty() {
@@ -2512,7 +2549,7 @@ fn draw<M: Material>(
             let fitted = uploaded.fitted.as_ref().filter(|_| shared);
             drawn.vertices_deformed = state.deformer.run(
                 gpu,
-                &mut encoder,
+                (&mut encoder, timed("deform")),
                 (&viewer.rigs, &rigs_needed),
                 (&uploaded.firsts, fitted.map(|f| &f.reached[..])),
                 deformed,
@@ -2603,7 +2640,7 @@ fn draw<M: Material>(
                 tracer.dispatch(
                     &device,
                     &queue,
-                    &mut chunk,
+                    (&mut chunk, timed("trace")),
                     traced,
                     &frame_data,
                     target,
@@ -2618,7 +2655,7 @@ fn draw<M: Material>(
             tracer.dispatch(
                 &device,
                 &queue,
-                &mut encoder,
+                (&mut encoder, timed("trace")),
                 traced,
                 &frame_data,
                 target,
@@ -2906,7 +2943,7 @@ fn draw<M: Material>(
                     }),
                     stencil_ops: None,
                 }),
-                timestamp_writes: None,
+                timestamp_writes: timed("depth prepass").render(),
                 occlusion_query_set: asking.map(Asked::queries),
                 multiview_mask: None,
             });
@@ -2931,7 +2968,8 @@ fn draw<M: Material>(
             }
         }
         if let Some(asked) = asking {
-            state.hidden.settle(&mut encoder, asked);
+            let timing = timed("depth prepass");
+            state.hidden.settle(&mut encoder, timing, asked);
         }
         mark(&mut encoder, "depth prepass");
     }
@@ -2942,6 +2980,10 @@ fn draw<M: Material>(
         .map(|(i, view)| (DepthTarget::Shadow(i), view))
         .chain(surface_depth.map(|view| (DepthTarget::Surface, view)));
     for (target, view) in depth_only {
+        let label = match target {
+            DepthTarget::Shadow(_) => "shadow maps",
+            DepthTarget::Surface => "surface depth",
+        };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("scene3d depth"),
             color_attachments: &[],
@@ -2953,7 +2995,7 @@ fn draw<M: Material>(
                 }),
                 stencil_ops: None,
             }),
-            timestamp_writes: None,
+            timestamp_writes: timed(label).render(),
             occlusion_query_set: None,
             multiview_mask: None,
         });
@@ -2990,18 +3032,16 @@ fn draw<M: Material>(
             stage.draw_depth(&mut pass, target);
         }
         drop(pass);
-        let label = match target {
-            DepthTarget::Shadow(_) => "shadow maps",
-            DepthTarget::Surface => "surface depth",
-        };
         mark(&mut encoder, label);
     }
     if let Some(targets) = occlusion {
         let map = shadow.map_or(&state.no_shadow, |map| &map.whole);
+        let maps = (map, &state.shadow_sampler);
+        let label = "screen shadows and occlusion";
         state
             .occlusion
-            .gather(&device, &mut encoder, targets, (map, &state.shadow_sampler));
-        mark(&mut encoder, "screen shadows and occlusion");
+            .gather(&device, (&mut encoder, timed(label)), targets, maps);
+        mark(&mut encoder, label);
     }
     let shadow_view = shadow.map_or(&state.no_shadow, |map| &map.whole);
     let screen_view = occlusion.map_or(&state.white, |t| &t.smoothed);
@@ -3015,7 +3055,9 @@ fn draw<M: Material>(
     );
     if let (Some(targets), Some(depth)) = (scatter, surface_depth) {
         {
-            let mut pass = over_depth(&mut encoder, "scene3d skin light", &[&targets.light], depth);
+            let light = [&targets.light];
+            let timing = timed("skin scatter");
+            let mut pass = over_depth((&mut encoder, timing), "scene3d skin light", &light, depth);
             begin(&mut pass);
             pass.set_bind_group(3, &unlit_group, &[]);
             for (i, b) in &skins {
@@ -3026,9 +3068,12 @@ fn draw<M: Material>(
                 spread(&mut pass, &items[*i]);
             }
         }
-        state
-            .scatter
-            .spread(&queue, &mut encoder, targets, scattering);
+        state.scatter.spread(
+            &queue,
+            (&mut encoder, timed("skin scatter")),
+            targets,
+            scattering,
+        );
         mark(&mut encoder, "skin scatter");
     }
     let surface = canvas.surface.as_ref().filter(|_| wants_surface);
@@ -3038,7 +3083,13 @@ fn draw<M: Material>(
             &surface.specular,
             &surface.mirrored,
         ];
-        let mut pass = over_depth(&mut encoder, "scene3d surface buffers", &targets, depth);
+        let timing = timed("surface buffers");
+        let mut pass = over_depth(
+            (&mut encoder, timing),
+            "scene3d surface buffers",
+            &targets,
+            depth,
+        );
         begin(&mut pass);
         pass.set_bind_group(3, &unlit_group, &[]);
         for i in solid.iter().filter(|i| items[**i].seen) {
@@ -3095,7 +3146,7 @@ fn draw<M: Material>(
             depth_laid: !first_ahead.is_empty(),
             last: fringe.is_none(),
         };
-        let mut pass = scene_pass(&mut encoder, canvas, opening);
+        let mut pass = scene_pass(&mut encoder, timed("scene"), canvas, opening);
         if let (Some(group), Some(tracer)) = (&present, &state.tracer) {
             pass.set_pipeline(&tracer.present);
             pass.set_bind_group(0, group, &[]);
@@ -3126,7 +3177,7 @@ fn draw<M: Material>(
     };
     if let Some(targets) = fringe {
         drop(pass);
-        let mut edges = targets.gather(&mut encoder, &canvas.depth);
+        let mut edges = targets.gather(&mut encoder, timed("scene"), &canvas.depth);
         begin(&mut edges);
         let [x, y, w, h] = strands_at;
         edges.set_scissor_rect(x, y, w, h);
@@ -3140,7 +3191,7 @@ fn draw<M: Material>(
             depth_laid: true,
             last: true,
         };
-        pass = scene_pass(&mut encoder, canvas, opening);
+        pass = scene_pass(&mut encoder, timed("scene"), canvas, opening);
         pass.set_scissor_rect(x, y, w, h);
         state.fringe.lay(&mut pass, targets);
         pass.set_scissor_rect(0, 0, size[0], size[1]);
@@ -3168,12 +3219,18 @@ fn draw<M: Material>(
         &mut canvas.post,
         stages,
         &finish,
-        (shown, &mark),
+        (shown, &mark, state.timer.as_ref()),
     );
     if each > 1 {
         let gpu = (&device, &queue);
-        state.post.average(gpu, &mut encoder, shown, output, each);
+        let timing = timed("average");
+        state
+            .post
+            .average(gpu, (&mut encoder, timing), shown, output, each);
         mark(&mut encoder, "average");
+    }
+    if let Some(timer) = &state.timer {
+        timer.resolve(&mut encoder);
     }
     queue.submit([encoder.finish()]);
     painted
@@ -3196,6 +3253,7 @@ struct Opening {
 
 fn scene_pass<'a>(
     encoder: &'a mut wgpu::CommandEncoder,
+    timing: PassTiming,
     canvas: &Canvas,
     opening: Opening,
 ) -> wgpu::RenderPass<'a> {
@@ -3230,7 +3288,7 @@ fn scene_pass<'a>(
             }),
             stencil_ops: None,
         }),
-        timestamp_writes: None,
+        timestamp_writes: timing.render(),
         occlusion_query_set: None,
         multiview_mask: None,
     })
@@ -3250,7 +3308,7 @@ fn strand_depths(items: &[Item], view: &View) -> [f32; 4] {
 }
 
 fn over_depth<'a>(
-    encoder: &'a mut wgpu::CommandEncoder,
+    (encoder, timing): (&'a mut wgpu::CommandEncoder, PassTiming),
     label: &str,
     colours: &[&wgpu::TextureView],
     depth: &wgpu::TextureView,
@@ -3280,7 +3338,7 @@ fn over_depth<'a>(
             }),
             stencil_ops: None,
         }),
-        timestamp_writes: None,
+        timestamp_writes: timing.render(),
         occlusion_query_set: None,
         multiview_mask: None,
     })

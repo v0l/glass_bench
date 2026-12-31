@@ -1,7 +1,7 @@
 use super::V3;
 use super::cull::Span;
 use super::gpu::{DEPTH, SAMPLES};
-use super::pass::{COMMON, bind, module};
+use super::pass::{COMMON, PassTiming, bind, module};
 use super::shade::cascade_constants;
 use super::trace::buffer_with;
 
@@ -248,14 +248,14 @@ impl Hidden {
         }
     }
 
-    pub fn settle(&self, encoder: &mut wgpu::CommandEncoder, asked: &Asked) {
+    pub fn settle(&self, encoder: &mut wgpu::CommandEncoder, timing: PassTiming, asked: &Asked) {
         let Some(pipelines) = &self.pipelines else {
             return;
         };
         encoder.resolve_query_set(&asked.queries, 0..asked.boxes, &asked.samples, 0);
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("scene3d hidden draws"),
-            timestamp_writes: None,
+            timestamp_writes: timing.compute(),
         });
         pass.set_pipeline(&pipelines.drop);
         pass.set_bind_group(0, &asked.group, &[]);

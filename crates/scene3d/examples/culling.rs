@@ -1,16 +1,16 @@
 mod common;
 
-use common::{Passes, median, print_passes, timed_target};
+use common::{Report, median, quality, timed_target, total};
 use glasswork_3d::{
-    Camera, Culling, Effects, Environment, EnvironmentLight, IDENTITY, LoadOptions, Look, Material,
-    Model, Renderer3d, Scene, Style, Surface, Viewer, When,
+    Camera, Culling, Environment, EnvironmentLight, IDENTITY, LoadOptions, Look, Material, Model,
+    Renderer3d, Scene, Style, Surface, Viewer, When,
 };
 use std::sync::Arc;
 use std::time::Instant;
 
 const TIMED_FRAMES: usize = 60;
 const SIZE: [u32; 2] = [1920, 1080];
-const USAGE: &str = "culling [--model FILE] [--copies N] [--inside] [--close] [--parts N] [--balls N] [--rings N] [--wall] [--far TIMES] [--quality low|medium|high|ultra|none] [--passes FRAMES]
+const USAGE: &str = "culling [--model FILE] [--copies N] [--inside] [--close] [--parts N] [--balls N] [--rings N] [--wall] [--far TIMES] [--quality low|medium|high|ultra|none] [--passes FRAMES [--json]]
 
 Draws a scene without a window at 1920x1080 with every culling rule off, then with each one alone,
 then with the defaults. Prints GPU and CPU time, what was drawn and skipped, and how far the
@@ -19,7 +19,8 @@ picture is from the one with every rule off.
 --close frames the first one's head. --far makes everything that many times smaller.
 Without a model it draws N by N by N balls (--balls) of
 --rings rings, behind a wall with --wall, or one material split over N small parts (--parts).
---passes times each GPU pass with the default rules over FRAMES frames instead.";
+--passes times each GPU pass with the default rules over FRAMES frames instead,
+as text or JSON, and exits with 3 when the adapter cannot time.";
 
 type Failure = Box<dyn std::error::Error>;
 
@@ -35,6 +36,7 @@ struct Args {
     far: f32,
     quality: String,
     passes: Option<usize>,
+    json: bool,
 }
 
 fn parsed() -> Result<Option<Args>, Failure> {
@@ -50,6 +52,7 @@ fn parsed() -> Result<Option<Args>, Failure> {
         far: 1.0,
         quality: "high".into(),
         passes: None,
+        json: false,
     };
     let mut given = std::env::args().skip(1);
     while let Some(word) = given.next() {
@@ -65,10 +68,14 @@ fn parsed() -> Result<Option<Args>, Failure> {
             "--far" => args.far = value()?.parse()?,
             "--quality" => args.quality = value()?,
             "--passes" => args.passes = Some(value()?.parse::<std::num::NonZeroUsize>()?.get()),
+            "--json" => args.json = true,
             "--inside" => args.inside = true,
             "--close" => args.close = true,
             _ => return Err(format!("unknown argument {word}").into()),
         }
+    }
+    if args.json && args.passes.is_none() {
+        return Err("--json needs --passes".into());
     }
     Ok(Some(args))
 }
@@ -207,7 +214,7 @@ fn rules() -> Vec<(&'static str, Culling)> {
 
 fn compare<M: Material>(
     viewer: &Viewer<M>,
-    passes: Option<usize>,
+    args: &Args,
     mut frame: impl FnMut(usize) -> Viewer<M>,
 ) -> Result<(), Failure> {
     let instance =
@@ -215,20 +222,32 @@ fn compare<M: Material>(
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        required_features: adapter.features() & Passes::features(),
+        required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
         required_limits: adapter.limits(),
         ..Default::default()
     }))?;
-    println!("adapter: {}", adapter.get_info().name);
     let mut renderer = Renderer3d::new(&adapter, &device, &queue);
-    if let Some(frames) = passes {
+    let name = adapter.get_info().name;
+    if let Some(frames) = args.passes {
+        let scene = args.model.as_deref().unwrap_or("parts");
+        let mut report = Report::new(&name, scene, &mut renderer);
         for size in [[1280, 720], SIZE] {
-            let gpu = (&device, &queue);
-            print_passes(gpu, &mut renderer, size, "defaults", frames, &mut frame)?;
+            report.time(
+                &device,
+                &mut renderer,
+                size,
+                &args.quality,
+                frames,
+                &mut frame,
+            )?;
         }
-        println!("drawn: {:?}", renderer.last_drawn());
-        return Ok(());
+        print!("{}", report.shown(args.json));
+        if !args.json {
+            println!("drawn: {:?}", renderer.last_drawn());
+        }
+        std::process::exit(report.exit_code());
     }
+    println!("adapter: {name}");
     let [width, height] = SIZE;
     let target = timed_target(&device, SIZE);
     let mut plain = Vec::new();
@@ -250,7 +269,7 @@ fn compare<M: Material>(
         let hidden = renderer.occluded_batches();
         stills.push((changed.count(), most, mean, hidden, renderer.last_drawn()));
     }
-    let passes = Passes::watch(&device, &queue, &mut renderer);
+    renderer.set_pass_profiling(true);
     let mut times = vec![(Vec::new(), Vec::new()); rules.len()];
     for i in 0..TIMED_FRAMES {
         for k in 0..rules.len() {
@@ -260,15 +279,11 @@ fn compare<M: Material>(
             let began = Instant::now();
             renderer.render(&next, &target, SIZE)?;
             cpu.push(began.elapsed().as_secs_f64() * 1.0e3);
-            match &passes {
-                Some(passes) => {
-                    let each = passes.frame(&device, &queue)?;
-                    gpu.push(each.iter().map(|(_, took)| took).sum());
-                }
-                None => {
-                    device.poll(wgpu::PollType::wait_indefinitely())?;
-                    gpu.push(began.elapsed().as_secs_f64() * 1.0e3);
-                }
+            if renderer.pass_profiling() {
+                gpu.push(total(&renderer.pass_times()));
+            } else {
+                device.poll(wgpu::PollType::wait_indefinitely())?;
+                gpu.push(began.elapsed().as_secs_f64() * 1.0e3);
             }
         }
     }
@@ -312,13 +327,7 @@ fn main() -> Result<(), Failure> {
             std::process::exit(2);
         }
     };
-    let effects = match args.quality.as_str() {
-        "none" => Effects::NONE,
-        name => {
-            let level = Effects::LEVELS.iter().find(|(level, _)| *level == name);
-            level.ok_or(format!("no quality {name:?}"))?.1
-        }
-    };
+    let effects = quality(&args.quality)?;
     let style = Style {
         lighting: glasswork_3d::Lighting::PORTRAIT,
         ..Style::default()
@@ -370,7 +379,7 @@ fn main() -> Result<(), Failure> {
             .style(style)
             .environment(Some(light))
             .effects(effects);
-        return compare(&viewer, args.passes, |_| viewer.clone());
+        return compare(&viewer, &args, |_| viewer.clone());
     };
     let model = Model::open(std::path::Path::new(path), LoadOptions::default())?;
     let one = model.scene();
@@ -431,5 +440,5 @@ fn main() -> Result<(), Failure> {
             .collect();
         viewer.clone().rigs(rigs)
     };
-    compare(&posed(0), args.passes, posed)
+    compare(&posed(0), &args, posed)
 }

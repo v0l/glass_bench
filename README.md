@@ -11,6 +11,7 @@ A themeable wgpu UI toolkit for TV, tablet and kiosk apps: an instanced renderer
 |---|---|
 | `glasswork_core` (`crates/core/`) | geometry, motion, focus grid, input routing, text field, dp scale |
 | `glasswork_fonts` (`crates/fonts/`) | Inter and Noto subsets as bytes |
+| `glasswork_gpu` (`crates/gpu/`) | GPU time per render and compute pass, used by the 2D and 3D renderers |
 | `glasswork_render` (`crates/render/`) | renderer, painter, text, quality ladder, tone mapping |
 | `glasswork_paint` (`crates/paint/`) | the command list (`Painter`, `TextStyle`, `Quality`), `no_std` with alloc |
 | `glasswork_soft` (`crates/soft/`) | `no_std` CPU renderer into a caller supplied pixel buffer |

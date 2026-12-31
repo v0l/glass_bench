@@ -1,6 +1,7 @@
 use super::Effects;
 use super::pass::{
-    COMMON, HDR, Shape, attachment, bind, fullscreen, module, run, smooth_sampler, uniform_buffer,
+    COMMON, HDR, PassTiming, Shape, attachment, bind, fullscreen, module, run, smooth_sampler,
+    uniform_buffer,
 };
 use super::stage::{Stage, StageContext, StageView};
 use wgpu::BindingResource::{Sampler, TextureView};
@@ -122,6 +123,10 @@ impl Stage for Reflections {
     }
 
     fn render(&mut self, context: &mut StageContext) {
+        self.render_timed(context, PassTiming::OFF);
+    }
+
+    fn render_timed(&mut self, context: &mut StageContext, timing: PassTiming) {
         let size = context.size();
         if self.blurred.as_ref().is_none_or(|b| b.size != size) {
             self.blurred = Some(blurred(context.device, size));
@@ -135,7 +140,8 @@ impl Stage for Reflections {
                 &self.shrink.get_bind_group_layout(0),
                 &bound,
             );
-            run(context.encoder, &self.shrink, &[&group], level, false);
+            let encoder = &mut *context.encoder;
+            run((encoder, timing), &self.shrink, &[&group], level, false);
             source = level;
         }
         let (depth, surface) = (
@@ -150,7 +156,8 @@ impl Stage for Reflections {
         for (pipeline, (binding, source, target)) in self.shrink_depth.iter().zip(steps) {
             let layout = pipeline.get_bind_group_layout(0);
             let group = bind(context.device, &layout, &[(binding, TextureView(source))]);
-            run(context.encoder, pipeline, &[&group], target, false);
+            let encoder = &mut *context.encoder;
+            run((encoder, timing), pipeline, &[&group], target, false);
         }
         let scene = bind(
             context.device,
@@ -173,6 +180,6 @@ impl Stage for Reflections {
                 (4, TextureView(tiles)),
             ],
         );
-        context.draw_fullscreen(&self.reflect, &[&scene, &surfaces]);
+        context.draw_fullscreen_timed(timing, &self.reflect, &[&scene, &surfaces]);
     }
 }
