@@ -62,6 +62,8 @@ pub use deform::DeformRoute;
 pub use environment::{Environment, EnvironmentLight};
 pub use finish::Finish;
 pub use focus::Focus;
+pub use glasswork_gpu as gpu_timer;
+pub use glasswork_gpu::PassTime;
 pub use gpu::{
     DEPTH as DEPTH_FORMAT, FORMAT, MISBOUND_GL, OUT_OF_MEMORY, PassMark, Renderer3d,
     SAMPLES as SCENE_SAMPLES, guarded,
@@ -70,7 +72,7 @@ pub use humanoid::{HandRest, HumanArm, SkinPatch};
 #[cfg(feature = "gltf")]
 pub use load::{LoadError, LoadOptions};
 pub use model::{Model, ModelMaterial};
-pub use pass::HDR as SCENE_FORMAT;
+pub use pass::{HDR as SCENE_FORMAT, PassTiming};
 pub use post::{Bloom, NeutralToneMap};
 pub use reflect::Reflections;
 pub use rig::{ColliderShape, SpringChain, SpringCollider, SpringLink, SpringSet, SpringSim};

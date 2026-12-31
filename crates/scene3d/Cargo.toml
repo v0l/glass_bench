@@ -17,6 +17,7 @@ gltf = ["dep:gltf", "dep:serde", "dep:serde_vrm", "dep:serde_json"]
 
 [dependencies]
 glasswork_core = { version = "0.4.0", path = "../core" }
+glasswork_gpu = { version = "0.4.0", path = "../gpu" }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12", "gles"] }
 bytemuck = { version = "1", features = ["derive"] }
 glam = { version = "0.34", features = ["bytemuck"] }

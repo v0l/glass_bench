@@ -1,9 +1,9 @@
 mod common;
 
-use common::{median, print_passes, timed_target};
+use common::{Report, median, quality, timed_target};
 use glasswork_3d::{
-    Camera, Effects, Environment, EnvironmentLight, Light, Lighting, Material, Pbr, Renderer3d,
-    Scene, Style, Surface, Trace, Viewer,
+    Camera, Effects, Environment, EnvironmentLight, Finish as Coat, Light, Lighting, Material, Pbr,
+    Renderer3d, Scene, Style, Surface, Trace, Viewer,
 };
 use std::sync::Arc;
 use std::time::Instant;
@@ -11,27 +11,82 @@ use std::time::Instant;
 const BARS: usize = 24;
 const ROWS: usize = 8;
 const TIMED_FRAMES: usize = 60;
-const USAGE: &str = "scene3d [DIR] [--passes FRAMES]
+const USAGE: &str = "scene3d [DIR] [--scene landscape|skin] [--passes FRAMES [--quality none|low|medium|high|ultra]... [--size WxH]... [--traced] [--json]]
 
-Draws a small landscape without a window, writes stills to DIR (default out) and times each effect.
---passes writes nothing and times each GPU pass of every quality over FRAMES frames.";
+Draws a small scene without a window, writes stills to DIR (default out) and times each effect.
+--passes writes nothing and times each GPU pass over FRAMES frames, for every quality at 1280x720
+and 1920x1080 or only for those given, as text or JSON. --traced path traces instead.
+It exits with 3 when the adapter cannot time.";
 
-fn parsed() -> Result<Option<(std::path::PathBuf, Option<usize>)>, String> {
-    let (mut out, mut passes) = ("out".into(), None);
+struct Args {
+    out: std::path::PathBuf,
+    scene: String,
+    passes: Option<usize>,
+    qualities: Vec<(String, Effects)>,
+    sizes: Vec<[u32; 2]>,
+    traced: bool,
+    json: bool,
+}
+
+fn dimensions(text: &str) -> Option<[u32; 2]> {
+    let (width, height) = text.split_once('x')?;
+    let size = [width.parse().ok()?, height.parse().ok()?];
+    (!size.contains(&0)).then_some(size)
+}
+
+fn parsed() -> Result<Option<Args>, String> {
+    let mut args = Args {
+        out: "out".into(),
+        scene: "landscape".into(),
+        passes: None,
+        qualities: Vec::new(),
+        sizes: Vec::new(),
+        traced: false,
+        json: false,
+    };
     let mut given = std::env::args().skip(1);
+    let mut timing = None;
     while let Some(word) = given.next() {
+        if matches!(
+            word.as_str(),
+            "--quality" | "--size" | "--traced" | "--json"
+        ) {
+            timing = Some(word.clone());
+        }
+        let mut value = || given.next().ok_or(format!("{word} needs a value"));
         match word.as_str() {
             "--help" | "-h" => return Ok(None),
+            "--scene" => args.scene = value()?,
             "--passes" => {
-                let frames = given.next().and_then(|n| n.parse().ok());
-                let frames = frames.filter(|frames| *frames > 0);
-                passes = Some(frames.ok_or("--passes needs a frame count")?);
+                let frames = value()?.parse().ok().filter(|frames| *frames > 0);
+                args.passes = Some(frames.ok_or("--passes needs a frame count")?);
             }
+            "--quality" => {
+                let name = value()?;
+                let effects = quality(&name)?;
+                args.qualities.push((name, effects));
+            }
+            "--size" => {
+                let text = value()?;
+                let size = dimensions(&text).ok_or(format!("{text}: not a size"))?;
+                args.sizes.push(size);
+            }
+            "--traced" => args.traced = true,
+            "--json" => args.json = true,
             other if other.starts_with('-') => return Err(format!("unknown argument {other}")),
-            other => out = other.into(),
+            other => args.out = other.into(),
         }
     }
-    Ok(Some((out, passes)))
+    if let Some(word) = timing.filter(|_| args.passes.is_none()) {
+        return Err(format!("{word} needs --passes"));
+    }
+    if args.qualities.is_empty() {
+        args.qualities = Effects::LEVELS.map(|(n, e)| (n.into(), e)).into();
+    }
+    if args.sizes.is_empty() {
+        args.sizes = vec![[1280, 720], [1920, 1080]];
+    }
+    Ok(Some(args))
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -41,12 +96,20 @@ enum Finish {
     Metal,
     Floor,
     Glow([u8; 3]),
+    Skin,
 }
 
 impl Material for Finish {
+    fn finish(&self) -> Coat {
+        match self {
+            Finish::Skin => Coat::SKIN,
+            _ => Coat::Plain,
+        }
+    }
+
     fn pbr(&self) -> Pbr {
         match self {
-            Finish::Plastic => Pbr {
+            Finish::Plastic | Finish::Skin => Pbr {
                 roughness: 0.35,
                 ..Pbr::default()
             },
@@ -116,6 +179,16 @@ fn block(x: f32, y: f32, (low, h): (f32, f32), colour: [f32; 3], finish: Finish)
     ]
 }
 
+fn skin() -> Scene<Finish> {
+    let half_axes = [[5.0, 0.0, 0.0], [0.0, 5.0, 0.0], [0.0, 0.0, 6.5]];
+    let head = Surface::ellipsoid([0.0; 3], half_axes, [0.8, 0.55, 0.45], Finish::Skin);
+    Scene {
+        surfaces: vec![head],
+        radius: 8.0,
+        ..Default::default()
+    }
+}
+
 fn landscape() -> Scene<Finish> {
     let floor = [
         [-60.0, -60.0, 0.0],
@@ -160,8 +233,8 @@ fn landscape() -> Scene<Finish> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let (out, passes) = match parsed() {
-        Ok(Some(given)) => given,
+    let args = match parsed() {
+        Ok(Some(args)) => args,
         Ok(None) => {
             println!("{USAGE}");
             return Ok(());
@@ -171,12 +244,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(2);
         }
     };
+    let scene = match args.scene.as_str() {
+        "landscape" => landscape(),
+        "skin" => skin(),
+        other => return Err(format!("no scene {other:?}").into()),
+    };
     let instance =
         wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        required_features: adapter.features() & common::Passes::features(),
+        required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
         ..Default::default()
     }))?;
     let mut renderer = Renderer3d::new(&adapter, &device, &queue);
@@ -202,22 +280,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         follow: false,
         ..Lighting::STUDIO
     };
-    let raster = Viewer::new(Arc::new(landscape()), camera)
+    let raster = Viewer::new(Arc::new(scene), camera)
         .style(Style {
             lighting,
             ..Style::default()
         })
         .environment(Some(light));
-    if let Some(frames) = passes {
-        println!("adapter: {}", adapter.get_info().name);
-        for size in [[1280, 720], [1920, 1080]] {
-            for (name, effects) in Effects::LEVELS {
-                let viewer = |_| raster.clone().effects(effects);
-                print_passes((&device, &queue), &mut renderer, size, name, frames, viewer)?;
+    let trace = Trace {
+        samples: 64,
+        bounces: 3,
+        per_frame: 4,
+    };
+    if let Some(frames) = args.passes {
+        if args.traced && !renderer.traces() {
+            return Err("this adapter cannot path trace".into());
+        }
+        let name = adapter.get_info().name;
+        let mut report = Report::new(&name, &args.scene, &mut renderer);
+        for size in args.sizes {
+            for (name, effects) in &args.qualities {
+                let viewer = |_| {
+                    let viewer = raster.clone().effects(*effects);
+                    if args.traced {
+                        viewer.trace(Some(Trace {
+                            samples: u32::MAX,
+                            ..trace
+                        }))
+                    } else {
+                        viewer
+                    }
+                };
+                report.time(&device, &mut renderer, size, name, frames, viewer)?;
             }
         }
-        return Ok(());
+        print!("{}", report.shown(args.json));
+        std::process::exit(report.exit_code());
     }
+    let out = args.out;
     std::fs::create_dir_all(&out)?;
     let write = |name: &str, [w, h]: [u32; 2], image: &[u8]| {
         glasswork_render::image_out::write_png(
@@ -239,11 +338,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let plain = renderer.render_rgba(&raster.clone().effects(Effects::NONE), 1280, 720)?;
     write("no-effects", [1280, 720], &plain)?;
     if renderer.traces() {
-        let traced = raster.clone().trace(Some(Trace {
-            samples: 64,
-            bounces: 3,
-            per_frame: 4,
-        }));
+        let traced = raster.clone().trace(Some(trace));
         write(
             "traced",
             [640, 360],

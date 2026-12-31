@@ -1,5 +1,6 @@
 use super::pass::{
-    COMMON, HDR, Shape, attachment, bind, fullscreen, module, run, smooth_sampler, uniform_buffer,
+    COMMON, HDR, PassTiming, Shape, attachment, bind, fullscreen, module, run, smooth_sampler,
+    uniform_buffer,
 };
 use super::shade::cascade_constants;
 use super::{V3, add, scale};
@@ -149,14 +150,20 @@ impl Scatter {
     pub(super) fn spread(
         &self,
         queue: &wgpu::Queue,
-        encoder: &mut wgpu::CommandEncoder,
+        (encoder, timing): (&mut wgpu::CommandEncoder, PassTiming),
         targets: &ScatterTargets,
         taps: usize,
     ) {
         queue.write_buffer(&self.kernel, 0, bytemuck::cast_slice(&kernel(taps)));
         let (across, down) = (targets.across.each_ref(), targets.down.each_ref());
-        run(encoder, &self.across, &across, &targets.halfway, false);
-        run(encoder, &self.down, &down, &targets.spread, false);
+        run(
+            (&mut *encoder, timing),
+            &self.across,
+            &across,
+            &targets.halfway,
+            false,
+        );
+        run((encoder, timing), &self.down, &down, &targets.spread, false);
     }
 }
 

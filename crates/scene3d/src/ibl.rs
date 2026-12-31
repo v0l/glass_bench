@@ -1,5 +1,6 @@
 use super::pass::{
-    COMMON, HDR, Shape, attachment, bind, fullscreen, module, run, smooth_sampler, uniform_buffer,
+    COMMON, HDR, PassTiming, Shape, attachment, bind, fullscreen, module, run, smooth_sampler,
+    uniform_buffer,
 };
 
 const LEVELS: u32 = 7;
@@ -69,7 +70,13 @@ impl Ibl {
         )
         .create_view(&Default::default());
         let mut encoder = device.create_command_encoder(&Default::default());
-        run(&mut encoder, &make("table_fragment"), &[], &table, false);
+        run(
+            (&mut encoder, PassTiming::OFF),
+            &make("table_fragment"),
+            &[],
+            &table,
+            false,
+        );
         queue.submit([encoder.finish()]);
         Ibl {
             project: make("project_fragment"),
@@ -87,6 +94,7 @@ impl Ibl {
         queue: &wgpu::Queue,
         sky: &wgpu::TextureView,
         width: u32,
+        timing: PassTiming,
     ) -> wgpu::TextureView {
         let size = (width / 4)
             .next_power_of_two()
@@ -108,7 +116,7 @@ impl Ibl {
                 bound.extend(source.iter().cloned());
                 let group = bind(device, &pipeline.get_bind_group_layout(0), &bound);
                 run(
-                    &mut encoder,
+                    (&mut encoder, timing),
                     pipeline,
                     &[&group],
                     &face_view(target, face, level),

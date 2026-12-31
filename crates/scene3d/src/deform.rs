@@ -1,5 +1,5 @@
 use super::gpu::Vertex;
-use super::pass::module;
+use super::pass::{PassTiming, module};
 use super::rig::{Posed, SourceVertex};
 use super::trace::buffer_with;
 use glam::Mat4;
@@ -306,7 +306,7 @@ impl Deformer {
     pub fn run(
         &mut self,
         (device, queue): (&wgpu::Device, &wgpu::Queue),
-        encoder: &mut wgpu::CommandEncoder,
+        (encoder, timing): (&mut wgpu::CommandEncoder, PassTiming),
         (rigs, needed): (&[Posed], &[bool]),
         (firsts, reached): (&[Option<u32>], Option<&[bool]>),
         deformed: &mut Deformed,
@@ -361,7 +361,7 @@ impl Deformer {
         let pipeline = self.pipeline(device);
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("scene3d deform"),
-            timestamp_writes: None,
+            timestamp_writes: timing.compute(),
         });
         pass.set_pipeline(pipeline);
         for (slot, needed) in deformed.slots.iter().zip(needed) {

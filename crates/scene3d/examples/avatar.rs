@@ -1,6 +1,6 @@
 mod common;
 
-use common::{Passes, median, print_passes, timed_target};
+use common::{Report, median, quality, timed_target, total};
 use glasswork_3d::{
     Camera, Effects, Environment, EnvironmentLight, Finish, Light, Lighting, LoadOptions, Mixer,
     Model, ModelMaterial, Playback, Pose, Renderer3d, SpringSim, Style, Tone, Viewer, view,
@@ -18,7 +18,8 @@ const USAGE: &str = "avatar MODEL [--out DIR] [--expression NAME=WEIGHT]... [--c
 
 Loads a glTF, GLB or VRM model without a window, prints what was read, writes stills to DIR
 and times frames with and without the rig, then each quality and each effect.
---passes times each GPU pass of the chosen quality over FRAMES frames instead.
+--passes times each GPU pass of the chosen quality over FRAMES frames instead,
+and exits with 3 when the adapter cannot time.
 --plain draws with the old key light and default effects. The camera and lights go to DIR/view.json.";
 
 #[derive(Default)]
@@ -236,8 +237,7 @@ fn chosen(args: &Args, focus: f32) -> Result<Effects, String> {
             ..Effects::default()
         }
     } else {
-        let level = Effects::LEVELS.iter().find(|(level, _)| *level == name);
-        level.ok_or(format!("no quality {name:?}"))?.1
+        quality(name)?
     };
     if args.aperture > 0.0 {
         effects = effects.focused(args.aperture, focus);
@@ -305,7 +305,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        required_features: adapter.features() & Passes::features(),
+        required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
         ..Default::default()
     }))?;
     let mut renderer = Renderer3d::new(&adapter, &device, &queue);
@@ -418,14 +418,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         still.clone().rigs([model.rig.solve(&moved)])
     };
     if let Some(frames) = args.passes {
+        let scene = args.model.to_string_lossy();
+        let mut report = Report::new(&adapter.get_info().name, &scene, &mut renderer);
+        let level = args.quality.as_deref().unwrap_or("high");
         for size in SIZES {
-            let gpu = (&device, &queue);
-            print_passes(gpu, &mut renderer, size, "avatar", frames, moving)?;
+            report.time(&device, &mut renderer, size, level, frames, moving)?;
         }
         println!("drawn: {:?}", renderer.last_drawn());
-        return Ok(());
+        print!("{}", report.shown(false));
+        std::process::exit(report.exit_code());
     }
-    let passes = Passes::watch(&device, &queue, &mut renderer);
+    renderer.set_pass_profiling(true);
     for size @ [width, height] in SIZES {
         let target = timed_target(&device, size);
         let mut runs = vec![
@@ -452,15 +455,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let viewer = if rigged { moving(frame) } else { still.clone() }.effects(effects);
                 renderer.render(&viewer, &target, size)?;
                 cpu.push(began.elapsed().as_secs_f64() * 1.0e3);
-                match &passes {
-                    Some(passes) => {
-                        let each = passes.frame(&device, &queue)?;
-                        gpu.push(each.iter().map(|(_, took)| took).sum());
-                    }
-                    None => {
-                        device.poll(wgpu::PollType::wait_indefinitely())?;
-                        gpu.push(began.elapsed().as_secs_f64() * 1.0e3);
-                    }
+                if renderer.pass_profiling() {
+                    gpu.push(total(&renderer.pass_times()));
+                } else {
+                    device.poll(wgpu::PollType::wait_indefinitely())?;
+                    gpu.push(began.elapsed().as_secs_f64() * 1.0e3);
                 }
             }
             let spent = median(gpu);
@@ -476,7 +475,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "{width}x{height} {effect}, {}: gpu {spent:.3} ms, cpu {:.3} ms ({}){cost}",
                 if rigged { "rigged" } else { "still" },
                 median(cpu),
-                if passes.is_some() {
+                if renderer.pass_profiling() {
                     "timestamps"
                 } else {
                     "gpu is frame wall time"

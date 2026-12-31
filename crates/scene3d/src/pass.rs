@@ -1,3 +1,5 @@
+use glasswork_gpu::GpuTimer;
+
 pub const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub(super) const COMMON: &str = include_str!("common.wgsl");
 
@@ -93,8 +95,49 @@ pub(super) fn bind(
     })
 }
 
+#[derive(Clone, Copy)]
+pub struct PassTiming<'a> {
+    pub(super) timer: Option<&'a GpuTimer>,
+    pub(super) label: &'static str,
+}
+
+impl<'a> PassTiming<'a> {
+    pub const OFF: PassTiming<'static> = PassTiming {
+        timer: None,
+        label: "",
+    };
+
+    pub fn render(self) -> Option<wgpu::RenderPassTimestampWrites<'a>> {
+        self.timer?.writes(self.label)
+    }
+
+    pub fn compute(self) -> Option<wgpu::ComputePassTimestampWrites<'a>> {
+        self.timer?.compute_writes(self.label)
+    }
+
+    pub(super) fn edges(self) -> [Edge<'a>; 2] {
+        let span = self.timer.and_then(|timer| timer.span(self.label));
+        span.map_or([Edge(None), Edge(None)], |span| {
+            span.map(|writes| Edge(Some(writes)))
+        })
+    }
+}
+
+pub(super) struct Edge<'a>(Option<wgpu::ComputePassTimestampWrites<'a>>);
+
+impl Edge<'_> {
+    pub fn mark(self, encoder: &mut wgpu::CommandEncoder) {
+        if self.0.is_some() {
+            encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("scene3d timing"),
+                timestamp_writes: self.0,
+            });
+        }
+    }
+}
+
 pub(super) fn run(
-    encoder: &mut wgpu::CommandEncoder,
+    (encoder, timing): (&mut wgpu::CommandEncoder, PassTiming),
     pipeline: &wgpu::RenderPipeline,
     groups: &[&wgpu::BindGroup],
     target: &wgpu::TextureView,
@@ -117,7 +160,7 @@ pub(super) fn run(
             },
         })],
         depth_stencil_attachment: None,
-        timestamp_writes: None,
+        timestamp_writes: timing.render(),
         occlusion_query_set: None,
         multiview_mask: None,
     });

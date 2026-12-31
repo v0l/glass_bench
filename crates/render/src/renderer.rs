@@ -1977,16 +1977,9 @@ impl Renderer {
     }
 
     pub fn set_pass_profiling(&mut self, on: bool) {
-        let supported = self
-            .gpu
-            .device
-            .features()
-            .contains(wgpu::Features::TIMESTAMP_QUERY);
-        self.timer = if on && supported {
-            Some(GpuTimer::new(&self.gpu.device, &self.gpu.queue))
-        } else {
-            None
-        };
+        self.timer = on
+            .then(|| GpuTimer::when_supported(&self.gpu.device, &self.gpu.queue))
+            .flatten();
         self.pass_times.clear();
     }
 

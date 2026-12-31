@@ -1,6 +1,6 @@
 use super::environment::{Environment, sampling};
 use super::gpu::{DEPTH, SAMPLES, columns, normal_matrix};
-use super::pass::{COMMON, HDR, module};
+use super::pass::{COMMON, HDR, PassTiming, module};
 use super::{Cut, Image, Look, Pbr, Placement, Shading, Style, Trace, V3, View, rgb, to_linear};
 use bytemuck::{Pod, Zeroable};
 
@@ -754,7 +754,7 @@ impl Tracer {
         &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        encoder: &mut wgpu::CommandEncoder,
+        (encoder, timing): (&mut wgpu::CommandEncoder, PassTiming),
         traced: &mut Traced,
         frame: &Frame,
         target: &mut Target,
@@ -840,7 +840,7 @@ impl Tracer {
         });
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("scene3d trace"),
-            timestamp_writes: None,
+            timestamp_writes: timing.compute(),
         });
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &group, &[]);

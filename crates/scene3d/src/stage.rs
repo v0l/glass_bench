@@ -1,6 +1,6 @@
 use super::focus::Focus;
 use super::pass::{
-    COMMON, HDR, Shape, attachment, bind, fullscreen_with, module, run, smooth_sampler,
+    COMMON, HDR, PassTiming, Shape, attachment, bind, fullscreen_with, module, run, smooth_sampler,
     uniform_buffer,
 };
 use super::post::{Bloom, NeutralToneMap};
@@ -110,7 +110,22 @@ impl StageContext<'_> {
         pipeline: &wgpu::RenderPipeline,
         groups: &[&wgpu::BindGroup],
     ) {
-        run(self.encoder, pipeline, groups, self.output, false);
+        self.draw_fullscreen_timed(PassTiming::OFF, pipeline, groups);
+    }
+
+    pub fn draw_fullscreen_timed(
+        &mut self,
+        timing: PassTiming,
+        pipeline: &wgpu::RenderPipeline,
+        groups: &[&wgpu::BindGroup],
+    ) {
+        run(
+            (&mut *self.encoder, timing),
+            pipeline,
+            groups,
+            self.output,
+            false,
+        );
     }
 }
 
@@ -132,6 +147,13 @@ pub trait Stage: Send + Sync {
     }
 
     fn render(&mut self, context: &mut StageContext);
+
+    fn render_timed(&mut self, context: &mut StageContext, timing: PassTiming) {
+        let [begin, end] = timing.edges();
+        begin.mark(context.encoder);
+        self.render(context);
+        end.mark(context.encoder);
+    }
 
     fn release(&mut self) {}
 }
@@ -175,6 +197,12 @@ impl<S: Stage> Stage for Arc<Mutex<S>> {
         self.lock()
             .unwrap_or_else(PoisonError::into_inner)
             .render(context);
+    }
+
+    fn render_timed(&mut self, context: &mut StageContext, timing: PassTiming) {
+        self.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .render_timed(context, timing);
     }
 
     fn release(&mut self) {
@@ -366,6 +394,10 @@ impl Stage for ShaderStage {
     }
 
     fn render(&mut self, context: &mut StageContext) {
+        self.render_timed(context, PassTiming::OFF);
+    }
+
+    fn render_timed(&mut self, context: &mut StageContext, timing: PassTiming) {
         context
             .queue
             .write_buffer(&self.view, 0, context.view.as_bytes());
@@ -396,6 +428,6 @@ impl Stage for ShaderStage {
         } else {
             &self.display
         };
-        context.draw_fullscreen(pipeline, &[&group]);
+        context.draw_fullscreen_timed(timing, pipeline, &[&group]);
     }
 }
