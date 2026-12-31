@@ -2121,7 +2121,9 @@ fn draw<M: Material>(
             ],
             alpha: match p.alpha {
                 super::AlphaMode::Opaque => [0.0, 1.0, 0.0, 0.0],
-                super::AlphaMode::Blend if strands => [2.0, p.base_alpha, STRAND_CUTOFF, STRAND_SOLID],
+                super::AlphaMode::Blend if strands => {
+                    [2.0, p.base_alpha, STRAND_CUTOFF, STRAND_SOLID]
+                }
                 super::AlphaMode::Blend => [1.0, p.base_alpha, 0.0, 0.0],
                 super::AlphaMode::Mask { cutoff } => [2.0, p.base_alpha, cutoff, 0.0],
             },
