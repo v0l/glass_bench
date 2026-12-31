@@ -246,6 +246,21 @@ fn strand_blended() -> bool {
     return draw.alpha.w > 0.0;
 }
 
+fn shadow_threshold(uv: vec2<f32>) -> f32 {
+    let step = exp2(ceil(log2(max(max(fwidth(uv.x), fwidth(uv.y)), LEAST_GRADIENT))));
+    let cell = vec2<u32>(vec2<i32>(floor(uv / step)));
+    return max(f32(pcg(cell.x + pcg(cell.y)) >> 8u) / 16777216.0, FAINTEST);
+}
+
+@fragment
+fn shadow_fragment(in: SurfaceOut) {
+    let p = material_at(in);
+    let least = select(draw.alpha.z, shadow_threshold(p.uv), strand_blended());
+    if clipped(in.pos) || (draw.alpha.x > 1.5 && p.opacity < least) {
+        discard;
+    }
+}
+
 fn strand_share(p: MaterialPoint, less: f32) -> f32 {
     let cut = sharpened(p.opacity);
     return max(select(cut, p.opacity, strand_blended()) - less, 0.0);

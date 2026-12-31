@@ -52,6 +52,12 @@ fn neutral_inverse(display: vec3<f32>) -> vec3<f32> {
     return c + select(0.04, sqrt(low / 6.25) - low, low < 0.04);
 }
 
+fn pcg(v: u32) -> u32 {
+    let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+
 fn gradient_noise(px: vec2<f32>) -> f32 {
     return fract(52.9829189 * fract(dot(px, vec2<f32>(0.06711056, 0.00583715))));
 }

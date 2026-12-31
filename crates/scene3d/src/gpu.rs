@@ -359,10 +359,10 @@ impl ShaderSet {
             material,
         ];
         let module = module(device, "scene3d", &parts);
-        let depth = |vertex| {
+        let depth = |vertex, textured| {
             [Cover::Textured, Cover::Solid, Cover::OneSided].map(|cover| {
                 let (layout, fragment) = match cover {
-                    Cover::Textured => (surface_layout, Some("depth_fragment")),
+                    Cover::Textured => (surface_layout, Some(textured)),
                     Cover::Solid | Cover::OneSided => (bare_layout, None),
                 };
                 let one_sided = cover == Cover::OneSided;
@@ -374,8 +374,8 @@ impl ShaderSet {
             single_sample(device, surface_layout, &module, entries, colours, false)
         };
         ShaderSet {
-            surface_depth: depth("surface_vertex"),
-            shadow_depth: depth("shadow_vertex"),
+            surface_depth: depth("surface_vertex", "depth_fragment"),
+            shadow_depth: depth("shadow_vertex", "shadow_fragment"),
             buffers: lit("buffers_fragment", 3),
             scatter: lit("scatter_fragment", 1),
             module,
