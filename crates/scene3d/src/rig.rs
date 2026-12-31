@@ -416,6 +416,10 @@ impl Rig {
         &self.nodes
     }
 
+    pub(super) fn root(&self) -> Mat4 {
+        self.root
+    }
+
     pub fn node(&self, name: &str) -> Option<usize> {
         self.nodes.iter().position(|n| n.name == name)
     }
@@ -467,7 +471,7 @@ impl Rig {
         }
     }
 
-    fn worlds(&self, pose: &Pose) -> Vec<Mat4> {
+    pub(super) fn worlds(&self, pose: &Pose) -> Vec<Mat4> {
         self.worlds_with(pose, |_, _, _| ())
     }
 

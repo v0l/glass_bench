@@ -1,9 +1,10 @@
 use super::pass::{
-    ADD, COMMON, HDR, Shape, attachment, bind, fullscreen, module, run, smooth_sampler,
+    ADD, COMMON, HDR, PassTiming, Shape, attachment, bind, fullscreen, module, run, smooth_sampler,
     uniform_buffer,
 };
 use super::stage::{Stage, StageContext, StageView, Stages, SurfaceBuffers};
 use super::{Effects, FORMAT, Tone, V3, to_linear};
+use glasswork_gpu::GpuTimer;
 use wgpu::BindingResource::{Sampler, TextureView};
 
 const SMALLEST_GLOW: u32 = 8;
@@ -149,7 +150,7 @@ impl Post {
     pub(super) fn average(
         &self,
         (device, queue): (&wgpu::Device, &wgpu::Queue),
-        encoder: &mut wgpu::CommandEncoder,
+        encoder: (&mut wgpu::CommandEncoder, PassTiming),
         large: &wgpu::TextureView,
         output: &wgpu::TextureView,
         each: u32,
@@ -210,8 +211,9 @@ impl Post {
         targets: &mut Targets,
         stages: &mut Stages,
         finish: &Composite,
-        (output, mark): (&wgpu::TextureView, &Marker),
+        (output, mark, timer): (&wgpu::TextureView, &Marker, Option<&GpuTimer>),
     ) {
+        let timed = |label| PassTiming { timer, label };
         write_settings(
             queue,
             &targets.settings,
@@ -220,7 +222,7 @@ impl Post {
             [0.0; 3],
         );
         run(
-            encoder,
+            (&mut *encoder, timed("resolve")),
             &self.resolve,
             &[&targets.resolve],
             &targets.hdr[0],
@@ -228,14 +230,21 @@ impl Post {
         );
         mark(encoder, "resolve");
         if finish.untouched {
-            run(encoder, &self.copy, &[&targets.copy], output, false);
+            run(
+                (&mut *encoder, timed("copy")),
+                &self.copy,
+                &[&targets.copy],
+                output,
+                false,
+            );
+            mark(encoder, "copy");
             return;
         }
         let mut step = |stage: &mut Box<dyn Stage>,
                         input: &wgpu::TextureView,
                         output: &wgpu::TextureView,
                         format| {
-            stage.render(&mut StageContext {
+            let mut context = StageContext {
                 device,
                 queue,
                 encoder: &mut *encoder,
@@ -247,7 +256,8 @@ impl Post {
                 view: finish.view,
                 background: finish.background,
                 effects: finish.effects,
-            });
+            };
+            stage.render_timed(&mut context, timed(stage.label()));
             mark(encoder, stage.label());
         };
         let mut at = 0;
@@ -300,6 +310,10 @@ impl Stage for NeutralToneMap {
     }
 
     fn render(&mut self, context: &mut StageContext) {
+        self.render_timed(context, PassTiming::OFF);
+    }
+
+    fn render_timed(&mut self, context: &mut StageContext, timing: PassTiming) {
         let filmic = (context.effects.tone == Tone::Filmic) as u32 as f32;
         write_settings(
             context.queue,
@@ -316,7 +330,7 @@ impl Stage for NeutralToneMap {
                 (2, TextureView(context.input)),
             ],
         );
-        context.draw_fullscreen(&self.pipeline, &[&group]);
+        context.draw_fullscreen_timed(timing, &self.pipeline, &[&group]);
     }
 }
 
@@ -413,6 +427,10 @@ impl Stage for Bloom {
     }
 
     fn render(&mut self, context: &mut StageContext) {
+        self.render_timed(context, PassTiming::OFF);
+    }
+
+    fn render_timed(&mut self, context: &mut StageContext, timing: PassTiming) {
         let size = context.size();
         if self
             .glow
@@ -433,7 +451,7 @@ impl Stage for Bloom {
         for (i, level) in glow.levels.iter().enumerate() {
             let pipeline = if i == 0 { &self.extract } else { &self.shrink };
             run(
-                context.encoder,
+                (&mut *context.encoder, timing),
                 pipeline,
                 &[&level.down],
                 &level.target,
@@ -442,9 +460,10 @@ impl Stage for Bloom {
         }
         for level in glow.levels.iter().rev() {
             if let Some(up) = &level.up {
-                run(context.encoder, &self.spread, &[up], &level.target, true);
+                let encoder = &mut *context.encoder;
+                run((encoder, timing), &self.spread, &[up], &level.target, true);
             }
         }
-        context.draw_fullscreen(&self.combine, &[&glow.combine]);
+        context.draw_fullscreen_timed(timing, &self.combine, &[&glow.combine]);
     }
 }

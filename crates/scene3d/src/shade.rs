@@ -1,4 +1,4 @@
-use super::pass::{COMMON, Shape, attachment, bind, fullscreen, module, run};
+use super::pass::{COMMON, PassTiming, Shape, attachment, bind, fullscreen, module, run};
 use super::{V3, View, add, cross, dot, norm, scale, sub};
 use wgpu::BindingResource::TextureView;
 
@@ -92,7 +92,7 @@ impl Occlusion {
     pub(super) fn gather(
         &self,
         device: &wgpu::Device,
-        encoder: &mut wgpu::CommandEncoder,
+        (encoder, timing): (&mut wgpu::CommandEncoder, PassTiming),
         targets: &OcclusionTargets,
         (shadow, sampler): (&wgpu::TextureView, &wgpu::Sampler),
     ) {
@@ -107,14 +107,14 @@ impl Occlusion {
             ],
         );
         run(
-            encoder,
+            (&mut *encoder, timing),
             &self.gather,
             &[&targets.frame, &maps],
             &targets.raw,
             false,
         );
         run(
-            encoder,
+            (encoder, timing),
             &self.smooth,
             &targets.smooth.each_ref(),
             &targets.smoothed,

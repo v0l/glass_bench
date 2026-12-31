@@ -24,6 +24,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
+mod mixamo;
 mod spring;
 
 const Y_UP: Placement = [
@@ -793,6 +794,8 @@ impl<'a> Loader<'a> {
                     bones.insert(HumanBoneName::from(name).as_str().into(), node as usize);
                 }
             }
+        } else {
+            bones = mixamo::bones_by_name(&self.source.nodes);
         }
         let nodes = self.source.nodes.len();
         bones.retain(|_, node| *node < nodes);
@@ -886,29 +889,46 @@ fn flatten(m: &[[f32; 4]; 4]) -> Placement {
     out
 }
 
+impl<'a> Loader<'a> {
+    fn new(
+        document: &'a gltf::Document,
+        buffers: &'a [gltf::buffer::Data],
+        base: Option<&'a Path>,
+        options: LoadOptions,
+    ) -> Self {
+        Loader {
+            document,
+            buffers,
+            base,
+            options,
+            source: RigSource::default(),
+            surfaces: Vec::new(),
+            materials: Vec::new(),
+            images: Vec::new(),
+            loaded: HashMap::new(),
+            morphs: HashMap::new(),
+            notes: Vec::new(),
+        }
+    }
+}
+
 fn build(gltf: gltf::Gltf, base: Option<&Path>, options: LoadOptions) -> Result<Model, LoadError> {
     let gltf::Gltf { document, blob } = gltf;
     let buffers = gltf::import_buffers(&document, base, blob)?;
     readable(&document, &buffers)?;
-    let mut loader = Loader {
-        document: &document,
-        buffers: &buffers,
-        base,
-        options,
-        source: RigSource::default(),
-        surfaces: Vec::new(),
-        materials: Vec::new(),
-        images: Vec::new(),
-        loaded: HashMap::new(),
-        morphs: HashMap::new(),
-        notes: Vec::new(),
-    };
+    let mut loader = Loader::new(&document, &buffers, base, options);
     loader.source.root = if loader.vrm0().is_some() && loader.vrm1().is_none() {
         Y_UP_TURNED
     } else {
         Y_UP
     };
     loader.nodes();
+    if loader.vrm0().or(loader.vrm1()).is_none() && document.animations().len() == 0 {
+        let nested = mixamo::nest(&mut loader.source.nodes);
+        if nested > 0 {
+            loader.note(format!("{nested} bones side by side are nested by name"));
+        }
+    }
     for node in shown(&document) {
         if let Some(mesh) = node.mesh() {
             loader.mesh(&node, &mesh)?;
@@ -955,6 +975,14 @@ impl Model {
         let path = path.as_ref();
         let bytes = std::fs::read(path).map_err(gltf::Error::Io)?;
         Model::load_beside(&bytes, path.parent(), options)
+    }
+
+    pub fn bones_in(path: impl AsRef<Path>) -> Result<BTreeMap<String, usize>, LoadError> {
+        let bytes = std::fs::read(path).map_err(gltf::Error::Io)?;
+        let gltf = gltf::Gltf::from_slice(&bytes)?;
+        let mut loader = Loader::new(&gltf.document, &[], None, LoadOptions::default());
+        loader.nodes();
+        Ok(loader.bones())
     }
 
     fn load_beside(

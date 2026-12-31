@@ -1,126 +1,149 @@
-use glasswork_3d::{FORMAT, Material, Renderer3d, Viewer};
-use std::sync::{Arc, Mutex};
+use glasswork_3d::gpu_timer::merge;
+use glasswork_3d::{Effects, FORMAT, Material, PassTime, Renderer3d, Viewer};
+use serde_json::{Value, json};
+use std::fmt::Write;
 
-const MOST_MARKS: u32 = 64;
+const CANNOT_TIME: i32 = 3;
 
-pub struct Passes {
-    queries: wgpu::QuerySet,
-    labels: Arc<Mutex<Vec<&'static str>>>,
-    period: f64,
+struct Run {
+    size: [u32; 2],
+    quality: String,
+    frames: usize,
+    gpu: f64,
+    slow: f64,
+    cpu: f64,
+    passes: Vec<(&'static str, f64)>,
 }
 
-impl Passes {
-    pub fn features() -> wgpu::Features {
-        wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS
+pub struct Report {
+    adapter: String,
+    scene: String,
+    timestamps: bool,
+    runs: Vec<Run>,
+}
+
+impl Report {
+    pub fn new(adapter: &str, scene: &str, renderer: &mut Renderer3d) -> Report {
+        renderer.set_pass_profiling(true);
+        Report {
+            adapter: adapter.into(),
+            scene: scene.into(),
+            timestamps: renderer.pass_profiling(),
+            runs: Vec::new(),
+        }
     }
 
-    pub fn watch(
+    pub fn time<M: Material>(
+        &mut self,
         device: &wgpu::Device,
-        queue: &wgpu::Queue,
         renderer: &mut Renderer3d,
-    ) -> Option<Passes> {
-        if !device.features().contains(Passes::features()) {
-            return None;
+        size: [u32; 2],
+        quality: &str,
+        frames: usize,
+        mut viewer: impl FnMut(usize) -> Viewer<M>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        if !self.timestamps {
+            return Ok(());
         }
-        let queries = device.create_query_set(&wgpu::QuerySetDescriptor {
-            label: Some("passes"),
-            ty: wgpu::QueryType::Timestamp,
-            count: MOST_MARKS,
-        });
-        let labels = Arc::new(Mutex::new(Vec::new()));
-        let (set, seen) = (queries.clone(), labels.clone());
-        renderer.mark_passes(Some(Arc::new(move |encoder, label| {
-            let mut seen = seen.lock().expect("labels");
-            if seen.len() < MOST_MARKS as usize {
-                encoder.write_timestamp(&set, seen.len() as u32);
-                seen.push(label);
+        let target = timed_target(device, size);
+        let (mut whole, mut cpu) = (Vec::new(), Vec::new());
+        let mut spent: Vec<(&'static str, Vec<f64>)> = Vec::new();
+        for frame in 0..frames * 2 {
+            let viewer = viewer(frame);
+            let began = std::time::Instant::now();
+            renderer.render(&viewer, &target, size)?;
+            let took = began.elapsed().as_secs_f64() * 1.0e3;
+            let times = renderer.pass_times();
+            if frame < frames {
+                continue;
             }
-        })));
-        Some(Passes {
-            queries,
-            labels,
-            period: queue.get_timestamp_period() as f64,
+            cpu.push(took);
+            whole.push(total(&times));
+            for PassTime { label, ms } in merge(&times) {
+                match spent.iter_mut().find(|(known, _)| *known == label) {
+                    Some((_, times)) => times.push(ms as f64),
+                    None => spent.push((label, vec![ms as f64])),
+                }
+            }
+        }
+        whole.sort_by(f64::total_cmp);
+        self.runs.push(Run {
+            size,
+            quality: quality.into(),
+            frames,
+            gpu: whole[whole.len() / 2],
+            slow: whole[whole.len() * 95 / 100],
+            cpu: median(cpu),
+            passes: spent.into_iter().map(|(l, t)| (l, median(t))).collect(),
+        });
+        Ok(())
+    }
+
+    pub fn text(&self) -> String {
+        let mut out = format!("adapter: {}\nscene: {}\n", self.adapter, self.scene);
+        if !self.timestamps {
+            out += "this adapter cannot time passes: it has no timestamp queries\n";
+        }
+        for run in &self.runs {
+            let [width, height] = run.size;
+            let _ = writeln!(
+                out,
+                "{width}x{height} {}: gpu {:.3} ms, p95 {:.3} ms, cpu {:.3} ms, {} frames",
+                run.quality, run.gpu, run.slow, run.cpu, run.frames
+            );
+            for (label, ms) in &run.passes {
+                let _ = writeln!(out, "  {label:30} {ms:.3} ms");
+            }
+        }
+        out
+    }
+
+    pub fn json(&self) -> Value {
+        let runs = self.runs.iter().map(|run| {
+            let passes = run.passes.iter();
+            let passes = passes.map(|(label, ms)| json!({ "label": label, "ms": ms }));
+            json!({
+                "width": run.size[0],
+                "height": run.size[1],
+                "quality": run.quality,
+                "frames": run.frames,
+                "gpu_ms": run.gpu,
+                "gpu_p95_ms": run.slow,
+                "cpu_ms": run.cpu,
+                "passes": passes.collect::<Vec<_>>(),
+            })
+        });
+        json!({
+            "adapter": self.adapter,
+            "scene": self.scene,
+            "timestamps": self.timestamps,
+            "runs": runs.collect::<Vec<_>>(),
         })
     }
 
-    pub fn frame(
-        &self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-    ) -> Result<Vec<(&'static str, f64)>, Box<dyn std::error::Error>> {
-        let labels = std::mem::take(&mut *self.labels.lock().expect("labels"));
-        let bytes = labels.len() as u64 * wgpu::QUERY_SIZE as u64;
-        let buffer = |usage| {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("passes"),
-                size: bytes,
-                usage,
-                mapped_at_creation: false,
-            })
-        };
-        let resolved = buffer(wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC);
-        let read = buffer(wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
-        let mut encoder = device.create_command_encoder(&Default::default());
-        encoder.resolve_query_set(&self.queries, 0..labels.len() as u32, &resolved, 0);
-        encoder.copy_buffer_to_buffer(&resolved, 0, &read, 0, bytes);
-        queue.submit([encoder.finish()]);
-        let ticks = ticks(device, &read)?;
-        let mut spent: Vec<(&'static str, f64)> = Vec::new();
-        for (label, pair) in labels.iter().skip(1).zip(ticks.windows(2)) {
-            let took = pair[1].saturating_sub(pair[0]) as f64 * self.period / 1.0e6;
-            match spent.iter_mut().find(|(known, _)| known == label) {
-                Some((_, sum)) => *sum += took,
-                None => spent.push((label, took)),
-            }
+    pub fn shown(&self, as_json: bool) -> String {
+        if as_json {
+            format!("{:#}\n", self.json())
+        } else {
+            self.text()
         }
-        Ok(spent)
+    }
+
+    pub fn exit_code(&self) -> i32 {
+        if self.timestamps { 0 } else { CANNOT_TIME }
     }
 }
 
-pub fn print_passes<M: Material>(
-    (device, queue): (&wgpu::Device, &wgpu::Queue),
-    renderer: &mut Renderer3d,
-    size @ [width, height]: [u32; 2],
-    name: &str,
-    frames: usize,
-    mut viewer: impl FnMut(usize) -> Viewer<M>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let target = timed_target(device, size);
-    renderer.render_rgba(&viewer(0), size[0], size[1])?;
-    let passes = Passes::watch(device, queue, renderer).ok_or("this GPU has no timestamps")?;
-    let (mut whole, mut cpu) = (Vec::new(), Vec::new());
-    let mut spent: Vec<(&'static str, Vec<f64>)> = Vec::new();
-    for frame in 0..frames * 2 {
-        let viewer = viewer(frame);
-        let began = std::time::Instant::now();
-        renderer.render(&viewer, &target, size)?;
-        let took = began.elapsed().as_secs_f64() * 1.0e3;
-        let each = passes.frame(device, queue)?;
-        if frame < frames {
-            continue;
-        }
-        cpu.push(took);
-        whole.push(each.iter().map(|(_, took)| took).sum());
-        for (label, took) in each {
-            match spent.iter_mut().find(|(known, _)| *known == label) {
-                Some((_, times)) => times.push(took),
-                None => spent.push((label, vec![took])),
-            }
-        }
+pub fn total(times: &[PassTime]) -> f64 {
+    times.iter().map(|t| t.ms as f64).sum()
+}
+
+pub fn quality(name: &str) -> Result<Effects, String> {
+    if name == "none" {
+        return Ok(Effects::NONE);
     }
-    renderer.mark_passes(None);
-    whole.sort_by(f64::total_cmp);
-    println!(
-        "{width}x{height} {name}: gpu {:.3} ms, p95 {:.3} ms, cpu {:.3} ms, {} frames",
-        whole[whole.len() / 2],
-        whole[whole.len() * 95 / 100],
-        median(cpu),
-        whole.len()
-    );
-    for (label, times) in spent {
-        println!("  {label:30} {:.3} ms", median(times));
-    }
-    Ok(())
+    let level = Effects::LEVELS.iter().find(|(level, _)| *level == name);
+    Ok(level.ok_or(format!("no quality {name:?}"))?.1)
 }
 
 pub fn timed_target(device: &wgpu::Device, [width, height]: [u32; 2]) -> wgpu::TextureView {
@@ -139,17 +162,6 @@ pub fn timed_target(device: &wgpu::Device, [width, height]: [u32; 2]) -> wgpu::T
         view_formats: &[],
     });
     texture.create_view(&Default::default())
-}
-
-fn ticks(
-    device: &wgpu::Device,
-    read: &wgpu::Buffer,
-) -> Result<Vec<u64>, Box<dyn std::error::Error>> {
-    read.slice(..).map_async(wgpu::MapMode::Read, |_| ());
-    device.poll(wgpu::PollType::wait_indefinitely())?;
-    let view = read.slice(..).get_mapped_range()?;
-    let words = view.as_chunks::<8>().0.iter();
-    Ok(words.map(|b| u64::from_le_bytes(*b)).collect())
 }
 
 pub fn median(mut values: Vec<f64>) -> f64 {

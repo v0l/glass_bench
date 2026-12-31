@@ -627,6 +627,7 @@ impl<R: Role> State<R> {
         let (times, presented) = draw(app, &mut gfx.renderer, &gfx.surface, &gfx.config, dt)?;
         let requests = app.keyboard_requests();
         app.after(&mut gfx.renderer, times);
+        w.pacer.settle(presented, gfx.renderer.text_settling());
         if presented {
             w.frame_pending = true;
             w.missed = false;

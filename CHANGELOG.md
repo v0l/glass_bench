@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 3D: `Renderer3d::set_pass_profiling(true)` times every GPU pass and `pass_times` gives the milliseconds by label, empty when off or when the adapter has no timestamp queries. `cargo run --release -p glasswork_3d --example scene3d -- --passes 60 --scene skin --quality high --json` prints them. A custom `Stage` is timed as a whole; one that implements `Stage::render_timed` can time each of its passes.
+- New crate `glasswork_gpu` holds `GpuTimer`, still reachable as `glasswork_render::gpu_timer`. It times compute passes too, and as many passes as a query set holds instead of 64.
+- Text that changes scale every frame reuses glyphs drawn at the nearest half pixel of font size and settles to the exact size when it stops. `Renderer::text_settling` says that one more frame is needed; the bundled runners draw it, and `Renderer::frame_key` is `None` until then.
 - 3D: cut out and blended textures such as brows, lashes and hair no longer thin out or darken with distance. Mips weigh colour by alpha in linear light and keep coverage at the material's cutoff. `ExplicitImage` mips are used as given.
 - 3D: `Pose::reach` bends a two bone limb so its end lands on a point, with the elbow or knee toward a direction and every bone at its own length. `Pose::orient` sets the scene rotation of a node. `Pose::reach_through` takes the three joints, for limbs with twist bones between them.
 - 3D: a `Material::shader` that samples the environment (`reflected_light`) no longer panics at pipeline creation. Every pass that runs `material()` can read it; the depth and shadow passes read an empty shadow map.
@@ -19,6 +22,8 @@
 - 3D: soft hair edges no longer depend on triangle order, and a blended hair card covers as much as its opacity says.
 - 3D: blended hair such as brows and lashes casts a shadow as strong as its opacity. Strands under half opacity used to cast none, so faint brows looked pale and thin.
 - 3D: reflections no longer smear an edge into the gap between an object and the glossy surface under it.
+- 3D: `Model::bones` is filled from Mixamo bone names when a glTF is not a VRM, and a Mixamo skeleton exported with every bone side by side is nested by name. `Model::bones_in` reads only the bones of a file.
+- 3D: `HumanArm`, `Pose::rest_hand` and `Pose::aim` put a humanoid hand on a surface palm down, `Pose::shift` moves a node along scene axes, `Pose::place` says where a node is, `SkinPatch` finds the skin a bone moves, and `Model::plain_face_hair` draws brows and lashes without the hair finish.
 
 ## 0.4.0
 

@@ -8,6 +8,7 @@ use glasswork_core::geom::Rect;
 
 use crate::gpu_timer::{GpuTimer, PassTime};
 use crate::hole::HoleLayer;
+use crate::moving_text::MovingGlyphs;
 use crate::text::TextEngine;
 use glasswork_paint::{Instance, Item, Painter, Quality, QualityProfile, TextItem, TextureId};
 
@@ -370,6 +371,9 @@ pub struct Renderer {
     translucent: bool,
     swash: SwashCache,
     atlas: TextAtlas,
+    text_cache: Cache,
+    moving_glyphs: MovingGlyphs,
+    text_view: (u32, u32, u32),
     viewport: Viewport,
     text_renderers: Vec<TextRenderer>,
     ui_pipelines: HashMap<u32, UiPipelines>,
@@ -768,6 +772,9 @@ impl Renderer {
             translucent: false,
             swash: SwashCache::new(),
             atlas,
+            text_cache: cache,
+            moving_glyphs: MovingGlyphs::default(),
+            text_view: (0, 0, 0),
             viewport,
             text_renderers: Vec::new(),
             ui_pipelines,
@@ -994,8 +1001,33 @@ impl Renderer {
         self.video.as_ref().is_some_and(|v| v.active())
     }
 
+    pub fn text_settling(&self) -> bool {
+        self.text.settling()
+    }
+
+    fn begin_text(&mut self, w: u32, h: u32, scale: f32) {
+        let view = (w, h, scale.to_bits());
+        if self.text_view != view {
+            self.text_view = view;
+            self.text.forget_motion();
+        }
+        let frame_bytes = w as usize * h as usize * 4;
+        if self.moving_glyphs.is_over(frame_bytes) {
+            self.moving_glyphs = MovingGlyphs::default();
+            self.text_renderers.clear();
+            self.atlas = TextAtlas::with_color_mode(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &self.text_cache,
+                SCENE_FORMAT,
+                ColorMode::Web,
+            );
+        }
+        self.text.begin_frame();
+    }
+
     pub fn frame_key(&self, painter: &Painter) -> Option<u64> {
-        if self.video_active() {
+        if self.video_active() || self.text_settling() {
             return None;
         }
         let p = self.profile();
@@ -1572,7 +1604,7 @@ impl Renderer {
             samples
         };
         self.ensure_msaa(tw, th, samples);
-        self.text.begin_frame();
+        self.begin_text(tw, th, scale);
         self.stats = FrameStats::default();
         let carried_textures = self.work.textures_created.take();
         self.work = Work::default();
@@ -1597,7 +1629,7 @@ impl Renderer {
         );
 
         let mut instances: Vec<Instance> = Vec::with_capacity(painter.items.len());
-        let batches = self.build_batches(painter, &mut instances);
+        let mut batches = self.build_batches(painter, &mut instances);
         self.stats.quads = instances.len();
         for inst in &instances {
             let k = (inst.misc[2] as usize).min(6);
@@ -1652,7 +1684,12 @@ impl Renderer {
             ));
         }
         let mut ti = 0;
-        for b in &batches {
+        for b in &mut batches {
+            if let Batch::Snapshot { key, .. } = b
+                && self.text.settling()
+            {
+                *key = mix(*key, 1);
+            }
             if let Batch::Text(items) = b {
                 self.stats.texts += items.len();
                 let scaled: Vec<TextItem>;
@@ -1670,6 +1707,7 @@ impl Renderer {
                         &mut self.atlas,
                         &self.viewport,
                         &mut self.swash,
+                        &mut self.moving_glyphs,
                         items,
                     )
                     .map_err(|e| anyhow::anyhow!("text prepare: {e:?}"))?;
@@ -1977,16 +2015,9 @@ impl Renderer {
     }
 
     pub fn set_pass_profiling(&mut self, on: bool) {
-        let supported = self
-            .gpu
-            .device
-            .features()
-            .contains(wgpu::Features::TIMESTAMP_QUERY);
-        self.timer = if on && supported {
-            Some(GpuTimer::new(&self.gpu.device, &self.gpu.queue))
-        } else {
-            None
-        };
+        self.timer = on
+            .then(|| GpuTimer::when_supported(&self.gpu.device, &self.gpu.queue))
+            .flatten();
         self.pass_times.clear();
     }
 

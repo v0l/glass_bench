@@ -1202,6 +1202,7 @@ dependencies = [
  "env_logger",
  "glam 0.34.4",
  "glasswork_core",
+ "glasswork_gpu",
  "glasswork_render",
  "gltf",
  "log",
@@ -1269,6 +1270,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "glasswork_gpu"
+version = "0.4.0"
+dependencies = [
+ "bytemuck",
+ "log",
+ "pollster",
+ "wgpu",
+]
+
+[[package]]
 name = "glasswork_paint"
 version = "0.4.0"
 dependencies = [
@@ -1285,6 +1296,7 @@ dependencies = [
  "dolby_vision",
  "glasswork_core",
  "glasswork_fonts",
+ "glasswork_gpu",
  "glasswork_paint",
  "glasswork_render",
  "glyphon",

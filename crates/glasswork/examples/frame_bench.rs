@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use counting::{Counting, Series, allocs};
+use glasswork::render::image_out::write_png;
 use glasswork::render::request_gpu_timestamps;
 use glasswork::{Gpu, Quality, Renderer, Skin, Theme};
 
@@ -281,6 +282,10 @@ fn cpu_frame(
 }
 
 fn main() {
+    if let Some(dir) = arg("--stills") {
+        stills(&dir);
+        return;
+    }
     if has("--cpu-only") {
         cpu_only();
         return;
@@ -293,6 +298,32 @@ fn make_gpu() -> Gpu {
         Gpu::noop().unwrap()
     } else {
         Gpu::headless().unwrap()
+    }
+}
+
+fn stills(dir: &str) {
+    std::fs::create_dir_all(dir).unwrap();
+    let last: u32 = arg("--frames").map_or(30, |v| v.parse().unwrap());
+    let skin = Skin::new(Theme::cinema());
+    let gpu = Arc::new(Gpu::software().unwrap());
+    for scene in list("--scenes", &["anim_cards"]) {
+        for size in list("--sizes", &["1280x720", "1920x1080", "390x844", "412x900"]) {
+            let (w, h) = size.split_once('x').unwrap();
+            let (w, h): (f32, f32) = (w.parse().unwrap(), h.parse().unwrap());
+            let mut r = Renderer::new(gpu.clone()).unwrap();
+            let assets = common_scenes::Assets::new(&mut r);
+            for i in 0..last {
+                cpu_frame(&mut r, &assets, &scene, &skin, w, h, i);
+            }
+            for name in ["moving", "rest"] {
+                let p = common_scenes::build(&scene, &mut r, &assets, &skin, w, h, last);
+                r.render(&p).unwrap();
+                let (pw, ph, px) = r.read_rgba().unwrap();
+                let path = format!("{dir}/{scene}_{size}_{name}.png");
+                write_png(std::path::Path::new(&path), pw, ph, &px).unwrap();
+                println!("{path} text settling {}", r.text_settling());
+            }
+        }
     }
 }
 

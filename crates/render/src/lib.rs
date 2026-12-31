@@ -1,8 +1,8 @@
 mod emoji;
 pub mod governor;
-pub mod gpu_timer;
 mod hole;
 pub mod mips;
+mod moving_text;
 mod renderer;
 mod stage;
 mod text;
@@ -24,11 +24,12 @@ pub mod tonemap;
 
 pub use emoji::{ColourFormat, EmojiPlan, Facts, Rejection, judge};
 pub use glasswork_core::geom::{Color, Rect};
+pub use glasswork_gpu as gpu_timer;
+pub use glasswork_gpu::PassTime;
 pub use glasswork_paint::{
     ImageDraw, Item, Painter, Quality, QualityProfile, TextAlign, TextMeasurer, TextMetrics,
     TextStyle, TextureId, TextureUpload, contain_rect, cover_uv,
 };
-pub use gpu_timer::PassTime;
 pub use hole::hole_scissor;
 pub use renderer::{
     DeviceOpener, FrameStats, Gpu, Renderer, SCENE_FORMAT, VideoLayer, request_gpu_timestamps,

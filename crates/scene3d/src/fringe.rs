@@ -1,5 +1,5 @@
 use super::gpu::{DEPTH, SAMPLES};
-use super::pass::{ADD, COMMON, HDR, Shape, attachment, bind, module, texture};
+use super::pass::{ADD, COMMON, HDR, PassTiming, Shape, attachment, bind, module, texture};
 use wgpu::BindingResource::TextureView;
 
 const WEIGHT: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
@@ -136,6 +136,7 @@ impl FringeTargets {
     pub(super) fn gather<'a>(
         &self,
         encoder: &'a mut wgpu::CommandEncoder,
+        timing: PassTiming,
         depth: &wgpu::TextureView,
     ) -> wgpu::RenderPass<'a> {
         let colours = self.layers.each_ref().map(|layer| {
@@ -165,7 +166,7 @@ impl FringeTargets {
                 }),
                 stencil_ops: None,
             }),
-            timestamp_writes: None,
+            timestamp_writes: timing.render(),
             occlusion_query_set: None,
             multiview_mask: None,
         })

@@ -1,4 +1,5 @@
 use super::Effects;
+use super::pass::PassTiming;
 use super::stage::{ShaderStage, Stage, StageContext};
 
 pub struct Focus {
@@ -28,10 +29,14 @@ impl Stage for Focus {
     }
 
     fn render(&mut self, context: &mut StageContext) {
+        self.render_timed(context, PassTiming::OFF);
+    }
+
+    fn render_timed(&mut self, context: &mut StageContext, timing: PassTiming) {
         let Effects {
             aperture, focus, ..
         } = context.effects;
         self.blur.params_mut()[0] = [aperture, focus, 0.0, 0.0];
-        self.blur.render(context);
+        self.blur.render_timed(context, timing);
     }
 }
