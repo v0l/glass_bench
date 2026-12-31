@@ -1,4 +1,4 @@
-use super::blend_order::{self, Eye, MOST_SORTED, Step};
+use super::blend_order::{self, Eye, MOST_SORTED, Sorted, Step};
 use super::cull::{
     Culling, Drawn, Seen, Shown, Span, When, before_eye, front_to_back, grown, hull, joined,
     nearest, occluders, on_screen, prepass_pays, seen, worth_asking,
@@ -282,7 +282,7 @@ struct Canvas {
     target: Option<Target>,
     last: Option<Snapshot>,
     asked: Option<Asked>,
-    sorted: Option<wgpu::Buffer>,
+    sorted: Sorted,
 }
 
 struct Sky {
@@ -1713,7 +1713,7 @@ impl State {
             target: None,
             last: None,
             asked: None,
-            sorted: None,
+            sorted: Sorted::default(),
         }
     }
 
@@ -2753,29 +2753,26 @@ fn draw<M: Material>(
     } else {
         Vec::new()
     };
-    let eye = Eye {
-        view: &vw,
-        ortho: viewer.ortho(),
-    };
-    let (steps, sorted) = eye.arrange(&behind, &pieces);
-    drawn.triangles_sorted = pieces.len() as u32;
-    drawn.sorted_draws = steps.iter().filter(|s| matches!(s, Step::Run(..))).count() as u32;
     let mut in_runs = vec![false; items.len()];
     for piece in &pieces {
         in_runs[piece.item] = true;
     }
-    if !sorted.is_empty() {
-        let bytes: &[u8] = bytemuck::cast_slice(&sorted);
+    drawn.triangles_sorted = pieces.len() as u32;
+    let sorted = &mut canvas.sorted;
+    if sorted.update(Eye::of(&vw, viewer.ortho()), &behind, pieces) && !sorted.indices.is_empty() {
+        let bytes: &[u8] = bytemuck::cast_slice(&sorted.indices);
         let holds = |b: &wgpu::Buffer| b.size() >= bytes.len() as u64;
-        match canvas.sorted.as_ref().filter(|b| holds(b)) {
+        match sorted.buffer.as_ref().filter(|b| holds(b)) {
             Some(buffer) => queue.write_buffer(buffer, 0, bytes),
             None => {
                 let usage = wgpu::BufferUsages::INDEX;
                 let made = trace::buffer_with(&device, &queue, "scene3d sorted", bytes, usage);
-                canvas.sorted = Some(made);
+                sorted.buffer = Some(made);
             }
         }
     }
+    let runs = sorted.steps.iter().filter(|s| matches!(s, Step::Run(..)));
+    drawn.sorted_draws = runs.count() as u32;
     order.extend(behind);
     if present.is_some() {
         order.retain(|i| matches!(items[*i].kind, Kind::Stroke(_)) || !items[*i].see_through);
@@ -3213,7 +3210,7 @@ fn draw<M: Material>(
                 let key = (batch.shader, fill, bias, false);
                 pass.set_pipeline(&state.pipelines.surfaces[&key]);
                 pass.set_bind_group(2, batch.material(), &[]);
-                match (run, &canvas.sorted) {
+                match (run, &canvas.sorted.buffer) {
                     (Some(run), Some(sorted)) => {
                         pass.set_index_buffer(sorted.slice(..), wgpu::IndexFormat::Uint32);
                         run.draw(pass, 0);
@@ -3288,18 +3285,18 @@ fn draw<M: Material>(
         begin(&mut pass);
         pass.set_bind_group(3, &light_group, &[]);
     }
-    for step in steps {
+    for step in &canvas.sorted.steps {
         match step {
             Step::Whole(i) => {
                 begin(&mut pass);
-                paint(&mut pass, i, fill(&items[i]), None);
+                paint(&mut pass, *i, fill(&items[*i]), None);
             }
             Step::Run(i, range) => {
                 let run = Span {
                     indexed: true,
-                    range,
+                    range: range.clone(),
                 };
-                paint(&mut pass, i, fill(&items[i]), Some(&run));
+                paint(&mut pass, *i, fill(&items[*i]), Some(&run));
             }
         }
     }

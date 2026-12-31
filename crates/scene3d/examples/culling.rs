@@ -10,7 +10,7 @@ use std::time::Instant;
 
 const TIMED_FRAMES: usize = 60;
 const SIZE: [u32; 2] = [1920, 1080];
-const USAGE: &str = "culling [--model FILE] [--copies N] [--inside] [--close] [--parts N] [--balls N] [--rings N] [--wall] [--fade OPACITY] [--far TIMES] [--quality low|medium|high|ultra|none] [--passes FRAMES [--json]]
+const USAGE: &str = "culling [--model FILE] [--copies N] [--inside] [--close] [--parts N] [--balls N] [--rings N] [--wall] [--fade OPACITY] [--turn] [--far TIMES] [--quality low|medium|high|ultra|none] [--passes FRAMES [--json]]
 
 Draws a scene without a window at 1920x1080 with every culling rule off, then with each one alone,
 then with the defaults. Prints GPU and CPU time, what was drawn and skipped, and how far the
@@ -20,6 +20,7 @@ picture is from the one with every rule off.
 Without a model it draws N by N by N balls (--balls) of
 --rings rings, behind a wall with --wall, or one material split over N small parts (--parts).
 --fade draws them see through at that opacity, blended back to front.
+--turn moves the camera a little every timed frame, so nothing is kept from the last one.
 --passes times each GPU pass with the default rules over FRAMES frames instead,
 as text or JSON, and exits with 3 when the adapter cannot time.";
 
@@ -35,6 +36,7 @@ struct Args {
     rings: usize,
     wall: bool,
     fade: f32,
+    turn: bool,
     far: f32,
     quality: String,
     passes: Option<usize>,
@@ -52,6 +54,7 @@ fn parsed() -> Result<Option<Args>, Failure> {
         rings: 24,
         wall: false,
         fade: 1.0,
+        turn: false,
         far: 1.0,
         quality: "high".into(),
         passes: None,
@@ -69,6 +72,7 @@ fn parsed() -> Result<Option<Args>, Failure> {
             "--rings" => args.rings = value()?.parse()?,
             "--wall" => args.wall = true,
             "--fade" => args.fade = value()?.parse()?,
+            "--turn" => args.turn = true,
             "--far" => args.far = value()?.parse()?,
             "--quality" => args.quality = value()?,
             "--passes" => args.passes = Some(value()?.parse::<std::num::NonZeroUsize>()?.get()),
@@ -389,7 +393,13 @@ fn main() -> Result<(), Failure> {
             .environment(Some(light))
             .effects(effects)
             .looks(looks);
-        return compare(&viewer, &args, |_| viewer.clone());
+        return compare(&viewer, &args, |i| {
+            let mut camera = viewer.camera();
+            if args.turn {
+                camera.yaw += i as f32 * 0.01;
+            }
+            viewer.clone().camera_at(camera)
+        });
     };
     let model = Model::open(std::path::Path::new(path), LoadOptions::default())?;
     let one = model.scene();

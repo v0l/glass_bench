@@ -1,5 +1,5 @@
 use super::cull::FURTHEST_MOVE;
-use super::{V3, View, cross, dot, sub};
+use super::{V3, View, cross, dot, scale, sub};
 use std::cmp::Ordering;
 use std::ops::Range;
 
@@ -7,6 +7,7 @@ pub(super) const MOST_SORTED: usize = 65_536;
 const MOST_RUNS: usize = 1024;
 const TOUCHING: f32 = 1.0e-5;
 
+#[derive(Clone, PartialEq)]
 pub(super) struct Piece {
     pub item: usize,
     pub corners: [V3; 3],
@@ -19,8 +20,10 @@ pub(super) enum Step {
     Run(usize, Range<u32>),
 }
 
-pub(super) struct Eye<'a> {
-    pub view: &'a View,
+#[derive(Clone, PartialEq)]
+pub(super) struct Eye {
+    pub eye: V3,
+    pub axes: [V3; 3],
     pub ortho: bool,
 }
 
@@ -31,11 +34,75 @@ struct Depths {
     far: f32,
 }
 
-impl Eye<'_> {
+#[derive(Clone, Copy)]
+struct Screen {
+    low: [f32; 2],
+    high: [f32; 2],
+}
+
+struct Facet {
+    corners: [V3; 3],
+    flat: [[f32; 2]; 3],
+    normal: Option<V3>,
+}
+
+impl Screen {
+    fn of(flat: &[[f32; 2]; 3]) -> Screen {
+        let ends = |pick: fn(f32, f32) -> f32| {
+            [0, 1].map(|k| pick(pick(flat[0][k], flat[1][k]), flat[2][k]))
+        };
+        Screen {
+            low: ends(f32::min),
+            high: ends(f32::max),
+        }
+    }
+
+    fn meets(&self, other: &Screen) -> bool {
+        (0..2).all(|k| {
+            let own = [self.low[k], self.high[k]];
+            !apart(own, [other.low[k], other.high[k]])
+        })
+    }
+}
+
+impl Facet {
+    fn heights(&self, of: &Facet) -> Option<[f32; 3]> {
+        let normal = self.normal?;
+        Some(of.corners.map(|p| dot(sub(p, self.corners[0]), normal)))
+    }
+
+    fn first(&self, other: &Facet, far: f32, authored: Ordering) -> Ordering {
+        if !overlapping(&self.flat, &other.flat) {
+            return Ordering::Equal;
+        }
+        let (Some(own), Some(others)) = (other.heights(self), self.heights(other)) else {
+            return Ordering::Equal;
+        };
+        let slack = far.abs() * TOUCHING;
+        let under = |heights: &[f32; 3]| heights.iter().all(|h| *h <= slack);
+        let over = |heights: &[f32; 3]| heights.iter().all(|h| *h >= -slack);
+        if under(&own) && over(&own) {
+            return authored;
+        }
+        match (under(&own) || over(&others), under(&others) || over(&own)) {
+            (true, false) => Ordering::Less,
+            (false, true) => Ordering::Greater,
+            _ => Ordering::Equal,
+        }
+    }
+}
+
+impl Eye {
+    pub fn of(view: &View, ortho: bool) -> Eye {
+        Eye {
+            eye: view.eye,
+            axes: [view.right, view.up, view.forward],
+            ortho,
+        }
+    }
+
     fn depths(&self, piece: &Piece) -> Depths {
-        let [a, b, c] = piece
-            .corners
-            .map(|p| dot(sub(p, self.view.eye), self.view.forward));
+        let [a, b, c] = piece.corners.map(|p| dot(sub(p, self.eye), self.axes[2]));
         Depths {
             middle: (a + b + c) / 3.0,
             near: a.min(b).min(c),
@@ -43,87 +110,79 @@ impl Eye<'_> {
         }
     }
 
-    fn flat(&self, piece: &Piece, far: f32) -> [[f32; 2]; 3] {
-        piece.corners.map(|p| {
-            let from = sub(p, self.view.eye);
-            let depth = dot(from, self.view.forward).max(far.abs() * TOUCHING);
-            let shrink = if self.ortho { 1.0 } else { depth };
-            [self.view.right, self.view.up].map(|axis| dot(from, axis) / shrink)
-        })
-    }
-
-    fn heights(&self, plane: &Piece, of: &Piece) -> Option<[f32; 3]> {
-        let [a, b, c] = plane.corners;
+    fn facet(&self, piece: &Piece, far: f32) -> Facet {
+        let [right, up, forward] = self.axes;
+        let flat = piece.corners.map(|p| {
+            let from = sub(p, self.eye);
+            let depth = dot(from, forward).max(far.abs() * TOUCHING);
+            let shrink = if self.ortho { 1.0 } else { 1.0 / depth };
+            [right, up].map(|axis| dot(from, axis) * shrink)
+        });
+        let [a, b, c] = piece.corners;
         let normal = cross(sub(b, a), sub(c, a));
         let long = dot(normal, normal).sqrt();
         let toward = if self.ortho {
-            -dot(normal, self.view.forward)
+            -dot(normal, forward)
         } else {
-            dot(normal, sub(self.view.eye, a))
+            dot(normal, sub(self.eye, a))
         };
-        (long > 0.0 && toward != 0.0).then(|| {
-            of.corners
-                .map(|p| dot(sub(p, a), normal) / long * toward.signum())
-        })
-    }
-
-    fn first(&self, (a, b): (&Piece, &Piece), far: f32, authored: Ordering) -> Ordering {
-        if !overlapping(&self.flat(a, far), &self.flat(b, far)) {
-            return Ordering::Equal;
-        }
-        let (Some(of_a), Some(of_b)) = (self.heights(b, a), self.heights(a, b)) else {
-            return Ordering::Equal;
-        };
-        let slack = far.abs() * TOUCHING;
-        let under = |heights: &[f32; 3]| heights.iter().all(|h| *h <= slack);
-        let over = |heights: &[f32; 3]| heights.iter().all(|h| *h >= -slack);
-        if under(&of_a) && over(&of_a) {
-            return authored;
-        }
-        match (under(&of_a) || over(&of_b), under(&of_b) || over(&of_a)) {
-            (true, false) => Ordering::Less,
-            (false, true) => Ordering::Greater,
-            _ => Ordering::Equal,
+        let faces = long > 0.0 && toward != 0.0;
+        Facet {
+            corners: piece.corners,
+            flat,
+            normal: faces.then(|| scale(normal, toward.signum() / long)),
         }
     }
 
     fn back_to_front(&self, pieces: &[Piece]) -> Vec<usize> {
         let depths: Vec<Depths> = pieces.iter().map(|p| self.depths(p)).collect();
-        let mut order: Vec<usize> = (0..pieces.len()).collect();
-        order.sort_unstable_by(|a, b| {
-            let (one, two) = (&depths[*a], &depths[*b]);
-            let deeper = two.middle.total_cmp(&one.middle);
-            let deeper = deeper.then_with(|| two.far.total_cmp(&one.far));
-            let deeper = deeper.then_with(|| two.near.total_cmp(&one.near));
-            let slanted = one.near != one.far;
-            let placed = || by_place(&pieces[*a], &pieces[*b]);
-            let deeper = deeper.then_with(|| if slanted { placed() } else { Ordering::Equal });
-            deeper.then(a.cmp(b))
+        let mut sorted: Vec<(f32, u32)> = depths.iter().map(|d| d.middle).zip(0..).collect();
+        sorted.sort_unstable_by(|(deep, a), (other, b)| {
+            other.total_cmp(deep).then_with(|| {
+                let (a, b) = (*a as usize, *b as usize);
+                let (one, two) = (&depths[a], &depths[b]);
+                let deeper = two.far.total_cmp(&one.far);
+                let deeper = deeper.then_with(|| two.near.total_cmp(&one.near));
+                let slanted = one.near != one.far;
+                let placed = || by_place(&pieces[a], &pieces[b]);
+                let deeper = deeper.then_with(|| if slanted { placed() } else { Ordering::Equal });
+                deeper.then(a.cmp(&b))
+            })
         });
+        let source = |at: usize| sorted[at].1 as usize;
+        let depths: Vec<Depths> = (0..sorted.len()).map(|at| depths[source(at)]).collect();
+        let facets: Vec<Facet> = (0..sorted.len())
+            .map(|at| self.facet(&pieces[source(at)], depths[at].far))
+            .collect();
+        let screens: Vec<Screen> = facets.iter().map(|f| Screen::of(&f.flat)).collect();
         let reach = |d: &Depths| d.middle - d.near;
         let widest = depths.iter().map(reach).fold(0.0, f32::max);
-        for from in 1..order.len() {
-            let own = order[from];
-            let far = depths[own].far;
-            let mut to = from;
-            for at in (from.saturating_sub(FURTHEST_MOVE)..from).rev() {
+        let mut order: Vec<usize> = (0..sorted.len()).collect();
+        for own in 1..order.len() {
+            let (far, screen) = (depths[own].far, screens[own]);
+            let mut to = own;
+            for at in (own.saturating_sub(FURTHEST_MOVE)..own).rev() {
                 let other = order[at];
                 if depths[other].middle > far + widest {
                     break;
                 }
-                let pair = (&pieces[own], &pieces[other]);
-                match self.first(pair, far.max(depths[other].far), own.cmp(&other)) {
+                if !screen.meets(&screens[other]) {
+                    continue;
+                }
+                let deepest = far.max(depths[other].far);
+                let authored = source(own).cmp(&source(other));
+                match facets[own].first(&facets[other], deepest, authored) {
                     Ordering::Less => to = at,
                     Ordering::Greater => break,
                     Ordering::Equal => {}
                 }
             }
-            order[to..=from].rotate_right(1);
+            order[to..=own].rotate_right(1);
         }
-        order
+        order.into_iter().map(source).collect()
     }
 
-    pub fn arrange(&self, behind: &[usize], pieces: &[Piece]) -> (Vec<Step>, Vec<u32>) {
+    fn arrange(&self, behind: &[usize], pieces: &[Piece]) -> (Vec<Step>, Vec<u32>) {
         let mut ranks = vec![0; behind.iter().max().map_or(0, |most| most + 1)];
         for (rank, item) in behind.iter().enumerate() {
             ranks[*item] = rank;
@@ -174,23 +233,44 @@ fn by_place(a: &Piece, b: &Piece) -> Ordering {
         .unwrap_or(Ordering::Equal)
 }
 
+fn apart([a_low, a_high]: [f32; 2], [b_low, b_high]: [f32; 2]) -> bool {
+    let slack = (a_high - a_low).max(b_high - b_low) * TOUCHING;
+    a_high <= b_low + slack || b_high <= a_low + slack
+}
+
 fn overlapping(a: &[[f32; 2]; 3], b: &[[f32; 2]; 3]) -> bool {
-    let apart = |axis: [f32; 2]| {
-        let along = |t: &[[f32; 2]; 3]| {
-            let on = t.map(|p| p[0] * axis[0] + p[1] * axis[1]);
-            [on[0].min(on[1]).min(on[2]), on[0].max(on[1]).max(on[2])]
-        };
-        let ([a_low, a_high], [b_low, b_high]) = (along(a), along(b));
-        let slack = (a_high - a_low).max(b_high - b_low) * TOUCHING;
-        a_high <= b_low + slack || b_high <= a_low + slack
+    let along = |t: &[[f32; 2]; 3], axis: [f32; 2]| {
+        let on = t.map(|p| p[0] * axis[0] + p[1] * axis[1]);
+        [on[0].min(on[1]).min(on[2]), on[0].max(on[1]).max(on[2])]
     };
     let across = |t: &[[f32; 2]; 3], k: usize| {
         let (p, q) = (t[k], t[(k + 1) % 3]);
         [p[1] - q[1], q[0] - p[0]]
     };
-    !apart([1.0, 0.0])
-        && !apart([0.0, 1.0])
-        && !(0..3).any(|k| apart(across(a, k)) || apart(across(b, k)))
+    let split = |axis: [f32; 2]| apart(along(a, axis), along(b, axis));
+    !(0..3).any(|k| split(across(a, k)) || split(across(b, k)))
+}
+
+#[derive(Default)]
+pub(super) struct Sorted {
+    of: Option<(Eye, Vec<usize>, Vec<Piece>)>,
+    pub steps: Vec<Step>,
+    pub indices: Vec<u32>,
+    pub buffer: Option<wgpu::Buffer>,
+}
+
+impl Sorted {
+    pub fn update(&mut self, eye: Eye, behind: &[usize], pieces: Vec<Piece>) -> bool {
+        let of = Some((eye, behind.to_vec(), pieces));
+        if self.of == of {
+            return false;
+        }
+        if let Some((eye, behind, pieces)) = &of {
+            (self.steps, self.indices) = eye.arrange(behind, pieces);
+        }
+        self.of = of;
+        true
+    }
 }
 
 #[cfg(test)]
@@ -230,7 +310,7 @@ mod tests {
         let mut seen = Vec::new();
         for ortho in [false, true] {
             let view = sight();
-            let (steps, indices) = Eye { view: &view, ortho }.arrange(behind, pieces);
+            let (steps, indices) = Eye::of(&view, ortho).arrange(behind, pieces);
             assert_eq!(indices.len(), pieces.len() * 3);
             let own = steps.iter().map(|s| match s {
                 Step::Whole(item) | Step::Run(item, _) => *item,
@@ -246,12 +326,7 @@ mod tests {
         for (at, piece) in pieces.iter_mut().enumerate() {
             piece.indices = [at as u32; 3];
         }
-        let view = sight();
-        let eye = Eye {
-            view: &view,
-            ortho: false,
-        };
-        let (_, indices) = eye.arrange(&[0, 1, 2], pieces);
+        let (_, indices) = Eye::of(&sight(), false).arrange(&[0, 1, 2], pieces);
         let order = indices.iter().step_by(3).map(|i| *i as usize);
         order
             .map(|at| {
@@ -264,6 +339,19 @@ mod tests {
     fn half(order: &[[usize; 2]], which: usize) -> Vec<usize> {
         let own = order.iter().filter(|[_, half]| *half == which);
         own.map(|[item, _]| *item).collect()
+    }
+
+    #[test]
+    fn a_still_view_is_sorted_once_and_a_moved_one_again() {
+        let pieces = || Vec::from(quad(0, 1.0, |x| x));
+        let mut sorted = Sorted::default();
+        let mut view = sight();
+        assert!(sorted.update(Eye::of(&view, false), &[0], pieces()));
+        assert!(!sorted.update(Eye::of(&view, false), &[0], pieces()));
+        view.eye[0] += 0.1;
+        assert!(sorted.update(Eye::of(&view, false), &[0], pieces()));
+        assert!(sorted.update(Eye::of(&view, false), &[0], Vec::from(quad(0, 0.5, |x| x))));
+        assert_eq!(sorted.indices.len(), 6);
     }
 
     #[test]
