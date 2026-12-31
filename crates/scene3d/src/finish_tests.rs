@@ -44,7 +44,12 @@ fn ball(centre: V3, radius: f32, colour: V3, material: ModelMaterial) -> Surface
     }
 }
 
-pub(crate) fn card(half: f32, z: f32, colour: V3, material: ModelMaterial) -> Surface<ModelMaterial> {
+pub(crate) fn card(
+    half: f32,
+    z: f32,
+    colour: V3,
+    material: ModelMaterial,
+) -> Surface<ModelMaterial> {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
     let picked = [0, 1, 2, 0, 2, 3].map(|i| corners[i]);
     Surface {
@@ -57,7 +62,10 @@ pub(crate) fn card(half: f32, z: f32, colour: V3, material: ModelMaterial) -> Su
     }
 }
 
-pub(crate) fn viewer(surfaces: Vec<Surface<ModelMaterial>>, images: Vec<Image>) -> Viewer<ModelMaterial> {
+pub(crate) fn viewer(
+    surfaces: Vec<Surface<ModelMaterial>>,
+    images: Vec<Image>,
+) -> Viewer<ModelMaterial> {
     let scene = Scene {
         surfaces,
         images,
