@@ -173,7 +173,7 @@ There is no count of how many apps need a thing. The test is genericity (no app 
 - Stills with the `kit` feature at 1280x720, 1920x1080, 390x844 and 412x900, headless, never on the user's display:
 
 ```
-VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json __EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent cargo run -p glasswork --example gallery -- out
+VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_ALWAYS_SOFTWARE=1 cargo run -p glasswork --example gallery -- out
 ```
 
 - Gates in the glasswork checkout: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features -- --test-threads=1`, `scripts/check-parts.sh`, `scripts/check-duplicates.sh`, `scripts/check-skill.sh`.

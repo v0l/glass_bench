@@ -22,7 +22,7 @@ A UI concern lives once in `core` or `ui`, with a test. An app screen composes p
 - Check every GUI change at 1280x720, 1920x1080, 390x844 and 412x900 with the software renderer:
 
 ```
-VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json __EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent cargo run -p glasswork --example gallery -- out
+VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_ALWAYS_SOFTWARE=1 cargo run -p glasswork --example gallery -- out
 ```
 
 ## Gates
