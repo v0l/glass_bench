@@ -90,7 +90,7 @@ fn glass(kind: Glass, triangles: &[Triangle]) -> Viewer<ModelMaterial> {
 fn shuffles(triangles: &[Triangle]) -> [Vec<Triangle>; 3] {
     let count = triangles.len();
     let stride = (count / 2 + 1..)
-        .find(|s| (2..=count).all(|d| s % d != 0 || count % d != 0))
+        .find(|s| (2..=count).all(|d| !s.is_multiple_of(d) || !count.is_multiple_of(d)))
         .unwrap();
     [
         triangles.to_vec(),
