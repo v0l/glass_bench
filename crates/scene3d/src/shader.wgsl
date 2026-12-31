@@ -47,6 +47,7 @@ var<private> draw: Draw;
 @group(3) @binding(2) var shadow_map: texture_depth_2d_array;
 @group(3) @binding(3) var shadow_sampler: sampler_comparison;
 @group(3) @binding(8) var shadow_depth: texture_2d_array<f32>;
+@group(3) @binding(9) var sky_depth: texture_2d_array<f32>;
 @group(3) @binding(4) var screen_occlusion: texture_2d<f32>;
 @group(3) @binding(5) var smooth_sampler: sampler;
 
@@ -169,7 +170,7 @@ fn mirror_weight(s: Surface, nv: f32) -> vec3<f32> {
 fn ambient(s: Surface, v: vec3<f32>, ao: f32) -> vec3<f32> {
     let nv = clamp(dot(s.n, v), 1.0e-3, 1.0);
     let single = mirror_weight(s, nv);
-    let kd = s.diffuse * (1.0 - s.transmission) * (vec3<f32>(1.0) - fresnel(s.f0, nv));
+    let kd = s.diffuse * (1.0 - s.transmission) * (vec3<f32>(1.0) - single);
     let mirror = reflected_light(reflect(-v, s.n), s.alpha) * grazing_occlusion(nv, ao, s.alpha);
     let base = s.albedo * kd * irradiance(s.n) / PI * ao + single * (1.0 - s.transmission) * mirror;
     if s.coat <= 0.0 {
@@ -331,12 +332,15 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
     let px = in.clip.xy;
     var ao = 1.0;
     var open = vec2<f32>(1.0);
-    let screen = textureLoad(screen_occlusion, vec2<i32>(px), 0);
-    let on_screen = seen_on_screen(in.clip);
-    if frame.effects.x > 0.5 && alpha > 0.999 && on_screen {
+    let matched = screen_match(in.clip);
+    let on_screen = matched.z > 0.5;
+    let screen = textureLoad(screen_occlusion, vec2<i32>(select(px, matched.xy, on_screen)), 0);
+    if occlusion_drawn() && alpha > 0.999 && on_screen {
         ao = screen.r;
+    } else {
+        ao = sky_open(in.pos, ng, px);
     }
-    if screened() && alpha > 0.999 && on_screen && finish_kind() != HAIR_FINISH {
+    if screened() && alpha > 0.999 && on_screen {
         open = screen.gb;
     } else if finish_kind() == HAIR_FINISH {
         open = vec2<f32>(
@@ -427,7 +431,7 @@ fn buffers_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Buffe
     let nv = clamp(dot(s.n, v), 1.0e-3, 1.0);
     let under = 1.0 - s.coat * coat_fresnel(max(dot(s.nb, v), 1.0e-3));
     var ao = p.occlusion;
-    if frame.effects.x > 0.5 {
+    if occlusion_drawn() {
         ao *= textureLoad(screen_occlusion, vec2<i32>(in.clip.xy), 0).r;
     }
     let weight = mirror_weight(s, nv) * under * grazing_occlusion(nv, ao, s.alpha);

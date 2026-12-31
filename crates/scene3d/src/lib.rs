@@ -1290,6 +1290,7 @@ pub struct Effects {
     pub soft_shadows: bool,
     pub contact_shadows: f32,
     pub fill_shadows: bool,
+    pub sky_shadows: bool,
     pub scatter: u32,
     pub detail: bool,
     pub tone: Tone,
@@ -1316,6 +1317,7 @@ impl Effects {
         soft_shadows: false,
         contact_shadows: 0.0,
         fill_shadows: false,
+        sky_shadows: false,
         scatter: 0,
         detail: false,
         tone: Tone::Neutral,
@@ -1344,6 +1346,7 @@ impl Effects {
         occlusion_radius: 0.1,
         contact_shadows: 0.015,
         fill_shadows: true,
+        sky_shadows: true,
         scatter: 25,
         reflections: true,
         ..Effects::MEDIUM
@@ -1443,6 +1446,13 @@ impl<M: Material> Viewer<M> {
     pub fn line_scale(mut self, pixels_per_unit: f32) -> Viewer<M> {
         self.line_scale = pixels_per_unit;
         self
+    }
+
+    pub(crate) fn sky_patches(&self) -> Vec<(V3, f32)> {
+        match &self.environment {
+            Some(e) => e.patches().collect(),
+            None => environment::even_patches(|d| self.style.lighting.environment(d)).collect(),
+        }
     }
 
     pub(crate) fn ambient(&self) -> (V3, V3) {

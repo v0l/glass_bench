@@ -3,11 +3,14 @@ const STEPS: u32 = 6u;
 const WIDEST: f32 = 0.25;
 
 const CONTACT_STEPS: u32 = 14u;
+const SAME_SURFACE: f32 = 6.0;
+const STEEPEST: f32 = 8.0;
 
 @group(1) @binding(1) var raw_occlusion: texture_2d<f32>;
 @group(1) @binding(2) var shadow_map: texture_depth_2d_array;
 @group(1) @binding(3) var shadow_sampler: sampler_comparison;
 @group(1) @binding(4) var shadow_depth: texture_2d_array<f32>;
+@group(1) @binding(5) var sky_depth: texture_2d_array<f32>;
 
 fn nearer(a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {
     return select(b, a, abs(a.z) < abs(b.z));
@@ -16,8 +19,11 @@ fn nearer(a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {
 fn view_normal(px: vec2<i32>, p: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
     let x = vec2<i32>(1, 0);
     let y = vec2<i32>(0, 1);
-    let dx = nearer(view_position(px + x) - p, p - view_position(px - x));
-    let dy = nearer(view_position(px + y) - p, p - view_position(px - y));
+    let pixel = 1.0 / pixels_per_unit(p.z);
+    let across = nearer(view_position(px + x) - p, p - view_position(px - x));
+    let down = nearer(view_position(px + y) - p, p - view_position(px - y));
+    let dx = select(across, vec3<f32>(pixel, 0.0, 0.0), abs(across.z) > STEEPEST * pixel);
+    let dy = select(down, vec3<f32>(0.0, -pixel, 0.0), abs(down.z) > STEEPEST * pixel);
     let n = normalize(cross(dx, dy));
     return select(n, -n, dot(n, v) < 0.0);
 }
@@ -74,6 +80,7 @@ fn occlusion_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32
     }
     let pos = placed_in_world(p);
     let ng = turned_to_world(n);
+    open = min(open, sky_open(pos, ng, at.xy));
     let key = min(shadowed(pos, ng, at.xy), touching(p, n, gradient_noise(at.xy)));
     let thickness = buried(pos, ng, at.xy);
     return vec4<f32>(open, key, fill_shadowed(pos, ng, at.xy), thickness);
@@ -143,7 +150,8 @@ fn smooth_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
         nearer(vec3<f32>(0.0, 0.0, distance_at(px + vec2<i32>(1, 0)) - here), vec3<f32>(0.0, 0.0, here - distance_at(px - vec2<i32>(1, 0)))).z,
         nearer(vec3<f32>(0.0, 0.0, distance_at(px + vec2<i32>(0, 1)) - here), vec3<f32>(0.0, 0.0, here - distance_at(px - vec2<i32>(0, 1)))).z,
     );
-    let tolerance = max(frame.shadow.w * 0.1, frame.fill.w * 0.2);
+    let widest = max(frame.shadow.w * 0.1, frame.fill.w * 0.2);
+    let tolerance = min(widest, SAME_SURFACE / pixels_per_unit(here));
     let pixels = widest_shadow_edge(view_position(px), at.xy) * pixels_per_unit(here);
     var sum = vec4<f32>(0.0);
     var total = vec4<f32>(0.0);

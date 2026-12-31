@@ -1,4 +1,4 @@
-use super::{V3, add, scale};
+use super::{V3, add, dot, scale};
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -12,6 +12,22 @@ pub struct Environment {
     up: V3,
     down: V3,
     irradiance: [V3; 9],
+    patches: [f32; SKY_PATCHES],
+}
+
+pub(super) const SKY_PATCHES: usize = 24;
+
+fn patch_direction(i: usize) -> V3 {
+    let z = 1.0 - (2 * i + 1) as f32 / SKY_PATCHES as f32;
+    let across = (1.0 - z * z).sqrt();
+    let (s, c) = (i as f32 * PI * (3.0 - 5.0f32.sqrt())).sin_cos();
+    [across * c, across * s, z]
+}
+
+pub(super) fn even_patches(light: impl Fn(V3) -> V3) -> impl Iterator<Item = (V3, f32)> {
+    let lit = (0..SKY_PATCHES).map(patch_direction);
+    lit.map(move |d| (d, luminance(light(d))))
+        .filter(|(_, light)| *light > 0.0)
 }
 
 fn irradiance_basis([x, y, z]: V3) -> [f32; 9] {
@@ -38,6 +54,12 @@ const IRRADIANCE_SCALE: [f32; 9] = {
         flat, linear, linear, linear, mixed, mixed, polar, mixed, equal,
     ]
 };
+
+const DIMMEST_PATCH: f32 = 0.005;
+
+fn luminance([r, g, b]: V3) -> f32 {
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
 
 #[derive(Clone, Debug)]
 pub struct EnvironmentLight {
@@ -68,6 +90,17 @@ impl EnvironmentLight {
 
     pub(super) fn up(&self) -> V3 {
         scale(self.map.up, self.strength)
+    }
+
+    pub(super) fn patches(&self) -> impl Iterator<Item = (V3, f32)> {
+        let (s, c) = self.turn.sin_cos();
+        let patches = self.map.patches;
+        let least = patches.iter().sum::<f32>() * DIMMEST_PATCH;
+        let lit = (0..SKY_PATCHES).filter(move |i| patches[*i] > least);
+        lit.map(move |i| {
+            let [x, y, z] = patch_direction(i);
+            ([c * x - s * y, s * x + c * y, z], patches[i])
+        })
     }
 
     pub(super) fn down(&self) -> V3 {
@@ -103,6 +136,8 @@ impl Environment {
         let (mut up_w, mut down_w) = (0.0f32, 0.0f32);
         let mut irradiance = [[0.0; 3]; 9];
         let patch = PI / height as f32 * TAU / width as f32;
+        let mut patches = [0.0; SKY_PATCHES];
+        let towards: [V3; SKY_PATCHES] = std::array::from_fn(patch_direction);
         for y in 0..height {
             let theta = (y as f32 + 0.5) / height as f32 * PI;
             let (st, ct) = theta.sin_cos();
@@ -117,6 +152,9 @@ impl Environment {
                 for (sum, basis) in irradiance.iter_mut().zip(irradiance_basis(d)) {
                     *sum = add(*sum, scale(c, basis * st * patch));
                 }
+                let near = |i: &usize| dot(towards[*i], d);
+                let nearest = (0..SKY_PATCHES).max_by(|a, b| near(a).total_cmp(&near(b)));
+                patches[nearest.unwrap_or(0)] += luminance(c) * st * patch;
                 if ct >= 0.0 {
                     up = add(up, scale(c, w));
                     up_w += w;
@@ -134,6 +172,7 @@ impl Environment {
             up: scale(up, 1.0 / up_w.max(1.0e-12)),
             down: scale(down, 1.0 / down_w.max(1.0e-12)),
             irradiance: std::array::from_fn(|i| scale(irradiance[i], IRRADIANCE_SCALE[i])),
+            patches,
         }
     }
 

@@ -134,7 +134,7 @@ fn brdf(s: Surface, v: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
     let f = fresnel(s.f0, dot(v, h));
     let spec = f * ggx_distribution(s.alpha, max(dot(s.n, h), 0.0)) * smith(s.alpha, nv) * smith(s.alpha, nl)
         / (4.0 * nv * nl);
-    let kd = s.diffuse * (1.0 - s.transmission) * (vec3<f32>(1.0) - fresnel(s.f0, nv));
+    let kd = s.diffuse * (1.0 - s.transmission) * (vec3<f32>(1.0) - f);
     let base = s.albedo * kd / PI + spec * (1.0 - s.transmission);
     if s.coat <= 0.0 {
         return base;

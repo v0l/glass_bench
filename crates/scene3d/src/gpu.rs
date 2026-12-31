@@ -18,7 +18,8 @@ use super::recorder::{Bound, DrawTable, Paging, Recorder};
 use super::rig::widest;
 use super::scatter::{Scatter, ScatterTargets, taps};
 use super::shade::{
-    Cascade, MOST_SHADOWS, Occlusion, OcclusionTargets, Sight, cascade_constants, cascades,
+    Cascade, MOST_LIGHT_SHADOWS, MOST_SHADOWS, Occlusion, OcclusionTargets, Sight,
+    cascade_constants, cascades, sky_cascade,
     whole_cascade,
 };
 use super::stage::{DepthTarget, ScenePrepare, StageView, Stages, SurfaceBuffers};
@@ -76,6 +77,8 @@ const DRAW_BYTES: u64 = std::mem::size_of::<DrawUniform>() as u64;
 const WORTH_MERGING: usize = 128;
 const SETTLE: u32 = 16;
 const PENUMBRA: f32 = 0.12;
+const SKY_SHARE: u32 = 4;
+const SKY_SPREAD: f32 = 0.43;
 const STRAND_SOLID: f32 = 0.9;
 const FITTED_AT_ONCE: u32 = 2048;
 const AHEAD_BIAS: i32 = 256;
@@ -262,6 +265,7 @@ struct Canvas {
     depth: wgpu::TextureView,
     post: Targets,
     shadow: Option<ShadowMap>,
+    sky_shadow: Option<ShadowMap>,
     surface: Option<SurfaceBuffers>,
     occlusion: Option<OcclusionTargets>,
     scatter: Option<ScatterTargets>,
@@ -850,6 +854,11 @@ impl Pipelines {
                 ),
                 view_entry(
                     8,
+                    wgpu::TextureSampleType::Float { filterable: false },
+                    wgpu::TextureViewDimension::D2Array,
+                ),
+                view_entry(
+                    9,
                     wgpu::TextureSampleType::Float { filterable: false },
                     wgpu::TextureViewDimension::D2Array,
                 ),
@@ -1743,6 +1752,7 @@ impl State {
             resolved,
             depth: attachment_only("scene3d depth", DEPTH),
             shadow: None,
+            sky_shadow: None,
             surface: None,
             occlusion: None,
             scatter: None,
@@ -2476,12 +2486,29 @@ fn draw<M: Material>(
             let toward = lighting.direction(&lighting.fill, &vw);
             whole_cascade(&corners, toward, texels)
         });
+    let shadow_texels = [shadow_size.unwrap_or(1); MOST_LIGHT_SHADOWS];
     let key_layers = lights.len();
+    let lights: Vec<Cascade> = lights.into_iter().chain(fill_layer).collect();
+    let light_layers = lights.len();
+    let sky_size = (realtime && matches!(mode, Mode::Raster) && effects.sky_shadows).then(|| {
+        (effects.shadow_size / SKY_SHARE).clamp(64, state.device.limits().max_texture_dimension_2d)
+    });
+    let (skies, sky_light): (Vec<Cascade>, Vec<f32>) = sky_size
+        .into_iter()
+        .flat_map(|texels| {
+            let (corners, sight) = (&corners, &sight);
+            let patches = viewer.sky_patches().into_iter();
+            patches.filter_map(move |(toward, light)| {
+                Some((sky_cascade(corners, toward, texels, sight)?, light))
+            })
+        })
+        .unzip();
     let shadow_spans: Vec<Vec<(usize, Vec<Span>)>> = lights
         .iter()
-        .chain(&fill_layer)
-        .map(|light| {
-            let texels = shadow_size.unwrap_or(1) as f32 / (2.0 * light.radius);
+        .zip(shadow_texels)
+        .chain(skies.iter().map(|sky| (sky, sky_size.unwrap_or(1))))
+        .map(|(light, texels)| {
+            let texels = texels as f32 / (2.0 * light.radius);
             solid
                 .iter()
                 .filter_map(|i| {
@@ -2546,12 +2573,21 @@ fn draw<M: Material>(
             (first, bytes)
         })
         .collect();
-    let lights: Vec<Cascade> = lights.into_iter().chain(fill_layer).collect();
     let mapped = shadow_size.is_some() && effects.soft_shadows;
     let screening = matches!(mode, Mode::Raster) && (mapped || touching);
+    let casting: Vec<Cascade> = lights.iter().chain(&skies).copied().collect();
     let frame = FrameUniform {
-        light_proj: std::array::from_fn(|i| lights.get(i).map_or([[0.0; 4]; 4], |c| c.matrix)),
+        light_proj: std::array::from_fn(|i| casting.get(i).map_or([[0.0; 4]; 4], |c| c.matrix)),
         cascades: std::array::from_fn(|i| {
+            if let Some(sky) = i.checked_sub(light_layers).and_then(|i| skies.get(i)) {
+                let near = scene.radius * effects.occlusion_radius;
+                return [
+                    sky_light[i - light_layers],
+                    0.0,
+                    near * SKY_SPREAD * 0.5 / sky.radius,
+                    SKY_SPREAD,
+                ];
+            }
             lights.get(i).map_or([0.0; 4], |c| {
                 let texel = 2.0 * c.radius / shadow_size.unwrap_or(1) as f32;
                 let light = if i < key_layers {
@@ -2607,8 +2643,8 @@ fn draw<M: Material>(
                 0.0
             },
         ),
-        sky: four(viewer.ambient().0, 0.0),
-        ground: four(viewer.ambient().1, 0.0),
+        sky: four(viewer.ambient().0, skies.len() as f32),
+        ground: four(viewer.ambient().1, light_layers as f32),
         cap: {
             let c = rgb(style.cap);
             [c[0], c[1], c[2], 1.0]
@@ -2963,11 +2999,11 @@ fn draw<M: Material>(
     };
     let wants_depth = !untouched && stages.need_depth(&effects);
     let wants_surface = !untouched && stages.need_surface(&effects);
-    let screened = (occluded || screening) && raster;
+    let screened = (occluded || screening || !skies.is_empty()) && raster;
     let scattering = if raster { scattering } else { 0 };
     let wants_depth = wants_depth || scattering > 0;
     let layers = if raster { lights.len() } else { 0 };
-    let light_matrices: Vec<[[f32; 4]; 4]> = lights.iter().map(|c| c.matrix).collect();
+    let light_matrices: Vec<[[f32; 4]; 4]> = casting.iter().map(|c| c.matrix).collect();
     if !untouched {
         let prepare = ScenePrepare {
             device: &device,
@@ -2994,6 +3030,22 @@ fn draw<M: Material>(
             state.resolved,
         ));
     }
+    let sky_layers = if raster { skies.len() } else { 0 };
+    if let Some(texels) = sky_size
+        && sky_layers
+            > canvas
+                .sky_shadow
+                .as_ref()
+                .filter(|s| s.size == texels)
+                .map_or(0, |s| s.layers.len())
+    {
+        canvas.sky_shadow = Some(ShadowMap::new(
+            &device,
+            texels,
+            sky_layers as u32,
+            state.resolved,
+        ));
+    }
     if (screened || wants_depth) && canvas.occlusion.is_none() {
         canvas.occlusion = Some(state.occlusion.targets(&device, size, DEPTH, &canvas.frame));
     }
@@ -3010,6 +3062,8 @@ fn draw<M: Material>(
         canvas.surface = Some(SurfaceBuffers::new(&device, size));
     }
     let shadow = canvas.shadow.as_ref().filter(|_| layers > 0);
+    let sky_shadow = canvas.sky_shadow.as_ref().filter(|_| sky_layers > 0);
+    let sky_view = sky_shadow.map_or(&state.no_shadow, |map| &map.whole);
     let occlusion = canvas.occlusion.as_ref().filter(|_| screened);
     let surface_depth = canvas
         .occlusion
@@ -3021,7 +3075,7 @@ fn draw<M: Material>(
         .as_ref()
         .and_then(|e| state.skies.get(&e.map.id()))
         .map_or(&state.ibl.blank, |sky| &sky.reflections);
-    let light_with = |shadow_view, screen_view, spread, depth| {
+    let light_with = |(shadow_view, sky_view), screen_view, spread, depth| {
         use wgpu::BindingResource::{Sampler, TextureView};
         bind(
             &device,
@@ -3036,11 +3090,12 @@ fn draw<M: Material>(
                 (6, TextureView(spread)),
                 (7, TextureView(depth)),
                 (8, TextureView(shadow_view)),
+                (9, TextureView(sky_view)),
             ],
         )
     };
     let depth_group = light_with(
-        &state.no_shadow,
+        (&state.no_shadow, &state.no_shadow),
         &state.white,
         &state.white,
         &state.no_depth,
@@ -3119,7 +3174,13 @@ fn draw<M: Material>(
     }
     let shadow_layers = shadow
         .into_iter()
-        .flat_map(|map| map.layers.iter().take(layers).enumerate());
+        .flat_map(|map| map.layers.iter().take(layers).enumerate())
+        .chain(
+            sky_shadow
+                .into_iter()
+                .flat_map(|map| map.layers.iter().take(sky_layers).enumerate())
+                .map(|(i, view)| (light_layers + i, view)),
+        );
     let depth_only = shadow_layers
         .map(|(i, view)| (DepthTarget::Shadow(i), view))
         .chain(surface_depth.map(|view| (DepthTarget::Surface, view)));
@@ -3178,14 +3239,17 @@ fn draw<M: Material>(
     }
     if let Some(targets) = occlusion {
         let map = shadow.map_or(&state.no_shadow, |map| &map.whole);
-        let maps = (map, &state.shadow_sampler);
+        let maps = (map, sky_view, &state.shadow_sampler);
         let label = "screen shadows and occlusion";
         state
             .occlusion
             .gather(&device, (&mut encoder, timed(label)), targets, maps);
         mark(&mut encoder, label);
     }
-    let shadow_view = shadow.map_or(&state.no_shadow, |map| &map.whole);
+    let shadow_view = (
+        shadow.map_or(&state.no_shadow, |map| &map.whole),
+        sky_view,
+    );
     let screen_view = occlusion.map_or(&state.white, |t| &t.smoothed);
     let unlit_group = light_with(shadow_view, screen_view, &state.white, &state.no_depth);
     let scatter = canvas.scatter.as_ref().filter(|_| scattering > 0);

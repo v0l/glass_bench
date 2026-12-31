@@ -214,9 +214,10 @@ fn describe(model: &Model) {
 
 type Switch = (&'static str, fn(&mut Effects));
 
-const SWITCHES: [Switch; 11] = [
+const SWITCHES: [Switch; 12] = [
     ("supersample", |e| e.supersample = 1),
     ("fill_shadows", |e| e.fill_shadows = false),
+    ("sky_shadows", |e| e.sky_shadows = false),
     ("shadows", |e| e.shadows = false),
     ("soft_shadows", |e| e.soft_shadows = false),
     ("contact_shadows", |e| e.contact_shadows = 0.0),

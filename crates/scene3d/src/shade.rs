@@ -1,3 +1,4 @@
+use super::environment::SKY_PATCHES;
 use super::pass::{COMMON, PassTiming, Shape, attachment, bind, fullscreen, module, run};
 use super::{V3, View, add, cross, dot, norm, scale, sub};
 use wgpu::BindingResource::TextureView;
@@ -94,7 +95,7 @@ impl Occlusion {
         device: &wgpu::Device,
         (encoder, timing): (&mut wgpu::CommandEncoder, PassTiming),
         targets: &OcclusionTargets,
-        (shadow, sampler): (&wgpu::TextureView, &wgpu::Sampler),
+        (shadow, sky, sampler): (&wgpu::TextureView, &wgpu::TextureView, &wgpu::Sampler),
     ) {
         let maps = bind(
             device,
@@ -104,6 +105,7 @@ impl Occlusion {
                 (2, TextureView(shadow)),
                 (3, wgpu::BindingResource::Sampler(sampler)),
                 (4, TextureView(shadow)),
+                (5, TextureView(sky)),
             ],
         );
         run(
@@ -124,7 +126,8 @@ impl Occlusion {
 }
 
 pub(super) const MOST_CASCADES: usize = 4;
-pub(super) const MOST_SHADOWS: usize = MOST_CASCADES + 1;
+pub(super) const MOST_LIGHT_SHADOWS: usize = MOST_CASCADES + 1;
+pub(super) const MOST_SHADOWS: usize = MOST_LIGHT_SHADOWS + SKY_PATCHES;
 pub(super) const CASCADE_BLEND: f32 = 0.1;
 const LOG_SHARE: f32 = 0.95;
 
@@ -292,6 +295,29 @@ pub(super) fn whole_cascade(corners: &[[V3; 8]], toward: V3, texels: u32) -> Opt
     }
     let ball = ball_around(&points);
     let depth = depth_along(&points, toward, ball.radius);
+    Some(cascade(ball, toward, texels, depth))
+}
+
+pub(super) fn sky_cascade(
+    corners: &[[V3; 8]],
+    toward: V3,
+    texels: u32,
+    sight: &Sight,
+) -> Option<Cascade> {
+    let points: Vec<V3> = corners.iter().flatten().copied().collect();
+    if points.is_empty() {
+        return None;
+    }
+    let whole = ball_around(&points);
+    let size = sight.size.map(|v| v as f32);
+    let range = visible_range(corners, sight);
+    let seen = ball_around(&slice(sight.view, sight.ortho, size, range));
+    let ball = if seen.radius < whole.radius {
+        seen
+    } else {
+        whole
+    };
+    let depth = depth_along(&points, toward, whole.radius);
     Some(cascade(ball, toward, texels, depth))
 }
 
