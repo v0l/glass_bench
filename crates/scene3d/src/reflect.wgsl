@@ -84,6 +84,40 @@ fn last_step_in_tile(tile: vec2<i32>, start: vec2<f32>, per_px: vec2<f32>, steps
     return floor(min(leaves.x, leaves.y) * steps - 0.26 - 0.75 * jitter);
 }
 
+fn first_behind(a: Seen, b: Seen, before: f32, behind: f32) -> f32 {
+    var low = before;
+    var high = behind;
+    for (var i = 0u; i < REFINEMENTS; i++) {
+        let middle = (low + high) * 0.5;
+        let halfway = between(a, b, middle);
+        let front = textureLoad(depth_map, vec2<i32>(halfway.px), 0).r;
+        if halfway.z > front && front < 1.0 {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    return high;
+}
+
+fn meets_surface(a: Seen, b: Seen, t: f32, r: vec3<f32>) -> bool {
+    let found = between(a, b, t);
+    let facing = textureLoad(normal_roughness, vec2<i32>(found.px), 0).xyz;
+    if dot(facing, r) > 0.0 {
+        return false;
+    }
+    let marched = b.px - a.px;
+    let longest = max(max(abs(marched.x), abs(marched.y)), 1.0);
+    let pixel = marched / longest;
+    let last = view.size - 1.0;
+    let front = view_distance(found.px);
+    let nearer = view_distance(clamp(found.px - pixel, vec2<f32>(0.0), last));
+    let further = view_distance(clamp(found.px + pixel, vec2<f32>(0.0), last));
+    let slope = min(abs(front - nearer), abs(front - further));
+    let advance = abs(found.away - away_at(a, b, max(t - 1.0 / longest, 0.0)));
+    return found.away - front <= advance + slope;
+}
+
 fn scene_colour(uv: vec2<f32>, width: f32) -> vec3<f32> {
     let lod = log2(max(width, 1.0));
     let soft = textureSampleLevel(blurred, input_sampler, uv, max(lod - 1.0, 0.0)).rgb;
@@ -155,8 +189,11 @@ fn reflect_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> 
             let away = between(start, end, t).away;
             let thickness = abs(away - between(start, end, before).away) + away * 0.01;
             if away - distance_of(front) < thickness {
-                hit = t;
-                break;
+                let refined = first_behind(start, end, before, t);
+                if meets_surface(start, end, refined, r) {
+                    hit = refined;
+                    break;
+                }
             }
         }
         before = t;
@@ -165,23 +202,8 @@ fn reflect_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> 
     if hit < 0.0 {
         return here;
     }
-    var low = before;
-    var high = hit;
-    for (var i = 0u; i < REFINEMENTS; i++) {
-        let middle = (low + high) * 0.5;
-        let halfway = between(start, end, middle);
-        let front = textureLoad(depth_map, vec2<i32>(halfway.px), 0).r;
-        if halfway.z > front && front < 1.0 {
-            high = middle;
-        } else {
-            low = middle;
-        }
-    }
-    let found = between(start, end, high);
+    let found = between(start, end, hit);
     let uv = found.px / view.size;
-    if dot(textureLoad(normal_roughness, vec2<i32>(found.px), 0).xyz, r) > 0.0 {
-        return here;
-    }
     let border = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y));
     let confidence = smoothstep(0.0, EDGE, border) * (1.0 - smoothstep(FADE_FROM, ROUGHEST, roughness));
     let travelled = distance(world_position(found.px), p);

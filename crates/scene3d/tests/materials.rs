@@ -270,6 +270,70 @@ fn a_mirror_floor_shows_the_glowing_wall_behind_it_like_the_path_tracer_does() {
 }
 
 #[test]
+fn a_glowing_edge_just_above_a_mirror_is_reflected_once_with_the_gap_left_clear() {
+    let mut gpu = gpu();
+    let raised = |mut surface: Surface<Kind>, by: f32| {
+        for p in &mut surface.positions {
+            p[2] += by;
+        }
+        surface
+    };
+    let (gap, edge) = (0.03, 0.02);
+    let surfaces = vec![
+        plate(3.0, 0.0, Kind::Mirror),
+        raised(wall(0.0, edge, Kind::Glow), gap),
+        raised(wall(0.0, 0.5, Kind::Matte), gap + edge),
+    ];
+    let effects = Effects {
+        reflections: true,
+        ..Effects::NONE
+    };
+    for ortho in [false, true] {
+        for (width, height) in [(1280, 720), (1920, 1080)] {
+            for pitch in [0.15, 0.3, 0.5] {
+                let camera = Camera {
+                    pitch,
+                    yaw: 0.3,
+                    ortho,
+                    ..Camera::default()
+                };
+                let mut red = |effects| {
+                    let viewer = viewer(surfaces.clone(), pitch, effects).camera_at(camera);
+                    let bytes = gpu.renderer.render_rgba(&viewer, width, height).unwrap();
+                    let pixels = bytes.as_chunks::<4>().0;
+                    let lit = |p: &[u8; 4]| p[0] > 70 && p[1] < p[0] / 2;
+                    let columns: Vec<Vec<bool>> = (0..width as usize)
+                        .map(|x| {
+                            let column = pixels.iter().skip(x).step_by(width as usize);
+                            column.map(lit).collect()
+                        })
+                        .collect();
+                    let count = |c: &Vec<bool>| c.iter().filter(|on| **on).count();
+                    let runs = |c: &Vec<bool>| c.windows(2).filter(|w| w[0] != w[1]).count() / 2;
+                    let area: usize = columns.iter().map(count).sum();
+                    let crossed = columns.iter().filter(|c| count(c) > 0).count();
+                    let broken = columns.iter().filter(|c| runs(c) > 2).count();
+                    (area, crossed, broken)
+                };
+                let (edge, columns, _) = red(Effects::NONE);
+                let (both, _, broken) = red(effects);
+                let mirrored = both - edge;
+                let case = format!("{width}x{height} pitch {pitch} ortho {ortho}");
+                let (ray_step, surface_slope) = (1, 1);
+                assert!(
+                    mirrored.abs_diff(edge) <= columns * (ray_step + surface_slope),
+                    "{case}: {mirrored} mirrored pixels for an edge of {edge} over {columns} columns"
+                );
+                assert!(
+                    broken * 100 <= columns,
+                    "{case}: the mirrored edge is broken up in {broken} of {columns} columns"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn a_matte_scene_is_unchanged_by_reflections() {
     let mut gpu = gpu();
     let surfaces = vec![plate(3.0, 0.0, Kind::Matte), wall(0.6, 0.7, Kind::Glow)];
