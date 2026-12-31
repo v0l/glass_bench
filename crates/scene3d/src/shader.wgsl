@@ -333,7 +333,7 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
     var ao = 1.0;
     var open = vec2<f32>(1.0);
     let matched = screen_match(in.clip);
-    let on_screen = matched.z > 0.5;
+    let on_screen = matched.z > 0.5 && !fringing && !strand_blended();
     var screen = textureLoad(screen_occlusion, vec2<i32>(select(px, matched.xy, on_screen)), 0).rgb;
     if on_screen && alpha > 0.999 && (screened() || occlusion_drawn()) {
         screen = open_in_slits(screen, in.pos, ng, in.clip);

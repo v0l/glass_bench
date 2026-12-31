@@ -16,9 +16,7 @@ const STRAND_SHEEN: f32 = 0.2;
 @group(3) @binding(6) var scattered: texture_2d<f32>;
 @group(3) @binding(7) var screen_depth: texture_2d<f32>;
 
-fn seen_on_screen(at: vec4<f32>) -> bool {
-    return screen_match(at).z > 0.5;
-}
+var<private> fringing: bool = false;
 
 fn screen_match(at: vec4<f32>) -> vec3<f32> {
     let px = vec2<i32>(at.xy);
@@ -29,7 +27,8 @@ fn screen_match(at: vec4<f32>) -> vec3<f32> {
     let slack = min(slope + pixel, frame.shadow.w * 0.1);
     let last = vec2<i32>(textureDimensions(screen_depth)) - 1;
     var best = vec2<i32>(0);
-    var least = abs(away - distance_of(textureLoad(screen_depth, px, 0).r)) / slack;
+    let ahead = abs(away - distance_of(textureLoad(screen_depth, px, 0).r));
+    var least = ahead / slack;
     if least < 1.0 {
         return vec3<f32>(vec2<f32>(px), 1.0);
     }
@@ -340,7 +339,7 @@ fn strand_mask(p: MaterialPoint, less: f32) -> u32 {
     return ((run << turn) | (run >> (SCENE_SAMPLES - turn))) & ((1u << SCENE_SAMPLES) - 1u);
 }
 
-const STRAND_FULL: f32 = 0.8;
+const STRAND_FULL: f32 = 204.25 / 255.0;
 
 struct Covered {
     @location(0) colour: vec4<f32>,
@@ -428,6 +427,7 @@ fn fringe_of(in: SurfaceOut, front: bool, p: MaterialPoint, solid: f32) -> Fring
     if clipped(in.pos) || rest < FAINTEST {
         discard;
     }
+    fringing = true;
     let shown = shade_fragment(in, front, p);
     let alpha = 1.0 - (1.0 - clamp(shown.a * rest, 0.0, 1.0)) * (1.0 - clamp(rest, 0.0, 1.0) * dimmed_behind(in));
     let weight = alpha * nearness(in.pos);

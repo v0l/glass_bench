@@ -570,7 +570,7 @@ fn a_blended_hair_card_covers_as_much_as_its_opacity_says() {
     assert!(shades.is_sorted_by(|a, b| a < b), "{shades:?}");
 }
 
-fn penumbra(height: f32) -> usize {
+fn penumbra(height: f32) -> f32 {
     let grey = material(Finish::Plain, 1.0);
     let mut blocker = card(0.5, height, [0.8; 3], grey);
     for p in &mut blocker.positions {
@@ -584,22 +584,162 @@ fn penumbra(height: f32) -> usize {
     };
     let style = lamp(std::f32::consts::FRAC_PI_4, 0.25);
     let line = row(&shot(&lit.style(style).effects(effects)));
-    let open = line[2][0];
-    let dark = line.iter().map(|p| p[0]).min().unwrap();
-    let span = (open - dark) as f32;
-    let left = &line[..line.iter().position(|p| p[0] == dark).unwrap()];
-    left.iter()
-        .filter(|p| {
-            let share = (p[0] - dark) as f32 / span;
-            (0.1..0.9).contains(&share)
-        })
-        .count()
+    let open = line[2][0] as f32;
+    let dark = line.iter().map(|p| p[0]).min().unwrap() as f32;
+    let crossing = |share: f32| {
+        let level = dark + (open - dark) * share;
+        let at = line.iter().position(|p| (p[0] as f32) < level).unwrap();
+        let (before, after) = (line[at - 1][0] as f32, line[at][0] as f32);
+        at as f32 - (level - after) / (before - after)
+    };
+    crossing(0.1) - crossing(0.9)
 }
 
 #[test]
 fn a_shadow_is_sharp_at_the_contact_and_soft_far_from_it() {
     let (near, far) = (penumbra(0.05), penumbra(0.6));
-    assert!(far > near + 3, "near {near} px, far {far} px");
+    assert!(far > near + 3.0, "near {near} px, far {far} px");
+}
+
+fn light_of(p: &[u8; 4]) -> f32 {
+    to_linear(p[1] as f32 / 255.0)
+}
+
+fn even_sky() -> Style {
+    let mut style = lamp(1.2, 0.05);
+    style.lighting.key.intensity = 0.0;
+    style.lighting.ambient = 0.6;
+    style.lighting.sky = Color::WHITE;
+    style.lighting.ground = Color::WHITE;
+    style
+}
+
+#[test]
+fn a_surface_turning_away_from_the_eye_keeps_its_light() {
+    for finish in [Finish::Plain, Finish::SKIN] {
+        let light = |lean: f32| {
+            let mut turned = card(3.0, 0.0, [0.5; 3], material(finish, 0.6));
+            let (across, up) = lean.to_radians().sin_cos();
+            turned.normals.fill([0.0, across, up]);
+            let seen = viewer(vec![turned], vec![]).style(even_sky());
+            let line = row(&shot(&seen.effects(Effects::NONE)));
+            light_of(&line[SIZE as usize / 2])
+        };
+        let facing = light(0.0);
+        for lean in [60.0, 75.0, 85.0, 89.0] {
+            let turned = light(lean);
+            println!("{finish:?}, {lean} degrees: {turned} against {facing}");
+            assert!(
+                turned > facing * 0.8,
+                "{finish:?}, {lean} degrees: {turned} against {facing}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_roof_blocks_as_much_sky_as_traced_light_says() {
+    let mut renderer = renderer();
+    if !renderer.traces() {
+        return;
+    }
+    let grey = material(Finish::Plain, 1.0);
+    let mut roof = card(1.5, 0.8, [0.02; 3], grey);
+    roof.positions.iter_mut().for_each(|p| p[0] += 1.6);
+    let scene = |roofed: bool| {
+        let floor = card(3.0, 0.0, [0.4; 3], grey);
+        let surfaces = if roofed {
+            vec![floor, roof.clone()]
+        } else {
+            vec![floor]
+        };
+        viewer(surfaces, vec![]).style(even_sky())
+    };
+    let trace = Trace {
+        samples: 256,
+        bounces: 2,
+        per_frame: 64,
+    };
+    let mut kept = |trace: Option<Trace>, sky_shadows| {
+        let effects = Effects {
+            sky_shadows,
+            ..Effects::NONE
+        };
+        let mut light = |roofed| {
+            let seen = scene(roofed).effects(effects).trace(trace);
+            let bytes = renderer.render_rgba(&seen, SIZE, SIZE).unwrap();
+            let line = row(bytes.as_chunks::<4>().0);
+            let near = SIZE as usize * 7 / 16;
+            line[near - 4..near + 4].iter().map(light_of).sum::<f32>()
+        };
+        light(true) / light(false)
+    };
+    let truth = kept(Some(trace), false);
+    let shown = kept(None, true);
+    let open = kept(None, false);
+    println!("traced {truth}, shown {shown}, without {open}");
+    assert!(truth < 0.85 && open > 0.98, "{truth} and {open}");
+    assert!((shown - truth).abs() < 0.08, "{shown} against {truth}");
+}
+
+#[test]
+fn a_masked_hair_edge_fades_in_without_a_step() {
+    let mut style = lamp(1.2, 0.05);
+    style.lighting.key.intensity = 0.0;
+    style.lighting.ambient = 1.0;
+    let hair = tested(AlphaMode::Mask { cutoff: 0.35 }, Finish::HAIR, 1.0);
+    let mut strands = textured(hair);
+    strands.colour = [0.0; 3];
+    strands.positions.iter_mut().for_each(|p| p[2] = 0.5);
+    let wall = card(3.0, 0.0, [0.8; 3], material(Finish::Plain, 1.0));
+    let seen = viewer(vec![wall, strands], vec![fading()]).style(style);
+    let line = row(&shot(&seen.effects(Effects::NONE)));
+    let lights: Vec<f32> = line.iter().map(light_of).collect();
+    println!("{lights:.3?}");
+    let (low, high) = lights
+        .iter()
+        .fold((f32::MAX, 0.0f32), |(l, h), v| (l.min(*v), h.max(*v)));
+    let first = lights.iter().position(|v| *v < high * 0.97).unwrap();
+    let last = lights.iter().position(|v| *v <= low + 0.02).unwrap();
+    let steps = lights[first..=last].windows(2).map(|w| (w[0] - w[1]).abs());
+    let widest = steps.fold(0.0f32, f32::max) / (high - low);
+    println!("widest step {widest} over {} px", last - first);
+    assert!(widest < 0.3, "{widest}");
+}
+
+#[test]
+fn skin_in_a_slit_between_hair_stays_in_their_shadow() {
+    let mut skin = card(3.0, 0.0, [0.8, 0.6, 0.5], material(Finish::SKIN, 0.6));
+    skin.normals.iter_mut().for_each(|n| *n = [0.0, 0.0, 1.0]);
+    let solid = |from: f32, to: f32| {
+        let hair = tested(AlphaMode::Mask { cutoff: 0.35 }, Finish::HAIR, 1.0);
+        let mut strands = textured(hair);
+        strands.colour = [0.02; 3];
+        for p in &mut strands.positions {
+            p[0] = if p[0] < 0.0 { from } else { to };
+            p[2] = 0.3;
+        }
+        strands
+    };
+    let slit = |gap: f32| {
+        let style = lamp(std::f32::consts::FRAC_PI_4, 0.05);
+        let surfaces = vec![skin.clone(), solid(-1.0, 0.0), solid(gap, 1.0)];
+        let seen = viewer(surfaces, vec![flat(1, [255; 4])]).style(style);
+        let effects = Effects {
+            bloom: 0.0,
+            ..Effects::HIGH
+        };
+        let line = row(&shot(&seen.effects(effects)));
+        let middle = SIZE as usize / 2;
+        let span = &line[middle - 2..middle + 8];
+        println!("{:.3?}", span.iter().map(light_of).collect::<Vec<_>>());
+        span.iter().map(light_of).fold(0.0f32, f32::max)
+    };
+    for gap in [0.02, 0.03, 0.05] {
+        let (lit, hair) = (slit(gap), slit(0.0));
+        println!("gap {gap}: {lit} against {hair} on the hair");
+        assert!(lit < hair + 0.02, "gap {gap}: {lit} against {hair}");
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
