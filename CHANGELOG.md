@@ -2,11 +2,8 @@
 
 ## Unreleased
 
-<<<<<<< HEAD
 - 3D: scene textures are stored as BC7, ASTC 4x4 or ETC2 blocks when the device was opened with that feature, a quarter of the memory of RGBA8 or less. A picture stays RGBA8 when its size is not whole blocks, when a format is more than 4 of 255 rms off, or when cut out coverage would move by more than 2 percent. Software adapters keep RGBA8, which they sample faster. `Gpu` asks for the features; an app that opens its own device adds `glasswork_gpu::block_textures(&adapter)`. `Renderer3d::textures` lists what was chosen and why, `Renderer3d::limit_block_textures` narrows the choice, and `avatar --textures plain|bc|astc|etc2` does so from the command line.
-=======
 - 3D: `Viewer::area_lights` takes any number of rectangular `AreaLight` panels (position, target, size, power, colour) beside the key and fill. They light every finish, cast shadows as soft as the panel is large, and the path tracer draws them too.
->>>>>>> origin/main
 - 3D: scenes of hundreds of small batches take about a third to a half of the CPU time they did. Neighbouring batches that share a pipeline and textures are drawn together, on every backend. Smaller scenes draw as before. `Drawn` has `draw_calls`.
 - 3D: see through surfaces that are not hair blend triangle by triangle from back to front, across materials, so crossing and nested panes no longer depend on triangle order. At most 16384 triangles are sorted a frame, smallest batches first. `Drawn` has `triangles_sorted` and `sorted_draws`.
 - 3D: a blended surface without texture coordinates no longer draws black on Mesa's software OpenGL.
@@ -15,6 +12,7 @@
 - New crate `glasswork_gpu` holds `GpuTimer`, still reachable as `glasswork_render::gpu_timer`. It times compute passes too, and as many passes as a query set holds instead of 64.
 - Text that changes scale every frame reuses glyphs drawn at the nearest half pixel of font size and settles to the exact size when it stops. `Renderer::text_settling` says that one more frame is needed; the bundled runners draw it, and `Renderer::frame_key` is `None` until then.
 - 3D: cut out and blended textures such as brows, lashes and hair no longer thin out or darken with distance. Mips weigh colour by alpha in linear light and keep coverage at the material's cutoff. `ExplicitImage` mips are used as given.
+- 3D: with soft shadows, brows and lashes keep the shadow they cast on skin. The search for what blocks the light often missed strands thinner than its spacing and then drew no shadow at all.
 - 3D: `Pose::reach` bends a two bone limb so its end lands on a point, with the elbow or knee toward a direction and every bone at its own length. `Pose::orient` sets the scene rotation of a node. `Pose::reach_through` takes the three joints, for limbs with twist bones between them.
 - 3D: a `Material::shader` that samples the environment (`reflected_light`) no longer panics at pipeline creation. Every pass that runs `material()` can read it; the depth and shadow passes read an empty shadow map.
 - `glasswork_game`: `Controls` and `TouchStick` (held actions over `core::keymap`), `Physics::cast_fixed`, feature `level` (TOML tile maps) and feature `gamepad` (gilrs).
