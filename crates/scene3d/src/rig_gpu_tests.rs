@@ -154,6 +154,29 @@ fn every_route_draws_the_pose_as_if_its_vertices_were_uploaded() {
 }
 
 #[test]
+fn compute_deforms_only_the_vertices_the_draws_share() {
+    let rig = tube();
+    let mut renderer = renderer();
+    renderer.allow_compute_deform(true);
+    let live = viewer(vec![floor(), surface(&resting(&rig))]).rigs([bent(&rig).at_surface(1)]);
+    let shared = image(&mut renderer, &live);
+    if renderer.deform_route(live.scene()) != Some(DeformRoute::Compute) {
+        return;
+    }
+    let every = rig.triangles() as u32 * 3;
+    let few = renderer.last_drawn().vertices_deformed;
+    assert!(few > 0 && few < every / 2, "{few} of {every}");
+    let alone = live.clone().culling(Culling::OFF);
+    assert_eq!(image(&mut renderer, &alone), shared);
+    assert_eq!(renderer.last_drawn().vertices_deformed, every);
+    let wires =
+        |renderer: &mut Renderer3d| image(renderer, &live.clone().mode(RenderMode::Wireframe));
+    let after = wires(&mut renderer);
+    assert_eq!(renderer.last_drawn().vertices_deformed, every);
+    assert_eq!(after, wires(&mut super::gpu_tests::renderer()));
+}
+
+#[test]
 fn a_still_after_a_rigged_draw_is_drawn_like_a_first_one() {
     let rig = tube();
     let still = viewer(vec![floor(), surface(&resting(&rig))]);

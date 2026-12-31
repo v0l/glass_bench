@@ -26,6 +26,11 @@ pub(crate) fn device() -> &'static Device {
     })
 }
 
+pub(crate) fn gpu() -> (&'static wgpu::Device, &'static wgpu::Queue) {
+    let d = device();
+    (&d.device, &d.queue)
+}
+
 pub(crate) fn hairs(size: usize, colour: [u8; 3], peak: u8) -> Image {
     let mut rgba = vec![0u8; size * size * 4];
     let mut seed = 0x2545_F491u32;

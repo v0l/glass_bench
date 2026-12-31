@@ -115,6 +115,10 @@ impl StageContext<'_> {
 }
 
 pub trait Stage: Send + Sync {
+    fn label(&self) -> &'static str {
+        "stage"
+    }
+
     fn active(&self, _effects: &Effects) -> bool {
         true
     }
@@ -145,6 +149,10 @@ pub trait SceneStage: Send + Sync {
 }
 
 impl<S: Stage> Stage for Arc<Mutex<S>> {
+    fn label(&self) -> &'static str {
+        self.lock().unwrap_or_else(PoisonError::into_inner).label()
+    }
+
     fn active(&self, effects: &Effects) -> bool {
         self.lock()
             .unwrap_or_else(PoisonError::into_inner)

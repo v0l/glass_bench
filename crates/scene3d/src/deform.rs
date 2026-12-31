@@ -49,8 +49,15 @@ pub(super) struct Deformer {
 struct Buffers {
     joints: wgpu::Buffer,
     weights: wgpu::Buffer,
+    every: Corners,
+    shared: Option<Corners>,
+    rest: [wgpu::Buffer; 3],
+}
+
+struct Corners {
     group: wgpu::BindGroup,
     groups: u32,
+    count: u32,
 }
 
 enum Slot {
@@ -85,6 +92,16 @@ fn joint_bytes(posed: &Posed) -> Vec<Mat4> {
 
 fn first_corner(posed: &Posed, part: usize, firsts: &[Option<u32>]) -> Option<u32> {
     firsts.get(posed.first + part).copied().flatten()
+}
+
+fn corners(posed: &Posed, firsts: &[Option<u32>], reached: Option<&[bool]>) -> Vec<[u32; 2]> {
+    let parts = posed.rig.parts.iter().enumerate();
+    parts
+        .filter_map(|(i, part)| Some((part, first_corner(posed, i, firsts)?)))
+        .flat_map(|(part, first)| part.corners.iter().copied().zip(first..))
+        .filter(|(_, target)| reached.is_none_or(|r| r[*target as usize]))
+        .map(|(source, target)| [source, target])
+        .collect()
 }
 
 impl Deformer {
@@ -134,21 +151,12 @@ impl Deformer {
         vertices: &wgpu::Buffer,
     ) -> Buffers {
         let rig = &posed.rig;
-        let corners: Vec<[u32; 2]> = rig
-            .parts
-            .iter()
-            .enumerate()
-            .filter_map(|(i, part)| Some((part, first_corner(posed, i, firsts)?)))
-            .flat_map(|(part, first)| part.corners.iter().copied().zip(first..))
-            .map(|(source, target)| [source, target])
-            .collect();
         let storage = |label, bytes: &[u8]| {
             buffer_with(device, queue, label, bytes, wgpu::BufferUsages::STORAGE)
         };
         let joints = storage("scene3d joints", bytemuck::cast_slice(&joint_bytes(posed)));
         let weights = storage("scene3d morphs", bytemuck::cast_slice(&posed.weights));
-        let sources = [
-            storage("scene3d rig corners", bytemuck::cast_slice(&corners)),
+        let rest = [
             storage(
                 "scene3d rig vertices",
                 bytemuck::cast_slice(&or_one(&rig.vertices)),
@@ -162,11 +170,31 @@ impl Deformer {
                 bytemuck::cast_slice(&or_one(&rig.deltas)),
             ),
         ];
-        let bound = std::num::NonZeroU64::new(std::mem::size_of_val(&corners[..]) as u64);
+        let [sources, influences, deltas] = &rest;
+        let shared = [sources, influences, deltas, &joints, &weights, vertices];
+        let every = self.corners((device, queue), &corners(posed, firsts, None), shared);
+        Buffers {
+            joints,
+            weights,
+            every,
+            shared: None,
+            rest,
+        }
+    }
+
+    fn corners(
+        &mut self,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        corners: &[[u32; 2]],
+        shared: [&wgpu::Buffer; 6],
+    ) -> Corners {
+        let bytes = bytemuck::cast_slice(corners);
+        let usage = wgpu::BufferUsages::STORAGE;
+        let own = buffer_with(device, queue, "scene3d rig corners", bytes, usage);
+        let bound = std::num::NonZeroU64::new(bytes.len() as u64);
         let layout = self.pipeline(device).get_bind_group_layout(0);
-        let entries: Vec<wgpu::BindGroupEntry> = sources
-            .iter()
-            .chain([&joints, &weights, vertices])
+        let entries: Vec<wgpu::BindGroupEntry> = std::iter::once(&own)
+            .chain(shared)
             .enumerate()
             .map(|(i, buffer)| wgpu::BindGroupEntry {
                 binding: i as u32,
@@ -182,11 +210,10 @@ impl Deformer {
             layout: &layout,
             entries: &entries,
         });
-        Buffers {
-            joints,
-            weights,
+        Corners {
             group,
             groups: (corners.len() as u32).div_ceil(workgroup(&device.limits())),
+            count: corners.len() as u32,
         }
     }
 
@@ -281,13 +308,22 @@ impl Deformer {
         (device, queue): (&wgpu::Device, &wgpu::Queue),
         encoder: &mut wgpu::CommandEncoder,
         (rigs, needed): (&[Posed], &[bool]),
-        firsts: &[Option<u32>],
+        (firsts, reached): (&[Option<u32>], Option<&[bool]>),
         deformed: &mut Deformed,
-    ) {
+    ) -> u32 {
+        let mut count = 0;
         let wanted = rigs.iter().zip(&mut deformed.slots).zip(needed);
         for ((posed, slot), _) in wanted.filter(|(_, needed)| **needed) {
             match slot {
                 Slot::Compute(buffers) => {
+                    if buffers.shared.is_none() && reached.is_some() {
+                        let [sources, influences, deltas] = &buffers.rest;
+                        let (joints, weights) = (&buffers.joints, &buffers.weights);
+                        let vertices = &deformed.vertices;
+                        let shared = [sources, influences, deltas, joints, weights, vertices];
+                        let corners = corners(posed, firsts, reached);
+                        buffers.shared = Some(self.corners((device, queue), &corners, shared));
+                    }
                     queue.write_buffer(
                         &buffers.joints,
                         0,
@@ -315,11 +351,12 @@ impl Deformer {
                             bytemuck::cast_slice(&vertices[from..done]),
                         );
                     }
+                    count += done as u32;
                 }
             }
         }
         if deformed.route != DeformRoute::Compute || !needed.contains(&true) {
-            return;
+            return count;
         }
         let pipeline = self.pipeline(device);
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -328,14 +365,18 @@ impl Deformer {
         });
         pass.set_pipeline(pipeline);
         for (slot, needed) in deformed.slots.iter().zip(needed) {
-            if let Slot::Compute(buffers) = slot
-                && *needed
-                && buffers.groups > 0
-            {
-                pass.set_bind_group(0, &buffers.group, &[]);
-                pass.dispatch_workgroups(buffers.groups, 1, 1);
+            let Slot::Compute(buffers) = slot else {
+                continue;
+            };
+            let shared = buffers.shared.as_ref().filter(|_| reached.is_some());
+            let corners = shared.unwrap_or(&buffers.every);
+            if *needed && corners.groups > 0 {
+                pass.set_bind_group(0, &corners.group, &[]);
+                pass.dispatch_workgroups(corners.groups, 1, 1);
+                count += corners.count;
             }
         }
+        count
     }
 }
 

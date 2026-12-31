@@ -29,6 +29,10 @@ fn orthographic() -> bool {
     return frame.up.w > 0.0;
 }
 
+fn shared_out(taps: u32) -> u32 {
+    return select(taps, (taps + 1u) / 2u, frame.viewport.w > 1.5);
+}
+
 fn distance_of(z: f32) -> f32 {
     let near = frame.debug.y;
     let far = frame.debug.z;

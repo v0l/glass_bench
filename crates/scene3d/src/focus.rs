@@ -15,6 +15,10 @@ impl Focus {
 }
 
 impl Stage for Focus {
+    fn label(&self) -> &'static str {
+        "focus"
+    }
+
     fn active(&self, effects: &Effects) -> bool {
         effects.aperture > 0.0
     }

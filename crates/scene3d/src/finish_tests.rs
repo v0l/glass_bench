@@ -377,6 +377,52 @@ fn blended_hair_cards_hide_what_is_behind_them_in_any_order() {
     assert!(levels.len() > 8, "the edge fades over {levels:?}");
 }
 
+#[test]
+fn hair_looks_the_same_whether_or_not_its_depth_was_drawn_first() {
+    let strands = |z: f32, colour| Surface {
+        texture: Some(0),
+        ..card(
+            1.0,
+            z,
+            colour,
+            ModelMaterial {
+                pbr: Pbr {
+                    alpha: AlphaMode::Mask { cutoff: 0.35 },
+                    roughness: 0.5,
+                    ..Default::default()
+                },
+                finish: Finish::HAIR,
+                ..Default::default()
+            },
+        )
+    };
+    let mut cards: Vec<_> = (0..6)
+        .map(|i| {
+            let share = i as f32 / 5.0;
+            strands(share * 0.5, [share, 0.4, 1.0 - share])
+        })
+        .collect();
+    cards.push(card(0.5, 0.2, [0.9; 3], material(Finish::Plain, 0.8)));
+    let hair = viewer(cards, vec![fading()]).style(lamp(1.2, 0.05));
+    let drawn = |prepass, tiled| {
+        let mut renderer = renderer();
+        renderer.assume_tiled(tiled);
+        let rules = Culling {
+            prepass,
+            ..Culling::default()
+        };
+        let viewer = hair.clone().culling(rules);
+        let image = renderer.render_rgba(&viewer, SIZE, SIZE).unwrap();
+        assert_eq!(renderer.last_drawn().prepass, prepass == When::Always);
+        image.as_chunks::<4>().0.to_vec()
+    };
+    let plain = drawn(When::Never, false);
+    for tiled in [false, true] {
+        let off = changed(&plain, &drawn(When::Always, tiled));
+        assert!(off <= SIZE as usize, "tiled {tiled}: {off} pixels differ");
+    }
+}
+
 fn penumbra(height: f32) -> usize {
     let grey = material(Finish::Plain, 1.0);
     let mut blocker = card(0.5, height, [0.8; 3], grey);
@@ -552,6 +598,28 @@ fn the_filmic_curve_keeps_the_asked_background_and_every_level_draws() {
         seen.push(image);
     }
     assert!(changed(&seen[0], &seen[2]) > 100);
+}
+
+#[test]
+fn supersampled_occlusion_darkens_a_crease_as_much_as_one_sample_does() {
+    let wall = card(1.0, 0.0, [0.8; 3], material(Finish::Plain, 1.0));
+    let step = ball([0.0; 3], 0.4, [0.8; 3], material(Finish::Plain, 1.0));
+    let mut style = lamp(1.4, 0.0);
+    style.lighting.ambient = 0.8;
+    let crease = viewer(vec![wall, step], Vec::new()).style(style);
+    let light = |supersample, occlusion| {
+        let effects = Effects {
+            supersample,
+            occlusion,
+            occlusion_radius: 0.4,
+            ..Effects::NONE
+        };
+        let image = shot(&crease.clone().effects(effects));
+        image.iter().map(|p| p[0] as f64).sum::<f64>() / image.len() as f64
+    };
+    let darkened = [1, 2].map(|each| light(each, false) - light(each, true));
+    let apart = (darkened[0] - darkened[1]).abs() / darkened[0];
+    assert!(darkened[0] > 0.2 && apart < 0.35, "{darkened:?}");
 }
 
 #[test]

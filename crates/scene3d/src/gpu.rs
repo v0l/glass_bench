@@ -218,6 +218,7 @@ struct Member {
 struct Fitted {
     key: Vec<(u64, usize)>,
     indices: wgpu::Buffer,
+    reached: Vec<bool>,
     batches: Vec<Vec<MemberFit>>,
 }
 
@@ -417,7 +418,11 @@ struct State {
     uploads: u64,
     deformer: Deformer,
     hidden: Hidden,
+    tiled: bool,
+    mark: Option<PassMark>,
 }
+
+pub type PassMark = Arc<dyn Fn(&mut wgpu::CommandEncoder, &'static str) + Send + Sync>;
 
 pub struct Renderer3d {
     stages: Stages,
@@ -510,6 +515,8 @@ impl Renderer3d {
                 uploads: 0,
                 deformer: Deformer::new(adapter),
                 hidden: Hidden::new(adapter, device),
+                tiled: adapter.get_info().transient_saves_memory == Some(true),
+                mark: None,
                 refusal,
             },
             canvas: None,
@@ -521,8 +528,21 @@ impl Renderer3d {
         &mut self.stages
     }
 
+    pub fn mark_passes(&mut self, mark: Option<PassMark>) {
+        self.state.mark = mark;
+    }
+
     pub fn unsupported(&self) -> Option<&'static str> {
         self.state.refusal
+    }
+
+    pub fn tiled(&self) -> bool {
+        self.state.tiled
+    }
+
+    #[cfg(test)]
+    pub(crate) fn assume_tiled(&mut self, tiled: bool) {
+        self.state.tiled = tiled;
     }
 
     pub fn traces(&self) -> bool {
@@ -997,6 +1017,7 @@ enum Fill {
     DepthOnly,
     Additive,
     Covered,
+    Settled,
     Fringe,
     Ahead,
     AheadStrands,
@@ -1005,9 +1026,9 @@ enum Fill {
 impl Fill {
     fn fragment(self, cutout: bool) -> Option<&'static str> {
         match self {
-            Fill::Covered if cutout => Some("cutout_fragment"),
+            Fill::Covered | Fill::Settled if cutout => Some("cutout_fragment"),
             Fill::AheadStrands if cutout => Some("cutout_ahead_fragment"),
-            Fill::Covered => Some("coverage_fragment"),
+            Fill::Covered | Fill::Settled => Some("coverage_fragment"),
             Fill::Fringe => Some("fringe_fragment"),
             Fill::Ahead => None,
             Fill::AheadStrands => Some("coverage_ahead_fragment"),
@@ -1063,6 +1084,7 @@ fn pipeline(
     };
     let (depth_write, depth_compare) = match fill {
         Fill::SeeThrough | Fill::Fringe => (false, wgpu::CompareFunction::Less),
+        Fill::Settled => (false, wgpu::CompareFunction::Less),
         Fill::Additive => (false, wgpu::CompareFunction::Always),
         _ => (true, wgpu::CompareFunction::Less),
     };
@@ -1461,7 +1483,7 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
     }
 }
 
-fn install(state: &State, fit: Fit) -> Option<Fitted> {
+fn install(state: &State, fit: Fit, vertices: usize) -> Option<Fitted> {
     let bytes: &[u8] = bytemuck::cast_slice(&fit.indices);
     let most = state.device.limits().max_buffer_size;
     if bytes.len() as u64 > most {
@@ -1472,11 +1494,21 @@ fn install(state: &State, fit: Fit) -> Option<Fitted> {
         return None;
     }
     let usage = wgpu::BufferUsages::INDEX;
+    let mut reached = Vec::new();
+    if !fit.key.is_empty() {
+        reached.resize(vertices, false);
+        for index in &fit.indices {
+            if let Some(reached) = reached.get_mut(*index as usize) {
+                *reached = true;
+            }
+        }
+    }
     let (device, queue) = (&state.device, &state.queue);
     Some(Fitted {
         key: fit.key,
         indices: trace::buffer_with(device, queue, "scene3d levels", bytes, usage),
         batches: fit.batches,
+        reached,
     })
 }
 
@@ -1670,7 +1702,8 @@ impl State {
             }
         }
         if let Some(fit) = fit {
-            let made = install(self, fit);
+            let corners = uploaded.batches.iter().map(|b| b.count as usize).sum();
+            let made = install(self, fit, corners);
             let uploaded = self.scenes.get_mut(&id).expect("uploaded");
             if made.is_none() {
                 uploaded.fitting = Fitting::Failed;
@@ -1918,10 +1951,7 @@ impl<M: Material> Sieve<'_, M> {
     }
 }
 
-fn draw_spans(pass: &mut wgpu::RenderPass, fitted: Option<&Fitted>, spans: &[Span], instance: u32) {
-    if let Some(fitted) = fitted {
-        pass.set_index_buffer(fitted.indices.slice(..), wgpu::IndexFormat::Uint32);
-    }
+fn draw_spans(pass: &mut wgpu::RenderPass, spans: &[Span], instance: u32) {
     for span in spans {
         span.draw(pass, instance);
     }
@@ -2177,6 +2207,7 @@ fn draw<M: Material>(
             .map(|p| p.largest_scale())
             .fold(0.0, f32::max),
     };
+    let shared = sieve.fitted.is_some() && sieve.shared;
     let mut drawn = Drawn::default();
     let mut rigs_needed = vec![false; viewer.rigs.len()];
     let mut need_rigs = |batch: &Batch| {
@@ -2417,7 +2448,7 @@ fn draw<M: Material>(
             size[0] as f32,
             size[1] as f32,
             if clip.is_some() { 1.0 } else { 0.0 },
-            0.0,
+            each as f32,
         ],
         forward: four(vw.forward, 0.0),
         debug: [viewer.mode as u32 as f32, near, far, ppp.max(1.0)],
@@ -2438,7 +2469,14 @@ fn draw<M: Material>(
     }
     let device = state.device.clone();
     let queue = state.queue.clone();
+    let mark = state.mark.clone();
+    let mark = |encoder: &mut wgpu::CommandEncoder, label| {
+        if let Some(mark) = &mark {
+            mark(encoder, label);
+        }
+    };
     let mut encoder = device.create_command_encoder(&Default::default());
+    mark(&mut encoder, "start");
     if !viewer.rigs.is_empty() {
         let uploaded = state.scenes.get_mut(&scene.id).expect("uploaded");
         let gpu = (&device, &queue);
@@ -2451,14 +2489,16 @@ fn draw<M: Material>(
             || gather(scene).into_iter().flat_map(|g| g.vertices).collect(),
         );
         if let Some(deformed) = &mut uploaded.deformed {
-            state.deformer.run(
+            let fitted = uploaded.fitted.as_ref().filter(|_| shared);
+            drawn.vertices_deformed = state.deformer.run(
                 gpu,
                 &mut encoder,
                 (&viewer.rigs, &rigs_needed),
-                &uploaded.firsts,
+                (&uploaded.firsts, fitted.map(|f| &f.reached[..])),
                 deformed,
             );
         }
+        mark(&mut encoder, "deform");
     }
     let mut painted = Painted {
         hardware: state.tracer.as_ref().is_some_and(|t| t.hardware),
@@ -2565,6 +2605,7 @@ fn draw<M: Material>(
                 &shot,
                 count,
             );
+            mark(&mut encoder, "trace");
         }
         painted.target = trace.samples;
         if target.samples >= SETTLE.min(trace.samples) {
@@ -2598,13 +2639,6 @@ fn draw<M: Material>(
     if present.is_some() {
         order.retain(|i| matches!(items[*i].kind, Kind::Stroke(_)) || !items[*i].see_through);
     }
-    let fill = |item: &Item| match (present.is_some(), viewer.mode, item.see_through) {
-        (true, _, _) => Fill::DepthOnly,
-        (_, RenderMode::Overdraw, _) => Fill::Additive,
-        (_, _, true) => Fill::SeeThrough,
-        _ if item.strands => Fill::Covered,
-        _ => Fill::Opaque,
-    };
     let shares = present.is_none() && viewer.mode != RenderMode::Overdraw;
     let ahead: Vec<usize> = order
         .iter()
@@ -2659,6 +2693,15 @@ fn draw<M: Material>(
             When::Always => !ahead.is_empty(),
             When::Worthwhile => prepass_pays(&shown, pixels, lit),
         };
+    let settles = drawn.prepass && !state.tiled;
+    let fill = |item: &Item| match (present.is_some(), viewer.mode, item.see_through) {
+        (true, _, _) => Fill::DepthOnly,
+        (_, RenderMode::Overdraw, _) => Fill::Additive,
+        (_, _, true) => Fill::SeeThrough,
+        _ if item.strands && settles => Fill::Settled,
+        _ if item.strands => Fill::Covered,
+        _ => Fill::Opaque,
+    };
     if drawn.prepass && !drawn.occlusion {
         first_ahead.clone_from(&ahead);
     }
@@ -2697,7 +2740,7 @@ fn draw<M: Material>(
                 }
                 let kind = (fill(item), false);
                 state.pipelines.surface(&device, shader, kind, bias);
-                if fill(item) == Fill::Covered {
+                if item.strands && matches!(fill(item), Fill::Covered | Fill::Settled) {
                     let kind = (Fill::Fringe, false);
                     state.pipelines.surface(&device, shader, kind, bias);
                 }
@@ -2807,15 +2850,19 @@ fn draw<M: Material>(
     );
     let asked = canvas.asked.as_ref();
     let conditional = std::cell::Cell::new(0);
+    let begin = |pass: &mut wgpu::RenderPass| {
+        pass.set_bind_group(0, &canvas.frame_group, &[]);
+        pass.set_vertex_buffer(0, vertices.slice(..));
+        if let Some(fitted) = fitted {
+            pass.set_index_buffer(fitted.indices.slice(..), wgpu::IndexFormat::Uint32);
+        }
+    };
     let spread = |pass: &mut wgpu::RenderPass, item: &Item| match (asked, item.question) {
         (Some(asked), Some(question)) => {
-            if let Some(fitted) = fitted {
-                pass.set_index_buffer(fitted.indices.slice(..), wgpu::IndexFormat::Uint32);
-            }
             conditional.set(conditional.get() + 1);
             asked.draw(pass, question, &item.spans);
         }
-        _ => draw_spans(pass, fitted, &item.spans, 0),
+        _ => draw_spans(pass, &item.spans, 0),
     };
     for (round, group) in [&first_ahead, &second_ahead].into_iter().enumerate() {
         if group.is_empty() {
@@ -2843,9 +2890,8 @@ fn draw<M: Material>(
                 occlusion_query_set: asking.map(Asked::queries),
                 multiview_mask: None,
             });
-            pass.set_bind_group(0, &canvas.frame_group, &[]);
+            begin(&mut pass);
             pass.set_bind_group(3, &depth_group, &[]);
-            pass.set_vertex_buffer(0, vertices.slice(..));
             for i in group {
                 let item = &items[*i];
                 let (Kind::Batch(b), Some(fill)) = (&item.kind, item.ahead()) else {
@@ -2867,6 +2913,7 @@ fn draw<M: Material>(
         if let Some(asked) = asking {
             state.hidden.settle(&mut encoder, asked);
         }
+        mark(&mut encoder, "depth prepass");
     }
     let shadow_layers = shadow
         .into_iter()
@@ -2890,9 +2937,8 @@ fn draw<M: Material>(
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        pass.set_bind_group(0, &canvas.frame_group, &[]);
+        begin(&mut pass);
         pass.set_bind_group(3, &depth_group, &[]);
-        pass.set_vertex_buffer(0, vertices.slice(..));
         let shown: Vec<(usize, &[Span])> = match target {
             DepthTarget::Shadow(layer) => shadow_spans[layer]
                 .iter()
@@ -2915,7 +2961,7 @@ fn draw<M: Material>(
                     pass.set_bind_group(2, batch.material(), &[]);
                 }
                 match target {
-                    DepthTarget::Shadow(_) => draw_spans(&mut pass, fitted, spans, instance),
+                    DepthTarget::Shadow(_) => draw_spans(&mut pass, spans, instance),
                     DepthTarget::Surface => spread(&mut pass, &items[*i]),
                 }
             }
@@ -2923,12 +2969,19 @@ fn draw<M: Material>(
         for stage in &stages.scene {
             stage.draw_depth(&mut pass, target);
         }
+        drop(pass);
+        let label = match target {
+            DepthTarget::Shadow(_) => "shadow maps",
+            DepthTarget::Surface => "surface depth",
+        };
+        mark(&mut encoder, label);
     }
     if let Some(targets) = occlusion {
         let map = shadow.map_or(&state.no_shadow, |map| &map.whole);
         state
             .occlusion
             .gather(&device, &mut encoder, targets, (map, &state.shadow_sampler));
+        mark(&mut encoder, "screen shadows and occlusion");
     }
     let shadow_view = shadow.map_or(&state.no_shadow, |map| &map.whole);
     let screen_view = occlusion.map_or(&state.white, |t| &t.smoothed);
@@ -2943,9 +2996,8 @@ fn draw<M: Material>(
     if let (Some(targets), Some(depth)) = (scatter, surface_depth) {
         {
             let mut pass = over_depth(&mut encoder, "scene3d skin light", &[&targets.light], depth);
-            pass.set_bind_group(0, &canvas.frame_group, &[]);
+            begin(&mut pass);
             pass.set_bind_group(3, &unlit_group, &[]);
-            pass.set_vertex_buffer(0, vertices.slice(..));
             for (i, b) in &skins {
                 let batch = &uploaded.batches[*b];
                 pass.set_pipeline(&state.pipelines.shaders[batch.shader].scatter);
@@ -2957,6 +3009,7 @@ fn draw<M: Material>(
         state
             .scatter
             .spread(&queue, &mut encoder, targets, scattering);
+        mark(&mut encoder, "skin scatter");
     }
     let surface = canvas.surface.as_ref().filter(|_| wants_surface);
     if let (Some(surface), Some(depth)) = (surface, surface_depth) {
@@ -2966,9 +3019,8 @@ fn draw<M: Material>(
             &surface.mirrored,
         ];
         let mut pass = over_depth(&mut encoder, "scene3d surface buffers", &targets, depth);
-        pass.set_bind_group(0, &canvas.frame_group, &[]);
+        begin(&mut pass);
         pass.set_bind_group(3, &unlit_group, &[]);
-        pass.set_vertex_buffer(0, vertices.slice(..));
         for i in solid.iter().filter(|i| items[**i].seen) {
             if let Kind::Batch(b) = items[*i].kind {
                 let batch = &uploaded.batches[b];
@@ -2978,6 +3030,8 @@ fn draw<M: Material>(
                 spread(&mut pass, &items[*i]);
             }
         }
+        drop(pass);
+        mark(&mut encoder, "surface buffers");
     }
     {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -3033,8 +3087,6 @@ fn draw<M: Material>(
                     let key = (batch.shader, fill, bias, false);
                     pass.set_pipeline(&state.pipelines.surfaces[&key]);
                     pass.set_bind_group(2, batch.material(), &[]);
-                    pass.set_bind_group(3, &light_group, &[]);
-                    pass.set_vertex_buffer(0, vertices.slice(..));
                     spread(pass, item);
                 }
                 Kind::Stroke(s) => {
@@ -3042,9 +3094,12 @@ fn draw<M: Material>(
                     pass.set_pipeline(&state.pipelines.lines[&item.see_through]);
                     pass.set_vertex_buffer(0, stroke.segments.slice(..));
                     pass.draw(0..6, 0..stroke.count);
+                    pass.set_vertex_buffer(0, vertices.slice(..));
                 }
             }
         };
+        begin(&mut pass);
+        pass.set_bind_group(3, &light_group, &[]);
         for i in front {
             paint(&mut pass, *i, fill(&items[*i]));
         }
@@ -3052,10 +3107,11 @@ fn draw<M: Material>(
             for stage in &stages.scene {
                 stage.draw(&mut pass);
             }
-            pass.set_bind_group(0, &canvas.frame_group, &[]);
+            begin(&mut pass);
+            pass.set_bind_group(3, &light_group, &[]);
         }
         let mut fringes: Vec<usize> = front.to_vec();
-        fringes.retain(|i| fill(&items[*i]) == Fill::Covered);
+        fringes.retain(|i| matches!(fill(&items[*i]), Fill::Covered | Fill::Settled));
         fringes.sort_unstable();
         for i in fringes {
             paint(&mut pass, i, Fill::Fringe);
@@ -3064,6 +3120,7 @@ fn draw<M: Material>(
             paint(&mut pass, *i, fill(&items[*i]));
         }
     }
+    mark(&mut encoder, "scene");
     painted.drawn.conditional_draws = conditional.get();
     let finish = Composite {
         background: rgb(style.background),
@@ -3080,11 +3137,12 @@ fn draw<M: Material>(
         &mut canvas.post,
         stages,
         &finish,
-        shown,
+        (shown, &mark),
     );
     if each > 1 {
         let gpu = (&device, &queue);
         state.post.average(gpu, &mut encoder, shown, output, each);
+        mark(&mut encoder, "average");
     }
     queue.submit([encoder.finish()]);
     painted

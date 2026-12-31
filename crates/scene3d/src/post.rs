@@ -81,6 +81,8 @@ fn pair(
     })
 }
 
+type Marker<'a> = dyn Fn(&mut wgpu::CommandEncoder, &'static str) + 'a;
+
 pub(super) struct Post {
     resolved: bool,
     resolve: wgpu::RenderPipeline,
@@ -208,7 +210,7 @@ impl Post {
         targets: &mut Targets,
         stages: &mut Stages,
         finish: &Composite,
-        output: &wgpu::TextureView,
+        (output, mark): (&wgpu::TextureView, &Marker),
     ) {
         write_settings(
             queue,
@@ -224,6 +226,7 @@ impl Post {
             &targets.hdr[0],
             false,
         );
+        mark(encoder, "resolve");
         if finish.untouched {
             run(encoder, &self.copy, &[&targets.copy], output, false);
             return;
@@ -245,6 +248,7 @@ impl Post {
                 background: finish.background,
                 effects: finish.effects,
             });
+            mark(encoder, stage.label());
         };
         let mut at = 0;
         for stage in stages.hdr.iter_mut().filter(|s| s.active(&finish.effects)) {
@@ -291,6 +295,10 @@ impl NeutralToneMap {
 }
 
 impl Stage for NeutralToneMap {
+    fn label(&self) -> &'static str {
+        "tone"
+    }
+
     fn render(&mut self, context: &mut StageContext) {
         let filmic = (context.effects.tone == Tone::Filmic) as u32 as f32;
         write_settings(
@@ -392,6 +400,10 @@ impl Bloom {
 }
 
 impl Stage for Bloom {
+    fn label(&self) -> &'static str {
+        "bloom"
+    }
+
     fn active(&self, effects: &Effects) -> bool {
         effects.bloom > 0.0
     }

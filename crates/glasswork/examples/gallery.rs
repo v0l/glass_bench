@@ -26,7 +26,9 @@ use glasswork_game::{
 use glasswork::core::flow::{Edges, FlexStyle, Item, flex};
 use glasswork::core::input::TouchPhase;
 use glasswork::core::text_field::{Edit, TextField};
+use glasswork::render::gpu_timer::merge;
 use glasswork::render::image_out::write_png;
+use glasswork::render::request_gpu_timestamps;
 use glasswork::ui::{
     CaretColour, ColumnWidth, FeedImage, FeedLayout, FeedRowSpec, FeedStack, ListMetrics, ListView,
     Overflow, ScrollState, Segment, SegmentWidth, SegmentedConfig, SegmentedState, SliderSpec,
@@ -889,8 +891,55 @@ fn level_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+fn time_passes(frames: usize) {
+    request_gpu_timestamps(true);
+    let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
+    r.set_pass_profiling(true);
+    let skin = Skin::new(Theme::cinema());
+    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0)] {
+        let scenes = [
+            ("gallery", gallery(&mut r, &skin, w, h)),
+            ("controls", controls_scene(&skin, w, h)),
+            ("list", list_scene(&skin, w, h, 34.0, None)),
+            ("input", input_scene(&skin, &mut r, w, h)),
+            ("toasts", toast_scene(&skin, &mut r, w, h)),
+            ("feed", feed_scene(&skin, &mut r, w, h)),
+            ("chart", chart_scene(&skin, w, h)),
+            ("physics", physics_scene(&skin, w, h)),
+        ];
+        for (name, scene) in scenes {
+            let (mut cpu, mut gpu) = (Vec::new(), Vec::new());
+            for frame in 0..frames * 2 {
+                let began = std::time::Instant::now();
+                r.render(&scene).unwrap();
+                let took = began.elapsed().as_secs_f32() * 1.0e3;
+                if frame >= frames {
+                    cpu.push(took);
+                    gpu.push(r.pass_times.iter().map(|p| p.ms).sum::<f32>());
+                }
+            }
+            let [cpu, gpu] = [cpu, gpu].map(|mut times| {
+                times.sort_by(f32::total_cmp);
+                times[times.len() / 2]
+            });
+            println!("{w}x{h} {name}: gpu {gpu:.3} ms, render with readback {cpu:.3} ms");
+            for pass in merge(&r.pass_times) {
+                println!("  {:20} {:.3} ms", pass.label, pass.ms);
+            }
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(at) = args.iter().position(|a| a == "--passes") {
+        let frames = args.get(at + 1).and_then(|n| n.parse().ok());
+        let Some(frames) = frames.filter(|frames| *frames > 0) else {
+            eprintln!("--passes needs a frame count");
+            std::process::exit(2);
+        };
+        return time_passes(frames);
+    }
     if args.iter().any(|a| a == "--window") {
         common::run_window(Window {
             skin: Skin::new(Theme::cinema()),

@@ -28,6 +28,41 @@ fn gpu() -> Gpu {
     Gpu { device, renderer }
 }
 
+#[test]
+fn every_pass_is_marked_once_it_is_recorded() {
+    let mut gpu = gpu();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let labels = seen.clone();
+    gpu.renderer.mark_passes(Some(Arc::new(move |_, label| {
+        labels.lock().unwrap().push(label);
+    })));
+    let mut marked = |effects| {
+        let viewer = plate(1.0).effects(effects);
+        gpu.renderer.render_rgba(&viewer, SIZE, SIZE).unwrap();
+        std::mem::take(&mut *seen.lock().unwrap())
+    };
+    assert_eq!(
+        marked(Effects::NONE),
+        ["start", "depth prepass", "scene", "resolve", "tone"]
+    );
+    let all = marked(Effects::HIGH.focused(0.1, 1.0));
+    for label in [
+        "shadow maps",
+        "surface depth",
+        "screen shadows and occlusion",
+        "surface buffers",
+        "reflections",
+        "focus",
+        "bloom",
+    ] {
+        assert!(all.contains(&label), "no {label} in {all:?}");
+    }
+    gpu.renderer.mark_passes(None);
+    let viewer = plate(1.0);
+    gpu.renderer.render_rgba(&viewer, SIZE, SIZE).unwrap();
+    assert!(seen.lock().unwrap().is_empty());
+}
+
 fn plate(half: f32) -> Viewer {
     let [a, b, c, d] = [
         [-half, -half, 0.0],
