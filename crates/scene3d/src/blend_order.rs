@@ -58,12 +58,79 @@ impl Screen {
     }
 
     fn meets(&self, other: &Screen) -> bool {
-        (0..2).all(|k| {
+        let along = |k: usize| {
             let own = [self.low[k], self.high[k]];
             !apart(own, [other.low[k], other.high[k]])
-        })
+        };
+        along(0) & along(1)
     }
 }
+
+struct Drawn {
+    middle: Vec<f32>,
+    low: [Vec<f32>; 2],
+    high: [Vec<f32>; 2],
+}
+
+impl Drawn {
+    fn of(depths: &[Depths], screens: &[Screen]) -> Drawn {
+        let lane = |empty: f32, own: &dyn Fn(usize) -> f32| {
+            let ahead = std::iter::repeat_n(empty, FURTHEST_MOVE);
+            ahead.chain((0..screens.len()).map(own)).collect()
+        };
+        Drawn {
+            middle: lane(f32::NEG_INFINITY, &|at| depths[at].middle),
+            low: [0, 1].map(|k| lane(f32::INFINITY, &|at| screens[at].low[k])),
+            high: [0, 1].map(|k| lane(f32::NEG_INFINITY, &|at| screens[at].high[k])),
+        }
+    }
+
+    fn lanes(&mut self) -> [&mut Vec<f32>; 5] {
+        let ([left, bottom], [right, top]) = (&mut self.low, &mut self.high);
+        [&mut self.middle, left, bottom, right, top]
+    }
+
+    fn reached(&self, own: usize, screen: &Screen, beyond: f32) -> u64 {
+        fn window(lane: &[f32], from: usize) -> &[f32; FURTHEST_MOVE] {
+            lane[from..].first_chunk().expect("a padded lane")
+        }
+        let middle = window(&self.middle, own);
+        let [left, bottom] = [0, 1].map(|k| window(&self.low[k], own));
+        let [right, top] = [0, 1].map(|k| window(&self.high[k], own));
+        let mut met = [0u8; FURTHEST_MOVE];
+        let mut deep = [0u8; FURTHEST_MOVE];
+        for k in 0..FURTHEST_MOVE {
+            let other = Screen {
+                low: [left[k], bottom[k]],
+                high: [right[k], top[k]],
+            };
+            met[k] = u8::from(screen.meets(&other));
+            deep[k] = u8::from(middle[k] > beyond);
+        }
+        let (met, deep) = (bits(&met), bits(&deep));
+        let nearer = u64::MAX
+            .checked_shl(u64::BITS - deep.leading_zeros())
+            .unwrap_or(0);
+        let drawn = u64::MAX << FURTHEST_MOVE.saturating_sub(own);
+        met & nearer & drawn
+    }
+
+    fn move_back(&mut self, to: usize, own: usize) {
+        for lane in self.lanes() {
+            lane[FURTHEST_MOVE + to..=FURTHEST_MOVE + own].rotate_right(1);
+        }
+    }
+}
+
+fn bits(flags: &[u8; FURTHEST_MOVE]) -> u64 {
+    const GATHER: u64 = 0x0102_0408_1020_4080;
+    let eights = flags.as_chunks::<8>().0.iter().rev();
+    eights.fold(0, |all, eight| {
+        all << 8 | u64::from_le_bytes(*eight).wrapping_mul(GATHER) >> 56
+    })
+}
+
+const _: () = assert!(FURTHEST_MOVE == u64::BITS as usize);
 
 impl Facet {
     fn heights(&self, of: &Facet) -> Option<[f32; 3]> {
@@ -158,17 +225,16 @@ impl Eye {
         let reach = |d: &Depths| d.middle - d.near;
         let widest = depths.iter().map(reach).fold(0.0, f32::max);
         let mut order: Vec<usize> = (0..sorted.len()).collect();
+        let mut drawn = Drawn::of(&depths, &screens);
         for own in 1..order.len() {
             let (far, screen) = (depths[own].far, screens[own]);
             let mut to = own;
-            for at in (own.saturating_sub(FURTHEST_MOVE)..own).rev() {
+            let mut reached = drawn.reached(own, &screen, far + widest);
+            while reached != 0 {
+                let bit = u64::BITS - 1 - reached.leading_zeros();
+                reached ^= 1 << bit;
+                let at = own + bit as usize - FURTHEST_MOVE;
                 let other = order[at];
-                if depths[other].middle > far + widest {
-                    break;
-                }
-                if !screen.meets(&screens[other]) {
-                    continue;
-                }
                 let deepest = far.max(depths[other].far);
                 let authored = source(own).cmp(&source(other));
                 match facets[own].first(&facets[other], deepest, authored) {
@@ -177,7 +243,10 @@ impl Eye {
                     Ordering::Equal => {}
                 }
             }
-            order[to..=own].rotate_right(1);
+            if to < own {
+                order[to..=own].rotate_right(1);
+                drawn.move_back(to, own);
+            }
         }
         order.into_iter().map(source).collect()
     }
@@ -339,6 +408,49 @@ mod tests {
     fn half(order: &[[usize; 2]], which: usize) -> Vec<usize> {
         let own = order.iter().filter(|[_, half]| *half == which);
         own.map(|[item, _]| *item).collect()
+    }
+
+    #[test]
+    fn the_wide_look_back_finds_what_one_at_a_time_would() {
+        let mut seed = 1u32;
+        let mut next = move || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            match seed >> 24 {
+                0..8 => f32::NAN,
+                part => (part % 32) as f32 * 0.25,
+            }
+        };
+        let mut depths = Vec::new();
+        let mut screens = Vec::new();
+        for _ in 0..200 {
+            let middle = next();
+            depths.push(Depths {
+                middle,
+                near: middle,
+                far: middle,
+            });
+            screens.push(Screen::of(&[0; 3].map(|_| [next(), next()])));
+        }
+        screens[3] = Screen::of(&[[f32::NAN; 2]; 3]);
+        let mut drawn = Drawn::of(&depths, &screens);
+        let mut order: Vec<usize> = (0..depths.len()).collect();
+        for own in 1..order.len() {
+            for beyond in [next(), 7.0, f32::INFINITY] {
+                let mut wanted = 0u64;
+                for at in (own.saturating_sub(FURTHEST_MOVE)..own).rev() {
+                    if depths[order[at]].middle > beyond {
+                        break;
+                    }
+                    if screens[own].meets(&screens[order[at]]) {
+                        wanted |= 1 << (at + FURTHEST_MOVE - own);
+                    }
+                }
+                assert_eq!(drawn.reached(own, &screens[own], beyond), wanted, "{own}");
+            }
+            let to = own.saturating_sub(own * 7 % FURTHEST_MOVE);
+            order[to..=own].rotate_right(1);
+            drawn.move_back(to, own);
+        }
     }
 
     #[test]
