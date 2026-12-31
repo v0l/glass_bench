@@ -26,6 +26,37 @@ pub(crate) fn device() -> &'static Device {
     })
 }
 
+pub(crate) fn hairs(size: usize, colour: [u8; 3], peak: u8) -> Image {
+    let mut rgba = vec![0u8; size * size * 4];
+    let mut seed = 0x2545_F491u32;
+    let mut next = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        (seed >> 8) as f32 / (1 << 24) as f32
+    };
+    for _ in 0..size * size / 420 {
+        let (mut x, mut y) = (next() * size as f32, next() * size as f32);
+        let turn = 0.7 * (next() - 0.5);
+        for _ in 0..28 {
+            for (dx, weight) in [(0, 1.0), (1, 1.0), (2, 0.5), (3, 0.2)] {
+                let at = ((y as usize % size) * size + (x as usize + dx) % size) * 4;
+                let alpha = (peak as f32 * weight) as u8;
+                if alpha > rgba[at + 3] {
+                    rgba[at..at + 4].copy_from_slice(&[colour[0], colour[1], colour[2], alpha]);
+                }
+            }
+            x = (x + turn).rem_euclid(size as f32);
+            y = (y + 1.0).rem_euclid(size as f32);
+        }
+    }
+    Image {
+        width: size,
+        height: size,
+        rgba,
+    }
+}
+
 pub(crate) fn renderer() -> Renderer3d {
     let d = device();
     Renderer3d::new(&d.adapter, &d.device, &d.queue)

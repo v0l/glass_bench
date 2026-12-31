@@ -1,5 +1,5 @@
 use super::*;
-use crate::gpu_tests::renderer;
+use crate::gpu_tests::{hairs, renderer};
 
 const SIZE: u32 = 128;
 
@@ -203,6 +203,134 @@ fn fading() -> Image {
             .flat_map(|i| [255, 255, 255, ((i % 64) * 4) as u8])
             .collect(),
     }
+}
+
+fn flat(size: usize, rgba: [u8; 4]) -> Image {
+    Image {
+        width: size,
+        height: size,
+        rgba: rgba.repeat(size * size),
+    }
+}
+
+fn brow() -> Image {
+    hairs(128, [255; 3], 255)
+}
+
+fn tested(alpha: AlphaMode, finish: Finish, tiles: f32) -> ModelMaterial {
+    ModelMaterial {
+        pbr: Pbr {
+            alpha,
+            uv_transform: [tiles, tiles, 0.0, 0.0],
+            ..Default::default()
+        },
+        tinted: true,
+        finish,
+        ..Default::default()
+    }
+}
+
+fn drawn(surfaces: Vec<Surface<ModelMaterial>>, images: Vec<Image>) -> Vec<[u8; 4]> {
+    let mut style = lamp(1.2, 0.05);
+    style.lighting.key.intensity = 0.0;
+    style.lighting.ambient = 1.0;
+    let seen = viewer(surfaces, images).style(style);
+    shot(&seen.effects(Effects::NONE))
+}
+
+fn textured(material: ModelMaterial) -> Surface<ModelMaterial> {
+    Surface {
+        texture: Some(0),
+        ..card(1.0, 0.0, [1.0; 3], material)
+    }
+}
+
+fn share_shown(alpha: AlphaMode, finish: Finish, tiles: f32) -> f32 {
+    let picture = |image| drawn(vec![textured(tested(alpha, finish, tiles))], vec![image]);
+    let none = picture(flat(512, [0; 4]));
+    let added = |image| {
+        let shown = picture(image);
+        let gained = shown.iter().zip(&none).map(|(a, b)| {
+            let light = |p: &[u8; 4]| to_linear(p[0] as f32 / 255.0);
+            light(a) - light(b)
+        });
+        gained.sum::<f32>()
+    };
+    added(brow()) / added(flat(512, [255; 4]))
+}
+#[test]
+fn thin_strands_do_not_vanish_with_distance() {
+    for (alpha, finish, may_thicken) in [
+        (AlphaMode::Mask { cutoff: 0.5 }, Finish::Plain, false),
+        (AlphaMode::Mask { cutoff: 0.35 }, Finish::HAIR, true),
+        (AlphaMode::Blend, Finish::HAIR, true),
+    ] {
+        let near = share_shown(alpha, finish, 1.0);
+        for tiles in [4.0, 8.0, 16.0] {
+            let far = share_shown(alpha, finish, tiles);
+            eprintln!("{alpha:?} {finish:?} {tiles}: {far} against {near}");
+            assert!(
+                far > near - 0.02 && (may_thicken || far < near + 0.02),
+                "{alpha:?} {finish:?}, {tiles} tiles: {far} against {near}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_image_shared_by_two_cutoffs_serves_each() {
+    let soft = || hairs(512, [255; 3], 220);
+    let part = |cutoff, x: f32| {
+        let material = tested(AlphaMode::Mask { cutoff }, Finish::Plain, 8.0);
+        let mut surface = textured(material);
+        for p in &mut surface.positions {
+            p[0] = p[0] * 0.5 + x;
+        }
+        surface
+    };
+    let (low, high) = (part(0.3, -0.5), part(0.7, 0.5));
+    let both = drawn(vec![low.clone(), high.clone()], vec![soft()]);
+    for (alone, columns) in [(low, 0..SIZE / 2), (high, SIZE / 2..SIZE)] {
+        let alone = drawn(vec![alone], vec![soft()]);
+        for y in 0..SIZE {
+            for x in columns.clone() {
+                let at = (y * SIZE + x) as usize;
+                assert_eq!(both[at], alone[at], "{x}, {y}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_explicit_image_keeps_the_mips_it_brought() {
+    let levels = (0..9)
+        .map(|level| {
+            let rgba = if level == 0 {
+                [255, 0, 0, 255]
+            } else {
+                [0, 255, 0, 255]
+            };
+            flat(256 >> level, rgba)
+        })
+        .collect();
+    let mask = AlphaMode::Mask { cutoff: 0.5 };
+    let mut scene = Scene {
+        surfaces: vec![textured(tested(mask, Finish::Plain, 8.0))],
+        images: vec![flat(256, [255, 0, 0, 255])],
+        radius: 1.0,
+        ..Default::default()
+    };
+    scene
+        .explicit_images
+        .insert(0, ExplicitImage::new(levels, ImageEncoding::Srgb).unwrap());
+    let camera = Camera {
+        pitch: 1.5699,
+        yaw: 0.0,
+        ..Camera::default()
+    };
+    let seen = Viewer::new(Arc::new(scene), camera).style(lamp(1.2, 0.05));
+    let middle = shot(&seen.effects(Effects::NONE))[(SIZE / 2 * SIZE + SIZE / 2) as usize];
+    assert!(middle[1] > middle[0].saturating_add(40), "{middle:?}");
 }
 
 #[test]
