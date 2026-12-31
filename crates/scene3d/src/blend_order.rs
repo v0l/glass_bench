@@ -3,7 +3,7 @@ use super::{V3, View, cross, dot, scale, sub};
 use std::cmp::Ordering;
 use std::ops::Range;
 
-pub(super) const MOST_SORTED: usize = 65_536;
+pub(super) const MOST_SORTED: usize = 16_384;
 const MOST_RUNS: usize = 1024;
 const TOUCHING: f32 = 1.0e-5;
 

@@ -1,4 +1,5 @@
 use super::*;
+use crate::blend_order::MOST_SORTED;
 use crate::finish_tests::{lamp, viewer};
 use crate::gpu_tests::renderer;
 
@@ -134,6 +135,30 @@ pub(crate) fn glass_ignores_triangle_order(renderer: &mut Renderer3d) {
             }
         }
     }
+}
+
+#[test]
+fn a_mesh_over_the_limit_keeps_batch_order_and_the_small_panes_are_still_sorted() {
+    let small = crossing(8);
+    let large = pane(BLUE, MOST_SORTED / 2 + 1, |_| -0.6);
+    let blended = |roughness| Pbr {
+        alpha: AlphaMode::Blend,
+        base_alpha: 0.5,
+        roughness,
+        ..Default::default()
+    };
+    let mut renderer = renderer();
+    let mut drawn = |small: &[Triangle]| {
+        let surfaces = vec![surface(small, blended(0.5)), surface(&large, blended(0.6))];
+        let both = viewer(surfaces, Vec::new())
+            .effects(Effects::NONE)
+            .culling(Culling::OFF);
+        let image = renderer.render_rgba(&both, SIZE, SIZE).unwrap();
+        assert_eq!(renderer.last_drawn().triangles_sorted, small.len() as u32);
+        image
+    };
+    let [first, others @ ..] = shuffles(&small).map(|order| drawn(&order));
+    assert!(others.iter().all(|other| *other == first));
 }
 
 #[test]
