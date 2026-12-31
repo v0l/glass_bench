@@ -241,6 +241,7 @@ fn sharpened(opacity: f32) -> f32 {
 }
 
 const AHEAD_SLACK: f32 = 0.002;
+const FRINGE_SLACK: f32 = 2.0 * AHEAD_SLACK;
 
 fn strand_blended() -> bool {
     return draw.alpha.w > 0.0;
@@ -354,13 +355,13 @@ fn fringe_of(in: SurfaceOut, front: bool, p: MaterialPoint, solid: f32) -> Fring
 @fragment
 fn fringe_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Fringe {
     let p = material_at(in);
-    return fringe_of(in, front, p, f32(strand_samples(p, 0.0)) / f32(SCENE_SAMPLES));
+    return fringe_of(in, front, p, f32(strand_samples(p, FRINGE_SLACK)) / f32(SCENE_SAMPLES));
 }
 
 @fragment
 fn cutout_fringe_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Fringe {
     let p = material_at(in);
-    return fringe_of(in, front, p, select(0.0, 1.0, strand_share(p, 0.0) >= cutout()));
+    return fringe_of(in, front, p, select(0.0, 1.0, strand_share(p, FRINGE_SLACK) >= cutout()));
 }
 
 @fragment

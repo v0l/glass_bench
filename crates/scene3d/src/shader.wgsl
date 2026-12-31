@@ -237,7 +237,8 @@ fn material_at(in: SurfaceOut) -> MaterialPoint {
 }
 
 fn masked_out(p: MaterialPoint) -> bool {
-    return draw.alpha.x > 1.5 && p.opacity < draw.alpha.z;
+    let slack = select(0.0, AHEAD_SLACK, strand_blended());
+    return draw.alpha.x > 1.5 && p.opacity < draw.alpha.z + slack;
 }
 
 fn normal_spread(n: vec3<f32>) -> f32 {

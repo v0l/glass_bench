@@ -95,7 +95,6 @@ const STRIDE: u64 = 512;
 const _: () = assert!(std::mem::size_of::<DrawUniform>() <= STRIDE as usize);
 const SETTLE: u32 = 16;
 const PENUMBRA: f32 = 0.12;
-const STRAND_CUTOFF: f32 = 0.5;
 const STRAND_SOLID: f32 = 0.9;
 const FITTED_AT_ONCE: u32 = 2048;
 const AHEAD_BIAS: i32 = 256;
@@ -2122,7 +2121,7 @@ fn draw<M: Material>(
             alpha: match p.alpha {
                 super::AlphaMode::Opaque => [0.0, 1.0, 0.0, 0.0],
                 super::AlphaMode::Blend if strands => {
-                    [2.0, p.base_alpha, STRAND_CUTOFF, STRAND_SOLID]
+                    [2.0, p.base_alpha, STRAND_SOLID, STRAND_SOLID]
                 }
                 super::AlphaMode::Blend => [1.0, p.base_alpha, 0.0, 0.0],
                 super::AlphaMode::Mask { cutoff } => [2.0, p.base_alpha, cutoff, 0.0],

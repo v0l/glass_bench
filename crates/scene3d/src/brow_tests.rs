@@ -160,6 +160,52 @@ fn a_blended_brow_lying_on_skin_darkens_it_as_much_as_its_opacity_says() {
 }
 
 #[test]
+fn skin_seen_through_hair_darkens_steadily_as_the_hair_gets_denser() {
+    let mut renderer = renderer();
+    let effects = Effects {
+        bloom: 0.0,
+        tone: Tone::Neutral,
+        ..Effects::HIGH
+    };
+    let coarse: Vec<u8> = (0..=255).step_by(15).collect();
+    let around_solid: Vec<u8> = (226..=234).collect();
+    for (finish, lift) in [Finish::Plain, Finish::SKIN]
+        .into_iter()
+        .flat_map(|finish| [0.003, LIFT].map(|lift| (finish, lift)))
+    {
+        for (prepass, tiled) in [
+            (When::Never, false),
+            (When::Always, false),
+            (When::Always, true),
+        ] {
+            renderer.assume_tiled(tiled);
+            let rules = Culling {
+                prepass,
+                ..Culling::default()
+            };
+            let mut light = |opacity: u8| {
+                let mut under = skin();
+                under.material.finish = finish;
+                let image = flat(1, [DARK, DARK, DARK, opacity]);
+                let seen = viewer(vec![under, brow(lift)], vec![image])
+                    .style(lamp(0.8, 0.05))
+                    .effects(effects)
+                    .culling(rules);
+                middle_light(&mut renderer, &seen, PHONE)
+            };
+            let bare = light(0);
+            for opacities in [&coarse, &around_solid] {
+                let shares: Vec<f32> = opacities.iter().map(|o| light(*o) / bare).collect();
+                assert!(
+                    shares.is_sorted_by(|a, b| *b < a + 0.01),
+                    "{finish:?}, lift {lift}, prepass {prepass:?}, tiled {tiled}: {shares:.3?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn blended_hair_casts_as_much_shadow_as_its_opacity_says() {
     let shadow = |opacity: u8, layers: usize, soft_shadows| {
         let above = (0..layers).map(|layer| {
