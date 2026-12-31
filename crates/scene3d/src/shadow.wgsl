@@ -1,6 +1,7 @@
 const SHADOW_TAPS: u32 = 16u;
 const BLOCKER_TAPS: u32 = 12u;
 const THICKNESS_TAPS: u32 = 4u;
+const WIDEST_PENUMBRA: f32 = 2.0;
 
 fn cascade_at(pos: vec3<f32>, px: vec2<f32>) -> u32 {
     let count = u32(frame.shadow.x);
@@ -110,7 +111,7 @@ fn contact_hardened(pos: vec3<f32>, ng: vec3<f32>, cascade: u32, turn: f32) -> f
         return 1.0;
     }
     let gap = max(s.at.z - blockers / found, 0.0) * s.range;
-    let width = clamp(gap * frame.cascades[cascade].w * s.per_world, texel * 1.5, reach * 2.0);
+    let width = clamp(gap * frame.cascades[cascade].w * s.per_world, texel * 1.5, reach * WIDEST_PENUMBRA);
     var sum = 0.0;
     for (var i = 0u; i < SHADOW_TAPS; i++) {
         let offset = vogel(i, SHADOW_TAPS, turn) * width;

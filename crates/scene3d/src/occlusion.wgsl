@@ -123,6 +123,14 @@ fn visibility(px: vec2<i32>, p: vec3<f32>, v: vec3<f32>, n: vec3<f32>, noise: f3
     return clamp(visible / f32(slices), 0.0, 1.0);
 }
 
+fn widest_shadow_edge(p: vec3<f32>, px: vec2<f32>) -> vec2<f32> {
+    let contact = select(frame.fill.w, 0.0, frame.shadow.x > 0.5);
+    let key = select(contact, frame.cascades[cascade_at(placed_in_world(p), px)].y, frame.shadow.x > 0.5);
+    let layer = u32(frame.fill_radiance.w);
+    let fill = select(key, frame.cascades[max(layer, 1u) - 1u].y, layer > 0u);
+    return max(2.0 * WIDEST_PENUMBRA * vec2<f32>(key, fill), vec2<f32>(1.0e-9));
+}
+
 @fragment
 fn smooth_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     let px = vec2<i32>(at.xy);
@@ -136,8 +144,9 @@ fn smooth_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
         nearer(vec3<f32>(0.0, 0.0, distance_at(px + vec2<i32>(0, 1)) - here), vec3<f32>(0.0, 0.0, here - distance_at(px - vec2<i32>(0, 1)))).z,
     );
     let tolerance = max(frame.shadow.w * 0.1, frame.fill.w * 0.2);
+    let pixels = widest_shadow_edge(view_position(px), at.xy) * pixels_per_unit(here);
     var sum = vec4<f32>(0.0);
-    var total = 0.0;
+    var total = vec4<f32>(0.0);
     for (var y = -2; y <= 2; y++) {
         for (var x = -2; x <= 2; x++) {
             let q = px + vec2<i32>(x, y);
@@ -146,8 +155,10 @@ fn smooth_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
             }
             let expected = here + dot(slope, vec2<f32>(f32(x), f32(y)));
             let weight = max(1.0 - abs(distance_at(q) - expected) / tolerance, 0.0) + 1.0e-4;
-            sum += textureLoad(raw_occlusion, q, 0) * weight;
-            total += weight;
+            let within = clamp(pixels - length(vec2<f32>(f32(x), f32(y))), vec2<f32>(0.0), vec2<f32>(1.0));
+            let weights = weight * vec4<f32>(1.0, within, 1.0);
+            sum += textureLoad(raw_occlusion, q, 0) * weights;
+            total += weights;
         }
     }
     return sum / total;
