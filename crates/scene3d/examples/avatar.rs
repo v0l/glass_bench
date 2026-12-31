@@ -14,13 +14,39 @@ const SETTLE_SECONDS: f32 = 2.0;
 const TURN_SECONDS: f32 = 0.2;
 const SIZES: [[u32; 2]; 2] = [[1280, 720], [1920, 1080]];
 const STILLS: [[u32; 2]; 4] = [[1280, 720], [1920, 1080], [390, 844], [412, 900]];
-const USAGE: &str = "avatar MODEL [--out DIR] [--expression NAME=WEIGHT]... [--clip NAME] [--at SECONDS] [--span METRES] [--view full|studio|close] [--quality low|medium|high|ultra] [--without EFFECT]... [--plain] [--stills-only] [--passes FRAMES] [--aperture METRES] [--yaw RADIANS] [--relight] [--cpu] [--turn DEGREES [--after SECONDS] [--reduced]]
+const USAGE: &str = "avatar MODEL [--out DIR] [--expression NAME=WEIGHT]... [--clip NAME] [--at SECONDS] [--span METRES] [--view full|studio|close] [--quality low|medium|high|ultra] [--without EFFECT]... [--plain] [--stills-only] [--passes FRAMES] [--aperture METRES] [--yaw RADIANS] [--relight] [--cpu] [--textures plain|bc|astc|etc2] [--turn DEGREES [--after SECONDS] [--reduced]]
 
 Loads a glTF, GLB or VRM model without a window, prints what was read, writes stills to DIR
 and times frames with and without the rig, then each quality and each effect.
 --passes times each GPU pass of the chosen quality over FRAMES frames instead,
 and exits with 3 when the adapter cannot time.
---plain draws with the old key light and default effects. The camera and lights go to DIR/view.json.";
+--plain draws with the old key light and default effects. The camera and lights go to DIR/view.json.
+--textures allows one block format of those the adapter has, or none. The default allows all.";
+
+fn block_features(name: &str) -> Result<wgpu::Features, String> {
+    match name {
+        "plain" => Ok(wgpu::Features::empty()),
+        "bc" => Ok(wgpu::Features::TEXTURE_COMPRESSION_BC),
+        "astc" => Ok(wgpu::Features::TEXTURE_COMPRESSION_ASTC),
+        "etc2" => Ok(wgpu::Features::TEXTURE_COMPRESSION_ETC2),
+        other => Err(format!("no texture format {other:?}")),
+    }
+}
+
+fn print_textures(renderer: &Renderer3d) {
+    let mut bytes = 0;
+    for t in renderer.textures() {
+        bytes += t.bytes;
+        println!(
+            "texture: {}x{} {} levels {:?} {} bytes, off by {:.2} of 255 rms",
+            t.width, t.height, t.levels, t.format, t.bytes, t.error
+        );
+        for (format, reason) in &t.rejected {
+            println!("  not {format:?}: {reason}");
+        }
+    }
+    println!("textures: {bytes} bytes");
+}
 
 #[derive(Default)]
 struct Args {
@@ -32,6 +58,7 @@ struct Args {
     span: Option<f32>,
     relight: bool,
     cpu: bool,
+    textures: Option<wgpu::Features>,
     framing: Option<String>,
     quality: Option<String>,
     without: Vec<String>,
@@ -59,6 +86,7 @@ fn parsed() -> Result<Option<Args>, String> {
             "--span" => args.span = Some(number(&value()?)?),
             "--relight" => args.relight = true,
             "--cpu" => args.cpu = true,
+            "--textures" => args.textures = Some(block_features(&value()?)?),
             "--view" => args.framing = Some(value()?),
             "--quality" => args.quality = Some(value()?),
             "--without" => args.without.push(value()?),
@@ -306,11 +334,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
     glasswork_3d::gpu_timer::check_adapter(&adapter)?;
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
+        required_features: glasswork_3d::gpu_timer::block_textures(&adapter)
+            | adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
         ..Default::default()
     }))?;
     let mut renderer = Renderer3d::new(&adapter, &device, &queue);
     renderer.allow_compute_deform(!args.cpu);
+    if let Some(allowed) = args.textures {
+        renderer.limit_block_textures(allowed);
+    }
     println!(
         "adapter: {}, tiled {}",
         adapter.get_info().name,
@@ -400,6 +432,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(out) = &args.out {
         std::fs::create_dir_all(out)?;
         let name = args.model.file_stem().unwrap_or_default().to_string_lossy();
+        let began = Instant::now();
+        renderer.render_rgba(&live, 64, 64)?;
+        println!("first frame in {:?}", began.elapsed());
+        print_textures(&renderer);
         for [width, height] in STILLS {
             let image = renderer.render_rgba(&live, width, height)?;
             let path = out.join(format!("{name}-{width}x{height}.png"));
@@ -426,6 +462,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             report.time(&device, &mut renderer, size, level, frames, moving)?;
         }
         println!("drawn: {:?}", renderer.last_drawn());
+        print_textures(&renderer);
         print!("{}", report.shown(false));
         std::process::exit(report.exit_code());
     }

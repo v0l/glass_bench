@@ -11,6 +11,9 @@ mod blend_order;
 mod blend_order_tests;
 #[cfg(test)]
 mod brow_tests;
+mod blocks;
+#[cfg(test)]
+mod blocks_tests;
 mod clip;
 mod cull;
 #[cfg(test)]
@@ -60,6 +63,7 @@ use std::hash::Hash;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub use blocks::{MOST_COVERAGE_CHANGE, MOST_TEXTURE_ERROR, SceneTexture};
 pub use clip::{Channel, ChannelTarget, Clip, Interpolation, Mixer, Playback};
 pub use cull::{Culling, Drawn, When};
 pub use deform::DeformRoute;

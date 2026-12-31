@@ -16,8 +16,11 @@ pub(crate) fn device() -> &'static Device {
             pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
                 .expect("a GPU adapter, software Vulkan counts");
         let (device, queue) =
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
-                .expect("a device");
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                required_features: glasswork_gpu::block_textures(&adapter),
+                ..Default::default()
+            }))
+            .expect("a device");
         Device {
             adapter,
             device,

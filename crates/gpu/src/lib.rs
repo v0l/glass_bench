@@ -6,6 +6,13 @@ pub use gl::{MisboundGl, check_adapter};
 
 pub const MAX_PASSES: u32 = wgpu::QUERY_SET_MAX_QUERIES / 2;
 
+pub fn block_textures(adapter: &wgpu::Adapter) -> wgpu::Features {
+    adapter.features()
+        & (wgpu::Features::TEXTURE_COMPRESSION_BC
+            | wgpu::Features::TEXTURE_COMPRESSION_ASTC
+            | wgpu::Features::TEXTURE_COMPRESSION_ETC2)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PassTime {
     pub label: &'static str,
