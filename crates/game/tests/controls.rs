@@ -1,6 +1,6 @@
 use glasswork_core::input::{KeyName, TouchPhase};
 use glasswork_core::keymap::{KeyMap, Mode, PadButton};
-use glasswork_game::controls::{Controls, TouchStick};
+use glasswork_game::controls::{Controls, Side, TouchStick};
 use glasswork_game::glam::Vec2;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -49,6 +49,52 @@ fn held_until_every_trigger_is_released_and_pressed_once() {
     c.set(PadButton::South, false);
     assert!(!c.held(Act::Fire));
     assert!(!c.set(KeyName::Char('z'), true));
+}
+
+#[test]
+fn one_button_does_one_thing_in_play_and_another_in_a_menu() {
+    let mut c = controls();
+    c.map.rebind(PadButton::South, Mode::Browse, Act::Back);
+    c.set(PadButton::South, true);
+    assert!(c.held(Act::Fire));
+    c.set_mode(Mode::Browse);
+    assert!(!c.held(Act::Fire));
+    assert!(c.take_pressed().is_empty());
+    c.set(PadButton::South, false);
+    c.set(PadButton::South, true);
+    assert_eq!(c.take_pressed(), [Act::Back]);
+    c.set_mode(Mode::Browse);
+    assert!(c.held(Act::Back));
+}
+
+#[test]
+fn a_binding_changed_while_held_releases_the_old_action() {
+    let mut c = controls();
+    c.set(KeyName::Space, true);
+    c.rebind(KeyName::Space, Mode::Any, Act::Left);
+    assert!(!c.held(Act::Fire));
+    c.set(KeyName::Space, true);
+    assert!(c.held(Act::Left));
+    assert!(c.unbind(KeyName::Space, Mode::Any));
+    assert!(!c.held(Act::Left));
+    assert!(!c.set(KeyName::Space, true));
+    assert!(!c.unbind(KeyName::Space, Mode::Any));
+}
+
+#[test]
+fn the_right_stick_and_the_triggers_keep_their_analogue_values() {
+    let mut c = controls();
+    c.right_stick(0, Vec2::new(0.25, 0.0));
+    c.right_stick(1, Vec2::new(0.0, 0.5));
+    assert_eq!(c.look(), Vec2::new(0.25, 0.5));
+    c.pull(Side::Left, 0.4);
+    c.pull(Side::Right, 7.0);
+    assert_eq!(c.pulled(Side::Left), 0.4);
+    assert_eq!(c.pulled(Side::Right), 1.0);
+    c.pull(Side::Right, f32::NAN);
+    assert_eq!(c.pulled(Side::Right), 0.0);
+    c.clear();
+    assert_eq!((c.look(), c.pulled(Side::Left)), (Vec2::ZERO, 0.0));
 }
 
 #[test]
