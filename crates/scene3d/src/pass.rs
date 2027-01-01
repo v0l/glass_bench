@@ -123,14 +123,24 @@ impl<'a> PassTiming<'a> {
     }
 }
 
-pub(super) struct Edge<'a>(Option<wgpu::ComputePassTimestampWrites<'a>>);
+pub(super) struct Edge<'a>(Option<wgpu::RenderPassTimestampWrites<'a>>);
 
 impl Edge<'_> {
-    pub fn mark(self, encoder: &mut wgpu::CommandEncoder) {
+    pub fn mark(self, encoder: &mut wgpu::CommandEncoder, written: &wgpu::TextureView) {
         if self.0.is_some() {
-            encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("scene3d timing"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: written,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
                 timestamp_writes: self.0,
+                ..Default::default()
             });
         }
     }

@@ -103,14 +103,13 @@ impl GpuTimer {
         })
     }
 
-    pub fn span(&self, label: &'static str) -> Option<[wgpu::ComputePassTimestampWrites<'_>; 2]> {
-        let [begin, end] = self.claim(label)?;
-        let writes = |begin, end| wgpu::ComputePassTimestampWrites {
+    pub fn span(&self, label: &'static str) -> Option<[wgpu::RenderPassTimestampWrites<'_>; 2]> {
+        let ends = self.claim(label)?;
+        Some(ends.map(|end| wgpu::RenderPassTimestampWrites {
             query_set: &self.queries,
-            beginning_of_pass_write_index: begin,
-            end_of_pass_write_index: end,
-        };
-        Some([writes(Some(begin), None), writes(None, Some(end))])
+            beginning_of_pass_write_index: None,
+            end_of_pass_write_index: Some(end),
+        }))
     }
 
     pub fn resolve(&self, encoder: &mut wgpu::CommandEncoder) {
@@ -144,19 +143,41 @@ impl GpuTimer {
         }
         let out = {
             let data = slice.get_mapped_range().unwrap();
-            let ticks: &[u64] = bytemuck::cast_slice(&data);
+            let spans: &[[u64; 2]] = bytemuck::cast_slice(&data);
             let labels = self.labels.borrow();
-            (0..n as usize)
-                .map(|i| PassTime {
-                    label: labels[i],
-                    ms: ticks[i * 2 + 1].saturating_sub(ticks[i * 2]) as f32 * self.period_ns
-                        / 1.0e6,
+            labels
+                .iter()
+                .zip(unshared(spans))
+                .map(|(label, ticks)| PassTime {
+                    label,
+                    ms: ticks as f32 * self.period_ns / 1.0e6,
                 })
                 .collect()
         };
         self.read.unmap();
         out
     }
+}
+
+fn unshared(spans: &[[u64; 2]]) -> Vec<u64> {
+    const UNWRITTEN: [u64; 2] = [0, u64::MAX];
+    let mut own = vec![0; spans.len()];
+    let mut order: Vec<usize> = (0..spans.len())
+        .filter(|&i| spans[i][0] < spans[i][1] && !spans[i].iter().any(|t| UNWRITTEN.contains(t)))
+        .collect();
+    order.sort_by_key(|&i| spans[i][1]);
+    let mut counted: Vec<[u64; 2]> = Vec::new();
+    for i in order {
+        let [begin, end] = spans[i];
+        let mut from = begin;
+        own[i] = end - begin;
+        while let Some([start, stop]) = counted.pop_if(|[_, stop]| *stop >= begin) {
+            own[i] -= stop - start.max(begin);
+            from = from.min(start);
+        }
+        counted.push([from, end]);
+    }
+    own
 }
 
 pub fn merge(times: &[PassTime]) -> Vec<PassTime> {
@@ -201,11 +222,15 @@ mod tests {
         for passes in [MAX_PASSES + 1, 3] {
             timer.begin_frame();
             let mut encoder = device.create_command_encoder(&Default::default());
-            for _ in 0..passes {
+            for pass in 1..=passes {
                 encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                     label: None,
                     timestamp_writes: timer.compute_writes("work"),
                 });
+                if pass % (MAX_PASSES / 8) == 0 {
+                    let next = device.create_command_encoder(&Default::default());
+                    queue.submit([std::mem::replace(&mut encoder, next).finish()]);
+                }
             }
             timer.resolve(&mut encoder);
             queue.submit([encoder.finish()]);
@@ -214,6 +239,40 @@ mod tests {
             assert_eq!(timer.untimed.get(), passes - times.len() as u32);
             assert!(times.iter().all(|t| t.label == "work" && t.ms >= 0.0));
         }
+    }
+
+    #[test]
+    fn time_shared_by_overlapping_passes_is_counted_once() {
+        let apart = [[10, 20], [25, 40]];
+        assert_eq!(unshared(&apart), [10, 15]);
+        let nested = [[10, 50], [20, 30]];
+        assert_eq!(unshared(&nested), [30, 10]);
+        let same = [[10, 20], [10, 20]];
+        assert_eq!(unshared(&same), [10, 0]);
+        let bridged = [[10, 20], [30, 40], [15, 60]];
+        assert_eq!(unshared(&bridged), [10, 10, 30]);
+    }
+
+    #[test]
+    fn passes_recorded_on_an_m1_pro_add_up_to_the_time_they_cover() {
+        let recorded = [
+            [1197132391104000, 1197132410238125],
+            [1197132391155875, 1197132411100083],
+            [1197132391157666, 1197132411375750],
+            [1197132391689666, 1197132412045541],
+            [1197132392922916, 1197132412716125],
+            [1197132393193041, 1197132412981625],
+            [1197132393437208, 1197132418212291],
+            [1197132393978083, 1197132418493000],
+        ];
+        let covered = recorded[7][1] - recorded[0][0];
+        assert_eq!(unshared(&recorded).iter().sum::<u64>(), covered);
+    }
+
+    #[test]
+    fn a_stamp_the_device_never_wrote_gives_no_time() {
+        let spans = [[0, 0], [0, 50], [10, u64::MAX], [30, 20], [10, 30]];
+        assert_eq!(unshared(&spans), [0, 0, 0, 0, 20]);
     }
 
     #[test]

@@ -150,9 +150,9 @@ pub trait Stage: Send + Sync {
 
     fn render_timed(&mut self, context: &mut StageContext, timing: PassTiming) {
         let [begin, end] = timing.edges();
-        begin.mark(context.encoder);
+        begin.mark(context.encoder, context.output);
         self.render(context);
-        end.mark(context.encoder);
+        end.mark(context.encoder, context.output);
     }
 
     fn release(&mut self) {}

@@ -215,6 +215,24 @@ fn a_report_gives_each_pass_in_text_and_json() {
 }
 
 #[test]
+fn pass_times_add_up_to_no_more_than_the_frame_took() {
+    let mut gpu = gpu(wgpu::Features::TIMESTAMP_QUERY);
+    let mut report = Report::new("an adapter", "face", &mut gpu.renderer);
+    if !gpu.renderer.pass_profiling() {
+        eprintln!("no timestamps on this adapter");
+        return;
+    }
+    let viewer = |_| face().effects(Effects::HIGH);
+    let size = [1280, 720];
+    report
+        .time(&gpu.device, &mut gpu.renderer, size, "high", 3, viewer)
+        .unwrap();
+    let run = &report.json()["runs"][0];
+    let [gpu, wall] = ["gpu_ms", "wall_ms"].map(|key| run[key].as_f64().unwrap());
+    assert!(gpu > 0.0 && gpu <= wall, "gpu {gpu} ms in {wall} ms");
+}
+
+#[test]
 fn no_pass_leaves_out_its_timestamps() {
     let sources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut passes = 0;

@@ -12,6 +12,7 @@ struct Run {
     gpu: f64,
     slow: f64,
     cpu: f64,
+    wall: f64,
     passes: Vec<(&'static str, f64)>,
 }
 
@@ -46,7 +47,7 @@ impl Report {
             return Ok(());
         }
         let target = timed_target(device, size);
-        let (mut whole, mut cpu) = (Vec::new(), Vec::new());
+        let (mut whole, mut cpu, mut wall) = (Vec::new(), Vec::new(), Vec::new());
         let mut spent: Vec<(&'static str, Vec<f64>)> = Vec::new();
         for frame in 0..frames * 2 {
             let viewer = viewer(frame);
@@ -54,10 +55,12 @@ impl Report {
             renderer.render(&viewer, &target, size)?;
             let took = began.elapsed().as_secs_f64() * 1.0e3;
             let times = renderer.pass_times();
+            let finished = began.elapsed().as_secs_f64() * 1.0e3;
             if frame < frames {
                 continue;
             }
             cpu.push(took);
+            wall.push(finished);
             whole.push(total(&times));
             for PassTime { label, ms } in merge(&times) {
                 match spent.iter_mut().find(|(known, _)| *known == label) {
@@ -74,6 +77,7 @@ impl Report {
             gpu: whole[whole.len() / 2],
             slow: whole[whole.len() * 95 / 100],
             cpu: median(cpu),
+            wall: median(wall),
             passes: spent.into_iter().map(|(l, t)| (l, median(t))).collect(),
         });
         Ok(())
@@ -88,8 +92,8 @@ impl Report {
             let [width, height] = run.size;
             let _ = writeln!(
                 out,
-                "{width}x{height} {}: gpu {:.3} ms, p95 {:.3} ms, cpu {:.3} ms, {} frames",
-                run.quality, run.gpu, run.slow, run.cpu, run.frames
+                "{width}x{height} {}: gpu {:.3} ms, p95 {:.3} ms, cpu {:.3} ms, wall {:.3} ms, {} frames",
+                run.quality, run.gpu, run.slow, run.cpu, run.wall, run.frames
             );
             for (label, ms) in &run.passes {
                 let _ = writeln!(out, "  {label:30} {ms:.3} ms");
@@ -110,6 +114,7 @@ impl Report {
                 "gpu_ms": run.gpu,
                 "gpu_p95_ms": run.slow,
                 "cpu_ms": run.cpu,
+                "wall_ms": run.wall,
                 "passes": passes.collect::<Vec<_>>(),
             })
         });
