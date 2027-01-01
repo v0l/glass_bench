@@ -51,21 +51,65 @@ impl TouchStick {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+fn unit(value: Vec2) -> Vec2 {
+    if value.is_finite() {
+        value.clamp_length_max(1.0)
+    } else {
+        Vec2::ZERO
+    }
+}
+
 pub struct Controls<A> {
     pub map: KeyMap<A>,
+    mode: Mode,
     down: Vec<(Trigger, A)>,
     pressed: Vec<A>,
     sticks: [Vec2; 2],
+    right_sticks: [Vec2; 2],
+    pulls: [f32; 2],
 }
 
 impl<A: Copy + PartialEq> Controls<A> {
     pub fn new(map: KeyMap<A>) -> Self {
         Controls {
             map,
+            mode: Mode::Any,
             down: Vec::new(),
             pressed: Vec::new(),
             sticks: [Vec2::ZERO; 2],
+            right_sticks: [Vec2::ZERO; 2],
+            pulls: [0.0; 2],
         }
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    pub fn set_mode(&mut self, mode: Mode) {
+        if self.mode != mode {
+            self.mode = mode;
+            self.down.clear();
+            self.pressed.clear();
+        }
+    }
+
+    pub fn rebind(&mut self, trigger: impl Into<Trigger>, mode: Mode, action: A) {
+        let trigger = trigger.into();
+        self.map.rebind(trigger, mode, action);
+        self.set(trigger, false);
+    }
+
+    pub fn unbind(&mut self, trigger: impl Into<Trigger>, mode: Mode) -> bool {
+        let trigger = trigger.into();
+        self.set(trigger, false);
+        self.map.unbind(trigger, mode)
     }
 
     pub fn set(&mut self, trigger: impl Into<Trigger>, down: bool) -> bool {
@@ -75,7 +119,7 @@ impl<A: Copy + PartialEq> Controls<A> {
             self.down.retain(|(t, _)| *t != trigger);
             return before != self.down.len();
         }
-        let Dispatch::Action(action) = self.map.dispatch(trigger, Mode::Any, false) else {
+        let Dispatch::Action(action) = self.map.dispatch(trigger, self.mode, false) else {
             return false;
         };
         if !self.down.iter().any(|(t, _)| *t == trigger) {
@@ -89,12 +133,30 @@ impl<A: Copy + PartialEq> Controls<A> {
 
     pub fn stick(&mut self, source: usize, value: Vec2) {
         if let Some(stick) = self.sticks.get_mut(source) {
-            *stick = if value.is_finite() {
-                value.clamp_length_max(1.0)
-            } else {
-                Vec2::ZERO
-            };
+            *stick = unit(value);
         }
+    }
+
+    pub fn right_stick(&mut self, source: usize, value: Vec2) {
+        if let Some(stick) = self.right_sticks.get_mut(source) {
+            *stick = unit(value);
+        }
+    }
+
+    pub fn look(&self) -> Vec2 {
+        self.right_sticks.iter().sum::<Vec2>().clamp_length_max(1.0)
+    }
+
+    pub fn pull(&mut self, side: Side, value: f32) {
+        self.pulls[side as usize] = if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+    }
+
+    pub fn pulled(&self, side: Side) -> f32 {
+        self.pulls[side as usize]
     }
 
     pub fn held(&self, action: A) -> bool {
@@ -121,5 +183,7 @@ impl<A: Copy + PartialEq> Controls<A> {
         self.down.clear();
         self.pressed.clear();
         self.sticks = [Vec2::ZERO; 2];
+        self.right_sticks = [Vec2::ZERO; 2];
+        self.pulls = [0.0; 2];
     }
 }

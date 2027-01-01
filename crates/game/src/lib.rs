@@ -7,6 +7,7 @@ pub mod controls;
 pub mod gamepad;
 #[cfg(feature = "level")]
 pub mod level;
+pub mod pads;
 #[cfg(feature = "physics")]
 pub mod physics;
 pub mod rigs;
