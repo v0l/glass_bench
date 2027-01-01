@@ -634,10 +634,10 @@ impl Pose {
     }
 
     pub fn blend(&mut self, other: &Pose, weight: f32) {
-        let weight = weight.max(0.0).min(1.0);
-        if weight == 0.0 {
+        if weight.is_nan() || weight <= 0.0 {
             return;
         }
+        let weight = weight.min(1.0);
         for (own, other) in self.nodes.iter_mut().zip(&other.nodes) {
             if own != other {
                 *own = own.mixed(other, weight);
