@@ -668,6 +668,7 @@ fn a_roof_blocks_as_much_sky_as_traced_light_says() {
         let mut light = |roofed| {
             let seen = scene(roofed).effects(effects).trace(trace);
             let bytes = renderer.render_rgba(&seen, SIZE, SIZE).unwrap();
+            assert_eq!(renderer.shades_sky(), sky_shadows);
             let line = row(bytes.as_chunks::<4>().0);
             let near = SIZE as usize * 7 / 16;
             line[near - 4..near + 4].iter().map(light_of).sum::<f32>()

@@ -88,12 +88,19 @@ fn shade_at(pos: vec3<f32>, ng: vec3<f32>, cascade: u32) -> Shade {
     return out;
 }
 
+fn sky_patches() -> u32 {
+    if !SKY_SHADOWED {
+        return 0u;
+    }
+    return u32(frame.sky.w);
+}
+
 fn occlusion_drawn() -> bool {
-    return frame.effects.x > 0.5 || frame.sky.w > 0.5;
+    return frame.effects.x > 0.5 || sky_patches() > 0u;
 }
 
 fn sky_glimpsed(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
-    let patches = u32(frame.sky.w);
+    let patches = sky_patches();
     let size = vec2<f32>(textureDimensions(sky_depth));
     let noise = gradient_noise(px);
     var seen = 0.0;
@@ -116,7 +123,7 @@ fn sky_glimpsed(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
 }
 
 fn sky_open(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
-    let patches = u32(frame.sky.w);
+    let patches = sky_patches();
     if patches == 0u {
         return 1.0;
     }

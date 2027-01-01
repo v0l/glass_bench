@@ -19,7 +19,7 @@ const STRAND_SHEEN: f32 = 0.2;
 var<private> fringing: bool = false;
 
 fn screen_match(at: vec4<f32>) -> vec3<f32> {
-    if fringing || strand_blended() {
+    if fringing || strand_blended() || !(screened() || occlusion_drawn() || PANELS_SHINE) {
         return vec3<f32>(0.0);
     }
     let px = vec2<i32>(at.xy);

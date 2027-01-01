@@ -395,8 +395,8 @@ impl ShaderSet {
         (material, build): (&str, Build),
     ) -> ShaderSet {
         let levels = format!(
-            "const SMOOTHEST_LEVEL: f32 = {SMOOTHEST_LEVEL:.1};\nconst SCENE_SAMPLES: u32 = {SAMPLES}u;\nconst DRAWS_A_PAGE: u32 = {}u;\nconst PANELS_SHINE: bool = {};",
-            build.paging.draws, build.panels
+            "const SMOOTHEST_LEVEL: f32 = {SMOOTHEST_LEVEL:.1};\nconst SCENE_SAMPLES: u32 = {SAMPLES}u;\nconst DRAWS_A_PAGE: u32 = {}u;\nconst PANELS_SHINE: bool = {};\nconst SKY_SHADOWED: bool = {};",
+            build.paging.draws, build.panels, build.sky
         );
         let parts = [
             COMMON,
@@ -456,6 +456,7 @@ struct Pipelines {
 struct Build {
     paging: Paging,
     panels: bool,
+    sky: bool,
 }
 
 struct Built {
@@ -656,6 +657,11 @@ impl Renderer3d {
 
     pub fn tiled(&self) -> bool {
         self.state.tiled
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shades_sky(&self) -> bool {
+        self.state.pipelines.built.build.sky
     }
 
     #[cfg(test)]
@@ -982,6 +988,7 @@ impl Pipelines {
         let mut built = Built::new(Build {
             paging: pagings[0],
             panels: false,
+            sky: false,
         });
         let look = (PLAIN, built.build);
         let plain = ShaderSet::new(device, &line_layout, &surface_layout, look);
@@ -1042,9 +1049,13 @@ impl Pipelines {
         }
     }
 
-    fn choose(&mut self, merged: bool, panels: bool) {
+    fn choose(&mut self, merged: bool, panels: bool, sky: bool) {
         let paging = self.pagings[usize::from(merged)];
-        let build = Build { paging, panels };
+        let build = Build {
+            paging,
+            panels,
+            sky,
+        };
         if self.built.build == build {
             return;
         }
@@ -2246,7 +2257,8 @@ fn draw<M: Material>(
         .copied()
         .collect();
     let merges = state.scenes[&viewer.scene.id].merges;
-    state.pipelines.choose(merges, !panels.is_empty());
+    let sky = matches!(mode, Mode::Raster) && viewer.effects.sky_shadows;
+    state.pipelines.choose(merges, !panels.is_empty(), sky);
     let trace = tracing(state, viewer, &mode);
     let rules: Culling = viewer.culling;
     let size = canvas.size;
@@ -2573,7 +2585,7 @@ fn draw<M: Material>(
     let key_layers = lights.len();
     let lights: Vec<Cascade> = lights.into_iter().chain(fill_layer).collect();
     let sun_layers = lights.len();
-    let sky_size = (realtime && matches!(mode, Mode::Raster) && effects.sky_shadows).then(|| {
+    let sky_size = (realtime && sky).then(|| {
         (effects.shadow_size / SKY_SHARE).clamp(64, state.device.limits().max_texture_dimension_2d)
     });
     let (skies, sky_light): (Vec<Cascade>, Vec<f32>) = sky_size

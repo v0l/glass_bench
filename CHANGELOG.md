@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- 3D: a scene with no shining area light no longer pays for area light shading. On an Intel iGPU that code could take longer than the rest of the scene pass.
+- 3D: a scene with no shining area light no longer pays for area light shading, and one with `Effects::sky_shadows` off no longer pays for sky shadows. On an Intel iGPU that code could take longer than the rest of the scene pass.
 - 3D: the sky and environment light is now blocked by geometry. `Effects::sky_shadows` (on in `HIGH` and `ULTRA`) draws a small shadow map for each lit part of the sky, so a neck under hair or a floor under a roof goes dark as it does in a path trace. It costs GPU time: turn it off with `sky_shadows: false`.
 - 3D: rough surfaces and skin keep their diffuse light at grazing angles. A strong normal map no longer draws a black line round nostrils and along the jaw.
 - 3D: cut out hair fades in by its opacity instead of stepping at the cutoff, skin seen through a narrow gap in hair is lit by its own shadows, and blended brows and lashes block sky light from the skin under them.
