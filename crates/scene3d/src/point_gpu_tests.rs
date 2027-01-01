@@ -256,6 +256,33 @@ fn more_lights_than_the_draw_mask_has_bits_all_count() {
 }
 
 #[test]
+fn panels_and_local_lights_share_one_table() {
+    let mut r = renderer();
+    let panel = AreaLight {
+        position: [1.5, 0.0, 1.5],
+        target: [0.0; 3],
+        size: [0.5, 0.5],
+        power: 6.0,
+        colour: Color::WHITE,
+    };
+    let scene = || vec![ball(Look::Matte), slab(1.5, -0.5)];
+    let lamp = bulb([-1.0, 0.0, 1.0], 4.0);
+    let alone = level(&take(
+        &mut r,
+        &viewer(scene(), vec![]).area_lights(vec![panel]),
+    ));
+    let local = level(&take(&mut r, &viewer(scene(), vec![lamp])));
+    let both = level(&take(
+        &mut r,
+        &viewer(scene(), vec![lamp]).area_lights(vec![panel]),
+    ));
+    assert!(
+        alone > 0.0 && local > 0.0 && both > alone.max(local) + 1.0,
+        "{alone} {local} {both}"
+    );
+}
+
+#[test]
 fn the_tracer_refuses_local_lights() {
     let shown = viewer(vec![ball(Look::Matte)], vec![bulb([0.0, 0.0, 2.0], 4.0)]);
     let traced = shown.trace(Some(Trace {

@@ -3,7 +3,7 @@ mod common;
 use common::{Report, median, quality, timed_target};
 use glasswork_3d::{
     Camera, Effects, Environment, EnvironmentLight, Finish as Coat, Light, Lighting, Material, Pbr,
-    Renderer3d, Scene, Style, Surface, Trace, Viewer,
+    PointLight, Renderer3d, Scene, Style, Surface, Trace, Viewer,
 };
 use std::sync::Arc;
 use std::time::Instant;
@@ -11,11 +11,12 @@ use std::time::Instant;
 const BARS: usize = 24;
 const ROWS: usize = 8;
 const TIMED_FRAMES: usize = 60;
-const USAGE: &str = "scene3d [DIR] [--scene landscape|skin] [--passes FRAMES [--quality none|low|medium|high|ultra]... [--size WxH]... [--traced] [--json]]
+const USAGE: &str = "scene3d [DIR] [--scene landscape|skin] [--passes FRAMES [--quality none|low|medium|high|ultra]... [--size WxH]... [--traced] [--json]] [--lights N [--spots]]
 
 Draws a small scene without a window, writes stills to DIR (default out) and times each effect.
 --passes writes nothing and times each GPU pass over FRAMES frames, for every quality at 1280x720
 and 1920x1080 or only for those given, as text or JSON. --traced path traces instead.
+--lights adds N point lights, or spot lights with --spots, round the scene.
 It exits with 3 when the adapter cannot time.";
 
 struct Args {
@@ -26,6 +27,8 @@ struct Args {
     sizes: Vec<[u32; 2]>,
     traced: bool,
     json: bool,
+    lights: usize,
+    spots: bool,
 }
 
 fn dimensions(text: &str) -> Option<[u32; 2]> {
@@ -43,6 +46,8 @@ fn parsed() -> Result<Option<Args>, String> {
         sizes: Vec::new(),
         traced: false,
         json: false,
+        lights: 0,
+        spots: false,
     };
     let mut given = std::env::args().skip(1);
     let mut timing = None;
@@ -73,6 +78,10 @@ fn parsed() -> Result<Option<Args>, String> {
             }
             "--traced" => args.traced = true,
             "--json" => args.json = true,
+            "--lights" => {
+                args.lights = value()?.parse().map_err(|_| "--lights needs a count")?;
+            }
+            "--spots" => args.spots = true,
             other if other.starts_with('-') => return Err(format!("unknown argument {other}")),
             other => args.out = other.into(),
         }
@@ -288,6 +297,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ..Style::default()
         })
         .environment(Some(light));
+    let reach = raster.scene().radius;
+    let lamps: Vec<PointLight> = (0..args.lights)
+        .map(|i| {
+            let turn = i as f32 / args.lights as f32 * std::f32::consts::TAU;
+            let at = [
+                turn.cos() * reach * 0.6,
+                turn.sin() * reach * 0.6,
+                reach * 0.6,
+            ];
+            let light =
+                PointLight::new(at, glasswork_core::geom::Color::WHITE, 1.0).range(reach * 2.0);
+            if args.spots {
+                light.spot([0.0; 3], 0.4, 0.8)
+            } else {
+                light
+            }
+        })
+        .collect();
+    let raster = raster.point_lights(lamps);
     let trace = Trace {
         samples: 64,
         bounces: 3,
