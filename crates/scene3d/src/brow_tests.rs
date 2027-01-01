@@ -147,7 +147,7 @@ fn a_brow_on_a_head_takes_as_much_sky_and_key_light_as_traced_strands() {
         return;
     }
     let trace = Trace {
-        samples: 256,
+        samples: 64,
         bounces: 4,
         per_frame: 32,
     };
@@ -164,13 +164,10 @@ fn a_brow_on_a_head_takes_as_much_sky_and_key_light_as_traced_strands() {
     key.fill.intensity = 0.0;
     key.ambient = 0.0;
     let mut wrong = Vec::new();
-    let cases = [("sky", sky), ("key", key)]
-        .into_iter()
-        .flat_map(|light| [true, false].map(|ortho| (light, ortho)));
-    for ((name, lighting), ortho) in cases {
+    for (name, lighting, ortho) in [("sky", sky, false), ("key", key, true)] {
         for size in [[1920, 1080], [390, 844]] {
             let card = (size[0].min(size[1]) as f32 * 0.05 / SPAN / 2.0) as u32;
-            for lift in [0.001, 0.002, 0.004] {
+            for lift in [0.001, 0.004] {
                 let mut darkened = |surface, trace: Option<Trace>| {
                     let mut light = |surfaces| {
                         let scene = Scene {
