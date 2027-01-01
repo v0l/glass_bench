@@ -9,11 +9,11 @@ use super::deform::{DeformRoute, Deformed, Deformer};
 use super::finish::{Finish, pores, strand_flow};
 use super::fog::Fog;
 use super::fringe::{Fringe, FringeTargets, LAID, gathering};
-use super::local;
 use super::hidden::{Asked, Hidden};
 use super::ibl::{Ibl, SMOOTHEST_LEVEL};
 use super::levels::{self, Fit, Fitting, MemberFit, RigsAt};
 use super::live::LiveImages;
+use super::local;
 use super::maps::{tangents, uv_density};
 use super::mips::{Shrink, mip_levels, treatment};
 use super::pass::{
@@ -24,8 +24,8 @@ use super::recorder::{Bound, DrawTable, Paging, Recorder};
 use super::rig::widest;
 use super::scatter::{Scatter, ScatterTargets, taps};
 use super::shade::{
-    AreaScreens, Cascade, MOST_SHADOWS, Occlusion, OcclusionTargets, Sight, cascade_constants,
-    cascades, sky_cascade, whole_cascade,
+    AreaScreens, Cascade, LOCAL_LIGHTS, MOST_SHADOWS, Occlusion, OcclusionTargets, Sight,
+    cascade_constants, cascades, sky_cascade, whole_cascade,
 };
 use super::stage::{DepthTarget, ScenePrepare, StageView, Stages, SurfaceBuffers};
 use super::trace::{self, Frame, Piece, Shot, Target, Traced, Tracer};
@@ -117,7 +117,7 @@ pub(super) struct FrameUniform {
     fog_colour: [f32; 4],
     fog_shape: [f32; 4],
     local: [f32; 4],
-    local_light: [[f32; 4]; 4],
+    local_light: [[f32; 4]; LOCAL_LIGHTS * local::ROWS],
 }
 
 #[repr(C)]
@@ -331,7 +331,6 @@ struct Canvas {
     areas: Option<AreaTable>,
     area_screens: Option<AreaScreens>,
     area_frames: Vec<FrameBinding>,
-    local: Option<local::Table>,
     frame: wgpu::Buffer,
     frame_group: wgpu::BindGroup,
     draws: DrawTable,
@@ -405,11 +404,8 @@ impl ShaderSet {
         (material, build): (&str, Build),
     ) -> ShaderSet {
         let levels = format!(
-            "const SMOOTHEST_LEVEL: f32 = {SMOOTHEST_LEVEL:.1};\nconst SCENE_SAMPLES: u32 = {SAMPLES}u;\nconst DRAWS_A_PAGE: u32 = {}u;\nconst PANELS_SHINE: bool = {};\nconst SKY_SHADOWED: bool = {};\nconst LOCAL_LIGHTS: u32 = {}u;",
-            build.paging.draws,
-            build.panels,
-            build.sky,
-            local::count(device)
+            "const SMOOTHEST_LEVEL: f32 = {SMOOTHEST_LEVEL:.1};\nconst SCENE_SAMPLES: u32 = {SAMPLES}u;\nconst DRAWS_A_PAGE: u32 = {}u;\nconst PANELS_SHINE: bool = {};\nconst SKY_SHADOWED: bool = {};",
+            build.paging.draws, build.panels, build.sky
         );
         let parts = [
             COMMON,
@@ -464,7 +460,6 @@ impl ShaderSet {
 struct Pipelines {
     cutout: bool,
     frame_layout: wgpu::BindGroupLayout,
-    local_layout: wgpu::BindGroupLayout,
     draw_layout: wgpu::BindGroupLayout,
     texture_layout: wgpu::BindGroupLayout,
     sky_layout: wgpu::BindGroupLayout,
@@ -900,10 +895,6 @@ impl Pipelines {
             label: Some("scene3d frame"),
             entries: &[uniform_entry(0, false)],
         });
-        let local_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("scene3d local lights"),
-            entries: &[uniform_entry(0, false)],
-        });
         let draw_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d draw"),
             entries: &[uniform_entry(0, true)],
@@ -1105,7 +1096,6 @@ impl Pipelines {
         Pipelines {
             cutout,
             frame_layout,
-            local_layout,
             draw_layout,
             texture_layout,
             sky_layout,
@@ -1915,7 +1905,6 @@ impl State {
             areas: None,
             area_screens: None,
             area_frames: Vec::new(),
-            local: None,
             frame: frame.buffer,
             frame_group: frame.group,
             draws,
@@ -2329,9 +2318,9 @@ fn draw<M: Material>(
         .filter(|light| light.shines())
         .copied()
         .collect();
-    let local_rows: Vec<[[f32; 4]; local::ROWS as usize]> =
+    let local_rows: Vec<[[f32; 4]; local::ROWS]> =
         local::packed(&viewer.point_lights, viewer.scene.up);
-    let local_count = local_rows.len().min(local::count(&state.device));
+    let local_count = local_rows.len();
     let merges = state.scenes[&viewer.scene.id].merges;
     let sky = matches!(mode, Mode::Raster) && viewer.effects.sky_shadows;
     state.pipelines.choose(merges, !panels.is_empty(), sky);
@@ -2887,9 +2876,16 @@ fn draw<M: Material>(
             [e.turn, e.strength, if e.backdrop { 1.0 } else { 0.0 }, 1.0]
         }),
         local: [local_count as f32, 0.0, 0.0, 0.0],
-        local_light: std::array::from_fn(|i| {
-            local_rows.get(i).map_or([0.0; 4], |row| row[i % local::ROWS as usize])
-        }),
+        local_light: {
+            let mut rows: [[f32; 4]; LOCAL_LIGHTS * local::ROWS] =
+                [[0.0; 4]; LOCAL_LIGHTS * local::ROWS];
+            for (i, row) in local_rows.iter().take(LOCAL_LIGHTS).enumerate() {
+                for k in 0..local::ROWS {
+                    rows[i * local::ROWS + k] = row[k];
+                }
+            }
+            rows
+        },
     };
     let stage_view = StageView::new(&vw, frame.view_proj, viewer.ortho(), (near, far), size);
     let bias = ((widest * 0.5 + 1.0) * 100.0).round() as i32;
@@ -3233,26 +3229,7 @@ fn draw<M: Material>(
         }
     }
     queue.write_buffer(&canvas.frame, 0, bytemuck::bytes_of(&frame));
-    if local_count == 0 {
-        canvas.local = None;
-    } else {
-        let layout = &state.pipelines.local_layout;
-        match &mut canvas.local {
-            None => {
-                let table = local::Table::new(&device, layout, local_count);
-                table.write(&queue, &local_rows[..local_count]);
-                canvas.local = Some(table);
-            }
-            Some(table) => {
-                table.grow(&device, layout, local_count);
-                table.write(&queue, &local_rows[..local_count]);
-            }
-        }
-    }
-    let local_group = canvas
-        .local
-        .as_ref()
-        .map_or(canvas.frame_group.clone(), |table| table.group());
+    let local_group = canvas.frame_group.clone();
     for (at, bytes) in &written {
         queue.write_buffer(&canvas.draws.buffer, *at, bytes);
     }

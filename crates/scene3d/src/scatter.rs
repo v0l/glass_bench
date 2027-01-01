@@ -2,7 +2,7 @@ use super::pass::{
     COMMON, HDR, PassTiming, Shape, attachment, bind, fullscreen, module, run, smooth_sampler,
     uniform_buffer,
 };
-use super::shade::{cascade_constants, local_constants};
+use super::shade::cascade_constants;
 use super::{V3, add, scale};
 use wgpu::BindingResource::{Sampler, TextureView};
 
@@ -92,7 +92,6 @@ impl Scatter {
         let parts = [
             COMMON,
             &cascade_constants(),
-            &local_constants(device),
             &format!("const MOST_TAPS: u32 = {MOST_TAPS}u;"),
             include_str!("frame.wgsl"),
             include_str!("depth.wgsl"),
