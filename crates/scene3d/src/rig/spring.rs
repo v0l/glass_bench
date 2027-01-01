@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 const TUNED_RATE: f32 = 60.0;
 const LONGEST_FRAME: f32 = 0.1;
+const PUSHES: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpringLink {
@@ -58,11 +59,15 @@ struct Capsule {
 }
 
 impl Capsule {
-    fn push(&self, tail: Vec3, hit_radius: f32) -> Vec3 {
+    fn nearest(&self, p: Vec3) -> Vec3 {
         let along = self.to - self.from;
-        let t = ((tail - self.from).dot(along) / along.length_squared().max(f32::EPSILON))
-            .clamp(0.0, 1.0);
-        let near = self.from + along * t;
+        let t =
+            ((p - self.from).dot(along) / along.length_squared().max(f32::EPSILON)).clamp(0.0, 1.0);
+        self.from + along * t
+    }
+
+    fn push(&self, tail: Vec3, hit_radius: f32) -> Vec3 {
+        let near = self.nearest(tail);
         let apart = tail - near;
         let reach = self.radius + hit_radius;
         match apart.try_normalize() {
@@ -72,7 +77,7 @@ impl Capsule {
     }
 }
 
-fn scale_of(world: &Mat4) -> f32 {
+pub(super) fn scale_of(world: &Mat4) -> f32 {
     world.x_axis.truncate().length()
 }
 
@@ -209,6 +214,17 @@ impl SpringSim {
             let started = center.transform_point3(swing.head);
             let mut tail = center.transform_point3(swing.tail);
             if h > 0.0 {
+                let reachable = |c: &&usize| {
+                    let capsule = &colliders[**c];
+                    let reach = capsule.radius + hit_radius + length + started.distance(head);
+                    capsule.nearest(head).distance_squared(head) < reach * reach
+                };
+                let near: Vec<Capsule> = chain
+                    .colliders
+                    .iter()
+                    .filter(reachable)
+                    .map(|c| colliders[*c])
+                    .collect();
                 let mut before = center.transform_point3(swing.before);
                 let keep = (1.0 - link.drag.clamp(0.0, 1.0)).powf(h * TUNED_RATE);
                 let mut last = swing.step;
@@ -221,8 +237,14 @@ impl SpringSim {
                     };
                     let held = |p: Vec3| at + (p - at).normalize_or(toward) * length;
                     let mut next = held(tail + carried + force * (h * h * TUNED_RATE));
-                    for &c in &chain.colliders {
-                        next = held(colliders[c].push(next, hit_radius));
+                    for _ in 0..PUSHES {
+                        let free = next;
+                        for capsule in &near {
+                            next = held(capsule.push(next, hit_radius));
+                        }
+                        if next == free {
+                            break;
+                        }
                     }
                     before = tail;
                     tail = next;
@@ -372,6 +394,32 @@ mod tests {
             let worlds = rig.worlds(&pose);
             for end in [worlds[2].w_axis.truncate(), tip(&rig, &pose)] {
                 assert_eq!(held.push(end, 0.049), end);
+            }
+        }
+    }
+
+    #[test]
+    fn a_chain_pushed_out_of_one_collider_is_not_left_inside_another() {
+        let sphere = |offset| SpringCollider {
+            node: 0,
+            shape: ColliderShape::Sphere {
+                offset,
+                radius: 0.5,
+            },
+        };
+        let both = [[0.3, 1.0, 0.35], [0.3, 1.0, -0.15]].map(sphere);
+        let rig = strand(both.to_vec(), None);
+        let mut sim = SpringSim::new(&rig);
+        let mut pose = rig.rest();
+        pose.turn(&rig, 0, [0.0, 0.0, 1.0], std::f32::consts::FRAC_PI_2);
+        for _ in 0..240 {
+            let mut next = pose.clone();
+            sim.step(&mut next, 1.0 / 60.0, false);
+            let worlds = rig.worlds(&next);
+            for held in both.map(|c| c.placed(&worlds)) {
+                let end = worlds[2].w_axis.truncate();
+                let moved = held.push(end, 0.05).distance(end);
+                assert!(moved < 2.0e-3, "{moved} inside");
             }
         }
     }

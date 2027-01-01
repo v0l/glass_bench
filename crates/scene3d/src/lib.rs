@@ -96,8 +96,8 @@ pub use post::{Bloom, NeutralToneMap};
 pub use reflect::Reflections;
 pub use rig::{ColliderShape, SpringChain, SpringCollider, SpringLink, SpringSet, SpringSim};
 pub use rig::{
-    Constraint, Expression, Follow, Joint, LookAt, Morph, MorphTarget, Node, Pose, Posed, Rig,
-    RigSource, Skin, Transform,
+    Constraint, Expression, Follow, GrownHair, HairGrowth, Joint, LookAt, Morph, MorphTarget, Node,
+    Pose, Posed, Rig, RigSource, Skin, Transform,
 };
 pub use stage::{
     DepthTarget, ScenePrepare, SceneStage, ShaderStage, Stage, StageContext, StageView, Stages,
