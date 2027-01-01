@@ -22,6 +22,10 @@ fn quad_apart(here: bool, px: vec2<f32>) -> bool {
     return pooled(quad_spiral(px, 0.0), vec2<f32>(select(0.0, 1.0, here))).x > 0.0;
 }
 
+fn quad_gone(here: bool, px: vec2<f32>) -> bool {
+    return !quad_apart(!here, px);
+}
+
 fn screen_match(at: vec4<f32>) -> vec3<f32> {
     if fringing || strand_blended() || !(screened() || occlusion_drawn() || PANELS_SHINE) {
         return vec3<f32>(0.0);
@@ -389,10 +393,15 @@ fn coverage_ahead_fragment(in: SurfaceOut) -> @builtin(sample_mask) u32 {
 fn coverage_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Covered {
     let p = material_at(in);
     let samples = strand_mask(p, 0.0);
-    if clipped(in.pos) || samples == 0u {
+    let gone = clipped(in.pos) || samples == 0u;
+    if quad_gone(gone, in.clip.xy) {
         discard;
     }
-    return Covered(shade_fragment(in, front, p), samples);
+    let shown = shade_fragment(in, front, p);
+    if gone {
+        discard;
+    }
+    return Covered(shown, samples);
 }
 
 const CUTOUT: f32 = 0.5;
@@ -417,10 +426,15 @@ fn cutout_ahead_fragment(in: SurfaceOut) {
 fn cutout_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let p = material_at(in);
     let share = strand_share(p, 0.0);
-    if clipped(in.pos) || share < cutout() {
+    let gone = clipped(in.pos) || share < cutout();
+    if quad_gone(gone, in.clip.xy) {
         discard;
     }
-    return shade_fragment(in, front, p);
+    let shown = shade_fragment(in, front, p);
+    if gone {
+        discard;
+    }
+    return shown;
 }
 
 struct Fringe {
@@ -453,11 +467,15 @@ fn fringe_of(in: SurfaceOut, front: bool, p: MaterialPoint, solid: f32) -> Fring
     if !strand_blended() {
         rest = clamp((min(p.opacity / STRAND_FULL, 1.0) - solid) / max(1.0 - solid, 1.0e-3), 0.0, 1.0);
     }
-    if clipped(in.pos) || rest < FAINTEST {
+    let gone = clipped(in.pos) || rest < FAINTEST;
+    if quad_gone(gone, in.clip.xy) {
         discard;
     }
     fringing = true;
     let shown = shade_fragment(in, front, p);
+    if gone {
+        discard;
+    }
     let alpha = 1.0 - (1.0 - clamp(shown.a * rest, 0.0, 1.0)) * (1.0 - clamp(rest, 0.0, 1.0) * dimmed_behind(in));
     let weight = alpha * nearness(in.pos);
     return Fringe(vec4<f32>(min(shown.rgb, vec3<f32>(BRIGHTEST_FRINGE)) * weight, alpha), weight);

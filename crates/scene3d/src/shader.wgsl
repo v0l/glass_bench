@@ -283,10 +283,15 @@ fn layered(p: MaterialPoint, in: SurfaceOut, v: vec3<f32>, ng: vec3<f32>, bend: 
 @fragment
 fn surface_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let p = material_at(in);
-    if clipped(in.pos) || masked_out(p) {
+    let gone = clipped(in.pos) || masked_out(p);
+    if quad_gone(gone, in.clip.xy) {
         discard;
     }
-    return shade_fragment(in, front, p);
+    let shown = shade_fragment(in, front, p);
+    if gone {
+        discard;
+    }
+    return shown;
 }
 
 fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32> {
@@ -342,21 +347,13 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
     let on_sheet = on_screen && alpha > 0.999;
     var sky = 1.0;
     var lamps = vec2<f32>(1.0);
-    if finish_kind() == HAIR_FINISH {
-        if quad_apart(!(on_sheet && occlusion_drawn()), px) {
-            sky = sky_glimpsed(in.pos, ng, quad_spiral(px, 0.0));
-        }
-        if quad_apart(!(on_sheet && screened()), px) {
-            lamps = quad_shadowed(in.pos, ng, px);
-        }
+    if quad_apart(!(on_sheet && occlusion_drawn()), px) {
+        sky = sky_glimpsed(in.pos, ng, quad_spiral(px, 0.0));
     }
-    if occlusion_drawn() && on_sheet {
-        ao = screen.r;
-    } else if finish_kind() == HAIR_FINISH {
-        ao = sky;
-    } else {
-        ao = sky_glimpsed(in.pos, ng, own_spiral(gradient_noise(px)));
+    if finish_kind() == HAIR_FINISH && quad_apart(!(on_sheet && screened()), px) {
+        lamps = quad_shadowed(in.pos, ng, px);
     }
+    ao = select(sky, screen.r, occlusion_drawn() && on_sheet);
     if screened() && on_sheet {
         open = screen.gb;
     } else if finish_kind() == HAIR_FINISH {
