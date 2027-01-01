@@ -18,6 +18,10 @@ const STRAND_SHEEN: f32 = 0.2;
 
 var<private> fringing: bool = false;
 
+fn quad_apart(here: bool, px: vec2<f32>) -> bool {
+    return pooled(quad_spiral(px, 0.0), vec2<f32>(select(0.0, 1.0, here))).x > 0.0;
+}
+
 fn screen_match(at: vec4<f32>) -> vec3<f32> {
     if fringing || strand_blended() || !(screened() || occlusion_drawn() || PANELS_SHINE) {
         return vec3<f32>(0.0);

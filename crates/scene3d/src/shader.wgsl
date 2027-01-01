@@ -339,15 +339,28 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
     if on_screen && alpha > 0.999 && (screened() || occlusion_drawn()) {
         screen = open_in_slits(screen, in.pos, ng, in.clip);
     }
-    if occlusion_drawn() && alpha > 0.999 && on_screen {
-        ao = screen.r;
-    } else {
-        ao = sky_glimpsed(in.pos, ng, px);
+    let on_sheet = on_screen && alpha > 0.999;
+    var sky = 1.0;
+    var lamps = vec2<f32>(1.0);
+    if finish_kind() == HAIR_FINISH {
+        if quad_apart(!(on_sheet && occlusion_drawn()), px) {
+            sky = sky_glimpsed(in.pos, ng, quad_spiral(px, 0.0));
+        }
+        if quad_apart(!(on_sheet && screened()), px) {
+            lamps = quad_shadowed(in.pos, ng, px);
+        }
     }
-    if screened() && alpha > 0.999 && on_screen {
+    if occlusion_drawn() && on_sheet {
+        ao = screen.r;
+    } else if finish_kind() == HAIR_FINISH {
+        ao = sky;
+    } else {
+        ao = sky_glimpsed(in.pos, ng, own_spiral(gradient_noise(px)));
+    }
+    if screened() && on_sheet {
         open = screen.gb;
     } else if finish_kind() == HAIR_FINISH {
-        open = quad_shadowed(in.pos, ng, px);
+        open = lamps;
     } else {
         open = vec2<f32>(shadowed(in.pos, ng, px), fill_shadowed(in.pos, ng, px));
     }

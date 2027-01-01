@@ -156,10 +156,9 @@ fn occlusion_drawn() -> bool {
     return frame.effects.x > 0.5 || sky_patches() > 0u;
 }
 
-fn sky_glimpsed(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
+fn sky_glimpsed(pos: vec3<f32>, ng: vec3<f32>, spiral: Spiral) -> f32 {
     let patches = sky_patches();
     let size = vec2<f32>(textureDimensions(sky_depth));
-    let noise = gradient_noise(px);
     var seen = 0.0;
     var whole = 0.0;
     for (var i = 0u; i < patches; i++) {
@@ -171,12 +170,12 @@ fn sky_glimpsed(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
             continue;
         }
         let s = shade_at(pos, ng, layer);
-        let offset = vogel(i % SKY_TAPS, SKY_TAPS, noise * TAU) * 1.5 / size.x;
+        let offset = spiral_tap(spiral, i % SKY_TAPS, SKY_TAPS) * 1.5 / size.x;
         let lifted = s.at.z - 1.5 / (size.x * s.per_world * s.range) + dot(s.slope, offset);
         whole += light;
         seen += select(light, 0.0, sky_map_depth(s.at.xy + offset, i, size) < lifted);
     }
-    return select(1.0, seen / whole, whole > 0.0);
+    return select(1.0, pooled(spiral, vec2<f32>(seen / max(whole, 1.0e-6))).x, whole > 0.0);
 }
 
 fn sky_open(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
