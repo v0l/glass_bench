@@ -162,7 +162,7 @@ fn skin_light(s: Surface, ao: f32, open: vec2<f32>, px: vec2<f32>) -> vec3<f32> 
         + frame.key_radiance.rgb * max(dot(s.n, frame.key.xyz), 0.0) * open.x
         + frame.fill_radiance.rgb * max(dot(s.n, frame.fill.xyz), 0.0) * open.y
         + area_skin_light(s)
-        + local_skin_all(s)
+        + local_skin(s)
         + transmitted(s, px);
 }
 
@@ -222,7 +222,7 @@ fn lit_skin(surface: Surface, v: vec3<f32>, ao: f32, open: vec2<f32>, at: vec4<f
     let gloss = mirror * grazing_occlusion(nv, ao, s.alpha)
         + skin_lobes(s, v, frame.key.xyz) * skin_f0 / SKIN_F0 * frame.key_radiance.rgb * PI * open.x
         + skin_lobes(s, v, frame.fill.xyz) * skin_f0 / SKIN_F0 * frame.fill_radiance.rgb * PI * open.y
-        + area_skin_gloss(s, v) * skin_f0 / SKIN_F0;
+        + (area_skin_gloss(s, v) + local_skin_gloss(s, v)) * skin_f0 / SKIN_F0;
     let kept = 1.0 - skin_f0 / SKIN_F0 * (SKIN_F0 * ab.x + ab.y);
     return (s.albedo * light * kept + gloss * cavity + s.emission) * frame.key.w;
 }
@@ -313,9 +313,7 @@ fn lit_hair(s: Surface, in: SurfaceOut, v: vec3<f32>, ao: f32, open: vec2<f32>, 
     light += strand_light(s.albedo, rough, along, v, frame.key.xyz, dot(s.n, frame.key.xyz), open.x) * frame.key_radiance.rgb * PI;
     light += strand_light(s.albedo, rough, along, v, frame.fill.xyz, dot(s.n, frame.fill.xyz), open.y) * frame.fill_radiance.rgb * PI;
     light += area_hair_light(s, along, rough, v);
-    for (var i = 0u; i < local_count(); i++) {
-        light += local_hair(i, s, along, rough, v);
-    }
+    light += local_hair(s, along, rough, v);
     return light * frame.key.w;
 }
 

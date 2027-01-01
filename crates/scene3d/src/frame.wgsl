@@ -25,8 +25,6 @@ struct Frame {
     areas: vec4<f32>,
     fog_colour: vec4<f32>,
     fog_shape: vec4<f32>,
-    local: vec4<f32>,
-    local_light: array<vec4<f32>, LOCAL_LIGHTS * 4>,
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;

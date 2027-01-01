@@ -33,7 +33,7 @@ pub(super) struct OcclusionTargets {
 
 pub(super) fn cascade_constants() -> String {
     format!(
-        "const MOST_SHADOWS: u32 = {MOST_SHADOWS}u;\nconst CASCADE_BLEND: f32 = {CASCADE_BLEND:?};\nconst AREA_LANES: u32 = {LANES}u;\nconst LOCAL_LIGHTS: u32 = {LOCAL_LIGHTS}u;"
+        "const MOST_SHADOWS: u32 = {MOST_SHADOWS}u;\nconst CASCADE_BLEND: f32 = {CASCADE_BLEND:?};\nconst AREA_LANES: u32 = {LANES}u;"
     )
 }
 
@@ -221,7 +221,6 @@ impl Occlusion {
 pub(super) const MOST_CASCADES: usize = 4;
 pub(super) const MOST_LIGHT_SHADOWS: usize = MOST_CASCADES + 1;
 pub(super) const MOST_SHADOWS: usize = MOST_LIGHT_SHADOWS + SKY_PATCHES;
-pub(super) const LOCAL_LIGHTS: usize = 16;
 pub(super) const CASCADE_BLEND: f32 = 0.1;
 const LOG_SHARE: f32 = 0.95;
 

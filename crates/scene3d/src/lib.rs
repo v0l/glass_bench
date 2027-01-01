@@ -50,6 +50,8 @@ mod model;
 mod pass;
 #[cfg(test)]
 mod point_light_tests;
+#[cfg(test)]
+mod point_gpu_tests;
 mod point_light;
 mod post;
 #[cfg(test)]
@@ -1669,6 +1671,10 @@ impl<M: Material> Viewer<M> {
                     .iter()
                     .any(|s| s.material.shader().is_some()),
                 "material shaders do not support tracing preview",
+            ),
+            (
+                self.point_lights.iter().any(PointLight::shines),
+                "point and spot lights do not support tracing preview",
             ),
             (!self.rigs.is_empty(), "rigs do not support tracing preview"),
             (
