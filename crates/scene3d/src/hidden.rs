@@ -2,7 +2,7 @@ use super::V3;
 use super::cull::Span;
 use super::gpu::{DEPTH, SAMPLES};
 use super::pass::{COMMON, PassTiming, bind, module};
-use super::shade::cascade_constants;
+use super::shade::{cascade_constants, local_constants};
 use super::trace::buffer_with;
 
 const WORDS: usize = 5;
@@ -101,6 +101,7 @@ impl Hidden {
                 &[
                     COMMON,
                     &cascade_constants(),
+                    &local_constants(device),
                     include_str!("frame.wgsl"),
                     include_str!("hidden.wgsl"),
                 ],

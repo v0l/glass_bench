@@ -1,7 +1,7 @@
 use crate::point_light::{Kind, PointLight};
 use crate::{Up, V3};
 use glasswork_core::geom::Color;
-use std::f32::consts::PI;
+use std::f32::consts::{FRAC_PI_4, PI};
 
 const WHITE: Color = Color::WHITE;
 
@@ -46,7 +46,7 @@ fn a_point_light_is_shining_until_it_goes_out() {
 
 #[test]
 fn cone_is_full_inside_and_dark_outside() {
-    let light = at([0.0, 0.0, 0.0]).spot([0.0, 0.0, 1.0], 0.0, 0.7853982);
+    let light = at([0.0, 0.0, 0.0]).spot([0.0, 0.0, 1.0], 0.0, FRAC_PI_4);
     assert_eq!(light.kind(), Kind::Spot);
     assert!(light.shines());
     assert_eq!(light.cone([0.0, 0.0, 1.0]), 1.0);

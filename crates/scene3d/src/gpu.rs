@@ -9,6 +9,7 @@ use super::deform::{DeformRoute, Deformed, Deformer};
 use super::finish::{Finish, pores, strand_flow};
 use super::fog::Fog;
 use super::fringe::{Fringe, FringeTargets, LAID, gathering};
+use super::local;
 use super::hidden::{Asked, Hidden};
 use super::ibl::{Ibl, SMOOTHEST_LEVEL};
 use super::levels::{self, Fit, Fitting, MemberFit, RigsAt};
@@ -88,7 +89,7 @@ const AHEAD_BIAS: i32 = 256;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-struct FrameUniform {
+pub(super) struct FrameUniform {
     view_proj: [[f32; 4]; 4],
     light_proj: [[[f32; 4]; 4]; MOST_SHADOWS],
     cascades: [[f32; 4]; MOST_SHADOWS],
@@ -115,6 +116,8 @@ struct FrameUniform {
     areas: [f32; 4],
     fog_colour: [f32; 4],
     fog_shape: [f32; 4],
+    local: [f32; 4],
+    local_light: [[f32; 4]; 4],
 }
 
 #[repr(C)]
@@ -328,6 +331,7 @@ struct Canvas {
     areas: Option<AreaTable>,
     area_screens: Option<AreaScreens>,
     area_frames: Vec<FrameBinding>,
+    local: Option<local::Table>,
     frame: wgpu::Buffer,
     frame_group: wgpu::BindGroup,
     draws: DrawTable,
@@ -401,8 +405,11 @@ impl ShaderSet {
         (material, build): (&str, Build),
     ) -> ShaderSet {
         let levels = format!(
-            "const SMOOTHEST_LEVEL: f32 = {SMOOTHEST_LEVEL:.1};\nconst SCENE_SAMPLES: u32 = {SAMPLES}u;\nconst DRAWS_A_PAGE: u32 = {}u;\nconst PANELS_SHINE: bool = {};\nconst SKY_SHADOWED: bool = {};",
-            build.paging.draws, build.panels, build.sky
+            "const SMOOTHEST_LEVEL: f32 = {SMOOTHEST_LEVEL:.1};\nconst SCENE_SAMPLES: u32 = {SAMPLES}u;\nconst DRAWS_A_PAGE: u32 = {}u;\nconst PANELS_SHINE: bool = {};\nconst SKY_SHADOWED: bool = {};\nconst LOCAL_LIGHTS: u32 = {}u;",
+            build.paging.draws,
+            build.panels,
+            build.sky,
+            local::count(device)
         );
         let parts = [
             COMMON,
@@ -415,6 +422,7 @@ impl ShaderSet {
             area::SHARED,
             include_str!("area_shadow.wgsl"),
             include_str!("area.wgsl"),
+            local::SHARED,
             include_str!("backdrop.wgsl"),
             material,
         ];
@@ -456,6 +464,7 @@ impl ShaderSet {
 struct Pipelines {
     cutout: bool,
     frame_layout: wgpu::BindGroupLayout,
+    local_layout: wgpu::BindGroupLayout,
     draw_layout: wgpu::BindGroupLayout,
     texture_layout: wgpu::BindGroupLayout,
     sky_layout: wgpu::BindGroupLayout,
@@ -891,6 +900,10 @@ impl Pipelines {
             label: Some("scene3d frame"),
             entries: &[uniform_entry(0, false)],
         });
+        let local_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("scene3d local lights"),
+            entries: &[uniform_entry(0, false)],
+        });
         let draw_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d draw"),
             entries: &[uniform_entry(0, true)],
@@ -1092,6 +1105,7 @@ impl Pipelines {
         Pipelines {
             cutout,
             frame_layout,
+            local_layout,
             draw_layout,
             texture_layout,
             sky_layout,
@@ -1901,6 +1915,7 @@ impl State {
             areas: None,
             area_screens: None,
             area_frames: Vec::new(),
+            local: None,
             frame: frame.buffer,
             frame_group: frame.group,
             draws,
@@ -2314,6 +2329,9 @@ fn draw<M: Material>(
         .filter(|light| light.shines())
         .copied()
         .collect();
+    let local_rows: Vec<[[f32; 4]; local::ROWS as usize]> =
+        local::packed(&viewer.point_lights, viewer.scene.up);
+    let local_count = local_rows.len().min(local::count(&state.device));
     let merges = state.scenes[&viewer.scene.id].merges;
     let sky = matches!(mode, Mode::Raster) && viewer.effects.sky_shadows;
     state.pipelines.choose(merges, !panels.is_empty(), sky);
@@ -2868,6 +2886,10 @@ fn draw<M: Material>(
         env: viewer.environment.as_ref().map_or([0.0; 4], |e| {
             [e.turn, e.strength, if e.backdrop { 1.0 } else { 0.0 }, 1.0]
         }),
+        local: [local_count as f32, 0.0, 0.0, 0.0],
+        local_light: std::array::from_fn(|i| {
+            local_rows.get(i).map_or([0.0; 4], |row| row[i % local::ROWS as usize])
+        }),
     };
     let stage_view = StageView::new(&vw, frame.view_proj, viewer.ortho(), (near, far), size);
     let bias = ((widest * 0.5 + 1.0) * 100.0).round() as i32;
@@ -3211,6 +3233,26 @@ fn draw<M: Material>(
         }
     }
     queue.write_buffer(&canvas.frame, 0, bytemuck::bytes_of(&frame));
+    if local_count == 0 {
+        canvas.local = None;
+    } else {
+        let layout = &state.pipelines.local_layout;
+        match &mut canvas.local {
+            None => {
+                let table = local::Table::new(&device, layout, local_count);
+                table.write(&queue, &local_rows[..local_count]);
+                canvas.local = Some(table);
+            }
+            Some(table) => {
+                table.grow(&device, layout, local_count);
+                table.write(&queue, &local_rows[..local_count]);
+            }
+        }
+    }
+    let local_group = canvas
+        .local
+        .as_ref()
+        .map_or(canvas.frame_group.clone(), |table| table.group());
     for (at, bytes) in &written {
         queue.write_buffer(&canvas.draws.buffer, *at, bytes);
     }
@@ -3362,7 +3404,7 @@ fn draw<M: Material>(
     let calls = std::cell::Cell::new(0);
     let table = (&canvas.draws.group, paging.bytes as u32);
     let begin = |pass: &mut wgpu::RenderPass, lights: &wgpu::BindGroup| {
-        pass.set_bind_group(0, &canvas.frame_group, &[]);
+        pass.set_bind_group(0, &local_group, &[]);
         pass.set_bind_group(3, lights, &[]);
     };
     let bound = |i: usize, pipeline, material| Bound {
@@ -3671,7 +3713,7 @@ fn draw<M: Material>(
             pass.set_bind_group(0, group, &[]);
             pass.draw(0..3, 0..1);
         }
-        pass.set_bind_group(0, &canvas.frame_group, &[]);
+        pass.set_bind_group(0, &local_group, &[]);
         if present.is_none() {
             let sky = viewer
                 .environment

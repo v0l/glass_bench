@@ -38,6 +38,7 @@ mod hidden;
 mod humanoid;
 mod ibl;
 mod levels;
+mod local;
 mod live;
 #[cfg(test)]
 mod live_tests;

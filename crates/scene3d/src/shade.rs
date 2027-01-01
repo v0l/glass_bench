@@ -37,12 +37,18 @@ pub(super) fn cascade_constants() -> String {
     )
 }
 
+pub(super) fn local_constants(device: &wgpu::Device) -> String {
+    format!("const LOCAL_LIGHTS: u32 = {}u;", super::local::count(device))
+}
+
 impl Occlusion {
     pub(super) fn new(device: &wgpu::Device) -> Occlusion {
         let cascades = cascade_constants();
+        let locals = local_constants(device);
         let parts = [
             COMMON,
             &cascades,
+            &locals,
             "const SKY_SHADOWED: bool = true;",
             include_str!("frame.wgsl"),
             include_str!("depth.wgsl"),
