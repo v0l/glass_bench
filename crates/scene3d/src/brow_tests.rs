@@ -66,12 +66,20 @@ fn dotted(image: &Image) -> Surface<ModelMaterial> {
 }
 
 fn middle_light(renderer: &mut Renderer3d, viewer: &Viewer<ModelMaterial>, size: u32) -> f32 {
-    let image = renderer.render_rgba(viewer, size, size).unwrap();
+    light_within(renderer, viewer, [size; 2], [size / 8; 2])
+}
+
+fn light_within(
+    renderer: &mut Renderer3d,
+    viewer: &Viewer<ModelMaterial>,
+    [width, height]: [u32; 2],
+    [across, down]: [u32; 2],
+) -> f32 {
+    let image = renderer.render_rgba(viewer, width, height).unwrap();
     let pixels = image.as_chunks::<4>().0;
-    let middle = size * 3 / 8..size * 5 / 8;
-    middle
-        .clone()
-        .flat_map(|y| middle.clone().map(move |x| (y * size + x) as usize))
+    let columns = width / 2 - across..width / 2 + across;
+    (height / 2 - down..height / 2 + down)
+        .flat_map(|y| columns.clone().map(move |x| (y * width + x) as usize))
         .map(|i| to_linear(pixels[i][1] as f32 / 255.0))
         .sum()
 }
@@ -133,6 +141,7 @@ fn small(mut surface: Surface<ModelMaterial>, lift: f32) -> Surface<ModelMateria
 
 #[test]
 fn a_brow_on_a_head_takes_as_much_sky_and_key_light_as_traced_strands() {
+    const SPAN: f32 = 0.3;
     let mut renderer = renderer();
     if !renderer.traces() {
         return;
@@ -155,8 +164,12 @@ fn a_brow_on_a_head_takes_as_much_sky_and_key_light_as_traced_strands() {
     key.fill.intensity = 0.0;
     key.ambient = 0.0;
     let mut wrong = Vec::new();
-    for (name, lighting) in [("sky", sky), ("key", key)] {
-        for size in [CLOSE, 96] {
+    let cases = [("sky", sky), ("key", key)]
+        .into_iter()
+        .flat_map(|light| [true, false].map(|ortho| (light, ortho)));
+    for ((name, lighting), ortho) in cases {
+        for size in [[1920, 1080], [390, 844]] {
+            let card = (size[0].min(size[1]) as f32 * 0.05 / SPAN / 2.0) as u32;
             for lift in [0.001, 0.002, 0.004] {
                 let mut darkened = |surface, trace: Option<Trace>| {
                     let mut light = |surfaces| {
@@ -169,23 +182,25 @@ fn a_brow_on_a_head_takes_as_much_sky_and_key_light_as_traced_strands() {
                         let camera = Camera {
                             pitch: 1.5699,
                             yaw: 0.0,
+                            ortho,
                             ..Camera::default()
                         }
-                        .framed(&scene, [0.0; 3], 0.07);
+                        .framed(&scene, [0.0; 3], SPAN / 1.15);
                         let style = Style {
                             lighting,
                             ..Style::default()
                         };
                         let seen = Viewer::new(std::sync::Arc::new(scene), camera).style(style);
-                        middle_light(&mut renderer, &seen.effects(effects).trace(trace), size)
+                        let seen = seen.effects(effects).trace(trace);
+                        light_within(&mut renderer, &seen, size, [card, card * 3 / 10])
                     };
                     1.0 - light(vec![skin(), surface]) / light(vec![skin()])
                 };
                 let truth = darkened(small(dotted(&image), lift), Some(trace));
                 let shown = darkened(small(brow(LIFT), lift), None);
-                println!("{name}, {size} px, lift {lift}: {shown:.3} against {truth:.3}");
+                println!("{name}, ortho {ortho}, {size:?} px, lift {lift}: {shown:.3} against {truth:.3}");
                 if (shown / truth - 1.0).abs() >= 0.2 {
-                    wrong.push((name, size, lift, shown, truth));
+                    wrong.push((name, ortho, size, lift, shown, truth));
                 }
             }
         }
