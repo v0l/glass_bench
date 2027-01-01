@@ -16,7 +16,7 @@ use super::live::LiveImages;
 use super::maps::{tangents, uv_density};
 use super::mips::{Shrink, mip_levels, treatment};
 use super::pass::{
-    COMMON, HDR, PassTiming, Shape, attachment, bind, module, texture, uniform_buffer,
+    COMMON, HDR, PassTiming, Shape, attachment, bind, drawn_window, module, texture, uniform_buffer,
 };
 use super::post::{Composite, Post, Targets, scene_colour};
 use super::recorder::{Bound, DrawTable, Paging, Recorder};
@@ -3520,6 +3520,7 @@ fn draw<M: Material>(
         }
         mark(&mut encoder, "strand veil");
     }
+    let window = drawn_window(viewer.region.filter(|_| trace.is_none()), size, each);
     if let Some(targets) = occlusion {
         let targets = (targets, veil.unwrap_or(&state.white));
         let map = shadow.map_or(&state.no_shadow, |map| &map.whole);
@@ -3527,7 +3528,7 @@ fn draw<M: Material>(
         let label = "screen shadows and occlusion";
         state
             .occlusion
-            .gather(&device, (&mut encoder, timed(label)), targets, maps);
+            .gather(&device, (&mut encoder, timed(label)), targets, maps, window);
         if let Some(screens) = &canvas.area_screens {
             let maps = (map, area_table);
             let timing = timed("area shadows");
@@ -3536,6 +3537,7 @@ fn draw<M: Material>(
                 (&mut encoder, timing),
                 (targets.0, screens),
                 maps,
+                window,
             );
         }
         mark(&mut encoder, label);
