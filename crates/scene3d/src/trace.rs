@@ -128,6 +128,8 @@ pub(super) struct Params {
     size: [u32; 4],
     env: [f32; 4],
     env_size: [u32; 4],
+    fog_colour: [f32; 4],
+    fog_shape: [f32; 4],
 }
 
 pub(super) struct Sky {
@@ -138,6 +140,7 @@ pub(super) struct Sky {
 }
 
 pub(super) struct Shot<'a> {
+    pub fog: super::fog::Packed,
     pub view: &'a View,
     pub up: Up,
     pub ortho: bool,
@@ -168,6 +171,8 @@ impl Params {
             .cut
             .map_or([0.0, 0.0, 1.0, 0.0], |c| four(c.normal, c.offset));
         Params {
+            fog_colour: shot.fog.colour,
+            fog_shape: shot.fog.shape,
             eye: four(vw.eye, if shot.ortho { vw.dist } else { 0.0 }),
             right: four(vw.right, vw.focal),
             up: four(vw.up, shot.clip_depths.map_or(0.0, |(near, _)| near)),

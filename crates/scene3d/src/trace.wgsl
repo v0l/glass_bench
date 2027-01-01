@@ -16,6 +16,8 @@ struct Params {
     size: vec4<u32>,
     env: vec4<f32>,
     env_size: vec4<u32>,
+    fog_colour: vec4<f32>,
+    fog_shape: vec4<f32>,
 }
 
 struct Instance {
@@ -471,6 +473,17 @@ fn depth_span(d: vec3<f32>) -> vec2<f32> {
     return vec2<f32>(params.up.w, params.sky.w) / max(dot(d, params.forward.xyz), 1.0e-6);
 }
 
+fn fog_along(ray: array<vec3<f32>, 2>, far: f32) -> f32 {
+    if params.fog_shape.x <= 0.0 {
+        return 1.0;
+    }
+    let back = params.eye.w * 4.0;
+    let origin = ray[0] + ray[1] * back;
+    let up = params.ground.w;
+    let reach = select(far - back, far, far >= ENDLESS);
+    return fog_clear(params.fog_shape, to_z_up(origin, up).z, to_z_up(ray[1], up).z, reach);
+}
+
 fn path(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {
     let ray = camera_ray(px);
     var o = ray[0];
@@ -485,6 +498,8 @@ fn path(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {
     var passes = 0u;
     var straight = true;
     var last_pdf = 0.0;
+    var haze = vec3<f32>(0.0);
+    var clear = 1.0;
     loop {
         var reach = 1.0e30;
         if depth == 0u && straight {
@@ -497,13 +512,23 @@ fn path(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {
         let hit = trace_ray(o, d, tmin, reach, false, seed);
         if !hit.found {
             if straight {
-                return bounded(sum * exposure) + through * backdrop(d);
+                let left = min(fog_along(ray, ENDLESS), clear);
+                let kept = left / max(clear, 1.0e-6);
+                haze += through * (1.0 - kept) * params.fog_colour.rgb;
+                return bounded(sum * exposure) + haze + through * kept * backdrop(d);
             }
             sum += through * surroundings(d, last_pdf);
             break;
         }
         var s = surface_at(hit, o, d);
         let v = -d;
+        if straight {
+            let left = min(fog_along(ray, dot(s.pos - ray[0], ray[1])), clear);
+            let kept = left / max(clear, 1.0e-6);
+            haze += through * (1.0 - kept) * params.fog_colour.rgb;
+            through *= kept;
+            clear = left;
+        }
         sum += through * s.emission;
         if s.opacity < 1.0 {
             let tint = glass_tint(s.albedo, s.opacity);
@@ -617,7 +642,7 @@ fn path(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {
         tmin = eps;
         depth += 1u;
     }
-    return bounded(sum * exposure);
+    return bounded(sum * exposure) + haze;
 }
 
 fn heat(px: vec2<f32>, seed: ptr<function, u32>) -> vec3<f32> {

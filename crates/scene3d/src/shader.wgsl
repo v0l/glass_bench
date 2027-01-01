@@ -371,7 +371,7 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
         PANELS_SHINE && alpha > 0.999 && on_screen && finish_kind() != HAIR_FINISH && !in_a_slit(in.clip),
     );
     if capped_mode && cap_shows(front) && alpha > 0.999 {
-        return vec4<f32>(lit(cut_face(in, v), v, 1.0, open), 1.0);
+        return vec4<f32>(fogged(lit(cut_face(in, v), v, 1.0, open), in.pos), 1.0);
     }
     if mode == GROUPS || mode == BATCHES {
         p.colour = draw.colour.rgb;
@@ -399,7 +399,7 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
     if mode == TRIANGLES {
         colour = mix(colour, vec3<f32>(0.005, 0.006, 0.007), edge * 0.85);
     }
-    return vec4<f32>(colour, alpha);
+    return vec4<f32>(fogged(colour, in.pos), alpha);
 }
 
 fn cap_shows(front: bool) -> bool {
@@ -454,7 +454,7 @@ fn buffers_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Buffe
     if occlusion_drawn() {
         ao *= textureLoad(screen_occlusion, vec2<i32>(in.clip.xy), 0).r;
     }
-    let weight = mirror_weight(s, nv) * under * grazing_occlusion(nv, ao, s.alpha);
+    let weight = mirror_weight(s, nv) * under * grazing_occlusion(nv, ao, s.alpha) * fog_left(in.pos);
     let mirrored = weight * reflected_light(reflect(-v, s.n), s.alpha) * frame.key.w;
     return Buffers(vec4<f32>(s.n, sqrt(s.alpha)), vec4<f32>(weight, 1.0), vec4<f32>(mirrored, 1.0));
 }
@@ -522,6 +522,6 @@ fn line_fragment(in: LineOut) -> @location(0) vec4<f32> {
     let brightest = max(asked.r, max(asked.g, asked.b));
     let calm = select(1.0, min(1.0, NEUTRAL_START / max(brightest, 1.0e-4)), frame.effects.z > 0.5);
     let colour = select(neutral_inverse(asked * calm), draw.colour.rgb, frame.effects.y > 0.5);
-    return vec4<f32>(colour, draw.params.x);
+    return vec4<f32>(fogged(colour, in.pos), draw.params.x);
 }
 

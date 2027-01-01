@@ -7,6 +7,7 @@ use super::cull::{
 };
 use super::deform::{DeformRoute, Deformed, Deformer};
 use super::finish::{Finish, pores, strand_flow};
+use super::fog::{self, Fog};
 use super::fringe::{Fringe, FringeTargets, LAID, gathering};
 use super::hidden::{Asked, Hidden};
 use super::ibl::{Ibl, SMOOTHEST_LEVEL};
@@ -112,6 +113,8 @@ struct FrameUniform {
     globals: [[f32; 4]; 4],
     strands: [f32; 4],
     areas: [f32; 4],
+    fog_colour: [f32; 4],
+    fog_shape: [f32; 4],
 }
 
 #[repr(C)]
@@ -260,6 +263,7 @@ struct Snapshot {
     mode: RenderMode,
     environment: Option<super::EnvironmentLight>,
     areas: Vec<AreaLight>,
+    fog: Option<Fog>,
 }
 
 struct AreaTable {
@@ -457,6 +461,7 @@ struct Pipelines {
     sky_layout: wgpu::BindGroupLayout,
     light_layout: wgpu::BindGroupLayout,
     backdrop: wgpu::RenderPipeline,
+    haze: wgpu::RenderPipeline,
     surface_layout: wgpu::PipelineLayout,
     line_layout: wgpu::PipelineLayout,
     pagings: [Paging; 2],
@@ -1044,6 +1049,45 @@ impl Pipelines {
             multiview_mask: None,
             cache: None,
         });
+        let haze_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("scene3d haze"),
+            bind_group_layouts: &[Some(&frame_layout)],
+            immediate_size: 0,
+        });
+        let haze = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("scene3d haze"),
+            layout: Some(&haze_layout),
+            vertex: wgpu::VertexState {
+                module,
+                entry_point: Some("fullscreen_vertex"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module,
+                entry_point: Some("haze_fragment"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: HDR,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::Always),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: wgpu::MultisampleState {
+                count: SAMPLES,
+                ..Default::default()
+            },
+            multiview_mask: None,
+            cache: None,
+        });
         built.shaders.insert(PLAIN, plain);
         Pipelines {
             cutout,
@@ -1053,6 +1097,7 @@ impl Pipelines {
             sky_layout,
             light_layout,
             backdrop,
+            haze,
             surface_layout,
             line_layout,
             pagings,
@@ -2723,7 +2768,10 @@ fn draw<M: Material>(
             )
         })
         .collect();
+    let haze = Fog::packed(viewer.fog.filter(|_| !untouched));
     let frame = FrameUniform {
+        fog_colour: haze.colour,
+        fog_shape: haze.shape,
         light_proj: std::array::from_fn(|i| casting.get(i).map_or([[0.0; 4]; 4], |c| c.matrix)),
         cascades: std::array::from_fn(|i| {
             if let Some(sky) = i.checked_sub(sun_layers).and_then(|i| skies.get(i)) {
@@ -2891,6 +2939,7 @@ fn draw<M: Material>(
             mode: viewer.mode,
             environment: viewer.environment.clone(),
             areas: panels.clone(),
+            fog: viewer.fog,
         };
         if canvas.target.as_ref().is_none_or(|t| t.size() != size) {
             canvas.target = Some(Target::new(&device, size));
@@ -2920,6 +2969,7 @@ fn draw<M: Material>(
             .and_then(|e| state.skies.get(&e.map.id()))
             .and_then(|s| s.traced.as_ref());
         let shot = Shot {
+            fog: haze,
             view: &vw,
             up: scene.up,
             ortho: viewer.ortho(),
@@ -3622,13 +3672,20 @@ fn draw<M: Material>(
             pass.draw(0..3, 0..1);
         }
         pass.set_bind_group(0, &canvas.frame_group, &[]);
-        if present.is_none()
-            && let Some(light) = viewer.environment.as_ref().filter(|e| e.backdrop)
-            && let Some(sky) = state.skies.get(&light.map.id())
-        {
-            pass.set_pipeline(&state.pipelines.backdrop);
-            pass.set_bind_group(1, &sky.group, &[]);
-            pass.draw(0..3, 0..1);
+        if present.is_none() {
+            let sky = viewer
+                .environment
+                .as_ref()
+                .filter(|e| e.backdrop)
+                .and_then(|light| state.skies.get(&light.map.id()));
+            if let Some(sky) = sky {
+                pass.set_pipeline(&state.pipelines.backdrop);
+                pass.set_bind_group(1, &sky.group, &[]);
+                pass.draw(0..3, 0..1);
+            } else if haze.thick() {
+                pass.set_pipeline(&state.pipelines.haze);
+                pass.draw(0..3, 0..1);
+            }
         }
         begin(&mut pass, &light_group);
         let mut to = Recorder::new(&mut pass, table, &calls);

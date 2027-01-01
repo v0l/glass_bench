@@ -27,6 +27,9 @@ mod finish;
 #[cfg(test)]
 mod finish_tests;
 mod focus;
+mod fog;
+#[cfg(test)]
+mod fog_tests;
 mod fringe;
 #[cfg(all(test, target_os = "linux"))]
 mod gl_tests;
@@ -77,6 +80,7 @@ pub use deform::DeformRoute;
 pub use environment::{Environment, EnvironmentLight};
 pub use finish::Finish;
 pub use focus::Focus;
+pub use fog::Fog;
 pub use glasswork_gpu as gpu_timer;
 pub use glasswork_gpu::PassTime;
 pub use gpu::{
@@ -1296,6 +1300,7 @@ pub struct Viewer<M: Material = ()> {
     culling: Culling,
     live: live::LiveImages,
     area_lights: Arc<[AreaLight]>,
+    fog: Option<Fog>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -1424,6 +1429,7 @@ impl<M: Material> Viewer<M> {
             culling: Culling::default(),
             live: Default::default(),
             area_lights: Arc::new([]),
+            fog: None,
         }
     }
 
@@ -1487,6 +1493,11 @@ impl<M: Material> Viewer<M> {
             Some(e) => (e.up(), e.down()),
             None => (self.style.lighting.sky(), self.style.lighting.ground()),
         }
+    }
+
+    pub fn fog(mut self, fog: Option<Fog>) -> Viewer<M> {
+        self.fog = fog;
+        self
     }
 
     pub fn area_lights(mut self, lights: impl Into<Arc<[AreaLight]>>) -> Viewer<M> {

@@ -158,6 +158,28 @@ fn from_z_up(d: vec3<f32>, y_up: f32) -> vec3<f32> {
     return select(d, vec3<f32>(d.x, d.z, -d.y), y_up > 0.5);
 }
 
+const ENDLESS: f32 = 1.0e30;
+const STEEPEST_FOG: f32 = 40.0;
+
+fn fog_clear(shape: vec4<f32>, height: f32, climb: f32, far: f32) -> f32 {
+    let from = shape.y;
+    let base = exp(-max(shape.z * (height + climb * from), -STEEPEST_FOG));
+    if far >= ENDLESS {
+        let thinning = shape.z * climb;
+        if thinning <= 0.0 {
+            return 0.0;
+        }
+        return exp(-shape.x * base / thinning);
+    }
+    let length = max(far - from, 0.0);
+    let rise = max(shape.z * climb * length, -STEEPEST_FOG);
+    var mean = base;
+    if abs(rise) > 1.0e-3 {
+        mean *= (1.0 - exp(-rise)) / rise;
+    }
+    return exp(-shape.x * length * mean);
+}
+
 fn equirect_texel(map: texture_2d<f32>, x: i32, y: i32, size: vec2<i32>) -> vec3<f32> {
     let wrapped = ((x % size.x) + size.x) % size.x;
     return textureLoad(map, vec2<i32>(wrapped, clamp(y, 0, size.y - 1)), 0).rgb;

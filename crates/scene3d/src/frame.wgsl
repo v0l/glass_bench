@@ -23,12 +23,37 @@ struct Frame {
     globals: array<vec4<f32>, 4>,
     strands: vec4<f32>,
     areas: vec4<f32>,
+    fog_colour: vec4<f32>,
+    fog_shape: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;
 
 fn orthographic() -> bool {
     return frame.up.w > 0.0;
+}
+
+fn fog_left(pos: vec3<f32>) -> f32 {
+    if frame.fog_shape.x <= 0.0 {
+        return 1.0;
+    }
+    let away = pos - frame.eye.xyz;
+    var reach = length(away);
+    var origin = frame.eye.xyz;
+    var d = away / max(reach, 1.0e-12);
+    if orthographic() {
+        d = frame.forward.xyz;
+        reach = dot(away, d);
+        origin = pos - d * reach;
+    }
+    return fog_clear(frame.fog_shape, to_z_up(origin, frame.forward.w).z, to_z_up(d, frame.forward.w).z, reach);
+}
+
+fn fogged(colour: vec3<f32>, pos: vec3<f32>) -> vec3<f32> {
+    if frame.fog_shape.x <= 0.0 {
+        return colour;
+    }
+    return mix(frame.fog_colour.rgb, colour, fog_left(pos));
 }
 
 fn shared_out(taps: u32) -> u32 {
