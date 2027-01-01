@@ -169,11 +169,11 @@ struct Blend {
     scratch: Vec<f32>,
 }
 
-fn straight(a: V3, b: V3, t: f32) -> V3 {
+pub(super) fn straight(a: V3, b: V3, t: f32) -> V3 {
     Vec3::from(a).lerp(Vec3::from(b), t).to_array()
 }
 
-fn around(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
+pub(super) fn around(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
     let unit = |q: [f32; 4]| Quat::from_vec4(glam::Vec4::from(q).normalize_or(glam::Vec4::W));
     unit(a).slerp(unit(b), t).normalize().to_array()
 }

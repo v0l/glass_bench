@@ -1,4 +1,4 @@
-use super::rig::{Pose, Rig};
+use super::rig::{Pose, Rig, apart};
 use super::{Finish, Model, V3};
 use glam::Vec3;
 use std::collections::{BTreeMap, BTreeSet};
@@ -71,7 +71,7 @@ impl Pose {
         at.unwrap_or_default().to_array()
     }
 
-    fn between(&self, rig: &Rig, from: usize, to: usize) -> Vec3 {
+    pub(super) fn between(&self, rig: &Rig, from: usize, to: usize) -> Vec3 {
         Vec3::from(self.place(rig, to)) - Vec3::from(self.place(rig, from))
     }
 
@@ -87,10 +87,15 @@ impl Pose {
     }
 
     pub fn aim(&mut self, rig: &Rig, node: usize, tip: usize, toward: V3) {
-        let (now, toward) = (self.between(rig, node, tip), Vec3::from(toward));
-        let angle = now.angle_between(toward);
-        if angle.is_finite() {
-            self.turn(rig, node, now.cross(toward).to_array(), angle);
+        if tip < rig.nodes().len() {
+            self.swing(rig, node, self.between(rig, node, tip), toward.into());
+        }
+    }
+
+    pub fn aim_at(&mut self, rig: &Rig, node: usize, tip: usize, point: V3) {
+        let (here, point) = (Vec3::from(self.place(rig, node)), Vec3::from(point));
+        if apart(here, point) {
+            self.aim(rig, node, tip, (point - here).to_array());
         }
     }
 
@@ -283,6 +288,29 @@ mod tests {
             ..rest
         };
         assert!(!pose.rest_hand(&rig, &arm, &far));
+    }
+
+    #[test]
+    fn a_bone_aims_every_way_even_straight_behind_it() {
+        let (rig, arm) = arm();
+        for toward in [Vec3::NEG_X, Vec3::X, Vec3::Y, Vec3::new(-1.0, 1.0e-4, 0.0)] {
+            let mut pose = rig.rest();
+            pose.aim(&rig, arm.upper, arm.lower, toward.to_array());
+            let along = pose.between(&rig, arm.upper, arm.lower).normalize();
+            assert!(along.distance(toward.normalize()) < 1.0e-3, "{along}");
+        }
+        let mut pose = rig.rest();
+        pose.aim(&rig, arm.upper, arm.lower, [0.0; 3]);
+        pose.aim(&rig, arm.upper, arm.upper, [1.0, 0.0, 0.0]);
+        pose.aim(&rig, arm.upper, 99, [1.0, 0.0, 0.0]);
+        pose.aim(&rig, 99, arm.upper, [1.0, 0.0, 0.0]);
+        pose.aim_at(&rig, arm.upper, arm.lower, pose.place(&rig, arm.upper));
+        assert_eq!(pose, rig.rest());
+        let point = Vec3::new(0.5, -2.0, 0.3);
+        pose.aim_at(&rig, arm.lower, arm.hand, point.to_array());
+        let along = pose.between(&rig, arm.lower, arm.hand).normalize();
+        let wanted = (point - Vec3::from(pose.place(&rig, arm.lower))).normalize();
+        assert!(along.distance(wanted) < 1.0e-4, "{along}");
     }
 
     #[test]

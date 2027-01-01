@@ -1,8 +1,11 @@
+mod look;
 mod reach;
 mod spring;
 
+pub use look::LookAt;
 pub use spring::{ColliderShape, SpringChain, SpringCollider, SpringLink, SpringSet, SpringSim};
 
+use super::clip::{around, straight};
 use super::maps::tangents;
 use super::{Aabb, EMPTY, IDENTITY, Placement, Scene, Surface, V3, grow};
 use glam::{Mat3, Mat4, Quat, Vec3, Vec4};
@@ -10,6 +13,12 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+const ROUNDING: f32 = 16.0 * f32::EPSILON;
+
+pub(super) fn apart(a: Vec3, b: Vec3) -> bool {
+    a.distance(b) > (a.length() + b.length()) * ROUNDING
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Transform {
@@ -35,6 +44,14 @@ impl Transform {
             Quat::from_array(self.rotation).normalize(),
             Vec3::from(self.translation),
         )
+    }
+
+    fn mixed(&self, other: &Transform, t: f32) -> Transform {
+        Transform {
+            translation: straight(self.translation, other.translation, t),
+            rotation: around(self.rotation, other.rotation, t),
+            scale: straight(self.scale, other.scale, t),
+        }
     }
 }
 
@@ -565,11 +582,11 @@ impl Pose {
         let Some(axis) = Vec3::from(axis).try_normalize() else {
             return;
         };
-        self.spin(rig, node, Quat::from_axis_angle(axis, angle));
+        self.spin(rig, node, axis, angle);
     }
 
     fn parent_rotation(&self, rig: &Rig, node: usize) -> Quat {
-        let mut parent = Quat::from_mat4(&rig.root);
+        let mut parent = rig.root.to_scale_rotation_translation().1;
         let mut chain = Vec::new();
         let mut at = rig.nodes.get(node).and_then(|n| n.parent);
         while let Some(i) = at {
@@ -582,12 +599,60 @@ impl Pose {
         parent
     }
 
-    fn spin(&mut self, rig: &Rig, node: usize, by: Quat) {
-        let parent = self.parent_rotation(rig, node);
-        if let Some(local) = self.nodes.get_mut(node) {
-            let turned = parent.inverse() * by * parent * Quat::from_array(local.rotation);
-            local.rotation = turned.normalize().to_array();
+    fn frame(&self, rig: &Rig, node: usize) -> Option<Mat4> {
+        let at = rig.nodes.get(node).filter(|_| node < self.nodes.len())?;
+        let frame = at.parent.map_or(rig.root, |p| rig.worlds(self)[p]);
+        frame.inverse().is_finite().then_some(frame)
+    }
+
+    fn spin(&mut self, rig: &Rig, node: usize, axis: Vec3, angle: f32) {
+        let Some(frame) = self.frame(rig, node) else {
+            return;
+        };
+        let handed = frame.determinant().signum();
+        let axis = frame.inverse().transform_vector3(axis) * handed;
+        if let Some(axis) = axis.try_normalize() {
+            self.turn_local(node, Quat::from_axis_angle(axis, angle));
         }
+    }
+
+    pub(super) fn swing(&mut self, rig: &Rig, node: usize, from: Vec3, to: Vec3) -> bool {
+        let Some(frame) = self.frame(rig, node) else {
+            return false;
+        };
+        let local = |v: Vec3| frame.inverse().transform_vector3(v).try_normalize();
+        let Some((from, to)) = local(from).zip(local(to)) else {
+            return false;
+        };
+        self.turn_local(node, Quat::from_rotation_arc(from, to));
+        true
+    }
+
+    fn turn_local(&mut self, node: usize, by: Quat) {
+        let own = &mut self.nodes[node].rotation;
+        *own = (by * Quat::from_array(*own)).normalize().to_array();
+    }
+
+    pub fn blend(&mut self, other: &Pose, weight: f32) {
+        let weight = weight.max(0.0).min(1.0);
+        if weight == 0.0 {
+            return;
+        }
+        for (own, other) in self.nodes.iter_mut().zip(&other.nodes) {
+            if own != other {
+                *own = own.mixed(other, weight);
+            }
+        }
+        for (own, other) in self.morphs.iter_mut().zip(&other.morphs) {
+            *own += (other - *own) * weight;
+        }
+    }
+
+    pub fn weighted<T>(&mut self, weight: f32, change: impl FnOnce(&mut Pose) -> T) -> T {
+        let mut changed = self.clone();
+        let answer = change(&mut changed);
+        self.blend(&changed, weight);
+        answer
     }
 }
 

@@ -1,5 +1,7 @@
-use super::{Pose, Rig, V3};
+use super::{Pose, Rig, V3, apart};
 use glam::{Quat, Vec3};
+
+const PARALLEL: f32 = 1.0e-4;
 
 struct Bend {
     from: Vec3,
@@ -18,7 +20,10 @@ impl Bend {
         let aside = (self.upper * self.upper - along * along).max(0.0).sqrt();
         let out = toward
             .into_iter()
-            .find_map(|t| t.reject_from_normalized(line).try_normalize())
+            .find_map(|t| {
+                let out = t.try_normalize()?.reject_from_normalized(line);
+                (out.length() > PARALLEL).then(|| out.reject_from_normalized(line).normalize())
+            })
             .unwrap_or_else(|| line.any_orthonormal_vector());
         let middle = self.from + line * along + out * aside;
         let end = self.from + line * distance;
@@ -49,29 +54,33 @@ impl Pose {
         if !target.is_finite() || !bend.is_finite() || self.nodes.len() < rig.nodes.len() {
             return false;
         }
+        let Some(frame) = self.frame(rig, start) else {
+            return false;
+        };
+        let inward = frame.inverse();
         let worlds = rig.worlds(self);
-        let [from, elbow, tip] = [start, middle, end].map(|n| worlds[n].w_axis.truncate());
+        if !apart(worlds[start].w_axis.truncate(), target) {
+            return false;
+        }
+        let [from, elbow, tip] =
+            joints.map(|n| inward.transform_point3(worlds[n].w_axis.truncate()));
+        let target = inward.transform_point3(target);
+        let bend = inward.transform_vector3(bend);
         let limb = Bend {
             from,
             upper: from.distance(elbow),
             lower: elbow.distance(tip),
         };
+        if limb.upper <= 0.0 || limb.lower <= 0.0 {
+            return false;
+        }
         let Some((new_elbow, new_tip, reached)) = limb.solve(target, [bend, elbow - from]) else {
             return false;
         };
-        let arc = |a: Vec3, b: Vec3| {
-            let ends = a.try_normalize().zip(b.try_normalize());
-            ends.map(|(a, b)| Quat::from_rotation_arc(a, b))
-        };
-        let Some(swing) = arc(elbow - from, new_elbow - from) else {
-            return false;
-        };
-        let Some(hinge) = arc(swing * (tip - elbow), new_tip - new_elbow) else {
-            return false;
-        };
-        self.spin(rig, start, swing);
-        self.spin(rig, middle, hinge);
-        reached
+        let outward = |v: Vec3| frame.transform_vector3(v);
+        let swung = self.swing(rig, start, outward(elbow - from), outward(new_elbow - from));
+        let lower = self.between(rig, middle, end);
+        swung && self.swing(rig, middle, lower, outward(new_tip - new_elbow)) && reached
     }
 
     pub fn orient(&mut self, rig: &Rig, node: usize, rotation: [f32; 4]) {
@@ -208,6 +217,92 @@ mod tests {
         assert!(!pose.reach(&rig, 0, [f32::NAN; 3], [1.0, 0.0, 0.0]));
         assert!(!pose.reach(&rig, 0, shoulder, [1.0, 0.0, 0.0]));
         assert_eq!(pose, start);
+    }
+
+    fn two_arms(root: [f32; 3], chest: [f32; 3], right: [f32; 3]) -> Arc<Rig> {
+        let node = |parent, translation, scale| Node {
+            parent,
+            rest: Transform {
+                translation,
+                scale,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let whole = [1.0; 3];
+        let side = right[0].signum();
+        let source = RigSource {
+            root: (glam::Mat4::from_rotation_x(1.1) * glam::Mat4::from_scale(root.into()))
+                .to_cols_array(),
+            nodes: vec![
+                node(None, [0.0, 0.0, 1.2], chest),
+                node(Some(0), [0.2, 0.0, 0.2], whole),
+                node(Some(1), [UPPER, 0.0, 0.0], whole),
+                node(Some(2), [LOWER, 0.0, 0.0], whole),
+                node(Some(0), [-0.2, 0.0, 0.2], right),
+                node(Some(4), [-UPPER * side, 0.0, 0.0], whole),
+                node(Some(5), [-LOWER * side, 0.0, 0.0], whole),
+            ],
+            ..Default::default()
+        };
+        Arc::new(Rig::new(source).unwrap())
+    }
+
+    #[test]
+    fn both_hands_reach_under_scaled_stretched_and_mirrored_parents() {
+        let plain = [1.0; 3];
+        let mirrored = [-1.0, 1.0, 1.0];
+        for (root, chest, right) in [
+            (plain, plain, plain),
+            ([0.01; 3], plain, plain),
+            (plain, [2.5; 3], plain),
+            ([3.0; 3], [0.5; 3], mirrored),
+            (mirrored, plain, plain),
+            (plain, [1.3, 1.0, 0.7], plain),
+        ] {
+            let rig = two_arms(root, chest, right);
+            let mut start = rig.rest();
+            start.turn(&rig, 0, [0.2, 0.4, 1.0], 0.5);
+            let chest = rig.worlds(&start)[0];
+            for (shoulder, hand) in [(1, 3), (4, 6)] {
+                for way in directions() {
+                    let from = Vec3::from(start.nodes[shoulder].translation);
+                    let target = chest.transform_point3(from + way * 0.8);
+                    let bend = chest.transform_vector3(Vec3::new(0.1, 1.0, -0.3));
+                    let mut pose = start.clone();
+                    let reached = pose.reach(&rig, hand, target.to_array(), bend.to_array());
+                    let missed = Vec3::from(pose.place(&rig, hand)).distance(target);
+                    let size = chest.transform_vector3(way).length();
+                    assert!(reached && missed < size * 1.0e-3, "{root:?} {missed}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_oriented_node_faces_the_scene_under_a_scaled_root() {
+        for size in [0.01, 1.0, 40.0] {
+            let rig = two_arms([size; 3], [0.5; 3], [1.0; 3]);
+            let mut pose = rig.rest();
+            let wanted = Quat::from_axis_angle(Vec3::Y, 0.4);
+            pose.orient(&rig, 3, wanted.to_array());
+            let (_, turned, _) = rig.worlds(&pose)[3].to_scale_rotation_translation();
+            assert!(turned.angle_between(wanted) < 1.0e-3);
+        }
+    }
+
+    #[test]
+    fn a_node_turns_about_a_scene_axis_under_a_scaled_or_mirrored_parent() {
+        for root in [[0.01; 3], [3.0; 3], [-1.0, 1.0, 1.0]] {
+            let rig = two_arms(root, [-1.0, 1.0, 1.0], [1.0; 3]);
+            let mut pose = rig.rest();
+            let forearm =
+                |pose: &Pose| Vec3::from(pose.place(&rig, 2)) - Vec3::from(pose.place(&rig, 1));
+            let axis = Vec3::new(0.3, 0.5, 1.0).normalize();
+            let wanted = Quat::from_axis_angle(axis, 0.7) * forearm(&pose);
+            pose.turn(&rig, 1, axis.to_array(), 0.7);
+            assert!(forearm(&pose).distance(wanted) < wanted.length() * 1.0e-4);
+        }
     }
 
     #[test]
