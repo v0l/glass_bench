@@ -38,12 +38,12 @@ mod hidden;
 mod humanoid;
 mod ibl;
 mod levels;
-mod local;
 mod live;
 #[cfg(test)]
 mod live_tests;
 #[cfg(feature = "gltf")]
 mod load;
+mod local;
 mod maps;
 mod mips;
 mod model;
@@ -77,7 +77,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use area::AreaLight;
-pub use point_light::{PointLight, Spot};
 pub use blocks::{MOST_COVERAGE_CHANGE, MOST_TEXTURE_ERROR, SceneTexture};
 pub use clip::{Channel, ChannelTarget, Clip, Interpolation, Mixer, Playback};
 pub use cull::{Culling, Drawn, When};
@@ -97,6 +96,7 @@ pub use humanoid::{HandRest, HumanArm, SkinPatch};
 pub use load::{LoadError, LoadOptions};
 pub use model::{Model, ModelMaterial};
 pub use pass::{HDR as SCENE_FORMAT, PassTiming};
+pub use point_light::{PointLight, Spot};
 pub use post::{Bloom, NeutralToneMap};
 pub use reflect::Reflections;
 pub use rig::{ColliderShape, SpringChain, SpringCollider, SpringLink, SpringSet, SpringSim};
