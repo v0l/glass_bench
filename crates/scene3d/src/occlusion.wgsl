@@ -171,11 +171,10 @@ fn visibility(px: vec2<i32>, p: vec3<f32>, v: vec3<f32>, n: vec3<f32>, noise: f3
                 }
                 if under_veil {
                     let to_pixel = 0.5 * (pixels + step_pixels(f32(step) + 1.0, offset, reach));
-                    blocked[side] += veil_blocks(s, q, vec2<f32>(from_pixel, to_pixel), horizon[side]);
-                    from_pixel = to_pixel;
-                    if solid_strand(q) {
-                        continue;
+                    if !solid_strand(q) {
+                        blocked[side] += veil_blocks(s, q, vec2<f32>(from_pixel, to_pixel), horizon[side]);
                     }
+                    from_pixel = to_pixel;
                 }
                 let delta = view_position(q) - p;
                 let far = length(delta);

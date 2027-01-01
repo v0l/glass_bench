@@ -208,6 +208,46 @@ fn a_brow_on_a_head_takes_as_much_sky_and_key_light_as_traced_strands() {
 }
 
 #[test]
+fn skin_beside_a_solid_lock_of_hair_loses_as_much_sky_as_beside_a_solid_card() {
+    let mut renderer = renderer();
+    let mut style = lamp(0.8, 0.05);
+    style.lighting.key.intensity = 0.0;
+    style.lighting.ambient = 0.5;
+    let effects = Effects {
+        occlusion: true,
+        occlusion_radius: 0.3,
+        ..Effects::NONE
+    };
+    let size = CLOSE;
+    let mut light = |alpha: Option<AlphaMode>| {
+        let lock = alpha.map(|alpha| {
+            let mut lock = brow(0.15);
+            lock.material.pbr.alpha = alpha;
+            for p in &mut lock.positions {
+                p[0] -= 1.0;
+            }
+            lock
+        });
+        let surfaces = [skin()].into_iter().chain(lock).collect();
+        let image = flat(1, [DARK, DARK, DARK, 255]);
+        let seen = viewer(surfaces, vec![image]).style(style).effects(effects);
+        let image = renderer.render_rgba(&seen, size, size).unwrap();
+        let row = (size / 2 * size + size / 2) as usize;
+        let beside = &image.as_chunks::<4>().0[row + 6..row + 14];
+        beside
+            .iter()
+            .map(|p| to_linear(p[1] as f32 / 255.0))
+            .sum::<f32>()
+    };
+    let bare = light(None);
+    let card = 1.0 - light(Some(AlphaMode::Opaque)) / bare;
+    let hair = 1.0 - light(Some(AlphaMode::Blend)) / bare;
+    println!("{hair:.3} against {card:.3}");
+    assert!(card > 0.1, "{card}");
+    assert!((hair / card - 1.0).abs() < 0.1, "{hair} against {card}");
+}
+
+#[test]
 fn a_thin_brow_on_a_head_keeps_its_shadow_under_a_wide_light() {
     let mut renderer = renderer();
     if !renderer.traces() {
