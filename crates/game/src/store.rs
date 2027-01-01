@@ -73,6 +73,7 @@ pub type StoreResult<T> = Result<T, StoreError>;
 pub struct Store {
     dir: PathBuf,
     db: Database,
+    _sandbox: Option<tempfile::TempDir>,
 }
 
 fn init(db: &Database) -> StoreResult<()> {
@@ -114,6 +115,16 @@ fn migrate(db: &Database, version: u32) -> StoreResult<u32> {
     Ok(current)
 }
 
+fn is_corrupt(e: &redb::DatabaseError) -> bool {
+    match e {
+        redb::DatabaseError::Storage(redb::StorageError::Corrupted(_)) => true,
+        redb::DatabaseError::Storage(redb::StorageError::Io(e)) => {
+            e.kind() == std::io::ErrorKind::InvalidData
+        }
+        _ => false,
+    }
+}
+
 impl Store {
     pub fn open(dir: impl Into<PathBuf>) -> StoreResult<Store> {
         let dir = dir.into();
@@ -123,17 +134,20 @@ impl Store {
         let db = if existed {
             match Database::open(path.clone()) {
                 Ok(db) => db,
-                Err(e) => {
+                Err(e) if is_corrupt(&e) => {
                     let backup = path.with_extension("redb.corrupt");
-                    let _ = std::fs::rename(&path, &backup);
+                    std::fs::rename(&path, &backup).map_err(|rename| {
+                        StoreError(format!("progress store corrupt but could not move aside: {rename}"))
+                    })?;
                     log::warn!("progress store corrupt, moved aside to {}: {e}", backup.display());
-                    return Err(StoreError(format!("progress store unreadable, moved aside: {e}")));
+                    Database::create(&path)?
                 }
+                Err(e) => return Err(StoreError(e.to_string())),
             }
         } else {
             Database::create(&path)?
         };
-        let store = Store { dir, db };
+        let store = Store { dir, db, _sandbox: None };
         let version = store.version()?;
         if version == 0 {
             init(&store.db)?;
@@ -148,11 +162,13 @@ impl Store {
     }
 
     pub fn open_in_sandbox() -> StoreResult<Store> {
-        let dir = std::env::temp_dir()
-            .join("glasswork_game_store")
-            .join(std::process::id().to_string());
-        std::fs::create_dir_all(&dir)?;
-        Self::open(dir)
+        let sandbox = tempfile::Builder::new()
+            .prefix("glasswork_game_store_")
+            .tempdir()
+            .map_err(StoreError::from)?;
+        let mut store = Self::open(sandbox.path())?;
+        store._sandbox = Some(sandbox);
+        Ok(store)
     }
 
     pub fn default_dir(app_id: &str) -> Option<PathBuf> {

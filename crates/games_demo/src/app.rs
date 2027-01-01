@@ -276,8 +276,12 @@ impl App {
         let mut best = vec![None; courses.len()];
         if let Some(store) = &store {
             for (i, course) in courses.iter().enumerate() {
-                if let Ok(Some(record)) = store.get::<Best>(&best_key(&course.name)) {
-                    best[i] = Some(record);
+                match store.get::<Best>(&best_key(&course.name)) {
+                    Ok(Some(record)) => best[i] = Some(record),
+                    Ok(None) => {}
+                    Err(e) => {
+                        log::warn!("could not load best for {}: {e}", course.name);
+                    }
                 }
             }
         }
@@ -665,7 +669,9 @@ impl App {
                 if let Some(store) = &mut self.store
                     && let Some(record) = self.best[self.shown]
                 {
-                    let _ = store.set(&best_key(&self.courses[self.shown].name), &record);
+                    if let Err(e) = store.set(&best_key(&self.courses[self.shown].name), &record) {
+                        log::error!("could not save best for {}: {e}", self.courses[self.shown].name);
+                    }
                     let unlocked = self
                         .best
                         .iter()
@@ -673,7 +679,9 @@ impl App {
                         .unwrap_or(self.best.len())
                         .max(self.shown + 1)
                         .min(self.courses.len()) as u32;
-                    let _ = store.set(unlocked_key(), &unlocked);
+                    if let Err(e) = store.set(unlocked_key(), &unlocked) {
+                        log::error!("could not save unlock state: {e}");
+                    }
                 }
             }
             _ => {}

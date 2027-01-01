@@ -88,12 +88,28 @@ fn future_version_is_refused() {
 }
 
 #[test]
-fn corrupt_file_is_moved_aside_and_reported() {
+fn corrupt_file_is_moved_aside_and_a_fresh_store_opens() {
     let dir = sandbox();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("progress.redb"), "{not a database").unwrap();
-    assert!(Store::open(&dir).is_err());
+    let mut store = Store::open(&dir).unwrap();
     assert!(dir.join("progress.redb.corrupt").exists());
+    assert_eq!(store.get::<u32>("unlocked").unwrap(), None);
+    store.set("unlocked", &1u32).unwrap();
+    assert_eq!(store.get::<u32>("unlocked").unwrap(), Some(1));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn opening_the_same_folder_twice_keeps_the_first_file() {
+    let dir = sandbox();
+    let mut first = Store::open(&dir).unwrap();
+    first.set("unlocked", &2u32).unwrap();
+    assert!(Store::open(&dir).is_err());
+    assert!(!dir.join("progress.redb.corrupt").exists());
+    drop(first);
+    let reopened = Store::open(&dir).unwrap();
+    assert_eq!(reopened.get::<u32>("unlocked").unwrap(), Some(2));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
