@@ -193,11 +193,12 @@ impl Gpu {
                 label: Some("glasswork"),
                 required_limits: limits.clone(),
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
-                required_features: if GPU_TIMESTAMPS.load(std::sync::atomic::Ordering::Relaxed) {
-                    adapter.features() & wgpu::Features::TIMESTAMP_QUERY
-                } else {
-                    wgpu::Features::empty()
-                },
+                required_features: glasswork_gpu::block_textures(&adapter)
+                    | if GPU_TIMESTAMPS.load(std::sync::atomic::Ordering::Relaxed) {
+                        adapter.features() & wgpu::Features::TIMESTAMP_QUERY
+                    } else {
+                        wgpu::Features::empty()
+                    },
                 ..Default::default()
             };
             match DEVICE_OPENER.get() {

@@ -1,4 +1,6 @@
 use super::Image;
+use super::blocks::{Packed, packed};
+use super::mips::{Level, Shrink};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImageEncoding {
@@ -98,49 +100,24 @@ impl ExplicitImage {
         if base.width.max(base.height) > device.limits().max_texture_dimension_2d as usize {
             return Err("explicit image exceeds GPU texture dimension limit");
         }
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("explicit image levels"),
-            size: wgpu::Extent3d {
-                width: base.width as u32,
-                height: base.height as u32,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: self.levels.len() as u32,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: match self.encoding {
-                ImageEncoding::Srgb => wgpu::TextureFormat::Rgba8UnormSrgb,
-                ImageEncoding::Linear => wgpu::TextureFormat::Rgba8Unorm,
-            },
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        for (level, image) in self.levels.iter().enumerate() {
-            queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &texture,
-                    mip_level: level as u32,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
-                },
-                &image.rgba,
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(image.width as u32 * 4),
-                    rows_per_image: Some(image.height as u32),
-                },
-                wgpu::Extent3d {
-                    width: image.width as u32,
-                    height: image.height as u32,
-                    depth_or_array_layers: 1,
-                },
-            );
-        }
-        let sampler = explicit_sampler(device, self.max_lod());
+        let packed = self.packed(super::blocks::sampled_in_hardware(device));
         Ok(UploadedImage {
-            view: texture.create_view(&Default::default()),
-            sampler,
+            view: super::blocks::upload(device, queue, "explicit image levels", &packed),
+            sampler: explicit_sampler(device, self.max_lod()),
         })
+    }
+
+    pub(super) fn packed(&self, features: wgpu::Features) -> Packed {
+        let levels: Vec<Level> = self
+            .levels
+            .iter()
+            .map(|l| (l.width as u32, l.height as u32, l.rgba.clone()))
+            .collect();
+        let mut packed = packed(&levels, features, Shrink::Plain);
+        if self.encoding == ImageEncoding::Srgb {
+            packed.about.format = packed.about.format.add_srgb_suffix();
+        }
+        packed
     }
 }
 

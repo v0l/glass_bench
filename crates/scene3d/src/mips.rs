@@ -25,7 +25,7 @@ impl Shrink {
     }
 }
 
-type Level = (u32, u32, Vec<u8>);
+pub(super) type Level = (u32, u32, Vec<u8>);
 
 pub(super) fn treatment(slot: usize, explicit: bool, colour: Shrink) -> Shrink {
     if slot == 0 && !explicit {
@@ -197,7 +197,7 @@ fn alphas_of(data: &[u8]) -> Vec<f32> {
     data.chunks(4).map(|p| p[3] as f32).collect()
 }
 
-fn filtered_coverage(alpha: &[f32], w: usize, h: usize, scale: f32, from: u8) -> f64 {
+pub(super) fn filtered_coverage(alpha: &[f32], w: usize, h: usize, scale: f32, from: u8) -> f64 {
     let edge = from as f32 - 0.5;
     let at = |x: usize, y: usize| (alpha[(y % h) * w + x % w] * scale).min(255.0);
     let steps: [f32; SUBSAMPLES] = std::array::from_fn(|i| (i as f32 + 0.5) / SUBSAMPLES as f32);

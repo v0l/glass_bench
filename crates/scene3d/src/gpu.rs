@@ -1,5 +1,6 @@
 use super::area::{self, AreaLight, Cone};
 use super::blend_order::{self, Eye, MOST_SORTED, Sorted, Step};
+use super::blocks::{self, Packed, SceneTexture, packed};
 use super::cull::{
     Culling, Drawn, Seen, Shown, Span, When, before_eye, front_to_back, grown, hull, joined,
     nearest, occluders, on_screen, prepass_pays, seen, worth_asking,
@@ -38,7 +39,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-pub(super) const COLOUR: wgpu::TextureFormat = FORMAT;
 pub const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 pub const SAMPLES: u32 = 4;
 pub const OUT_OF_MEMORY: &str = "the GPU is out of memory";
@@ -245,6 +245,7 @@ struct Uploaded {
     fitting: Fitting,
     fitted: Option<Fitted>,
     merges: bool,
+    textures: Vec<SceneTexture>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -492,6 +493,7 @@ struct State {
     scenes: HashMap<u64, Uploaded>,
     skies: HashMap<u64, Sky>,
     uploads: u64,
+    block_features: wgpu::Features,
     deformer: Deformer,
     hidden: Hidden,
     tiled: bool,
@@ -605,6 +607,7 @@ impl Renderer3d {
                 scenes: HashMap::new(),
                 skies: HashMap::new(),
                 uploads: 0,
+                block_features: blocks::sampled_in_hardware(device),
                 deformer: Deformer::new(adapter),
                 hidden: Hidden::new(adapter, device),
                 tiled: adapter.get_info().transient_saves_memory == Some(true),
@@ -689,6 +692,15 @@ impl Renderer3d {
 
     pub fn uploads(&self) -> u64 {
         self.state.uploads
+    }
+
+    pub fn limit_block_textures(&mut self, allowed: wgpu::Features) {
+        self.state.block_features = self.state.device.features() & allowed;
+        self.state.scenes.clear();
+    }
+
+    pub fn textures(&self) -> impl Iterator<Item = &SceneTexture> {
+        self.state.scenes.values().flat_map(|s| &s.textures)
     }
 
     pub fn resident_scenes(&self) -> usize {
@@ -1275,12 +1287,7 @@ fn pipeline(
     })
 }
 
-fn image_view(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    image: &Image,
-    shrink: Shrink,
-) -> wgpu::TextureView {
+fn packed_image(image: &Image, shrink: Shrink, features: wgpu::Features) -> Packed {
     let image = if image.width == 0
         || image.height == 0
         || image.rgba.len() < image.width * image.height * 4
@@ -1293,43 +1300,17 @@ fn image_view(
     } else {
         image
     };
-    let levels = mip_levels(image, shrink);
-    let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("scene3d image"),
-        size: wgpu::Extent3d {
-            width: image.width as u32,
-            height: image.height as u32,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: levels.len() as u32,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: COLOUR,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    });
-    for (level, (w, h, data)) in levels.iter().enumerate() {
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: level as u32,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            data,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(w * 4),
-                rows_per_image: Some(*h),
-            },
-            wgpu::Extent3d {
-                width: *w,
-                height: *h,
-                depth_or_array_layers: 1,
-            },
-        );
-    }
-    texture.create_view(&Default::default())
+    packed(&mip_levels(image, shrink), features, shrink)
+}
+
+fn image_view(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    image: &Image,
+    shrink: Shrink,
+) -> wgpu::TextureView {
+    let packed = packed_image(image, shrink, wgpu::Features::empty());
+    blocks::upload(device, queue, "scene3d image", &packed)
 }
 
 fn material_group<'a>(
@@ -1451,6 +1432,7 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
         .expect("invalid explicit scene images");
     let device = &state.device;
     let mut views: HashMap<(usize, Shrink), wgpu::TextureView> = HashMap::new();
+    let mut textures = Vec::new();
     let gathered = gather(scene);
     let mut all: Vec<Vertex> = Vec::new();
     let mut batches = Vec::with_capacity(gathered.len());
@@ -1508,14 +1490,20 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
             let image = scene.images.get(index)?;
             let explicit = scene.explicit_images.get(&index);
             let shrink = treatment(slot, explicit.is_some(), colour_shrink);
-            let made = || match explicit {
-                Some(explicit) => {
-                    explicit
-                        .upload(device, &state.queue)
-                        .expect("validated explicit GPU image")
-                        .view
-                }
-                None => image_view(device, &state.queue, image, shrink),
+            let made = || {
+                let (label, packed) = match explicit {
+                    Some(explicit) => (
+                        "explicit image levels",
+                        explicit.packed(state.block_features),
+                    ),
+                    None => (
+                        "scene3d image",
+                        packed_image(image, shrink, state.block_features),
+                    ),
+                };
+                let view = blocks::upload(device, &state.queue, label, &packed);
+                textures.push(packed.about);
+                view
             };
             Some(views.entry((index, shrink)).or_insert_with(made).clone())
         });
@@ -1644,6 +1632,7 @@ fn upload<M: Material>(state: &State, shared: &Arc<Scene<M>>) -> Uploaded {
         deformed: None,
         fitting: Fitting::default(),
         fitted: None,
+        textures,
     }
 }
 

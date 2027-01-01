@@ -231,7 +231,8 @@ fn compare<M: Material>(
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
     glasswork_3d::gpu_timer::check_adapter(&adapter)?;
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
+        required_features: glasswork_3d::gpu_timer::block_textures(&adapter)
+            | adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
         required_limits: adapter.limits(),
         ..Default::default()
     }))?;

@@ -1,5 +1,6 @@
 const SHADOW_TAPS: u32 = 16u;
 const BLOCKER_TAPS: u32 = 12u;
+const NEAR_TAPS: u32 = 4u;
 const THICKNESS_TAPS: u32 = 4u;
 const SKY_TAPS: u32 = 6u;
 const WIDEST_PENUMBRA: f32 = 2.0;
@@ -193,16 +194,21 @@ fn contact_hardened(pos: vec3<f32>, ng: vec3<f32>, cascade: u32, turn: f32) -> f
             found += 1.0;
         }
     }
+    let nearest = texel * 1.5;
     if found < 0.5 {
-        return 1.0;
+        return shadow_share(s, lifted, NEAR_TAPS, turn, nearest);
     }
     let gap = max(s.at.z - blockers / found, 0.0) * s.range;
-    let width = clamp(gap * frame.cascades[cascade].w * s.per_world, texel * 1.5, reach * WIDEST_PENUMBRA);
+    let width = clamp(gap * frame.cascades[cascade].w * s.per_world, nearest, reach * WIDEST_PENUMBRA);
+    return shadow_share(s, lifted, SHADOW_TAPS, turn, width);
+}
+
+fn shadow_share(s: Shade, lifted: f32, taps: u32, turn: f32, width: f32) -> f32 {
     var sum = 0.0;
-    for (var i = 0u; i < SHADOW_TAPS; i++) {
-        let offset = vogel(i, SHADOW_TAPS, turn) * width;
+    for (var i = 0u; i < taps; i++) {
+        let offset = vogel(i, taps, turn) * width;
         let level = lifted + dot(s.slope, offset);
-        sum += textureSampleCompareLevel(shadow_map, shadow_sampler, s.at.xy + offset, cascade, level);
+        sum += textureSampleCompareLevel(shadow_map, shadow_sampler, s.at.xy + offset, s.cascade, level);
     }
-    return sum / f32(SHADOW_TAPS);
+    return sum / f32(taps);
 }

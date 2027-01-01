@@ -28,6 +28,10 @@ serde_vrm = { version = "0.5", default-features = false, optional = true }
 serde = { version = "1", optional = true }
 serde_json = { version = "1", optional = true }
 meshopt = "0.7"
+ctt-bc7f = "0.7"
+ctt-astcenc = "0.7"
+ctt-etcpak = "0.7"
+texture2ddecoder = "0.1"
 
 [dev-dependencies]
 glasswork_render = { path = "../render", features = ["kit"] }

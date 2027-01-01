@@ -149,6 +149,56 @@ fn a_blended_brow_under_an_open_sky_darkens_skin_as_much_as_traced_strands() {
 }
 
 #[test]
+fn a_thin_brow_on_a_head_keeps_its_shadow_under_a_wide_light() {
+    const HALF: f32 = 0.025;
+    let mut renderer = renderer();
+    if !renderer.traces() {
+        return;
+    }
+    let trace = Trace {
+        samples: 128,
+        bounces: 4,
+        per_frame: 32,
+    };
+    let effects = Effects {
+        bloom: 0.0,
+        tone: Tone::Neutral,
+        ..Effects::HIGH
+    };
+    let mut image = hairs(TEXELS, [DARK; 3], 255);
+    for (i, p) in image.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let [x, y] = [i % TEXELS, i / TEXELS].map(|k| k as f32 * 2.0 / TEXELS as f32 - 1.0);
+        let inside = (1.0 - x.hypot(y / 0.3)) * 2.5;
+        p[3] = (p[3] as f32 * inside.clamp(0.0, 1.0)) as u8;
+    }
+    let small = |mut surface: Surface<ModelMaterial>, lift: f32| {
+        for p in &mut surface.positions {
+            *p = [p[0] * HALF, p[1] * HALF, lift];
+        }
+        surface
+    };
+    for size in [CLOSE, 96] {
+        for lift in [0.001, 0.002] {
+            let mut darkened = |surface, trace: Option<Trace>| {
+                let mut light = |surfaces| {
+                    let mut seen = viewer(surfaces, vec![image.clone()]).style(lamp(0.6, 0.22));
+                    seen.camera = seen.camera.framed(&seen.scene, [0.0; 3], 0.07);
+                    middle_light(&mut renderer, &seen.effects(effects).trace(trace), size)
+                };
+                1.0 - light(vec![skin(), surface]) / light(vec![skin()])
+            };
+            let truth = darkened(small(dotted(&image), lift), Some(trace));
+            let shown = darkened(small(brow(LIFT), lift), None);
+            println!("{size} px, lift {lift}: {shown:.3} against {truth:.3}");
+            assert!(
+                (shown / truth - 1.0).abs() < 0.2,
+                "{size} px, lift {lift}: {shown} against {truth}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_blended_brow_lying_on_skin_darkens_it_as_much_as_its_opacity_says() {
     let mut renderer = renderer();
     let mut unlit = lamp(0.8, 0.05);
