@@ -7,6 +7,7 @@ use glasswork::core::input::{Event, KeyName};
 use glasswork::winit_run::{self, Options, WindowApp};
 use glasswork::{Painter, Renderer};
 use glasswork_game::gamepad::Pads;
+use glasswork_game::store::Store;
 use glasswork_games_demo::app::{App, TITLE, time_text};
 use glasswork_games_demo::course::Course;
 use glasswork_games_demo::headless::{self, Report, Run, STEPS_PER_SECOND};
@@ -27,6 +28,12 @@ const PAD_WAIT_MS: u64 = 250;
 struct Cli {
     #[arg(long, global = true, help = "Folder for the rotating log")]
     log_dir: Option<PathBuf>,
+    #[arg(
+        long,
+        global = true,
+        help = "Folder for saved progress, defaults to the data folder"
+    )]
+    save_dir: Option<PathBuf>,
     #[arg(long, help = "Draw with the software adapter")]
     software: bool,
     #[arg(long, help = "Close the window after this long")]
@@ -177,6 +184,14 @@ impl WindowApp for Window {
     }
 }
 
+fn open_store(dir: Option<&Path>) -> Result<Store> {
+    let dir = match dir {
+        Some(dir) => dir.to_path_buf(),
+        None => Store::default_dir(APP).ok_or_else(|| anyhow!("no data folder on this system"))?,
+    };
+    Store::open(dir).map_err(|e| anyhow!("{e}"))
+}
+
 fn open_pads() -> Option<Pads> {
     match Pads::open() {
         Ok(pads) => Some(pads),
@@ -296,7 +311,8 @@ fn execute(cli: Cli, log: LoggerHandle) -> Result<()> {
         None => {
             let courses = courses()?;
             let open = cli.course.map(|c| pick(c, courses.len())).transpose()?;
-            let mut app = App::new(courses)?;
+            let store = open_store(cli.save_dir.as_deref())?;
+            let mut app = App::with_store(courses, Some(store))?;
             if let Some(course) = open {
                 app.open(course);
             }

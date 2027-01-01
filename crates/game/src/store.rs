@@ -42,13 +42,21 @@ pub struct StoreFile {
 impl StoreFile {
     fn migrate(self) -> StoreResult<Self> {
         if self.version > SCHEMA_VERSION {
-            return Err(StoreError(format!("unsupported store version {}", self.version)));
+            return Err(StoreError(format!(
+                "unsupported store version {}",
+                self.version
+            )));
         }
         let mut file = self;
         while file.version < SCHEMA_VERSION {
             match file.version {
                 0 | 1 => file = migrate_v1(file)?,
-                _ => return Err(StoreError(format!("unsupported store version {}", file.version))),
+                _ => {
+                    return Err(StoreError(format!(
+                        "unsupported store version {}",
+                        file.version
+                    )));
+                }
             }
         }
         Ok(file)
@@ -73,14 +81,18 @@ impl Store {
         let path = dir.join(SAVE_FILE);
         let file = match std::fs::read_to_string(&path) {
             Ok(text) => match serde_json::from_str::<StoreFile>(&text) {
-                Ok(file) if file.version == 0 && !file.values.is_empty() => {
-                    StoreFile { version: 1, values: file.values }.migrate()?
+                Ok(file) if file.version == 0 && !file.values.is_empty() => StoreFile {
+                    version: 1,
+                    values: file.values,
                 }
+                .migrate()?,
                 Ok(file) => file.migrate()?,
                 Err(e) => {
                     let backup = path.with_extension("json.corrupt");
                     let _ = std::fs::rename(&path, backup);
-                    return Err(StoreError(format!("saved progress unreadable, moved aside: {e}")));
+                    return Err(StoreError(format!(
+                        "saved progress unreadable, moved aside: {e}"
+                    )));
                 }
             },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => StoreFile::default(),
@@ -98,8 +110,7 @@ impl Store {
     }
 
     pub fn default_dir(app_id: &str) -> Option<PathBuf> {
-        directories::ProjectDirs::from("", "", app_id)
-            .map(|dirs| dirs.data_dir().to_path_buf())
+        directories::ProjectDirs::from("", "", app_id).map(|dirs| dirs.data_dir().to_path_buf())
     }
 
     pub fn path(&self) -> PathBuf {

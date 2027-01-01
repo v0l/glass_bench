@@ -18,6 +18,8 @@ use glasswork::widgets::{
 use glasswork::{Color, Painter, Rect, Renderer, Scale, Skin, TextStyle};
 use glasswork_game::controls::{Controls, TouchStick};
 use glasswork_game::glam::Vec2;
+use glasswork_game::store::Store;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub const TITLE: &str = "Island Hop";
@@ -77,10 +79,18 @@ impl Screen {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Best {
     pub seconds: f32,
     pub stars: [bool; 3],
+}
+
+pub fn best_key(name: &str) -> String {
+    format!("best:{name}")
+}
+
+pub fn unlocked_key() -> &'static str {
+    "unlocked"
 }
 
 pub fn key_map() -> KeyMap<Action> {
@@ -236,6 +246,7 @@ pub struct App {
     pub world: World,
     pub problem: Option<String>,
     pub best: Vec<Option<Best>>,
+    store: Option<Store>,
     pub bot: Option<Bot>,
     courses: Vec<Course>,
     shown: usize,
@@ -258,6 +269,18 @@ pub struct App {
 
 impl App {
     pub fn new(courses: Vec<Course>) -> Result<App> {
+        Self::with_store(courses, None)
+    }
+
+    pub fn with_store(courses: Vec<Course>, store: Option<Store>) -> Result<App> {
+        let mut best = vec![None; courses.len()];
+        if let Some(store) = &store {
+            for (i, course) in courses.iter().enumerate() {
+                if let Ok(Some(record)) = store.get::<Best>(&best_key(&course.name)) {
+                    best[i] = Some(record);
+                }
+            }
+        }
         let first = courses
             .first()
             .cloned()
@@ -268,7 +291,8 @@ impl App {
             controls: Controls::new(key_map()),
             world,
             problem: None,
-            best: vec![None; courses.len()],
+            best,
+            store,
             bot: None,
             courses,
             shown: 0,
@@ -302,7 +326,28 @@ impl App {
         *self.nav.current()
     }
 
+    pub fn unlocked(&self) -> usize {
+        match &self.store {
+            None => self.best.len(),
+            Some(store) => store
+                .get::<u32>(unlocked_key())
+                .ok()
+                .flatten()
+                .map(|n| n as usize)
+                .unwrap_or_else(|| {
+                    self.best
+                        .iter()
+                        .position(|b| b.is_none())
+                        .unwrap_or(self.best.len())
+                })
+                .max(1),
+        }
+    }
+
     pub fn open(&mut self, course: usize) {
+        if course >= self.unlocked() {
+            return;
+        }
         self.nav.reset_to_root();
         self.nav.push(Screen::Course(course));
         self.enter(course, false);
@@ -518,7 +563,7 @@ impl App {
             self.nav.push(Screen::Paused(course));
             self.let_go();
         }
-        if let Some(course) = asked.open {
+        if let Some(course) = asked.open.filter(|c| *c < self.unlocked()) {
             self.nav.reset_to_root();
             self.nav.push(Screen::Course(course));
         }
@@ -617,6 +662,19 @@ impl App {
                     seconds: old.map_or(seconds, |b| b.seconds.min(seconds)),
                     stars: std::array::from_fn(|i| stars[i] || old.is_some_and(|b| b.stars[i])),
                 });
+                if let Some(store) = &mut self.store
+                    && let Some(record) = self.best[self.shown]
+                {
+                    let _ = store.set(&best_key(&self.courses[self.shown].name), &record);
+                    let unlocked = self
+                        .best
+                        .iter()
+                        .position(|b| b.is_none())
+                        .unwrap_or(self.best.len())
+                        .max(self.shown + 1)
+                        .min(self.courses.len()) as u32;
+                    let _ = store.set(unlocked_key(), &unlocked);
+                }
             }
             _ => {}
         }
@@ -642,6 +700,7 @@ impl App {
         let best = &self.best;
         let note = self.note.as_ref().map(|(n, _)| n.as_str());
         let problem = self.problem.as_deref();
+        let unlocked = self.unlocked();
         let mut build = |t: &mut Tree, res: &Responses, _: &Query| {
             asked.pause |= res.acted(pause_id());
             asked.resume |= res.acted(resume_id());
@@ -651,7 +710,7 @@ impl App {
             t.col().gap(Space::Sm).pad(Space::Md).align(Align::Stretch);
             match screen {
                 Screen::Title => {
-                    title(t, res, asked, courses, best, narrow);
+                    title(t, res, asked, courses, best, narrow, unlocked);
                 }
                 Screen::Paused(_) => paused(t),
                 Screen::Course(course) if world.playing() => {
@@ -776,6 +835,7 @@ fn title(
     courses: &[Course],
     best: &[Option<Best>],
     narrow: bool,
+    unlocked: usize,
 ) {
     t.col()
         .part("plate")
@@ -794,16 +854,22 @@ fn title(
         if res.acted(course_id(i)) {
             asked.open = Some(i);
         }
+        let done = best[i];
+        let locked = i >= unlocked.max(1);
         let card = t.card(course_id(i)).gap(Space::Xs).part("plate");
+        let card = if locked { card.disabled(true) } else { card };
         let card = if narrow { card } else { card.flex(1.0) };
         if i == 0 {
             card.default_focus();
         }
-        let done = best[i];
         let name = format!("{} {}", i + 1, course.name);
-        let record = done.map_or("Not finished yet".to_string(), |b| {
-            format!("Best {}", time_text(b.seconds))
-        });
+        let record = if locked {
+            "Locked".to_string()
+        } else {
+            done.map_or("Not finished yet".to_string(), |b| {
+                format!("Best {}", time_text(b.seconds))
+            })
+        };
         let lit = done.map_or([false; 3], |b| b.stars);
         if narrow {
             t.row().gap(Space::Sm).align(Align::Center);

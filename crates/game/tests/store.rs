@@ -21,15 +21,29 @@ fn set_and_get_round_trip_and_list() {
     let dir = sandbox();
     let mut store = Store::open(&dir).unwrap();
     assert_eq!(store.get::<Record>("best:First Steps").unwrap(), None);
-    store.set("best:First Steps", &Record { seconds: 42.5, stars: [true, false, true] }).unwrap();
+    store
+        .set(
+            "best:First Steps",
+            &Record {
+                seconds: 42.5,
+                stars: [true, false, true],
+            },
+        )
+        .unwrap();
     store.set("unlocked", &2u32).unwrap();
-    assert_eq!(store.list(), vec!["best:First Steps".to_string(), "unlocked".to_string()]);
+    assert_eq!(
+        store.list(),
+        vec!["best:First Steps".to_string(), "unlocked".to_string()]
+    );
     drop(store);
     let store = Store::open(&dir).unwrap();
     assert_eq!(store.version(), SCHEMA_VERSION);
     assert_eq!(
         store.get::<Record>("best:First Steps").unwrap(),
-        Some(Record { seconds: 42.5, stars: [true, false, true] })
+        Some(Record {
+            seconds: 42.5,
+            stars: [true, false, true]
+        })
     );
     assert_eq!(store.get::<u32>("unlocked").unwrap(), Some(2));
     assert!(store.get::<u32>("best:First Steps").is_err());
@@ -44,7 +58,10 @@ fn migrate_v1_drops_legacy_best_and_keeps_new_keys() {
     let store = Store::open(&dir).unwrap();
     assert_eq!(store.version(), SCHEMA_VERSION);
     assert_eq!(store.get::<u32>("legacy_best").unwrap(), None);
-    assert_eq!(store.get::<Record>("best:A").unwrap().map(|r| r.seconds), Some(9.0));
+    assert_eq!(
+        store.get::<Record>("best:A").unwrap().map(|r| r.seconds),
+        Some(9.0)
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
