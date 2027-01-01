@@ -39,7 +39,7 @@ impl AreaLight {
         let helper = if dot(toward, up.axis()).abs() < 0.999 {
             up.axis()
         } else {
-            up.from_z_up([0.0, 1.0, 0.0])
+            up.turned_from_z_up([0.0, 1.0, 0.0])
         };
         let across = norm(cross(toward, helper));
         [across, cross(across, toward), toward]

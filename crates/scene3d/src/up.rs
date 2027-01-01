@@ -1,4 +1,6 @@
-use super::{IDENTITY, Placement, V3};
+use super::V3;
+#[cfg(feature = "gltf")]
+use super::{IDENTITY, Placement};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Up {
@@ -9,10 +11,10 @@ pub enum Up {
 
 impl Up {
     pub fn axis(self) -> V3 {
-        self.from_z_up([0.0, 0.0, 1.0])
+        self.turned_from_z_up([0.0, 0.0, 1.0])
     }
 
-    pub fn from_z_up(self, v: V3) -> V3 {
+    pub fn turned_from_z_up(self, v: V3) -> V3 {
         match self {
             Up::Z => v,
             Up::Y => [v[0], v[2], -v[1]],
@@ -27,14 +29,14 @@ impl Up {
     }
 
     #[cfg(feature = "gltf")]
-    pub(super) fn from_y_up(self) -> Placement {
+    pub(super) fn turned_from_y_up(self) -> Placement {
         let mut out = IDENTITY;
         for (column, axis) in out.as_chunks_mut::<4>().0.iter_mut().zip([
             [1.0, 0.0, 0.0],
             [0.0, 1.0, 0.0],
             [0.0, 0.0, 1.0],
         ]) {
-            column[..3].copy_from_slice(&self.from_z_up(Up::Y.to_z_up(axis)));
+            column[..3].copy_from_slice(&self.turned_from_z_up(Up::Y.to_z_up(axis)));
         }
         out
     }

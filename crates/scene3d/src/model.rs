@@ -167,7 +167,7 @@ impl Model {
         let images = scene.images.len();
         let moved = |map: Option<usize>| map.map(|i| i + images);
         let (from, to) = (self.rig.up(), scene.up);
-        let turned = |v: &V3| to.from_z_up(from.to_z_up(*v));
+        let turned = |v: &V3| to.turned_from_z_up(from.to_z_up(*v));
         let leaning = |[x, y, z, side]: &[f32; 4]| {
             let [x, y, z] = turned(&[*x, *y, *z]);
             [x, y, z, *side]

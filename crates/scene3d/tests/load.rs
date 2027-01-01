@@ -221,7 +221,7 @@ fn a_model_loaded_for_a_y_up_world_keeps_the_axes_of_its_file() {
         let seconds = plain.clips[0].duration() * 0.4;
         let wanted = shape(&plain, &at(&plain, seconds));
         let got = shape(&tall, &at(&tall, seconds));
-        let turned = |p: &[f32; 3]| Up::Y.from_z_up(*p);
+        let turned = |p: &[f32; 3]| Up::Y.turned_from_z_up(*p);
         assert!(wanted.iter().zip(&got).all(|(a, b)| near(turned(a), *b)));
         assert_eq!(tall.scene().up, Up::Y);
         let mut scene = plain.scene();

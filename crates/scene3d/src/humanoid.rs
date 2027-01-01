@@ -225,8 +225,8 @@ mod tests {
 
     fn arm_in(up: Up) -> (Arc<Rig>, HumanArm) {
         let root = glam::Mat3::from_cols_array_2d(&[
-            up.from_z_up([1.0, 0.0, 0.0]),
-            up.from_z_up([0.0, 1.0, 0.0]),
+            up.turned_from_z_up([1.0, 0.0, 0.0]),
+            up.turned_from_z_up([0.0, 1.0, 0.0]),
             up.axis(),
         ]);
         let nodes = vec![
@@ -304,7 +304,7 @@ mod tests {
     #[test]
     fn a_resting_hand_turns_its_palm_down_in_a_y_up_world_too() {
         let (rig, arm) = arm_in(Up::Y);
-        let turned = |v: V3| Up::Y.from_z_up(v);
+        let turned = |v: V3| Up::Y.turned_from_z_up(v);
         let rest = HandRest {
             wrist: turned([0.25, -0.35, 1.2]),
             fingers: turned([0.0, -1.0, 0.0]),

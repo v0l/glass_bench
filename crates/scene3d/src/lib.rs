@@ -667,7 +667,7 @@ impl Lighting {
                 scale(back, ce * ca),
             ))
         } else {
-            up.from_z_up([ce * ca, ce * sa, se])
+            up.turned_from_z_up([ce * ca, ce * sa, se])
         }
     }
 
@@ -1094,7 +1094,7 @@ pub fn view<M>(scene: &Scene<M>, cam: &Camera, size: Point) -> View {
         cam.pitch.cos(),
         cam.pitch.sin(),
     );
-    let eye_dir = scene.up.from_z_up([sy * cp, -cy * cp, sp]);
+    let eye_dir = scene.up.turned_from_z_up([sy * cp, -cy * cp, sp]);
     let dist = scene.radius * DISTANCE;
     let forward = norm(scale(eye_dir, -1.0));
     let right = norm(cross(forward, scene.up.axis()));
@@ -1478,7 +1478,7 @@ impl<M: Material> Viewer<M> {
             Some(e) => e.patches().collect(),
             None => environment::even_patches(|d| self.style.lighting.environment(d)).collect(),
         };
-        let turned = |(toward, light)| (self.scene.up.from_z_up(toward), light);
+        let turned = |(toward, light)| (self.scene.up.turned_from_z_up(toward), light);
         patches.into_iter().map(turned).collect()
     }
 

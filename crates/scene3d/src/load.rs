@@ -916,7 +916,7 @@ fn build(
     let buffers = gltf::import_buffers(&document, base, blob)?;
     readable(&document, &buffers)?;
     let mut loader = Loader::new(&document, &buffers, base, options);
-    loader.source.root = up.from_y_up();
+    loader.source.root = up.turned_from_y_up();
     if loader.vrm0().is_some() && loader.vrm1().is_none() {
         for turned in [0, 1, 2, 8, 9, 10] {
             loader.source.root[turned] *= -1.0;

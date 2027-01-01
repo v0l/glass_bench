@@ -32,11 +32,15 @@ impl Vantage {
     pub fn view_in(&self, size: Point, world: Up) -> View {
         let ahead = sub(self.target, self.eye);
         let forward = norm(ahead);
-        let right = [self.up, world.axis(), world.from_z_up([0.0, 1.0, 0.0])]
-            .into_iter()
-            .map(|up| cross(forward, norm(up)))
-            .find(|side| dot(*side, *side) > 1.0e-8)
-            .map_or([1.0, 0.0, 0.0], norm);
+        let right = [
+            self.up,
+            world.axis(),
+            world.turned_from_z_up([0.0, 1.0, 0.0]),
+        ]
+        .into_iter()
+        .map(|up| cross(forward, norm(up)))
+        .find(|side| dot(*side, *side) > 1.0e-8)
+        .map_or([1.0, 0.0, 0.0], norm);
         View {
             dist: dot(ahead, ahead).sqrt(),
             focal: size.y * 0.5 / (self.fov_y * 0.5).tan(),

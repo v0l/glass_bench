@@ -5,7 +5,7 @@ use crate::quality_tests::{Finish, SIZE, difference, finish, floor, scene, spher
 const MOST_TWIN_ERROR: f32 = 0.6;
 
 fn turned(from: &Scene<Finish>, up: Up) -> Arc<Scene<Finish>> {
-    let turn = |v: &V3| Up::Y.from_z_up(*v);
+    let turn = |v: &V3| Up::Y.turned_from_z_up(*v);
     Arc::new(Scene {
         surfaces: from
             .surfaces
@@ -90,7 +90,7 @@ fn a_y_up_world_draws_the_picture_of_its_z_up_twin() {
         bounces: 2,
         per_frame: 32,
     };
-    let turn = |v: V3| Up::Y.from_z_up(v);
+    let turn = |v: V3| Up::Y.turned_from_z_up(v);
     for (name, placed, lit, panelled, traced) in [
         ("orbit", false, false, false, false),
         ("vantage under a sky", true, true, false, false),
@@ -135,7 +135,7 @@ fn a_y_up_world_draws_the_picture_of_its_z_up_twin() {
 fn a_turn_to_z_up_and_back_changes_nothing() {
     for up in [Up::Z, Up::Y] {
         let v = [1.0, 2.0, 3.0];
-        assert_eq!(up.from_z_up(up.to_z_up(v)), v);
+        assert_eq!(up.turned_from_z_up(up.to_z_up(v)), v);
         assert_eq!(up.to_z_up(up.axis()), [0.0, 0.0, 1.0]);
     }
     assert_eq!(Up::Y.axis(), [0.0, 1.0, 0.0]);
@@ -148,7 +148,7 @@ fn orbit_zoom_and_picking_follow_the_way_up() {
     let size = point(200.0, 120.0);
     let camera = Camera::default();
     let near = |a: V3, b: V3| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1.0e-4);
-    let turn = |v: V3| Up::Y.from_z_up(v);
+    let turn = |v: V3| Up::Y.turned_from_z_up(v);
     let (a, b) = (view(&plain, &camera, size), view(&tall, &camera, size));
     assert!(near(turn(a.eye), b.eye) && near(turn(a.up), b.up));
     let pivot = [0.2, 0.1, 0.0];
