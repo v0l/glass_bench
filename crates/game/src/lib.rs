@@ -12,6 +12,8 @@ pub mod pads;
 #[cfg(feature = "physics")]
 pub mod physics;
 pub mod rigs;
+#[cfg(feature = "store")]
+pub mod store;
 
 pub use camera::{Camera, Goal, Rig, Shot, Smoothing, Subject, no_collision};
 pub use glam;
