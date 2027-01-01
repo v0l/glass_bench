@@ -412,6 +412,48 @@ fn skin_seen_through_hair_darkens_steadily_as_the_hair_gets_denser() {
     }
 }
 
+fn grain_under_a_card(style: Style, effects: Effects) -> f32 {
+    let hair = Surface {
+        texture: Some(0),
+        ..card(3.0, 0.0, [0.6; 3], strands(AlphaMode::Blend, Finish::HAIR))
+    };
+    let mut above = card(
+        0.5,
+        0.5,
+        [0.5; 3],
+        strands(AlphaMode::Opaque, Finish::Plain),
+    );
+    for p in &mut above.positions {
+        p[0] += 0.5;
+    }
+    let seen = viewer(vec![hair, above], vec![flat(1, [255; 4])]);
+    let image = shot(&seen.style(style).effects(effects));
+    let side = image.len().isqrt();
+    let light = |x: usize, y: usize| to_linear(image[y * side + x][1] as f32 / 255.0);
+    let rows = side * 3 / 8..side * 5 / 8;
+    let open = light(2, side / 2);
+    let spread = |x: usize| {
+        let mean = rows.clone().map(|y| light(x, y)).sum::<f32>() / rows.len() as f32;
+        let off = rows
+            .clone()
+            .map(|y| (light(x, y) - mean).powi(2))
+            .sum::<f32>();
+        (off / rows.len() as f32).sqrt() / open
+    };
+    (0..side).map(spread).fold(0.0, f32::max)
+}
+
+#[test]
+fn hair_in_the_edge_of_a_soft_shadow_shows_little_grain() {
+    let soft = Effects {
+        shadows: true,
+        soft_shadows: true,
+        ..Effects::NONE
+    };
+    let grain = grain_under_a_card(lamp(std::f32::consts::FRAC_PI_4, 0.25), soft);
+    assert!(grain > 0.0 && grain < 0.04, "{grain}");
+}
+
 #[test]
 fn blended_hair_casts_as_much_shadow_as_its_opacity_says() {
     let shadow = |opacity: u8, layers: usize, soft_shadows| {

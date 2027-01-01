@@ -19,7 +19,8 @@ const STRAND_SHEEN: f32 = 0.2;
 var<private> fringing: bool = false;
 
 fn quad_apart(here: bool, px: vec2<f32>) -> bool {
-    return pooled(quad_spiral(px, 0.0), vec2<f32>(select(0.0, 1.0, here))).x > 0.0;
+    let share = pooled(quad_spiral(px, 0.0), vec2<f32>(select(0.0, 1.0, here))).x;
+    return here || share > 0.0;
 }
 
 fn quad_gone(here: bool, px: vec2<f32>) -> bool {
