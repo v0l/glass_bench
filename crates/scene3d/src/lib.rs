@@ -1453,6 +1453,11 @@ impl<M: Material> Viewer<M> {
         self
     }
 
+    pub fn scale_lines(mut self, by: f32) -> Viewer<M> {
+        self.line_scale = (self.line_scale * by).max(self.line_scale.min(1.0));
+        self
+    }
+
     pub fn line_scale(mut self, pixels_per_unit: f32) -> Viewer<M> {
         self.line_scale = pixels_per_unit;
         self
@@ -1821,6 +1826,17 @@ mod tests {
             group,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn lines_scale_down_to_one_pixel_and_thinner_ones_stay() {
+        let lines = |pixels: f32, by: f32| {
+            let viewer: Viewer = Viewer::new(Arc::new(Scene::default()), Camera::default());
+            viewer.line_scale(pixels).scale_lines(by).line_scale
+        };
+        assert_eq!(lines(4.0, 0.5), 2.0);
+        assert_eq!(lines(1.5, 0.5), 1.0);
+        assert_eq!(lines(0.5, 0.5), 0.5);
     }
 
     #[test]

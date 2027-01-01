@@ -22,6 +22,7 @@
 - 3D: `Pose::reach` bends a two bone limb so its end lands on a point, with the elbow or knee toward a direction and every bone at its own length. `Pose::orient` sets the scene rotation of a node. `Pose::reach_through` takes the three joints, for limbs with twist bones between them.
 - 3D: a `Material::shader` that samples the environment (`reflected_light`) no longer panics at pipeline creation. Every pass that runs `material()` can read it; the depth and shadow passes read an empty shadow map.
 - `glasswork_game`: `Controls` and `TouchStick` (held actions over `core::keymap`), `Physics::cast_fixed`, feature `level` (TOML tile maps) and feature `gamepad` (gilrs).
+- Feature `scene3d` adds `scene_view::SceneView`, which draws a `glasswork_3d::Viewer` under the UI: it owns the texture, follows the window size, and draws the scene smaller when GPU memory is short. `Viewer::scale_lines` scales line widths with it.
 - `TextureLayers` draws a texture under the UI, `Surface::cuboid` builds a box mesh, `components::touch_stick` draws a stick.
 - `games_demo`: Island Hop, a low poly platform game with five courses, a bot that can finish them, and a headless `run` command.
 - `image_out::decode_png` reads a PNG from memory, palette pictures included.

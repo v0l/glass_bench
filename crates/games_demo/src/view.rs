@@ -2,10 +2,10 @@ use crate::course::MoverKind;
 use crate::world::{Outcome, PLATFORM_HALF, SEA, View as Eye, World};
 use anyhow::{Context, Result};
 use glasswork::Renderer;
-use glasswork::render::TextureLayers;
+use glasswork::scene_view::SceneView;
 use glasswork_3d::{
     Camera, Effects, Environment, EnvironmentLight, Light, Lighting, LoadOptions, Look, Mixer,
-    Model, ModelMaterial, Pbr, Playback, Posed, Renderer3d, Scene, Style, Surface, Vantage, Viewer,
+    Model, ModelMaterial, Pbr, Playback, Posed, Scene, Style, Surface, Vantage, Viewer,
 };
 use glasswork_game::glam::{Mat3, Mat4, Quat, Vec3};
 use std::collections::BTreeMap;
@@ -627,13 +627,10 @@ fn sky(snow: bool) -> Environment {
 }
 
 pub struct View {
-    renderer: Renderer3d,
-    layers: TextureLayers,
+    scene: SceneView,
     kit: BTreeMap<&'static str, Model>,
     skies: [EnvironmentLight; 2],
-    target: Option<([u32; 2], wgpu::TextureView)>,
     built: Option<(u64, Built)>,
-    shown: bool,
 }
 
 impl View {
@@ -648,40 +645,14 @@ impl View {
             })
             .collect::<Result<_>>()?;
         Ok(View {
-            renderer: Renderer3d::new(&r.gpu.adapter, &r.gpu.device, &r.gpu.queue),
-            layers: TextureLayers::new(&r.gpu.device),
+            scene: SceneView::new(r),
             kit,
             skies: [false, true].map(|snow| EnvironmentLight {
                 strength: 0.9,
                 ..EnvironmentLight::new(Arc::new(sky(snow)))
             }),
-            target: None,
             built: None,
-            shown: false,
         })
-    }
-
-    fn aim(&mut self, r: &mut Renderer, size: [u32; 2]) {
-        if self.target.as_ref().is_some_and(|(s, _)| *s == size) {
-            return;
-        }
-        r.set_video(None);
-        self.shown = false;
-        let texture = r.gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("game"),
-            size: wgpu::Extent3d {
-                width: size[0],
-                height: size[1],
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: glasswork_3d::FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
-        self.target = Some((size, texture.create_view(&Default::default())));
     }
 
     pub fn paint(
@@ -692,11 +663,10 @@ impl View {
         dt: f32,
         size: [u32; 2],
     ) -> Result<(), &'static str> {
-        self.aim(r, size);
         if self.built.as_ref().is_none_or(|(of, _)| *of != round) {
             self.built = Some((round, build(world, &self.kit)));
         }
-        let (Some((_, target)), Some((_, built))) = (&self.target, &mut self.built) else {
+        let Some((_, built)) = &mut self.built else {
             return Ok(());
         };
         let looks = built.looks(world, &self.kit);
@@ -743,11 +713,6 @@ impl View {
             .looks(looks)
             .rigs(rigs)
             .environment(Some(self.skies[usize::from(world.course.snow)].clone()));
-        self.renderer.render(&viewer, target, size)?;
-        if !self.shown {
-            r.set_video(Some(Arc::new(self.layers.layer(&r.gpu.device, target))));
-            self.shown = true;
-        }
-        Ok(())
+        self.scene.draw(r, &viewer, size).map(|_| ())
     }
 }

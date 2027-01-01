@@ -159,7 +159,7 @@ fn memory(r: &mut Renderer) -> Result<()> {
         demo.scale = scale_for(w as f32, h as f32, 1.0);
         let p = demo.frame(r, &[], 1.0 / 60.0, w as f32, h as f32);
         r.render(&p)?;
-        detail.set(demo.detail);
+        detail.set(demo.detail());
         let report = r
             .gpu
             .device

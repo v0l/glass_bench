@@ -6,6 +6,8 @@ pub use glasswork_ui as ui;
 pub use glasswork_widgets as widgets;
 
 pub mod bench;
+#[cfg(feature = "scene3d")]
+pub mod scene_view;
 
 pub use glasswork_core::focus::{Focus, FocusGrid, Key, RowSpec};
 pub use glasswork_core::{Color, Rect, Scale, SizeClass, Transfer};
