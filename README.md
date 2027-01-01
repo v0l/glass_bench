@@ -18,7 +18,7 @@ A themeable wgpu UI toolkit for TV, tablet and kiosk apps: an instanced renderer
 | `glasswork_ui` (`crates/ui/`) | `Theme` and the glass components |
 | `glasswork_check` (`crates/check/`) | test helpers: overlap, clipping, contrast, wrapping, tap targets, scene audit |
 | `glasswork_3d` (`crates/scene3d/`) | 3D renderer on wgpu, drawn into a texture view: PBR, environment light, camera, path tracer. `glasswork::scene_view` (feature `scene3d`) draws it under the UI |
-| `glasswork_game` (`crates/game/`) | game mechanics as plain logic: smoothed camera rigs with collision, optional rigid body physics (feature `physics`), over `glam` 0.33 |
+| `glasswork_game` (`crates/game/`) | game mechanics as plain logic: smoothed camera rigs with collision, animation states with speed blending, optional rigid body physics (feature `physics`), over `glam` 0.33 |
 | `glasswork_svg` (`crates/svg/`) | SVG icons through resvg, cached as textures, std only |
 | `glasswork` (`crates/glasswork/`) | facade and examples |
 | `games_demo` (`crates/games_demo/`) | Island Hop, a small low poly platform game that exercises the crates above: `cargo run -p glasswork_games_demo`, or `-- run 1 --bot --out stills` to play a course without a window (`--help` lists the rest). Models are from the Kenney Platformer Kit (CC0). Gamepads need `libudev-dev` on Linux |
