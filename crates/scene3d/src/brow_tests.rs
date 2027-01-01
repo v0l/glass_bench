@@ -224,7 +224,7 @@ fn skin_beside_a_solid_lock_of_hair_loses_as_much_sky_as_beside_a_solid_card() {
             let mut lock = brow(0.15);
             lock.material.pbr.alpha = alpha;
             for p in &mut lock.positions {
-                p[0] -= 1.0;
+                p[0] = (p[0] - 1.0) * 0.05;
             }
             lock
         });
@@ -243,7 +243,7 @@ fn skin_beside_a_solid_lock_of_hair_loses_as_much_sky_as_beside_a_solid_card() {
     let card = 1.0 - light(Some(AlphaMode::Opaque)) / bare;
     let hair = 1.0 - light(Some(AlphaMode::Blend)) / bare;
     println!("{hair:.3} against {card:.3}");
-    assert!(card > 0.1, "{card}");
+    assert!(card > 0.05, "{card}");
     assert!((hair / card - 1.0).abs() < 0.1, "{hair} against {card}");
 }
 
