@@ -331,7 +331,7 @@ impl Showcase {
             ..Effects::default()
         };
         let radius = exhibit.scene.radius;
-        let fog = self.is_on(Switch::Fog).then(|| Fog {
+        let fog = self.is_on(Switch::Fog).then_some(Fog {
             colour: background,
             density: 0.16 / radius,
             start: radius * 2.0,
