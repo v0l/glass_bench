@@ -3373,9 +3373,12 @@ fn draw<M: Material>(
         if let Some(screens) = &canvas.area_screens {
             let maps = (map, area_table);
             let timing = timed("area shadows");
-            state
-                .occlusion
-                .shade_areas(&device, (&mut encoder, timing), (targets.0, screens), maps);
+            state.occlusion.shade_areas(
+                &device,
+                (&mut encoder, timing),
+                (targets.0, screens),
+                maps,
+            );
         }
         mark(&mut encoder, label);
     }

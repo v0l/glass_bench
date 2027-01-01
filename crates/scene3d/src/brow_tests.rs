@@ -195,7 +195,9 @@ fn a_brow_on_a_head_takes_as_much_sky_and_key_light_as_traced_strands() {
                 };
                 let truth = darkened(small(dotted(&image), lift), Some(trace));
                 let shown = darkened(small(brow(LIFT), lift), None);
-                println!("{name}, ortho {ortho}, {size:?} px, lift {lift}: {shown:.3} against {truth:.3}");
+                println!(
+                    "{name}, ortho {ortho}, {size:?} px, lift {lift}: {shown:.3} against {truth:.3}"
+                );
                 if (shown / truth - 1.0).abs() >= 0.2 {
                     wrong.push((name, ortho, size, lift, shown, truth));
                 }
