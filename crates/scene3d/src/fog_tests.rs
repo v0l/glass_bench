@@ -174,7 +174,10 @@ fn lines_take_fog_by_their_own_distance() {
     };
     let near = at(&draw(&lines(-3.0)), 32, 32);
     let far = at(&draw(&lines(3.0)), 32, 32);
-    assert!(far[0] > near[0] + 20 && far[1] < near[1], "{near:?} {far:?}");
+    assert!(
+        far[0] > near[0] + 20 && far[1] < near[1],
+        "{near:?} {far:?}"
+    );
 }
 
 #[test]
@@ -184,9 +187,7 @@ fn a_traced_frame_is_fogged_by_distance_too() {
         return;
     }
     let traced = |v: Viewer<ModelMaterial>| v.trace(Some(Trace::default()));
-    let clear = r
-        .render_rgba(&traced(near_and_far()), SIZE, SIZE)
-        .unwrap();
+    let clear = r.render_rgba(&traced(near_and_far()), SIZE, SIZE).unwrap();
     let fogged = r
         .render_rgba(&traced(near_and_far().fog(Some(fog()))), SIZE, SIZE)
         .unwrap();

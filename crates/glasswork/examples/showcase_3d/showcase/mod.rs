@@ -7,9 +7,8 @@ use glasswork::scene_view::SceneView;
 use glasswork::widgets::{Align, Id, Look as UiLook, Query, Responses, Role, Space, Tree, Ui};
 use glasswork::{Painter, Rect, Renderer, Scale};
 use glasswork_3d::{
-    Camera, Cut, Effects, Environment, EnvironmentLight, Light, Lighting, Painted, RenderMode,
-    ShaderStage, Stage, StageContext, Style, Trace, Viewer, dot, rgb, sun_direction, to_linear,
-    view,
+    Camera, Cut, Effects, Environment, EnvironmentLight, Fog, Light, Lighting, Painted, RenderMode,
+    ShaderStage, Stage, StageContext, Style, Trace, Viewer, dot, sun_direction, view,
 };
 pub use scenes::{Dial, Exhibit};
 use scenes::{Finish, Sky};
@@ -100,17 +99,12 @@ pub fn hide_id() -> Id {
 
 struct Switched {
     on: bool,
-    depth: bool,
     stage: ShaderStage,
 }
 
 impl Stage for Switched {
     fn active(&self, _effects: &Effects) -> bool {
         self.on
-    }
-
-    fn needs_depth(&self) -> bool {
-        self.depth
     }
 
     fn render(&mut self, context: &mut StageContext) {
@@ -128,7 +122,6 @@ fn set(stage: &Shared, on: bool, params: &[[f32; 4]]) {
 
 struct World {
     view: SceneView,
-    fog: Shared,
     lens: Shared,
 }
 
@@ -136,24 +129,14 @@ impl World {
     fn new(r: &Renderer) -> World {
         let device = &r.gpu.device;
         let mut view = SceneView::new(r);
-        let fog =
-            ShaderStage::new(device, "fog", include_str!("fog.wgsl"), &[[0.0; 4]; 2]).with_depth();
         let lens = ShaderStage::new(device, "lens", include_str!("lens.wgsl"), &[[0.0; 4]]);
-        let fog = Arc::new(Mutex::new(Switched {
-            on: false,
-            depth: true,
-            stage: fog,
-        }));
         let lens = Arc::new(Mutex::new(Switched {
             on: false,
-            depth: false,
             stage: lens,
         }));
         let stages = view.renderer_mut().stages_mut();
-        let before_bloom = stages.hdr.len().saturating_sub(1);
-        stages.hdr.insert(before_bloom, Box::new(fog.clone()));
         stages.display.push(Box::new(lens.clone()));
-        World { view, fog, lens }
+        World { view, lens }
     }
 }
 
@@ -347,7 +330,15 @@ impl Showcase {
             reflections: self.is_on(Switch::Reflections),
             ..Effects::default()
         };
+        let radius = exhibit.scene.radius;
+        let fog = self.is_on(Switch::Fog).then(|| Fog {
+            colour: background,
+            density: 0.16 / radius,
+            start: radius * 2.0,
+            falloff: 1.2 / radius,
+        });
         Viewer::new(exhibit.scene.clone(), self.framed())
+            .fog(fog)
             .style(Style {
                 background,
                 lighting,
@@ -625,10 +616,6 @@ impl Showcase {
 
     fn paint_world(&mut self, r: &mut Renderer) {
         let viewer = self.viewer();
-        let lighting = self.lighting();
-        let sky = rgb(lighting.sky).map(|c| to_linear(c) * lighting.exposure);
-        let fog = self.exhibit().scene.radius;
-        let fog_on = self.is_on(Switch::Fog);
         let lens_on = self.is_on(Switch::Lens);
         let grain = if self.moving() {
             (self.time * 60.0).floor() % 997.0
@@ -638,18 +625,6 @@ impl Showcase {
         let traced = self.is_on(Switch::PathTracing) || self.mode == RenderMode::Traversal as usize;
         let world = self.world.get_or_insert_with(|| World::new(r));
         let untraceable = traced && !world.view.renderer().traces();
-        let tinted = match self.exhibits[self.current].dial {
-            Dial::HourOfDay => sky,
-            _ => rgb(self.exhibits[self.current].background).map(to_linear),
-        };
-        set(
-            &world.fog,
-            fog_on,
-            &[
-                [tinted[0], tinted[1], tinted[2], 0.16 / fog],
-                [fog * 2.0, 1.2 / fog, 0.0, 0.0],
-            ],
-        );
         set(&world.lens, lens_on, &[[grain, 0.0, 0.0, 0.0]]);
         self.refusal = viewer
             .unsupported()
