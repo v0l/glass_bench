@@ -1,5 +1,5 @@
 use super::*;
-use crate::finish_tests::{card, flat, lamp, row, shot, viewer};
+use crate::finish_tests::{card, even_sky, flat, lamp, row, shot, viewer};
 use crate::gpu_tests::{hairs, renderer};
 
 const TEXELS: usize = 128;
@@ -245,6 +245,41 @@ fn skin_beside_a_solid_lock_of_hair_loses_as_much_sky_as_beside_a_solid_card() {
     println!("{hair:.3} against {card:.3}");
     assert!(card > 0.05, "{card}");
     assert!((hair / card - 1.0).abs() < 0.1, "{hair} against {card}");
+}
+
+#[test]
+fn a_blended_brow_under_an_open_sky_darkens_skin_as_much_as_traced_strands() {
+    let mut renderer = renderer();
+    if !renderer.traces() {
+        return;
+    }
+    let trace = Trace {
+        samples: 128,
+        bounces: 4,
+        per_frame: 32,
+    };
+    let effects = Effects {
+        bloom: 0.0,
+        tone: Tone::Neutral,
+        ..Effects::HIGH
+    };
+    for peak in [255, 120] {
+        let image = hairs(TEXELS, [DARK; 3], peak);
+        let mut darkened = |surface, trace: Option<Trace>| {
+            let mut light = |surfaces| {
+                let seen = viewer(surfaces, vec![image.clone()]).style(even_sky());
+                middle_light(&mut renderer, &seen.effects(effects).trace(trace), CLOSE)
+            };
+            1.0 - light(vec![skin(), surface]) / light(vec![skin()])
+        };
+        let truth = darkened(dotted(&image), Some(trace));
+        let shown = darkened(brow(LIFT), None);
+        println!("open sky, peak {peak}: {shown:.3} against {truth:.3}");
+        assert!(
+            (shown / truth - 1.0).abs() < 0.2,
+            "peak {peak}: {shown} against {truth}"
+        );
+    }
 }
 
 #[test]

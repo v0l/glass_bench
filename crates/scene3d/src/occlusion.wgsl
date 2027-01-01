@@ -3,14 +3,17 @@ const STEPS: u32 = 6u;
 const WIDEST: f32 = 0.25;
 
 const CONTACT_STEPS: u32 = 14u;
+const SAME_SURFACE: f32 = 6.0;
+const STEEPEST: f32 = 2.0;
 
 @group(1) @binding(1) var raw_occlusion: texture_2d<f32>;
 @group(1) @binding(2) var shadow_map: texture_depth_2d_array;
 @group(1) @binding(3) var shadow_sampler: sampler_comparison;
 @group(1) @binding(4) var shadow_depth: texture_2d_array<f32>;
 @group(1) @binding(5) var area_lights: texture_2d<f32>;
+@group(1) @binding(6) var sky_depth: texture_2d_array<f32>;
 
-@group(1) @binding(6) var strand_veil: texture_2d<f32>;
+@group(1) @binding(7) var strand_veil: texture_2d<f32>;
 
 fn veiled() -> bool {
     return frame.strands.z > 0.5;
@@ -29,12 +32,23 @@ fn nearer(a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {
     return select(b, a, abs(a.z) < abs(b.z));
 }
 
+fn torn(a: vec3<f32>, b: vec3<f32>, pixel: f32) -> bool {
+    let least = min(abs(a.z), abs(b.z));
+    return least > STEEPEST * pixel && abs(a.z - b.z) > least * 0.5;
+}
+
 fn view_normal(px: vec2<i32>, p: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
     let x = vec2<i32>(1, 0);
     let y = vec2<i32>(0, 1);
-    let dx = nearer(view_position(px + x) - p, p - view_position(px - x));
-    let dy = nearer(view_position(px + y) - p, p - view_position(px - y));
-    let n = normalize(cross(dx, dy));
+    let pixel = 1.0 / pixels_per_unit(p.z);
+    let right = view_position(px + x) - p;
+    let left = p - view_position(px - x);
+    let below = view_position(px + y) - p;
+    let above = p - view_position(px - y);
+    if torn(right, left, pixel) || torn(below, above, pixel) {
+        return v;
+    }
+    let n = normalize(cross(nearer(right, left), nearer(below, above)));
     return select(n, -n, dot(n, v) < 0.0);
 }
 
@@ -91,6 +105,7 @@ fn occlusion_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32
     }
     let pos = placed_in_world(p);
     let ng = turned_to_world(n);
+    open = min(open, sky_open(pos, ng, at.xy));
     let key = min(shadowed(pos, ng, at.xy), touching(p, n, gradient_noise(at.xy)));
     let thickness = buried(pos, ng, at.xy);
     return vec4<f32>(open, key, fill_shadowed(pos, ng, at.xy), thickness);
@@ -207,7 +222,8 @@ fn depth_slope(px: vec2<i32>, here: f32) -> vec2<f32> {
 }
 
 fn same_surface(px: vec2<i32>, expected: f32) -> f32 {
-    let tolerance = max(frame.shadow.w * 0.1, frame.fill.w * 0.2);
+    let widest = max(frame.shadow.w * 0.1, frame.fill.w * 0.2);
+    let tolerance = min(widest, SAME_SURFACE / pixels_per_unit(expected));
     return max(1.0 - abs(distance_at(px) - expected) / tolerance, 0.0) + 1.0e-4;
 }
 

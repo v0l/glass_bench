@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 3D: the sky and environment light is now blocked by geometry. `Effects::sky_shadows` (on in `HIGH` and `ULTRA`) draws a small shadow map for each lit part of the sky, so a neck under hair or a floor under a roof goes dark as it does in a path trace. It costs GPU time: turn it off with `sky_shadows: false`.
+- 3D: rough surfaces and skin keep their diffuse light at grazing angles. A strong normal map no longer draws a black line round nostrils and along the jaw.
+- 3D: cut out hair fades in by its opacity instead of stepping at the cutoff, skin seen through a narrow gap in hair is lit by its own shadows, and blended brows and lashes block sky light from the skin under them.
 - 3D: scene textures are stored as BC7, ASTC 4x4 or ETC2 blocks when the device was opened with that feature, a quarter of the memory of RGBA8 or less. A picture stays RGBA8 when its size is not whole blocks, when a format is more than 4 of 255 rms off, or when cut out coverage would move by more than 2 percent. Software adapters keep RGBA8, which they sample faster. `Gpu` asks for the features; an app that opens its own device adds `glasswork_gpu::block_textures(&adapter)`. `Renderer3d::textures` lists what was chosen and why, `Renderer3d::limit_block_textures` narrows the choice, and `avatar --textures plain|bc|astc|etc2` does so from the command line.
 - 3D: `Viewer::area_lights` takes any number of rectangular `AreaLight` panels (position, target, size, power, colour) beside the key and fill. They light every finish, cast shadows as soft as the panel is large, and the path tracer draws them too.
 - 3D: scenes of hundreds of small batches take about a third to a half of the CPU time they did. Neighbouring batches that share a pipeline and textures are drawn together, on every backend. Smaller scenes draw as before. `Drawn` has `draw_calls`.

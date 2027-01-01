@@ -16,9 +16,75 @@ const STRAND_SHEEN: f32 = 0.2;
 @group(3) @binding(6) var scattered: texture_2d<f32>;
 @group(3) @binding(7) var screen_depth: texture_2d<f32>;
 
-fn seen_on_screen(at: vec4<f32>) -> bool {
-    let front = distance_of(textureLoad(screen_depth, vec2<i32>(at.xy), 0).r);
-    return abs(distance_of(at.z) - front) < frame.shadow.w * 0.1;
+var<private> fringing: bool = false;
+
+fn screen_match(at: vec4<f32>) -> vec3<f32> {
+    if fringing || strand_blended() {
+        return vec3<f32>(0.0);
+    }
+    let px = vec2<i32>(at.xy);
+    let away = distance_of(at.z);
+    let pixel = select(away, frame.up.w, orthographic()) / frame.right.w;
+    let across = abs(dpdx(at.z)) + abs(dpdy(at.z));
+    let slope = max(distance_of(at.z + across) - away, 0.0);
+    let slack = min(slope + pixel, frame.shadow.w * 0.1);
+    let last = vec2<i32>(textureDimensions(screen_depth)) - 1;
+    var best = vec2<i32>(0);
+    let ahead = abs(away - distance_of(textureLoad(screen_depth, px, 0).r));
+    var least = ahead / slack;
+    if least < 1.0 {
+        return vec3<f32>(vec2<f32>(px), 1.0);
+    }
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let near = clamp(px + vec2<i32>(x, y), vec2<i32>(0), last);
+            let gap = abs(away - distance_of(textureLoad(screen_depth, near, 0).r)) / (slack * 2.0);
+            if gap < least {
+                least = gap;
+                best = near;
+            }
+        }
+    }
+    return vec3<f32>(vec2<f32>(best), select(0.0, 1.0, least < 1.0));
+}
+
+const SAME_SHEET: f32 = 2.0;
+const SLIT_REACH: i32 = 2;
+
+fn covered_beside(at: vec4<f32>, step: vec2<i32>, slope: vec2<f32>, slack: f32) -> bool {
+    let px = vec2<i32>(at.xy);
+    let last = vec2<i32>(textureDimensions(screen_depth)) - 1;
+    for (var i = 1; i <= SLIT_REACH; i++) {
+        let near = clamp(px + step * i, vec2<i32>(0), last);
+        let expected = distance_of(at.z + dot(slope, vec2<f32>(near - px)));
+        if expected - distance_of(textureLoad(screen_depth, near, 0).r) > slack {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn in_a_slit(at: vec4<f32>) -> bool {
+    if any(vec2<i32>(textureDimensions(screen_depth)) != vec2<i32>(frame.viewport.xy)) {
+        return false;
+    }
+    let slope = vec2<f32>(dpdx(at.z), dpdy(at.z));
+    let away = distance_of(at.z);
+    let pixel = select(away, frame.up.w, orthographic()) / frame.right.w;
+    let lean = abs(distance_of(at.z + abs(slope.x) + abs(slope.y)) - away);
+    let slack = pixel * SAME_SHEET + lean * f32(SLIT_REACH);
+    let x = vec2<i32>(1, 0);
+    let y = vec2<i32>(0, 1);
+    return (covered_beside(at, x, slope, slack) && covered_beside(at, -x, slope, slack))
+        || (covered_beside(at, y, slope, slack) && covered_beside(at, -y, slope, slack));
+}
+
+fn open_in_slits(screen: vec3<f32>, pos: vec3<f32>, ng: vec3<f32>, at: vec4<f32>) -> vec3<f32> {
+    if !in_a_slit(at) {
+        return screen;
+    }
+    let lamps = vec2<f32>(shadowed(pos, ng, at.xy), fill_shadowed(pos, ng, at.xy));
+    return min(screen, vec3<f32>(sky_open(pos, ng, at.xy), lamps));
 }
 
 fn screened() -> bool {
@@ -130,12 +196,13 @@ fn skin_lobes(s: Surface, v: vec3<f32>, l: vec3<f32>) -> f32 {
     return f * d * smith(s.alpha, nv) * smith(s.alpha, nl) / (4.0 * nv);
 }
 
-fn lit_skin(surface: Surface, v: vec3<f32>, ao: f32, open: vec2<f32>, px: vec2<f32>, cavity: f32) -> vec3<f32> {
+fn lit_skin(surface: Surface, v: vec3<f32>, ao: f32, open: vec2<f32>, at: vec4<f32>, cavity: f32) -> vec3<f32> {
+    let px = at.xy;
     let s = surface;
     let skin_f0 = SKIN_F0 * min(draw.surface.z * 2.0, 1.0);
     let spread = spread_skin_light(vec2<i32>(px));
     var light = spread.rgb;
-    if spread.a < 0.5 {
+    if spread.a < 0.5 || in_a_slit(at) {
         light = skin_light(s, ao, open, px);
     }
     let nv = clamp(dot(s.n, v), 1.0e-3, 1.0);
@@ -145,7 +212,7 @@ fn lit_skin(surface: Surface, v: vec3<f32>, ao: f32, open: vec2<f32>, px: vec2<f
         + skin_lobes(s, v, frame.key.xyz) * skin_f0 / SKIN_F0 * frame.key_radiance.rgb * PI * open.x
         + skin_lobes(s, v, frame.fill.xyz) * skin_f0 / SKIN_F0 * frame.fill_radiance.rgb * PI * open.y
         + area_skin_gloss(s, v) * skin_f0 / SKIN_F0;
-    let kept = 1.0 - fresnel(vec3<f32>(skin_f0), nv).x;
+    let kept = 1.0 - skin_f0 / SKIN_F0 * (SKIN_F0 * ab.x + ab.y);
     return (s.albedo * light * kept + gloss * cavity + s.emission) * frame.key.w;
 }
 
@@ -270,11 +337,11 @@ fn strand_share(p: MaterialPoint, less: f32) -> f32 {
 }
 
 fn strand_samples(p: MaterialPoint, less: f32) -> u32 {
-    let share = strand_share(p, less);
     if strand_blended() {
-        return select(0u, SCENE_SAMPLES, share >= draw.alpha.w);
+        return select(0u, SCENE_SAMPLES, p.opacity - less >= draw.alpha.w);
     }
-    return u32(round(share * f32(SCENE_SAMPLES)));
+    let solid = clamp((p.opacity - less) / STRAND_FULL, 0.0, 1.0);
+    return select(0u, u32(floor(solid * f32(SCENE_SAMPLES))), p.opacity - less >= draw.alpha.z);
 }
 
 @fragment
@@ -290,6 +357,15 @@ fn veil_fragment(in: SurfaceOut) -> @location(0) vec4<f32> {
     return vec4<f32>(deep * share, select(0.0, 1.0, solid), 0.0, share);
 }
 
+fn strand_mask(p: MaterialPoint, less: f32) -> u32 {
+    let run = (1u << strand_samples(p, less)) - 1u;
+    let cell = vec2<u32>(vec2<i32>(floor(p.uv * vec2<f32>(16.0, 4.0))));
+    let turn = pcg(cell.x + pcg(cell.y)) % SCENE_SAMPLES;
+    return ((run << turn) | (run >> (SCENE_SAMPLES - turn))) & ((1u << SCENE_SAMPLES) - 1u);
+}
+
+const STRAND_FULL: f32 = 204.25 / 255.0;
+
 struct Covered {
     @location(0) colour: vec4<f32>,
     @builtin(sample_mask) samples: u32,
@@ -298,7 +374,7 @@ struct Covered {
 @fragment
 fn coverage_ahead_fragment(in: SurfaceOut) -> @builtin(sample_mask) u32 {
     let p = material_at(in);
-    let samples = (1u << strand_samples(p, AHEAD_SLACK)) - 1u;
+    let samples = strand_mask(p, AHEAD_SLACK);
     if clipped(in.pos) || samples == 0u {
         discard;
     }
@@ -308,7 +384,7 @@ fn coverage_ahead_fragment(in: SurfaceOut) -> @builtin(sample_mask) u32 {
 @fragment
 fn coverage_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Covered {
     let p = material_at(in);
-    let samples = (1u << strand_samples(p, 0.0)) - 1u;
+    let samples = strand_mask(p, 0.0);
     if clipped(in.pos) || samples == 0u {
         discard;
     }
@@ -353,16 +429,32 @@ fn nearness(pos: vec3<f32>) -> f32 {
     return exp2(FRINGE_FALLOFF * (0.5 - clamp((away - frame.strands.x) * frame.strands.y, 0.0, 1.0)));
 }
 
+fn dimmed_behind(in: SurfaceOut) -> f32 {
+    let behind = distance_of(textureLoad(screen_depth, vec2<i32>(in.clip.xy), 0).r);
+    let gap = behind - distance_of(in.clip.z);
+    let near = 1.0 - smoothstep(0.5, 1.0, gap / max(frame.shadow.w * 0.1, 1.0e-6));
+    if near <= 0.0 || !occlusion_drawn() {
+        return 0.0;
+    }
+    let n = facing(normalize(in.nor), towards_eye(in.pos));
+    let screen = textureLoad(screen_occlusion, vec2<i32>(in.clip.xy), 0);
+    let sky = luminance(irradiance(n)) / PI * screen.r;
+    let lamps = luminance(frame.key_radiance.rgb) * max(dot(n, frame.key.xyz), 0.0) * screen.g
+        + luminance(frame.fill_radiance.rgb) * max(dot(n, frame.fill.xyz), 0.0) * screen.b;
+    return near * sky / max(sky + lamps, 1.0e-6);
+}
+
 fn fringe_of(in: SurfaceOut, front: bool, p: MaterialPoint, solid: f32) -> Fringe {
     var rest = (p.opacity - solid) / max(1.0 - solid, 1.0e-3);
     if !strand_blended() {
-        rest = select(p.opacity, 0.0, sharpened(p.opacity) > 0.99);
+        rest = clamp((min(p.opacity / STRAND_FULL, 1.0) - solid) / max(1.0 - solid, 1.0e-3), 0.0, 1.0);
     }
     if clipped(in.pos) || rest < FAINTEST {
         discard;
     }
+    fringing = true;
     let shown = shade_fragment(in, front, p);
-    let alpha = clamp(shown.a * rest, 0.0, 1.0);
+    let alpha = 1.0 - (1.0 - clamp(shown.a * rest, 0.0, 1.0)) * (1.0 - clamp(rest, 0.0, 1.0) * dimmed_behind(in));
     let weight = alpha * nearness(in.pos);
     return Fringe(vec4<f32>(min(shown.rgb, vec3<f32>(BRIGHTEST_FRINGE)) * weight, alpha), weight);
 }
@@ -389,8 +481,8 @@ fn scatter_fragment(in: SurfaceOut) -> @location(0) vec4<f32> {
     }
     let v = towards_eye(in.pos);
     let s = layered(p, in, v, facing(normalize(facet), v), bend);
-    let screen = textureLoad(screen_occlusion, vec2<i32>(in.clip.xy), 0);
-    let ao = select(1.0, screen.r, frame.effects.x > 0.5) * p.occlusion;
+    let screen = textureLoad(screen_occlusion, vec2<i32>(in.clip.xy), 0).rgb;
+    let ao = select(1.0, screen.r, occlusion_drawn()) * p.occlusion;
     var open = screen.gb;
     if !screened() {
         open = vec2<f32>(shadowed(s.pos, s.ng, in.clip.xy), fill_shadowed(s.pos, s.ng, in.clip.xy));

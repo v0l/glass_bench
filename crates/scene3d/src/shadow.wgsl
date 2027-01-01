@@ -2,6 +2,7 @@ const SHADOW_TAPS: u32 = 16u;
 const BLOCKER_TAPS: u32 = 12u;
 const NEAR_TAPS: u32 = 4u;
 const THICKNESS_TAPS: u32 = 4u;
+const SKY_TAPS: u32 = 6u;
 const WIDEST_PENUMBRA: f32 = 2.0;
 
 fn cascade_at(pos: vec3<f32>, px: vec2<f32>) -> u32 {
@@ -85,6 +86,91 @@ fn shade_at(pos: vec3<f32>, ng: vec3<f32>, cascade: u32) -> Shade {
     out.range = 1.0 / deep;
     out.slope = -vec2<f32>(dot(ng, x), -dot(ng, y)) / (wide * lean) * deep / out.per_world;
     return out;
+}
+
+fn occlusion_drawn() -> bool {
+    return frame.effects.x > 0.5 || frame.sky.w > 0.5;
+}
+
+fn sky_glimpsed(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
+    let patches = u32(frame.sky.w);
+    let size = vec2<f32>(textureDimensions(sky_depth));
+    let noise = gradient_noise(px);
+    var seen = 0.0;
+    var whole = 0.0;
+    for (var i = 0u; i < patches; i++) {
+        let layer = u32(frame.ground.w) + i;
+        let settings = frame.cascades[layer];
+        let m = frame.light_proj[layer];
+        let light = max(-dot(ng, normalize(vec3<f32>(m[0].z, m[1].z, m[2].z))), 0.0) * settings.x;
+        if light <= 0.0 {
+            continue;
+        }
+        let s = shade_at(pos, ng, layer);
+        let offset = vogel(i % SKY_TAPS, SKY_TAPS, noise * TAU) * 1.5 / size.x;
+        let lifted = s.at.z - 1.5 / (size.x * s.per_world * s.range) + dot(s.slope, offset);
+        whole += light;
+        seen += select(light, 0.0, sky_map_depth(s.at.xy + offset, i, size) < lifted);
+    }
+    return select(1.0, seen / whole, whole > 0.0);
+}
+
+fn sky_open(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
+    let patches = u32(frame.sky.w);
+    if patches == 0u {
+        return 1.0;
+    }
+    let size = vec2<f32>(textureDimensions(sky_depth));
+    let noise = gradient_noise(px);
+    let taps = shared_out(SKY_TAPS);
+    var seen = 0.0;
+    var whole = 0.0;
+    for (var i = 0u; i < patches; i++) {
+        let layer = u32(frame.ground.w) + i;
+        let settings = frame.cascades[layer];
+        let m = frame.light_proj[layer];
+        let facing = -dot(ng, normalize(vec3<f32>(m[0].z, m[1].z, m[2].z)));
+        if facing <= 0.0 {
+            continue;
+        }
+        let light = facing * settings.x;
+        whole += light;
+        let s = shade_at(pos, ng, layer);
+        let texel = 1.0 / size.x;
+        let lifted = s.at.z - texel / s.per_world / s.range * 1.5;
+        let turn = fract(noise + f32(i) * 0.618034) * TAU;
+        var gap = 0.0;
+        var found = 0.0;
+        for (var k = 0u; k < SKY_TAPS; k++) {
+            let offset = vogel(k, SKY_TAPS, turn) * settings.z;
+            let deep = sky_map_depth(s.at.xy + offset, i, size);
+            if deep < lifted + dot(s.slope, offset) {
+                gap += s.at.z - deep;
+                found += 1.0;
+            }
+        }
+        if found < 0.5 {
+            seen += light;
+            continue;
+        }
+        let width = clamp(gap / found * s.range * settings.w * s.per_world, texel, settings.z * WIDEST_PENUMBRA);
+        var clear = 0.0;
+        for (var k = 0u; k < taps; k++) {
+            let offset = vogel(k, taps, turn + 1.0) * width;
+            let deep = sky_map_depth(s.at.xy + offset, i, size);
+            clear += select(1.0, 0.0, deep < lifted + dot(s.slope, offset));
+        }
+        seen += light * clear / f32(taps);
+    }
+    return select(1.0, seen / whole, whole > 0.0);
+}
+
+fn sky_map_depth(uv: vec2<f32>, layer: u32, size: vec2<f32>) -> f32 {
+    let texel = vec2<i32>(floor(uv * size));
+    if any(texel < vec2<i32>(0)) || any(texel >= vec2<i32>(size)) {
+        return 1.0;
+    }
+    return textureLoad(sky_depth, texel, layer, 0).r;
 }
 
 fn map_depth(uv: vec2<f32>, cascade: u32) -> f32 {
