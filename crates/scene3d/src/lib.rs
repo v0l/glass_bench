@@ -74,7 +74,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use area::AreaLight;
 pub use blocks::{MOST_COVERAGE_CHANGE, MOST_TEXTURE_ERROR, SceneTexture};
-pub use clip::{Channel, ChannelTarget, Clip, Interpolation, Mixer, Playback};
+pub use clip::{BoneMask, Channel, ChannelTarget, Clip, Interpolation, Mixer, Playback};
 pub use cull::{Culling, Drawn, When};
 pub use deform::DeformRoute;
 pub use environment::{Environment, EnvironmentLight};

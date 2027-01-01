@@ -1,6 +1,6 @@
 [package]
 name = "glasswork_game"
-description = "Shared game mechanics: smoothed camera rigs with collision and optional rigid body physics, as plain logic over glam types"
+description = "Shared game mechanics: smoothed camera rigs with collision, animation states and optional rigid body physics, as plain logic over glam types"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

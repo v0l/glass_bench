@@ -1,3 +1,4 @@
+pub mod anim;
 pub mod camera;
 pub mod controls;
 #[cfg(all(

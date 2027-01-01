@@ -39,6 +39,25 @@ fn last_screen(report: &Report) -> &str {
 }
 
 #[test]
+fn the_hero_idles_runs_with_footsteps_jumps_and_lands() {
+    let r = &mut renderer().unwrap();
+    let seen = |r: &mut Renderer, script: &str, steps| {
+        play(r, Some(0), steps, script, false, [640, 480])
+            .samples
+            .pop()
+            .unwrap()
+            .animation
+    };
+    assert_eq!(seen(r, "", 30).state, "idle");
+    let run = seen(r, "1:down=up", 40);
+    assert_eq!(run.state, "run");
+    assert!(run.footsteps >= 2, "{run:?}");
+    assert_eq!(seen(r, "10:press=space", 20).state, "jump");
+    let down = seen(r, "10:press=space", 100);
+    assert_eq!((down.state.as_str(), down.landings), ("idle", 1));
+}
+
+#[test]
 fn keys_go_from_the_title_into_a_course_and_pause_restart_and_leave_work() {
     let r = &mut renderer().unwrap();
     let small = [640, 480];

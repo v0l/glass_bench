@@ -1,6 +1,7 @@
 use super::V3;
-use super::rig::Pose;
+use super::rig::{Pose, Rig};
 use glam::{Quat, Vec3};
+use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -25,6 +26,15 @@ impl ChannelTarget {
             ChannelTarget::Translation(_) | ChannelTarget::Scale(_) => 3,
             ChannelTarget::Rotation(_) => 4,
             ChannelTarget::Morphs(slots) => slots.len(),
+        }
+    }
+
+    fn node(&self) -> Option<usize> {
+        match self {
+            ChannelTarget::Translation(i)
+            | ChannelTarget::Rotation(i)
+            | ChannelTarget::Scale(i) => Some(*i),
+            ChannelTarget::Morphs(_) => None,
         }
     }
 }
@@ -136,7 +146,7 @@ impl Clip {
 
     pub fn apply(&self, pose: &mut Pose, time: f32, weight: f32) {
         let mut blend = Blend::new(pose);
-        blend.add(self, time, weight);
+        blend.add(self, time, weight, None);
         blend.finish(pose);
     }
 }
@@ -197,11 +207,14 @@ impl Blend {
         }
     }
 
-    fn add(&mut self, clip: &Clip, time: f32, weight: f32) {
+    fn add(&mut self, clip: &Clip, time: f32, weight: f32, mask: Option<&BoneMask>) {
         if weight.is_nan() || weight <= 0.0 {
             return;
         }
         for channel in &clip.channels {
+            if mask.is_some_and(|m| !channel.target.node().is_some_and(|n| m.holds(n))) {
+                continue;
+            }
             channel.sample(time, &mut self.scratch);
             let v = &self.scratch;
             match &channel.target {
@@ -262,8 +275,30 @@ impl Default for Playback {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct BoneMask(BTreeSet<usize>);
+
+impl BoneMask {
+    pub fn new(nodes: impl IntoIterator<Item = usize>) -> BoneMask {
+        BoneMask(nodes.into_iter().collect())
+    }
+
+    pub fn under(rig: &Rig, roots: &[usize]) -> BoneMask {
+        let nodes = rig.nodes();
+        let inside = |i: &usize| {
+            std::iter::successors(Some(*i), |n| nodes[*n].parent).any(|n| roots.contains(&n))
+        };
+        BoneMask::new((0..nodes.len()).filter(inside))
+    }
+
+    pub fn holds(&self, node: usize) -> bool {
+        self.0.contains(&node)
+    }
+}
+
 #[derive(Clone)]
 struct Track {
+    mask: Option<BoneMask>,
     clip: Arc<Clip>,
     playback: Playback,
     time: f32,
@@ -278,12 +313,41 @@ pub struct Mixer {
 
 impl Mixer {
     pub fn play(&mut self, clip: Arc<Clip>, playback: Playback) {
-        self.stop(playback.fade);
+        self.stop_where(playback.fade, |mask| mask.is_none());
         self.layer(clip, playback);
     }
 
     pub fn layer(&mut self, clip: Arc<Clip>, playback: Playback) {
+        self.push(None, clip, playback);
+    }
+
+    pub fn layer_on(&mut self, mask: BoneMask, clip: Arc<Clip>, playback: Playback) {
+        self.stop_on(&mask, playback.fade);
+        self.push(Some(mask), clip, playback);
+    }
+
+    pub fn hold(&mut self, parts: impl IntoIterator<Item = (Arc<Clip>, f32, f32)>) {
+        self.tracks.retain(|t| t.mask.is_some());
+        for (clip, time, weight) in parts {
+            self.tracks.push(Track {
+                mask: None,
+                clip,
+                playback: Playback {
+                    looped: false,
+                    speed: 0.0,
+                    fade: 0.0,
+                    weight,
+                },
+                time,
+                level: 1.0,
+                leaving: None,
+            });
+        }
+    }
+
+    fn push(&mut self, mask: Option<BoneMask>, clip: Arc<Clip>, playback: Playback) {
         self.tracks.push(Track {
+            mask,
             clip,
             playback,
             time: 0.0,
@@ -293,12 +357,22 @@ impl Mixer {
     }
 
     pub fn stop(&mut self, fade: f32) {
+        self.stop_where(fade, |_| true);
+    }
+
+    pub fn stop_on(&mut self, mask: &BoneMask, fade: f32) {
+        self.stop_where(fade, |m| m == Some(mask));
+    }
+
+    fn stop_where(&mut self, fade: f32, which: impl Fn(Option<&BoneMask>) -> bool) {
         if fade > 0.0 {
             for track in &mut self.tracks {
-                track.leaving.get_or_insert(fade);
+                if which(track.mask.as_ref()) {
+                    track.leaving.get_or_insert(fade);
+                }
             }
         } else {
-            self.tracks.clear();
+            self.tracks.retain(|t| !which(t.mask.as_ref()));
         }
     }
 
@@ -309,6 +383,7 @@ impl Mixer {
     pub fn finished(&self) -> bool {
         self.tracks
             .iter()
+            .filter(|t| t.mask.is_none())
             .all(|t| !t.playback.looped && t.time >= t.clip.duration)
     }
 
@@ -332,11 +407,20 @@ impl Mixer {
     }
 
     pub fn apply(&self, pose: &mut Pose) {
-        let mut blend = Blend::new(pose);
+        let mut masks = vec![None];
         for track in &self.tracks {
-            blend.add(&track.clip, track.time, track.level * track.playback.weight);
+            if !masks.contains(&track.mask.as_ref()) {
+                masks.push(track.mask.as_ref());
+            }
         }
-        blend.finish(pose);
+        for mask in masks {
+            let mut blend = Blend::new(pose);
+            for track in self.tracks.iter().filter(|t| t.mask.as_ref() == mask) {
+                let weight = track.level * track.playback.weight;
+                blend.add(&track.clip, track.time, weight, mask);
+            }
+            blend.finish(pose);
+        }
     }
 }
 
@@ -450,6 +534,62 @@ mod tests {
         let mut pose = pose();
         mixer.apply(&mut pose);
         assert_eq!(pose.nodes[0].translation[0], 3.0);
+    }
+
+    fn both(to: f32) -> Arc<Clip> {
+        let channel = |node| {
+            Channel::new(
+                ChannelTarget::Translation(node),
+                Interpolation::Step,
+                vec![0.0],
+                vec![to, 0.0, 0.0],
+            )
+            .unwrap()
+        };
+        Arc::new(Clip::new("both", vec![channel(0), channel(1)]))
+    }
+
+    fn two_bones(mixer: &Mixer) -> [f32; 2] {
+        let mut pose = pose();
+        pose.nodes.push(Transform::default());
+        mixer.apply(&mut pose);
+        [pose.nodes[0].translation[0], pose.nodes[1].translation[0]]
+    }
+
+    #[test]
+    fn a_masked_layer_moves_only_its_bones_and_outlasts_a_change_of_base() {
+        let arm = BoneMask::new([1]);
+        let fading = Playback {
+            fade: 1.0,
+            ..Default::default()
+        };
+        let mut mixer = Mixer::default();
+        mixer.play(both(2.0), Playback::default());
+        mixer.layer_on(arm.clone(), both(8.0), Playback::default());
+        assert_eq!(two_bones(&mixer), [2.0, 8.0]);
+        mixer.play(both(4.0), Playback::default());
+        assert_eq!(two_bones(&mixer), [4.0, 8.0]);
+        mixer.layer_on(arm.clone(), both(10.0), fading);
+        mixer.advance(0.5);
+        assert_eq!(two_bones(&mixer), [4.0, 9.0]);
+        mixer.advance(0.5);
+        mixer.stop_on(&arm, 1.0);
+        mixer.advance(0.5);
+        assert_eq!(two_bones(&mixer), [4.0, 7.0]);
+        mixer.advance(0.5);
+        assert_eq!(mixer.playing(), 1);
+    }
+
+    #[test]
+    fn held_clips_blend_by_weight_at_their_own_times() {
+        let mut mixer = Mixer::default();
+        mixer.layer_on(BoneMask::new([1]), both(8.0), Playback::default());
+        mixer.hold([(both(2.0), 0.0, 0.75), (both(6.0), 0.0, 0.25)]);
+        mixer.advance(3.0);
+        assert_eq!(two_bones(&mixer), [3.0, 8.0]);
+        mixer.hold([(slide(5.0), 1.0, 1.0)]);
+        assert_eq!(two_bones(&mixer), [5.0, 8.0]);
+        assert_eq!(mixer.playing(), 2);
     }
 
     #[test]

@@ -313,8 +313,8 @@ impl World {
         self.grounded
     }
 
-    pub fn running(&self) -> bool {
-        flat(self.speed).length() > 0.6
+    pub fn pace(&self) -> f32 {
+        flat(self.speed).length()
     }
 
     pub fn coins_taken(&self) -> usize {

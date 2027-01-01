@@ -1,6 +1,6 @@
 use crate::bot::Bot;
 use crate::course::Course;
-use crate::view::View;
+use crate::view::{HeroPlay, View};
 use crate::world::{HEARTS, Happened, Intent, Outcome, World};
 use anyhow::Result;
 use glasswork::core::control::Control;
@@ -292,6 +292,10 @@ impl App {
 
     pub fn set_density(&mut self, density: f32) {
         self.density = density;
+    }
+
+    pub fn hero_play(&self) -> HeroPlay {
+        self.view.as_ref().map(View::hero).unwrap_or_default()
     }
 
     pub fn screen(&self) -> Screen {

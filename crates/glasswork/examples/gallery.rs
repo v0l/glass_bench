@@ -14,6 +14,7 @@ mod widgets_scene;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use glasswork_game::anim::{Animator, Graph, Motion, Play, State};
 use glasswork_game::controls::TouchStick;
 use glasswork_game::glam::{Quat, Vec2 as GamePoint, Vec3};
 use glasswork_game::level::Level;
@@ -891,6 +892,49 @@ fn level_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+fn anim_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    let title = TextStyle::new(th.type_scale.title, th.type_scale.bold, skin.paper(0.9));
+    let label = TextStyle::new(th.type_scale.hint, th.type_scale.bold, skin.paper(0.7));
+    p.text(16.0, 10.0, "Animation", title);
+    let cued = |clip: &str, seconds: f32| {
+        Motion::new(clip, seconds)
+            .cue("left", 0.0)
+            .cue("right", seconds * 0.5)
+    };
+    let blend = Play::Blend {
+        by: "speed".into(),
+        points: vec![(1.0, cued("walk", 0.8)), (5.0, cued("run", 0.5))],
+    };
+    let graph = Graph::new(vec![State::new("move", blend)], Vec::new());
+    let speeds = [1.0, 2.0, 3.0, 4.0, 5.0];
+    let row = (h - 60.0) / speeds.len() as f32;
+    let width = w - 32.0;
+    for (i, speed) in speeds.into_iter().enumerate() {
+        let Ok(graph) = graph.clone() else {
+            break;
+        };
+        let mut animator = Animator::new(graph);
+        animator.set("speed", speed);
+        let cues = animator.update(1.0);
+        let top = 60.0 + row * i as f32;
+        let head = format!("speed {speed:.0}, {} steps a second", cues.len());
+        p.text(16.0, top, &head, label);
+        for (j, sample) in animator.samples().iter().enumerate() {
+            let y = top + 30.0 + j as f32 * 34.0;
+            let text = format!("{} {:.2} s", sample.clip, sample.seconds);
+            p.text(16.0, y, &text, label);
+            let track = Rect::new(200.0, y + 12.0, width - 184.0, 10.0);
+            p.fill(track, 5.0, skin.paper(0.15));
+            let filled = Rect::new(track.x, track.y, track.w * sample.weight, track.h);
+            p.fill(filled, 5.0, th.accent);
+        }
+    }
+    p
+}
+
 fn time_passes(frames: usize) {
     request_gpu_timestamps(true);
     let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
@@ -1324,6 +1368,7 @@ fn main() {
     }
     for (name, w, h) in [
         ("game-720p", 1280.0, 720.0),
+        ("game-1080p", 1920.0, 1080.0),
         ("game-phone", 390.0, 844.0),
         ("game-phone-412", 412.0, 900.0),
     ] {
@@ -1331,6 +1376,7 @@ fn main() {
         for (part, p) in [
             ("controls", stick_scene(&skin, w, h)),
             ("level", level_scene(&skin, w, h)),
+            ("anim", anim_scene(&skin, w, h)),
         ] {
             r.render(&p).unwrap();
             let (pw, ph, rgba) = r.read_rgba().unwrap();

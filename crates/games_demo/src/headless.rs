@@ -1,6 +1,7 @@
 use crate::app::App;
 use crate::course::Course;
 use crate::script::Script;
+use crate::view::HeroPlay;
 use anyhow::{Context, Result};
 use glasswork::render::image_out::write_png;
 use glasswork::{Gpu, Renderer};
@@ -23,6 +24,7 @@ pub struct Sample {
     pub coins: usize,
     pub jewels: usize,
     pub stars: usize,
+    pub animation: HeroPlay,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -58,6 +60,7 @@ fn sample(app: &App, step: u32) -> Sample {
         coins: world.coins_taken(),
         jewels: world.jewels_taken(),
         stars: world.stars().iter().filter(|s| **s).count(),
+        animation: app.hero_play(),
     }
 }
 

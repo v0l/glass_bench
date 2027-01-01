@@ -12,6 +12,7 @@ These live in `glasswork_game`, plain logic over `glam` 0.33 types with no ECS d
 
 | module | crate | what it is | shown in | tests |
 |---|---|---|---|---|
+| `anim` | game | `Animator` runs a `Graph` of states over plain data: transitions on named inputs with fade times, a blend by one input with matched phase, named cues in a clip; `samples()` gives clip, time and weight for `glasswork_3d::Mixer::hold`, and `BoneMask` with `Mixer::layer_on` limits a layer to some bones | gallery.rs anim_scene | tests/anim.rs |
 | `controls` | game | `Controls` turns `core::keymap` triggers and sticks into held actions and a movement vector, `TouchStick` is an on screen stick drawn with `ui::components::touch_stick` | gallery.rs stick_scene | tests/controls.rs |
 | `gamepad` | game | `Pads` (feature `gamepad`, gilrs 0.11, desktop only) feeds a `Controls` from connected gamepads with a dead zone | gallery.rs stick_scene | tests/gamepad.rs |
 | `level` | game | `Level` (feature `level`): a TOML tile grid into solid `Block`s and named marks, unknown tiles and keys refused | gallery.rs level_scene | tests/level.rs |

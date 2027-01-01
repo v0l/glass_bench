@@ -810,6 +810,15 @@ impl Posed {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clip::BoneMask;
+
+    #[test]
+    fn a_mask_under_a_bone_holds_it_and_everything_below() {
+        let rig = Rig::new(arm()).unwrap();
+        assert_eq!(BoneMask::under(&rig, &[1]), BoneMask::new([0, 1]));
+        assert_eq!(BoneMask::under(&rig, &[0]), BoneMask::new([0]));
+        assert_eq!(BoneMask::under(&rig, &[]), BoneMask::new([]));
+    }
 
     fn arm() -> RigSource {
         let node = |name: &str, parent, z| Node {

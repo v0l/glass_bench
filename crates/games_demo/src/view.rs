@@ -1,4 +1,5 @@
 use crate::course::MoverKind;
+use crate::hero;
 use crate::world::{Outcome, PLATFORM_HALF, SEA, View as Eye, World};
 use anyhow::{Context, Result};
 use glasswork::Renderer;
@@ -7,7 +8,9 @@ use glasswork_3d::{
     Camera, Effects, Environment, EnvironmentLight, Light, Lighting, LoadOptions, Look, Mixer,
     Model, ModelMaterial, Pbr, Playback, Posed, Scene, Style, Surface, Up, Vantage, Viewer,
 };
+use glasswork_game::anim::{Animator, Graph};
 use glasswork_game::glam::{Mat3, Mat4, Quat, Vec3};
+use serde::Serialize;
 use std::collections::BTreeMap;
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
@@ -173,20 +176,26 @@ struct Actor {
 }
 
 impl Actor {
-    fn play(&mut self, model: &Model, clip: &'static str, speed: f32) {
+    fn play(&mut self, model: &Model, clip: &'static str) {
         if self.clip == clip {
             return;
         }
         self.clip = clip;
         if let Some(found) = model.clip(clip) {
             let playback = Playback {
-                looped: !matches!(clip, "jump" | "die"),
-                speed,
                 fade: FADE,
                 ..Playback::default()
             };
             self.mixer.play(found.clone(), playback);
         }
+    }
+
+    fn follow(&mut self, model: &Model, animator: &Animator) {
+        let parts = animator.samples().into_iter().filter_map(|s| {
+            let clip = model.clip(s.clip)?.clone();
+            Some((clip, s.seconds, s.weight))
+        });
+        self.mixer.hold(parts);
     }
 
     fn pose(&mut self, model: &Model, dt: f32) -> Posed {
@@ -466,17 +475,7 @@ fn build(world: &World, kit: &BTreeMap<&'static str, Model>) -> Built {
 }
 
 impl Built {
-    fn hero(&mut self, world: &World, kit: &BTreeMap<&'static str, Model>, looks: &mut [Look]) {
-        let model = &kit["character_oobi"];
-        let (clip, speed) = match world.outcome {
-            Outcome::Won => ("emote-yes", 1.0),
-            Outcome::Lost => ("die", 1.0),
-            Outcome::Playing if !world.grounded() && world.rise > 0.0 => ("jump", 1.0),
-            Outcome::Playing if !world.grounded() => ("fall", 1.0),
-            Outcome::Playing if world.running() => ("sprint", 1.1),
-            Outcome::Playing => ("idle", 1.0),
-        };
-        self.hero.play(model, clip, speed);
+    fn hero(&mut self, world: &World, looks: &mut [Look]) {
         let feet = world.hero();
         let blink = world.safe > 0.0 && world.playing() && (world.time * 14.0).sin() < -0.2;
         let seen = world.view != Eye::Eyes || world.showing;
@@ -507,10 +506,10 @@ impl Built {
         let mut looks = vec![Look::HIDDEN; self.groups];
         looks[0] = Look::default();
         let time = world.time;
-        self.hero(world, kit, &mut looks);
+        self.hero(world, &mut looks);
         for (actor, foe) in self.foes.iter_mut().zip(&world.foes) {
             let flat = foe.flat.unwrap_or(0.0);
-            actor.play(&kit["character_oozi"], "walk", 1.0);
+            actor.play(&kit["character_oozi"], "walk");
             if flat < 0.5 {
                 let squash = if foe.flat.is_some() { 0.15 } else { 1.0 };
                 let wide = 1.1 + (1.0 - squash) * 0.35;
@@ -611,6 +610,17 @@ pub struct View {
     kit: BTreeMap<&'static str, Model>,
     skies: [EnvironmentLight; 2],
     built: Option<(u64, Built)>,
+    graph: Graph,
+    animator: Animator,
+    footsteps: u32,
+    landings: u32,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct HeroPlay {
+    pub state: String,
+    pub footsteps: u32,
+    pub landings: u32,
 }
 
 impl View {
@@ -623,8 +633,18 @@ impl View {
                     .with_context(|| format!("model {name}"))?;
                 Ok((*name, model))
             })
-            .collect::<Result<_>>()?;
+            .collect::<Result<BTreeMap<_, _>>>()?;
+        let graph = hero::graph(|clip| {
+            kit["character_oobi"]
+                .clip(clip)
+                .map_or(0.0, |c| c.duration())
+        })
+        .context("hero animation")?;
         Ok(View {
+            animator: Animator::new(graph.clone()),
+            graph,
+            footsteps: 0,
+            landings: 0,
             scene: SceneView::new(r),
             kit,
             skies: [false, true].map(|snow| EnvironmentLight {
@@ -633,6 +653,14 @@ impl View {
             }),
             built: None,
         })
+    }
+
+    pub fn hero(&self) -> HeroPlay {
+        HeroPlay {
+            state: self.animator.state().to_string(),
+            footsteps: self.footsteps,
+            landings: self.landings,
+        }
     }
 
     pub fn paint(
@@ -645,11 +673,27 @@ impl View {
     ) -> Result<(), &'static str> {
         if self.built.as_ref().is_none_or(|(of, _)| *of != round) {
             self.built = Some((round, build(world, &self.kit)));
+            self.animator = Animator::new(self.graph.clone());
+            self.footsteps = 0;
+            self.landings = 0;
         }
         let Some((_, built)) = &mut self.built else {
             return Ok(());
         };
         let looks = built.looks(world, &self.kit);
+        hero::feed(&mut self.animator, world);
+        for cue in self.animator.update(dt) {
+            log::debug!("hero cue {cue} at {:.2} s", world.clock);
+            if hero::FOOTSTEPS.contains(&cue.as_str()) {
+                self.footsteps += 1;
+            }
+            if cue == hero::LANDED {
+                self.landings += 1;
+            }
+        }
+        built
+            .hero
+            .follow(&self.kit["character_oobi"], &self.animator);
         let mut rigs = vec![built.hero.pose(&self.kit["character_oobi"], dt)];
         for foe in &mut built.foes {
             rigs.push(foe.pose(&self.kit["character_oozi"], dt));

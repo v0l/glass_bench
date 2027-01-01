@@ -222,7 +222,7 @@ fn print(report: &Report) {
     for s in &report.samples {
         let [x, y, z] = s.hero;
         println!(
-            "{} step {} {} {} time {} hero {x:.2} {y:.2} {z:.2} hearts {} coins {} jewels {} stars {}",
+            "{} step {} {} {} time {} hero {x:.2} {y:.2} {z:.2} hearts {} coins {} jewels {} stars {} anim {} steps {} landings {}",
             report.course,
             s.step,
             s.screen,
@@ -231,7 +231,10 @@ fn print(report: &Report) {
             s.hearts,
             s.coins,
             s.jewels,
-            s.stars
+            s.stars,
+            s.animation.state,
+            s.animation.footsteps,
+            s.animation.landings
         );
     }
     if let Some(still) = &report.still {
