@@ -49,6 +49,8 @@ mod post;
 mod quality_tests;
 mod recorder;
 mod reflect;
+#[cfg(test)]
+mod region_tests;
 mod rig;
 #[cfg(test)]
 mod rig_gpu_tests;
@@ -1286,6 +1288,7 @@ pub struct Viewer<M: Material = ()> {
     culling: Culling,
     live: live::LiveImages,
     area_lights: Arc<[AreaLight]>,
+    region: Option<Rect>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -1414,6 +1417,7 @@ impl<M: Material> Viewer<M> {
             culling: Culling::default(),
             live: Default::default(),
             area_lights: Arc::new([]),
+            region: None,
         }
     }
 
@@ -1470,6 +1474,11 @@ impl<M: Material> Viewer<M> {
             Some(e) => (e.up(), e.down()),
             None => (self.style.lighting.sky(), self.style.lighting.ground()),
         }
+    }
+
+    pub fn region(mut self, region: Option<Rect>) -> Viewer<M> {
+        self.region = region;
+        self
     }
 
     pub fn area_lights(mut self, lights: impl Into<Arc<[AreaLight]>>) -> Viewer<M> {

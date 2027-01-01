@@ -1,3 +1,4 @@
+use glasswork_core::geom::Rect;
 use glasswork_gpu::GpuTimer;
 
 pub const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -143,7 +144,23 @@ pub(super) fn run(
     target: &wgpu::TextureView,
     keep: bool,
 ) {
-    run_layer(timed, pipeline, groups, target, (keep, 0));
+    run_layer(timed, pipeline, groups, target, (keep, 0), None);
+}
+
+pub(super) fn drawn_window(region: Option<Rect>, size: [u32; 2], each: u32) -> [u32; 4] {
+    let Some(region) = region else {
+        return [0, 0, size[0], size[1]];
+    };
+    let span = |from: f32, length: f32, most: u32| {
+        let low = (from * each as f32).floor().clamp(0.0, most as f32);
+        let high = ((from + length) * each as f32)
+            .ceil()
+            .clamp(low, most as f32);
+        [low as u32, (high - low) as u32]
+    };
+    let [x, w] = span(region.x, region.w, size[0]);
+    let [y, h] = span(region.y, region.h, size[1]);
+    [x, y, w, h]
 }
 
 pub(super) fn run_layer(
@@ -152,9 +169,12 @@ pub(super) fn run_layer(
     groups: &[&wgpu::BindGroup],
     target: &wgpu::TextureView,
     (keep, layer): (bool, u32),
+    window: Option<[u32; 4]>,
 ) {
     let load = if keep {
         wgpu::LoadOp::Load
+    } else if window.is_some() {
+        wgpu::LoadOp::Clear(wgpu::Color::WHITE)
     } else {
         wgpu::LoadOp::Clear(wgpu::Color::BLACK)
     };
@@ -174,6 +194,9 @@ pub(super) fn run_layer(
         occlusion_query_set: None,
         multiview_mask: None,
     });
+    if let Some([x, y, w, h]) = window {
+        pass.set_scissor_rect(x, y, w, h);
+    }
     pass.set_pipeline(pipeline);
     for (i, group) in groups.iter().enumerate() {
         pass.set_bind_group(i as u32, *group, &[]);

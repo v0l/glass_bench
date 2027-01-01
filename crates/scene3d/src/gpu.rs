@@ -15,7 +15,7 @@ use super::live::LiveImages;
 use super::maps::{tangents, uv_density};
 use super::mips::{Shrink, mip_levels, treatment};
 use super::pass::{
-    COMMON, HDR, PassTiming, Shape, attachment, bind, module, texture, uniform_buffer,
+    COMMON, HDR, PassTiming, Shape, attachment, bind, drawn_window, module, texture, uniform_buffer,
 };
 use super::post::{Composite, Post, Targets, scene_colour};
 use super::recorder::{Bound, DrawTable, Paging, Recorder};
@@ -3387,19 +3387,24 @@ fn draw<M: Material>(
         drop(pass);
         mark(&mut encoder, label);
     }
+    let window = drawn_window(viewer.region.filter(|_| trace.is_none()), size, each);
     if let Some(targets) = occlusion {
         let map = shadow.map_or(&state.no_shadow, |map| &map.whole);
         let maps = (map, sky_view, &state.shadow_sampler);
         let label = "screen shadows and occlusion";
         state
             .occlusion
-            .gather(&device, (&mut encoder, timed(label)), targets, maps);
+            .gather(&device, (&mut encoder, timed(label)), targets, maps, window);
         if let Some(screens) = &canvas.area_screens {
             let maps = (map, area_table);
             let timing = timed("area shadows");
-            state
-                .occlusion
-                .shade_areas(&device, (&mut encoder, timing), (targets, screens), maps);
+            state.occlusion.shade_areas(
+                &device,
+                (&mut encoder, timing),
+                (targets, screens),
+                maps,
+                window,
+            );
         }
         mark(&mut encoder, label);
     }
