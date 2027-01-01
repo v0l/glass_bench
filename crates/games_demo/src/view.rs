@@ -1,6 +1,6 @@
 use crate::course::MoverKind;
 use crate::hero;
-use crate::world::{Outcome, PLATFORM_HALF, SEA, View as Eye, World};
+use crate::world::{Outcome, PLATFORM_HALF, SEA, SPARK_COLOURS, View as Eye, World};
 use anyhow::{Context, Result};
 use glasswork::Renderer;
 use glasswork::scene_view::SceneView;
@@ -44,13 +44,6 @@ const KIT: &[(&str, &[u8])] = kit![
     "grass",
 ];
 const SPARKS: usize = 24;
-const SPARK_COLOURS: [[f32; 3]; 5] = [
-    [1.0, 0.72, 0.12],
-    [0.2, 0.75, 1.0],
-    [0.95, 0.3, 0.3],
-    [0.9, 0.95, 0.9],
-    [0.6, 0.85, 1.0],
-];
 const SHORE: f32 = 26.0;
 const FOE: [f32; 3] = [0.85, 0.12, 0.16];
 const FADE: f32 = 0.12;
@@ -563,13 +556,12 @@ impl Built {
         };
         looks[self.goal] = look(world.goal + Vec3::Y * lift, turned, Vec3::splat(beat));
         let mut used = [0; SPARK_COLOURS.len()];
-        for spark in &world.sparks {
-            let colour = spark.colour.min(used.len() - 1);
+        for spark in world.emitter.particles() {
+            let colour = spark.kind.min(used.len() - 1);
             if let Some(group) = self.sparks[colour].get(used[colour]) {
                 used[colour] += 1;
-                let turned = Quat::from_rotation_y(spark.life * 9.0);
-                let size = Vec3::splat(spark.life * 0.28);
-                looks[*group] = look(spark.at, turned, size);
+                let turned = Quat::from_rotation_y(spark.age * 9.0);
+                looks[*group] = look(spark.at, turned, Vec3::splat(spark.size()));
             }
         }
         looks
