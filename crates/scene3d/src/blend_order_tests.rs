@@ -7,7 +7,7 @@ const SIZE: u32 = 128;
 const RED: V3 = [0.9, 0.05, 0.05];
 const BLUE: V3 = [0.05, 0.05, 0.9];
 
-type Triangle = ([V3; 3], V3);
+pub(crate) type Triangle = ([V3; 3], V3);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Glass {
@@ -46,7 +46,7 @@ fn nested() -> Vec<Triangle> {
     all
 }
 
-fn surface(triangles: &[Triangle], pbr: Pbr) -> Surface<ModelMaterial> {
+pub(crate) fn surface(triangles: &[Triangle], pbr: Pbr) -> Surface<ModelMaterial> {
     Surface {
         positions: triangles.iter().flat_map(|t| t.0).collect(),
         normals: vec![[0.0, 0.0, 1.0]; triangles.len() * 3],

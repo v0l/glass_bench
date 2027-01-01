@@ -7,7 +7,7 @@ use super::cull::{
 };
 use super::deform::{DeformRoute, Deformed, Deformer};
 use super::finish::{Finish, pores, strand_flow};
-use super::fog::{self, Fog};
+use super::fog::Fog;
 use super::fringe::{Fringe, FringeTargets, LAID, gathering};
 use super::hidden::{Asked, Hidden};
 use super::ibl::{Ibl, SMOOTHEST_LEVEL};
@@ -3744,6 +3744,7 @@ fn draw<M: Material>(
     painted.drawn.draw_calls = calls.get();
     let finish = Composite {
         background: rgb(style.background),
+        unlit: haze.brightest_unlit(rgb(style.background)),
         untouched,
         effects,
         view: &stage_view,

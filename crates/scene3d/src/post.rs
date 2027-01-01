@@ -103,6 +103,7 @@ pub(super) struct Targets {
 
 pub(super) struct Composite<'a> {
     pub background: V3,
+    pub unlit: V3,
     pub untouched: bool,
     pub effects: Effects,
     pub view: &'a StageView,
@@ -255,6 +256,7 @@ impl Post {
                 surface: finish.surface,
                 view: finish.view,
                 background: finish.background,
+                unlit: finish.unlit,
                 effects: finish.effects,
             };
             stage.render_timed(&mut context, timed(stage.label()));
@@ -444,7 +446,7 @@ impl Stage for Bloom {
         write_settings(
             context.queue,
             &self.settings,
-            context.background,
+            context.unlit,
             false,
             [strength, 0.0, 0.0],
         );

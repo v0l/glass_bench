@@ -97,6 +97,7 @@ pub struct StageContext<'a> {
     pub surface: Option<&'a SurfaceBuffers>,
     pub view: &'a StageView,
     pub background: V3,
+    pub(crate) unlit: V3,
     pub effects: Effects,
 }
 

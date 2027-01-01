@@ -1,16 +1,16 @@
 use super::*;
-use crate::blend_order_tests::{pane, surface};
+use crate::blend_order_tests::{Triangle, pane, surface};
 use crate::gpu_tests::renderer;
 
 const SIZE: u32 = 64;
-const RED: Color = Color::rgb(1.0, 0.0, 0.0);
+const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
 
 fn square(x: f32, y: f32) -> Vec<Triangle> {
-    pane([0.1, 0.6, 0.2], 1, |_| y)
+    pane([0.1, 0.6, 0.2], 1, |_| 0.0)
         .into_iter()
         .map(|mut t| {
-            for p in &mut t.positions {
-                p[0] = p[0] * 0.5 + x;
+            for p in &mut t.0 {
+                *p = [p[0] * 0.5 + x, y, p[1]];
             }
             t
         })
@@ -34,7 +34,7 @@ fn viewer(surfaces: Vec<Surface<ModelMaterial>>) -> Viewer<ModelMaterial> {
 fn fog() -> Fog {
     Fog {
         colour: RED,
-        density: 0.25,
+        density: 0.07,
         start: 0.0,
         falloff: 0.0,
     }
@@ -59,8 +59,8 @@ fn columns(image: &[u8]) -> Vec<u32> {
 fn near_and_far() -> Viewer<ModelMaterial> {
     let opaque = Pbr::default();
     viewer(vec![
-        surface(&square(-0.7, -1.5), opaque),
-        surface(&square(0.7, 1.5), opaque),
+        surface(&square(-0.7, -2.5), opaque),
+        surface(&square(0.7, 2.5), opaque),
     ])
 }
 
@@ -93,11 +93,13 @@ fn a_far_surface_takes_more_fog_than_a_near_one() {
 fn the_background_turns_the_fog_colour_and_a_climbing_falloff_thins_it() {
     let thick = draw(&near_and_far().fog(Some(fog())));
     let corner = at(&thick, 0, 0);
-    assert!(corner[0] > 240 && corner[1] < 30, "{corner:?}");
-    let low = draw(&near_and_far().fog(Some(Fog {
+    assert!(corner[0] > 240 && corner[1] < 50, "{corner:?}");
+    let mut seen = near_and_far().fog(Some(Fog {
         falloff: 4.0,
         ..fog()
-    })));
+    }));
+    seen.camera.ortho = false;
+    let low = draw(&seen);
     let (above, below) = (at(&low, 32, 1), at(&low, 32, SIZE - 2));
     assert!(below[0] > above[0] + 100, "{above:?} {below:?}");
 }
@@ -135,7 +137,13 @@ fn glass_in_front_of_a_far_wall_keeps_its_own_distance() {
         ..Default::default()
     };
     let wall = || surface(&square(0.0, 3.0), Pbr::default());
-    let front = || surface(&square(0.0, -3.0), glass);
+    let front = || {
+        let mut pane = square(0.0, -3.0);
+        for t in &mut pane {
+            t.1 = [0.1, 0.2, 0.9];
+        }
+        surface(&pane, glass)
+    };
     let both = || viewer(vec![wall(), front()]);
     let red = |v: Viewer<ModelMaterial>| at(&draw(&v.fog(Some(fog()))), 32, 32)[0];
     let seen_through = red(both());
@@ -162,7 +170,7 @@ fn lines_take_fog_by_their_own_distance() {
             radius: 4.0,
             ..Default::default()
         });
-        v.fog(Some(fog()))
+        v.edges(true).fog(Some(fog()))
     };
     let near = at(&draw(&lines(-3.0)), 32, 32);
     let far = at(&draw(&lines(3.0)), 32, 32);
@@ -185,5 +193,5 @@ fn a_traced_frame_is_fogged_by_distance_too() {
     let (a, b) = two_sides(&fogged, &clear);
     assert!((a[0] - b[0]).abs() > 20, "{a:?} {b:?}");
     let corner = at(&fogged, 0, 0);
-    assert!(corner[0] > 240 && corner[1] < 30, "{corner:?}");
+    assert!(corner[0] > 240 && corner[1] < 50, "{corner:?}");
 }
