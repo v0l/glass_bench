@@ -1,8 +1,6 @@
 use super::area::{self, LANES};
 use super::environment::SKY_PATCHES;
-use super::pass::{
-    COMMON, PassTiming, Shape, attachment, bind, fullscreen, module, run, run_layer,
-};
+use super::pass::{COMMON, PassTiming, Shape, attachment, bind, fullscreen, module, run_layer};
 use super::{Up, V3, View, add, cross, dot, norm, scale, sub};
 use wgpu::BindingResource::TextureView;
 
@@ -114,6 +112,7 @@ impl Occlusion {
         (encoder, timing): (&mut wgpu::CommandEncoder, PassTiming),
         (targets, screens): (&OcclusionTargets, &AreaScreens),
         (shadow, table): (&wgpu::TextureView, &wgpu::TextureView),
+        window: [u32; 4],
     ) {
         let maps = bind(
             device,
@@ -132,13 +131,15 @@ impl Occlusion {
                 &[&screens.frame, &maps],
                 &targets.raw,
                 (false, layer as u32),
+                Some(window),
             );
-            run(
+            run_layer(
                 (&mut *encoder, timing),
                 &self.smooth_areas,
                 &screens.smooth.each_ref(),
                 into,
-                false,
+                (false, 0),
+                Some(window),
             );
         }
     }
@@ -188,6 +189,7 @@ impl Occlusion {
         (encoder, timing): (&mut wgpu::CommandEncoder, PassTiming),
         (targets, veil): (&OcclusionTargets, &wgpu::TextureView),
         (shadow, sky, sampler): (&wgpu::TextureView, &wgpu::TextureView, &wgpu::Sampler),
+        window: [u32; 4],
     ) {
         let maps = bind(
             device,
@@ -201,19 +203,21 @@ impl Occlusion {
                 (7, TextureView(veil)),
             ],
         );
-        run(
+        run_layer(
             (&mut *encoder, timing),
             &self.gather,
             &[&targets.frame, &maps],
             &targets.raw,
-            false,
+            (false, 0),
+            Some(window),
         );
-        run(
+        run_layer(
             (encoder, timing),
             &self.smooth,
             &targets.smooth.each_ref(),
             &targets.smoothed,
-            false,
+            (false, 0),
+            Some(window),
         );
     }
 }
