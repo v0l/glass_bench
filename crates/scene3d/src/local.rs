@@ -38,7 +38,7 @@ pub(super) fn packed(
     });
     let [x, y, z] = light.position;
     let [r, g, b] = light.radiance();
-    let [across, over, _] = light.axes_in(up);
+    let [across, over, _] = light.caster(up).axes_in(up);
     let (layer, near, far, window) = shade.map_or((0.0, 0.0, 0.0, [0.0; 4]), |(layer, c)| {
         (layer as f32 + 1.0, c.near, c.far, c.window())
     });

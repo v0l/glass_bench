@@ -7,6 +7,7 @@ enum Look {
     #[default]
     Matte,
     Coated,
+    Rough,
     Skin,
     Hair,
 }
@@ -14,7 +15,10 @@ enum Look {
 impl Material for Look {
     fn pbr(&self) -> Pbr {
         Pbr {
-            roughness: if *self == Look::Coated { 1.0 } else { 0.6 },
+            roughness: match self {
+                Look::Coated | Look::Rough => 1.0,
+                _ => 0.6,
+            },
             clearcoat: if *self == Look::Coated { 1.0 } else { 0.0 },
             ..Default::default()
         }
@@ -177,6 +181,45 @@ fn skin_hair_and_clear_coat_answer_a_point_light() {
         ));
         assert!(lit > dark + 1.0, "look {} {dark} {lit}", look as u32);
     }
+}
+
+fn peak(image: &[[u8; 4]]) -> u8 {
+    image.iter().map(|p| p[2]).max().unwrap_or(0)
+}
+
+#[test]
+fn a_clear_coat_adds_a_highlight_from_a_point_light() {
+    let mut r = renderer();
+    let mut shot = |look| {
+        let light = bulb([0.0, 0.0, 2.0], 6.0);
+        peak(&take(&mut r, &viewer(vec![ball(look)], vec![light])))
+    };
+    let (bare, coated) = (shot(Look::Rough), shot(Look::Coated));
+    assert!(coated > bare.saturating_add(20), "{bare} {coated}");
+}
+
+#[test]
+fn a_point_light_fades_across_its_range_by_its_softness() {
+    let mut r = renderer();
+    let mut shot = |softness| {
+        let light = bulb([0.0, 0.0, 0.5], 2.0).softness(softness);
+        take(&mut r, &viewer(vec![slab(1.5, -0.5)], vec![light]))
+    };
+    let (soft, steep) = (shot(1.0), shot(0.0));
+    let row = |x| brightness(at(&soft, x, SIZE / 2));
+    assert!(row(SIZE / 2) > row(SIZE / 4) && row(SIZE / 4) > row(SIZE / 8));
+    assert!(level(&soft) > level(&steep) * 1.2);
+}
+
+#[test]
+fn a_spot_fades_between_its_inner_and_outer_angle() {
+    let mut r = renderer();
+    let mut shot = |inner| {
+        let light = bulb([0.0, 0.0, 1.0], 8.0).spot([0.0; 3], inner, 0.6);
+        take(&mut r, &viewer(vec![slab(1.5, -0.5)], vec![light]))
+    };
+    let (soft, hard) = (shot(0.0), shot(0.6));
+    assert!(level(&soft) > 0.0 && level(&hard) > level(&soft) * 1.3);
 }
 
 #[test]

@@ -49,8 +49,6 @@ mod mips;
 mod model;
 mod pass;
 #[cfg(test)]
-mod point_light_tests;
-#[cfg(test)]
 mod point_gpu_tests;
 mod point_light;
 mod post;
@@ -79,7 +77,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use area::AreaLight;
-pub use point_light::{Kind, PointLight, Spot};
+pub use point_light::{PointLight, Spot};
 pub use blocks::{MOST_COVERAGE_CHANGE, MOST_TEXTURE_ERROR, SceneTexture};
 pub use clip::{Channel, ChannelTarget, Clip, Interpolation, Mixer, Playback};
 pub use cull::{Culling, Drawn, When};
@@ -1517,10 +1515,6 @@ impl<M: Material> Viewer<M> {
     pub fn point_lights(mut self, lights: impl Into<Arc<[PointLight]>>) -> Viewer<M> {
         self.point_lights = lights.into();
         self
-    }
-
-    pub fn lights(&self) -> &[PointLight] {
-        &self.point_lights
     }
 
     pub fn environment(mut self, environment: Option<EnvironmentLight>) -> Viewer<M> {

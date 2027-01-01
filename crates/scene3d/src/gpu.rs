@@ -14,19 +14,19 @@ use super::ibl::{Ibl, SMOOTHEST_LEVEL};
 use super::levels::{self, Fit, Fitting, MemberFit, RigsAt};
 use super::live::LiveImages;
 use super::local;
-use super::point_light::PointLight;
 use super::maps::{tangents, uv_density};
 use super::mips::{Shrink, mip_levels, treatment};
 use super::pass::{
     COMMON, HDR, PassTiming, Shape, attachment, bind, module, texture, uniform_buffer,
 };
+use super::point_light::PointLight;
 use super::post::{Composite, Post, Targets, scene_colour};
 use super::recorder::{Bound, DrawTable, Paging, Recorder};
 use super::rig::widest;
 use super::scatter::{Scatter, ScatterTargets, taps};
 use super::shade::{
-    AreaScreens, Cascade, MOST_SHADOWS, Occlusion, OcclusionTargets, Sight,
-    cascade_constants, cascades, sky_cascade, whole_cascade,
+    AreaScreens, Cascade, MOST_SHADOWS, Occlusion, OcclusionTargets, Sight, cascade_constants,
+    cascades, sky_cascade, whole_cascade,
 };
 use super::stage::{DepthTarget, ScenePrepare, StageView, Stages, SurfaceBuffers};
 use super::trace::{self, Frame, Piece, Shot, Target, Traced, Tracer};
@@ -2673,14 +2673,15 @@ fn draw<M: Material>(
     let casters: Vec<AreaLight> = panels
         .iter()
         .copied()
-        .chain(lamps.iter().map(PointLight::to_area))
+        .chain(lamps.iter().map(|l| l.caster(scene.up)))
         .collect();
     let free_layers = state.device.limits().max_texture_array_layers as usize - sun_layers;
     let cones: Vec<(usize, Cone)> = shadow_size.map_or(Vec::new(), |texels| {
         let cone = |light| Cone::around(light, &corners, &sight, texels);
-        let made = casters.iter().enumerate().filter(|(i, _)| {
-            *i < panels.len() || lamps[*i - panels.len()].spot.is_some()
-        });
+        let made = casters
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i < panels.len() || lamps[*i - panels.len()].spot.is_some());
         made.filter_map(|(i, light)| Some((i, cone(light)?)))
             .take(free_layers)
             .collect()
@@ -2769,7 +2770,8 @@ fn draw<M: Material>(
         .collect();
     let mapped = shadow_size.is_some() && effects.soft_shadows;
     let casting: Vec<Cascade> = lights.iter().chain(&skies).copied().collect();
-    let screening = matches!(mode, Mode::Raster) && (mapped || touching || cones.iter().any(|(i, _)| *i < panels.len()));
+    let screening = matches!(mode, Mode::Raster)
+        && (mapped || touching || cones.iter().any(|(i, _)| *i < panels.len()));
     let veils: Vec<(usize, usize)> = solid
         .iter()
         .filter(|_| matches!(mode, Mode::Raster) && (occluded || touching))
