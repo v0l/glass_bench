@@ -356,7 +356,7 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
     }
     place_areas(
         select(px, matched.xy, on_screen),
-        alpha > 0.999 && on_screen && finish_kind() != HAIR_FINISH && !in_a_slit(in.clip),
+        PANELS_SHINE && alpha > 0.999 && on_screen && finish_kind() != HAIR_FINISH && !in_a_slit(in.clip),
     );
     if capped_mode && cap_shows(front) && alpha > 0.999 {
         return vec4<f32>(lit(cut_face(in, v), v, 1.0, open), 1.0);

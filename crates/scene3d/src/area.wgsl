@@ -5,6 +5,9 @@ var<private> area_px: vec2<f32>;
 var<private> areas_on_screen: bool;
 
 fn area_count() -> u32 {
+    if !PANELS_SHINE {
+        return 0u;
+    }
     return u32(frame.areas.x);
 }
 

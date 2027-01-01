@@ -394,11 +394,11 @@ impl ShaderSet {
         device: &wgpu::Device,
         bare_layout: &wgpu::PipelineLayout,
         surface_layout: &wgpu::PipelineLayout,
-        (material, paging): (&str, Paging),
+        (material, build): (&str, Build),
     ) -> ShaderSet {
         let levels = format!(
-            "const SMOOTHEST_LEVEL: f32 = {SMOOTHEST_LEVEL:.1};\nconst SCENE_SAMPLES: u32 = {SAMPLES}u;\nconst DRAWS_A_PAGE: u32 = {}u;",
-            paging.draws
+            "const SMOOTHEST_LEVEL: f32 = {SMOOTHEST_LEVEL:.1};\nconst SCENE_SAMPLES: u32 = {SAMPLES}u;\nconst DRAWS_A_PAGE: u32 = {}u;\nconst PANELS_SHINE: bool = {};\nconst SKY_SHADOWED: bool = {};",
+            build.paging.draws, build.panels, build.sky
         );
         let parts = [
             COMMON,
@@ -459,21 +459,29 @@ struct Pipelines {
     backdrop: wgpu::RenderPipeline,
     surface_layout: wgpu::PipelineLayout,
     line_layout: wgpu::PipelineLayout,
+    pagings: [Paging; 2],
     built: Built,
-    spare: Built,
+    spare: Vec<Built>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Build {
+    paging: Paging,
+    panels: bool,
+    sky: bool,
 }
 
 struct Built {
-    paging: Paging,
+    build: Build,
     shaders: HashMap<&'static str, ShaderSet>,
     surfaces: HashMap<(&'static str, Fill, i32, bool), wgpu::RenderPipeline>,
     lines: HashMap<bool, wgpu::RenderPipeline>,
 }
 
 impl Built {
-    fn new(paging: Paging) -> Built {
+    fn new(build: Build) -> Built {
         Built {
-            paging,
+            build,
             shaders: HashMap::new(),
             surfaces: HashMap::new(),
             lines: HashMap::new(),
@@ -661,6 +669,16 @@ impl Renderer3d {
 
     pub fn tiled(&self) -> bool {
         self.state.tiled
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shades_sky(&self) -> bool {
+        self.state.pipelines.built.build.sky
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shades_panels(&self) -> bool {
+        self.state.pipelines.built.build.panels
     }
 
     #[cfg(test)]
@@ -975,8 +993,16 @@ impl Pipelines {
             immediate_size: 0,
         });
         let limits = device.limits();
-        let mut built = Built::new(Paging::alone(&limits, DRAW_BYTES));
-        let look = (PLAIN, built.paging);
+        let pagings = [
+            Paging::alone(&limits, DRAW_BYTES),
+            Paging::merged(&limits, DRAW_BYTES),
+        ];
+        let mut built = Built::new(Build {
+            paging: pagings[0],
+            panels: false,
+            sky: false,
+        });
+        let look = (PLAIN, built.build);
         let plain = ShaderSet::new(device, &line_layout, &surface_layout, look);
         let module = &plain.module;
         let backdrop_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1029,19 +1055,29 @@ impl Pipelines {
             backdrop,
             surface_layout,
             line_layout,
+            pagings,
             built,
-            spare: Built::new(Paging::merged(&limits, DRAW_BYTES)),
+            spare: Vec::new(),
         }
     }
 
-    fn merge(&mut self, merged: bool) {
-        if merged != (self.built.paging.draws > 1) && self.spare.paging != self.built.paging {
-            std::mem::swap(&mut self.built, &mut self.spare);
+    fn choose(&mut self, merged: bool, panels: bool, sky: bool) {
+        let paging = self.pagings[usize::from(merged)];
+        let build = Build {
+            paging,
+            panels,
+            sky,
+        };
+        if self.built.build == build {
+            return;
         }
+        let kept = self.spare.iter().position(|b| b.build == build);
+        let next = kept.map_or_else(|| Built::new(build), |i| self.spare.swap_remove(i));
+        self.spare.push(std::mem::replace(&mut self.built, next));
     }
 
     fn set(&mut self, device: &wgpu::Device, shader: &'static str) -> &ShaderSet {
-        let look = (shader, self.built.paging);
+        let look = (shader, self.built.build);
         self.built.shaders.entry(shader).or_insert_with(|| {
             ShaderSet::new(device, &self.line_layout, &self.surface_layout, look)
         })
@@ -1871,7 +1907,7 @@ impl State {
     }
 
     fn draw_table(&self, pages: u64) -> DrawTable {
-        let paging = self.pipelines.built.paging;
+        let paging = self.pipelines.built.build.paging;
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene3d draws"),
             size: pages * paging.bytes,
@@ -2227,7 +2263,15 @@ fn draw<M: Material>(
     let wants = !matches!(mode, Mode::Raster);
     state.prepare(viewer, wants);
     state.fit(viewer, wait);
-    state.pipelines.merge(state.scenes[&viewer.scene.id].merges);
+    let panels: Vec<AreaLight> = viewer
+        .area_lights
+        .iter()
+        .filter(|light| light.shines())
+        .copied()
+        .collect();
+    let merges = state.scenes[&viewer.scene.id].merges;
+    let sky = matches!(mode, Mode::Raster) && viewer.effects.sky_shadows;
+    state.pipelines.choose(merges, !panels.is_empty(), sky);
     let trace = tracing(state, viewer, &mode);
     let rules: Culling = viewer.culling;
     let size = canvas.size;
@@ -2507,12 +2551,6 @@ fn draw<M: Material>(
         .collect();
     let realtime = !untouched && !(solid.is_empty() && stages.scene.is_empty());
     let key_lit = lighting.key.radiance().iter().any(|v| *v > 0.0);
-    let panels: Vec<AreaLight> = viewer
-        .area_lights
-        .iter()
-        .filter(|light| light.shines())
-        .copied()
-        .collect();
     let shaded = key_lit || !panels.is_empty();
     let shadow_size = (realtime && effects.shadows && shaded).then(|| {
         effects
@@ -2560,7 +2598,7 @@ fn draw<M: Material>(
     let key_layers = lights.len();
     let lights: Vec<Cascade> = lights.into_iter().chain(fill_layer).collect();
     let sun_layers = lights.len();
-    let sky_size = (realtime && matches!(mode, Mode::Raster) && effects.sky_shadows).then(|| {
+    let sky_size = (realtime && sky).then(|| {
         (effects.shadow_size / SKY_SHARE).clamp(64, state.device.limits().max_texture_dimension_2d)
     });
     let (skies, sky_light): (Vec<Cascade>, Vec<f32>) = sky_size
@@ -2631,7 +2669,7 @@ fn draw<M: Material>(
     for (i, _) in shadow_spans.iter().flatten() {
         used[*i] = true;
     }
-    let paging = state.pipelines.built.paging;
+    let paging = state.pipelines.built.build.paging;
     let placed: Vec<usize> = (0..items.len()).filter(|i| used[*i]).collect();
     let mut spots = vec![0u64; items.len()];
     for (rank, i) in placed.iter().enumerate() {

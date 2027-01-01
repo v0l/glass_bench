@@ -43,6 +43,7 @@ impl Occlusion {
         let parts = [
             COMMON,
             &cascades,
+            "const SKY_SHADOWED: bool = true;",
             include_str!("frame.wgsl"),
             include_str!("depth.wgsl"),
             include_str!("shadow.wgsl"),

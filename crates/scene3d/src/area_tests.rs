@@ -106,6 +106,32 @@ fn panels_light_a_ball_and_its_shadow_as_the_path_tracer_does() {
 }
 
 #[test]
+fn only_a_scene_with_a_shining_panel_pays_for_area_light_shading() {
+    let mut r = renderer();
+    let panel = softbox([-1.2, -1.6, 1.2], [1.0, 1.0], 25.0);
+    let dark = AreaLight {
+        power: 0.0,
+        ..panel
+    };
+    let mut draw = |lights| {
+        let mut viewer = viewer(ball_on_floor(finish(0.4, 0.0, 0.0, 0.0)), 0.6, lights);
+        viewer.style.lighting = Lighting::STUDIO;
+        let image = take(&mut r, &viewer);
+        (image, r.shades_panels())
+    };
+    let (unlit, paid) = draw(vec![]);
+    assert!(!paid);
+    let (lit, paid) = draw(vec![panel]);
+    assert!(paid);
+    assert!(difference(&lit, &unlit) > 1.0);
+    for lights in [vec![dark], vec![]] {
+        let (again, paid) = draw(lights);
+        assert!(!paid);
+        assert!(again == unlit);
+    }
+}
+
+#[test]
 fn a_larger_panel_casts_a_softer_shadow() {
     let mut r = renderer();
     let edge = |r: &mut Renderer3d, size: f32| {
