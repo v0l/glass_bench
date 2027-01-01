@@ -5,7 +5,7 @@ use glasswork::Renderer;
 use glasswork::scene_view::SceneView;
 use glasswork_3d::{
     Camera, Effects, Environment, EnvironmentLight, Light, Lighting, LoadOptions, Look, Mixer,
-    Model, ModelMaterial, Pbr, Playback, Posed, Scene, Style, Surface, Vantage, Viewer,
+    Model, ModelMaterial, Pbr, Playback, Posed, Scene, Style, Surface, Up, Vantage, Viewer,
 };
 use glasswork_game::glam::{Mat3, Mat4, Quat, Vec3};
 use std::collections::BTreeMap;
@@ -52,23 +52,9 @@ const SHORE: f32 = 26.0;
 const FOE: [f32; 3] = [0.85, 0.12, 0.16];
 const FADE: f32 = 0.12;
 
-fn drawn(v: Vec3) -> Vec3 {
-    Vec3::new(v.x, -v.z, v.y)
-}
-
-fn played(v: Vec3) -> Vec3 {
-    Vec3::new(v.x, v.z, -v.y)
-}
-
-fn matrix(at: Vec3, turned: Quat, size: Vec3) -> Mat4 {
-    let upright = Mat4::from_rotation_x(PI * 0.5);
-    let own = Mat4::from_scale_rotation_translation(size, turned, at);
-    upright * own * upright.inverse()
-}
-
 fn look(at: Vec3, turned: Quat, size: Vec3) -> Look {
     Look {
-        placement: matrix(at, turned, size).to_cols_array(),
+        placement: Mat4::from_scale_rotation_translation(size, turned, at).to_cols_array(),
         ..Look::default()
     }
 }
@@ -123,15 +109,11 @@ impl Stage {
             self.shape(Surface {
                 positions: positions
                     .into_iter()
-                    .map(|p| place(played(Vec3::from(p))).to_array())
+                    .map(|p| place(Vec3::from(p)).to_array())
                     .collect(),
                 normals: normals
                     .into_iter()
-                    .map(|n| {
-                        (turned * played(Vec3::from(n)))
-                            .normalize_or(Vec3::Y)
-                            .to_array()
-                    })
+                    .map(|n| (turned * Vec3::from(n)).normalize_or(Vec3::Y).to_array())
                     .collect(),
                 uvs: surface.uvs.clone(),
                 colours: surface.colours.clone(),
@@ -178,10 +160,7 @@ impl Stage {
         (group, first)
     }
 
-    fn shape(&mut self, mut surface: Surface<ModelMaterial>) {
-        for v in surface.positions.iter_mut().chain(&mut surface.normals) {
-            *v = drawn(Vec3::from(*v)).to_array();
-        }
+    fn shape(&mut self, surface: Surface<ModelMaterial>) {
         self.scene.surfaces.push(surface);
     }
 }
@@ -404,6 +383,7 @@ fn build(world: &World, kit: &BTreeMap<&'static str, Model>) -> Built {
         scene: Scene {
             images: kit["coin_gold"].images.clone(),
             radius: width.max(depth) * 0.5 + SHORE,
+            up: Up::Y,
             ..Scene::default()
         },
         groups: 1,
@@ -638,7 +618,7 @@ impl View {
         let kit = KIT
             .iter()
             .map(|(name, bytes)| {
-                let model = Model::load(bytes, LoadOptions::default())
+                let model = Model::load_for(Up::Y, bytes, LoadOptions::default())
                     .map_err(|e| anyhow::anyhow!("{e:?}"))
                     .with_context(|| format!("model {name}"))?;
                 Ok((*name, model))
@@ -676,9 +656,9 @@ impl View {
         }
         let shot = world.shot;
         let vantage = Vantage {
-            eye: drawn(shot.eye).to_array(),
-            target: drawn(shot.target).to_array(),
-            up: drawn(shot.up).to_array(),
+            eye: shot.eye.to_array(),
+            target: shot.target.to_array(),
+            up: shot.up.to_array(),
             fov_y: shot.fov_y,
             near: 0.1,
             far: 260.0,

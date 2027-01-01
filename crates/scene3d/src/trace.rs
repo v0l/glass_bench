@@ -2,7 +2,9 @@ use super::area;
 use super::environment::{Environment, sampling};
 use super::gpu::{DEPTH, SAMPLES, columns, normal_matrix};
 use super::pass::{COMMON, HDR, PassTiming, module};
-use super::{Cut, Image, Look, Pbr, Placement, Shading, Style, Trace, V3, View, rgb, to_linear};
+use super::{
+    Cut, Image, Look, Pbr, Placement, Shading, Style, Trace, Up, V3, View, rgb, to_linear,
+};
 use bytemuck::{Pod, Zeroable};
 
 const LEAF: usize = 4;
@@ -137,6 +139,7 @@ pub(super) struct Sky {
 
 pub(super) struct Shot<'a> {
     pub view: &'a View,
+    pub up: Up,
     pub ortho: bool,
     pub clip_depths: Option<(f32, f32)>,
     pub style: &'a Style,
@@ -169,15 +172,15 @@ impl Params {
             right: four(vw.right, vw.focal),
             up: four(vw.up, shot.clip_depths.map_or(0.0, |(near, _)| near)),
             forward: four(vw.forward, shot.radius.max(1.0e-6) * 1.0e-4),
-            key: four(l.direction(&l.key, vw), 0.0),
+            key: four(l.direction_in(&l.key, vw, shot.up), 0.0),
             key_radiance: four(l.key.radiance(), l.key.spread.max(0.0)),
-            fill: four(l.direction(&l.fill, vw), 0.0),
+            fill: four(l.direction_in(&l.fill, vw, shot.up), 0.0),
             fill_radiance: four(l.fill.radiance(), l.fill.spread.max(0.0)),
             sky: four(
                 shot.ambient.0,
                 shot.clip_depths.map_or(1.0e30, |(_, far)| far),
             ),
-            ground: four(shot.ambient.1, 0.0),
+            ground: four(shot.ambient.1, shot.up.flag()),
             background: four(background, l.exposure),
             cap: four(cap, if shot.cut.is_some() { 1.0 } else { 0.0 }),
             clip,

@@ -126,7 +126,8 @@ fn turned_with(n: vec3<f32>, smooth_normal: vec3<f32>, ng: vec3<f32>) -> vec3<f3
     return select(n, -n, dot(smooth_normal, ng) < 0.0);
 }
 
-fn turned(d: vec3<f32>) -> vec3<f32> {
+fn turned(toward: vec3<f32>) -> vec3<f32> {
+    let d = to_z_up(toward, frame.forward.w);
     let c = cos(frame.env.x);
     let s = sin(frame.env.x);
     return vec3<f32>(c * d.x + s * d.y, c * d.y - s * d.x, d.z);
@@ -134,7 +135,7 @@ fn turned(d: vec3<f32>) -> vec3<f32> {
 
 fn irradiance(n: vec3<f32>) -> vec3<f32> {
     if frame.env.w < 0.5 {
-        return mix(frame.ground.rgb, frame.sky.rgb, clamp(n.z * 0.5 + 0.5, 0.0, 1.0)) * PI;
+        return mix(frame.ground.rgb, frame.sky.rgb, clamp(to_z_up(n, frame.forward.w).z * 0.5 + 0.5, 0.0, 1.0)) * PI;
     }
     let d = turned(n);
     let sh = frame.irradiance;
@@ -148,7 +149,7 @@ fn reflected_light(d: vec3<f32>, alpha: f32) -> vec3<f32> {
     let roughness = sqrt(alpha);
     if frame.env.w < 0.5 {
         let spread = max(alpha, 0.02);
-        return mix(frame.ground.rgb, frame.sky.rgb, smoothstep(-spread, spread, d.z));
+        return mix(frame.ground.rgb, frame.sky.rgb, smoothstep(-spread, spread, to_z_up(d, frame.forward.w).z));
     }
     let level = roughness * SMOOTHEST_LEVEL;
     return textureSampleLevel(reflections, smooth_sampler, turned(d), level).rgb * frame.env.y;

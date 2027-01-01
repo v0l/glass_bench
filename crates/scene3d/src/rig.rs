@@ -7,7 +7,7 @@ pub use spring::{ColliderShape, SpringChain, SpringCollider, SpringLink, SpringS
 
 use super::clip::{around, straight};
 use super::maps::tangents;
-use super::{Aabb, EMPTY, IDENTITY, Placement, Scene, Surface, V3, grow};
+use super::{Aabb, EMPTY, IDENTITY, Placement, Scene, Surface, Up, V3, grow};
 use glam::{Mat3, Mat4, Quat, Vec3, Vec4};
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -199,6 +199,7 @@ pub(super) struct Part {
 pub struct Rig {
     pub(super) id: u64,
     root: Mat4,
+    up: Up,
     nodes: Vec<Node>,
     order: Vec<usize>,
     constraints: BTreeMap<usize, Constraint>,
@@ -335,6 +336,7 @@ impl Rig {
         let mut rig = Rig {
             id: NEXT.fetch_add(1, Ordering::Relaxed),
             root: Mat4::from_cols_array(&source.root),
+            up: Up::default(),
             nodes: source.nodes,
             order,
             constraints: source.constraints.iter().map(|c| (c.node, *c)).collect(),
@@ -350,6 +352,15 @@ impl Rig {
             rig.add(skin);
         }
         Ok(rig)
+    }
+
+    pub fn with_up(mut self, up: Up) -> Rig {
+        self.up = up;
+        self
+    }
+
+    pub fn up(&self) -> Up {
+        self.up
     }
 
     pub fn with_springs(mut self, springs: SpringSet) -> Result<Rig, &'static str> {

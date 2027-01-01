@@ -3,7 +3,7 @@ use super::environment::SKY_PATCHES;
 use super::pass::{
     COMMON, PassTiming, Shape, attachment, bind, fullscreen, module, run, run_layer,
 };
-use super::{V3, View, add, cross, dot, norm, scale, sub};
+use super::{Up, V3, View, add, cross, dot, norm, scale, sub};
 use wgpu::BindingResource::TextureView;
 
 const COVERAGE: wgpu::TextureFormat = super::pass::HDR;
@@ -282,6 +282,7 @@ pub(super) struct Sight<'a> {
     pub size: [u32; 2],
     pub near: f32,
     pub far: f32,
+    pub up: Up,
 }
 
 const FACES: [[usize; 4]; 6] = [
@@ -390,14 +391,19 @@ fn holds(box_: &[V3; 8], p: V3) -> bool {
     })
 }
 
-pub(super) fn whole_cascade(corners: &[[V3; 8]], toward: V3, texels: u32) -> Option<Cascade> {
+pub(super) fn whole_cascade(
+    corners: &[[V3; 8]],
+    toward: V3,
+    texels: u32,
+    up: Up,
+) -> Option<Cascade> {
     let points: Vec<V3> = corners.iter().flatten().copied().collect();
     if points.is_empty() {
         return None;
     }
     let ball = ball_around(&points);
     let depth = depth_along(&points, toward, ball.radius);
-    Some(cascade(ball, toward, texels, depth))
+    Some(cascade(ball, toward, texels, depth, up))
 }
 
 pub(super) fn sky_cascade(
@@ -420,7 +426,7 @@ pub(super) fn sky_cascade(
         whole
     };
     let depth = depth_along(&points, toward, whole.radius);
-    Some(cascade(ball, toward, texels, depth))
+    Some(cascade(ball, toward, texels, depth, sight.up))
 }
 
 fn depth_along(points: &[V3], toward: V3, radius: f32) -> [f32; 2] {
@@ -481,7 +487,7 @@ pub(super) fn cascades(
         let far = if last { f32::MAX } else { split(i + 1) };
         made.push(Cascade {
             far,
-            ..cascade(ball, toward, texels, depth)
+            ..cascade(ball, toward, texels, depth, sight.up)
         });
         if last {
             break;
@@ -490,11 +496,11 @@ pub(super) fn cascades(
     made
 }
 
-fn cascade(ball: Ball, toward: V3, texels: u32, [low, high]: [f32; 2]) -> Cascade {
+fn cascade(ball: Ball, toward: V3, texels: u32, [low, high]: [f32; 2], up: Up) -> Cascade {
     let texels = texels.max(8) as f32;
     let radius = ball.radius * (1.0 + 4.0 / texels);
-    let helper = if toward[2].abs() < 0.9 {
-        [0.0, 0.0, 1.0]
+    let helper = if dot(toward, up.axis()).abs() < 0.9 {
+        up.axis()
     } else {
         [1.0, 0.0, 0.0]
     };
@@ -563,6 +569,7 @@ mod tests {
                     size: [1280, 720],
                     near,
                     far,
+                    up: Up::Z,
                 };
                 for toward in [[0.0, 0.0, 1.0], [0.3, -0.5, 0.8], [-0.9, 0.2, 0.2]] {
                     let made = cascades(&[box_], norm(toward), 2048, 0.05, &sight);
@@ -600,6 +607,7 @@ mod tests {
                 size: [1280, 720],
                 near,
                 far,
+                up: Up::Z,
             };
             cascades(&[box_], [0.0, 0.0, 1.0], 2048, 0.05, &sight)[0].radius
         };
@@ -622,7 +630,8 @@ mod tests {
                     ortho: false,
                     size: [1, 1],
                     near: 0.1,
-                    far: 1.0
+                    far: 1.0,
+                    up: Up::Z,
                 }
             )
             .is_empty()

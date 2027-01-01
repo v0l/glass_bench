@@ -56,6 +56,9 @@ mod scatter;
 mod shade;
 mod stage;
 mod trace;
+mod up;
+#[cfg(test)]
+mod up_tests;
 mod vantage;
 #[cfg(test)]
 mod vantage_tests;
@@ -96,6 +99,7 @@ pub use stage::{
     DepthTarget, ScenePrepare, SceneStage, ShaderStage, Stage, StageContext, StageView, Stages,
     SurfaceBuffers,
 };
+pub use up::Up;
 pub use vantage::Vantage;
 
 pub type V3 = [f32; 3];
@@ -356,6 +360,7 @@ pub struct Scene<M = ()> {
     pub explicit_images: std::collections::BTreeMap<usize, ExplicitImage>,
     pub centre: V3,
     pub radius: f32,
+    pub up: Up,
 }
 
 impl<M> Default for Scene<M> {
@@ -367,6 +372,7 @@ impl<M> Default for Scene<M> {
             lines: Vec::new(),
             images: Vec::new(),
             explicit_images: Default::default(),
+            up: Up::default(),
             centre: [0.0; 3],
             radius: 1.0,
         }
@@ -648,6 +654,10 @@ impl Lighting {
     }
 
     pub fn direction(&self, light: &Light, vw: &View) -> V3 {
+        self.direction_in(light, vw, Up::default())
+    }
+
+    pub fn direction_in(&self, light: &Light, vw: &View, up: Up) -> V3 {
         let (sa, ca) = light.azimuth.sin_cos();
         let (se, ce) = light.elevation.sin_cos();
         if self.follow {
@@ -657,7 +667,7 @@ impl Lighting {
                 scale(back, ce * ca),
             ))
         } else {
-            [ce * ca, ce * sa, se]
+            up.from_z_up([ce * ca, ce * sa, se])
         }
     }
 
@@ -1084,10 +1094,10 @@ pub fn view<M>(scene: &Scene<M>, cam: &Camera, size: Point) -> View {
         cam.pitch.cos(),
         cam.pitch.sin(),
     );
-    let eye_dir = [sy * cp, -cy * cp, sp];
+    let eye_dir = scene.up.from_z_up([sy * cp, -cy * cp, sp]);
     let dist = scene.radius * DISTANCE;
     let forward = norm(scale(eye_dir, -1.0));
-    let right = norm(cross(forward, [0.0, 0.0, 1.0]));
+    let right = norm(cross(forward, scene.up.axis()));
     let right = if dot(right, right) < 0.5 {
         [1.0, 0.0, 0.0]
     } else {
@@ -1464,10 +1474,12 @@ impl<M: Material> Viewer<M> {
     }
 
     pub(crate) fn sky_patches(&self) -> Vec<(V3, f32)> {
-        match &self.environment {
+        let patches: Vec<(V3, f32)> = match &self.environment {
             Some(e) => e.patches().collect(),
             None => environment::even_patches(|d| self.style.lighting.environment(d)).collect(),
-        }
+        };
+        let turned = |(toward, light)| (self.scene.up.from_z_up(toward), light);
+        patches.into_iter().map(turned).collect()
     }
 
     pub(crate) fn ambient(&self) -> (V3, V3) {
@@ -1554,7 +1566,7 @@ impl<M: Material> Viewer<M> {
 
     pub fn view(&self, size: Point) -> View {
         match &self.vantage {
-            Some(vantage) => vantage.view(size),
+            Some(vantage) => vantage.view_in(size, self.scene.up),
             None => view(&self.scene, &self.camera, size),
         }
     }
@@ -1605,6 +1617,11 @@ impl<M: Material> Viewer<M> {
         }
         if !self.rigs.iter().all(|posed| posed.matches(&self.scene)) {
             return Some("a rig does not match the scene's surfaces");
+        }
+        if self.rigs.iter().any(|p| p.rig().up() != self.scene.up) {
+            return Some(
+                "a rig and its scene have another way up, see Scene::up, Model::load_for and Rig::with_up",
+            );
         }
         if let Some(error) = self.vantage.and_then(|p| p.invalid()) {
             return Some(error);

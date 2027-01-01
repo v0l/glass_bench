@@ -111,7 +111,8 @@ impl Pose {
         let axis = axis.normalize_or_zero();
         let ahead = self.between(rig, arm.hand, arm.middle);
         let side = self.place(rig, arm.upper)[0].signum();
-        let level = (ahead.cross(Vec3::Z) * side).normalize_or_zero() + Vec3::Z * thumb;
+        let up = Vec3::from(rig.up().axis());
+        let level = (ahead.cross(up) * side).normalize_or_zero() + up * thumb;
         let across = self.between(rig, arm.little, arm.index);
         let flat = |v: Vec3| (v - axis * v.dot(axis)).normalize_or_zero();
         let (from, to) = (flat(across), flat(level));
@@ -205,7 +206,7 @@ impl SkinPatch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{IDENTITY, Joint, Node, RigSource, Skin, Transform};
+    use crate::{IDENTITY, Joint, Node, RigSource, Skin, Transform, Up};
 
     fn at(name: &str, parent: Option<usize>, translation: V3) -> Node {
         Node {
@@ -219,6 +220,15 @@ mod tests {
     }
 
     fn arm() -> (Arc<Rig>, HumanArm) {
+        arm_in(Up::Z)
+    }
+
+    fn arm_in(up: Up) -> (Arc<Rig>, HumanArm) {
+        let root = glam::Mat3::from_cols_array_2d(&[
+            up.from_z_up([1.0, 0.0, 0.0]),
+            up.from_z_up([0.0, 1.0, 0.0]),
+            up.axis(),
+        ]);
         let nodes = vec![
             at("", None, [0.2, 0.0, 1.4]),
             at("", Some(0), [0.28, 0.0, 0.0]),
@@ -230,6 +240,7 @@ mod tests {
         let mut inverse_bind = IDENTITY;
         inverse_bind[12..15].copy_from_slice(&[-0.74, 0.0, -1.4]);
         let source = RigSource {
+            root: glam::Mat4::from_mat3(root).to_cols_array(),
             nodes,
             joints: vec![Joint {
                 node: 2,
@@ -252,7 +263,7 @@ mod tests {
             index: 4,
             little: 5,
         };
-        (Arc::new(Rig::new(source).unwrap()), arm)
+        (Arc::new(Rig::new(source).unwrap().with_up(up)), arm)
     }
 
     #[test]
@@ -288,6 +299,23 @@ mod tests {
             ..rest
         };
         assert!(!pose.rest_hand(&rig, &arm, &far));
+    }
+
+    #[test]
+    fn a_resting_hand_turns_its_palm_down_in_a_y_up_world_too() {
+        let (rig, arm) = arm_in(Up::Y);
+        let turned = |v: V3| Up::Y.from_z_up(v);
+        let rest = HandRest {
+            wrist: turned([0.25, -0.35, 1.2]),
+            fingers: turned([0.0, -1.0, 0.0]),
+            elbow: turned([1.0, 0.0, -1.0]),
+            thumb_side_up: 0.0,
+            forearm_twist: 0.6,
+        };
+        let mut pose = rig.rest();
+        assert!(pose.rest_hand(&rig, &arm, &rest));
+        let thumb_side = pose.between(&rig, arm.little, arm.index).normalize();
+        assert!(thumb_side.distance(Vec3::NEG_X) < 1.0e-3, "{thumb_side}");
     }
 
     #[test]

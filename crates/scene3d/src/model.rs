@@ -166,12 +166,18 @@ impl Model {
         let first = scene.surfaces.len();
         let images = scene.images.len();
         let moved = |map: Option<usize>| map.map(|i| i + images);
+        let (from, to) = (self.rig.up(), scene.up);
+        let turned = |v: &V3| to.from_z_up(from.to_z_up(*v));
+        let leaning = |[x, y, z, side]: &[f32; 4]| {
+            let [x, y, z] = turned(&[*x, *y, *z]);
+            [x, y, z, *side]
+        };
         scene.images.extend(self.images.iter().cloned());
         scene.surfaces.extend(self.surfaces.iter().map(|s| Surface {
-            positions: s.positions.clone(),
-            normals: s.normals.clone(),
+            positions: s.positions.iter().map(turned).collect(),
+            normals: s.normals.iter().map(turned).collect(),
             uvs: s.uvs.clone(),
-            tangents: s.tangents.clone(),
+            tangents: s.tangents.iter().map(leaning).collect(),
             colours: s.colours.clone(),
             colour: s.colour,
             texture: moved(s.texture),
@@ -192,6 +198,7 @@ impl Model {
         let mut scene = Scene {
             centre: scale(add(low, high), 0.5),
             radius: if radius > 0.0 { radius } else { 1.0 },
+            up: self.rig.up(),
             ..Default::default()
         };
         self.add_to(&mut scene, 0, |m| *m);

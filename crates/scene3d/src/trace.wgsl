@@ -303,7 +303,8 @@ fn has_sky() -> bool {
     return params.env.w > 0.5;
 }
 
-fn sky_texel(d: vec3<f32>) -> vec2<u32> {
+fn sky_texel(toward: vec3<f32>) -> vec2<u32> {
+    let d = to_z_up(toward, params.ground.w);
     let w = params.env_size.x;
     let h = params.env_size.y;
     let phi = atan2(d.y, d.x) - params.env.x;
@@ -331,7 +332,8 @@ fn sky_probability(at: vec2<u32>) -> f32 {
 
 fn sky_pdf(d: vec3<f32>) -> f32 {
     let at = sky_texel(d);
-    let st = sqrt(max(1.0 - d.z * d.z, 1.0e-8));
+    let height = to_z_up(d, params.ground.w).z;
+    let st = sqrt(max(1.0 - height * height, 1.0e-8));
     let texels = f32(params.env_size.x * params.env_size.y);
     return sky_probability(at) * texels / (2.0 * PI * PI * st);
 }
@@ -361,7 +363,7 @@ fn sky_sample(seed: ptr<function, u32>) -> vec4<f32> {
     let phi = u * 2.0 * PI + params.env.x;
     let theta = v * PI;
     let st = sin(theta);
-    let d = vec3<f32>(st * cos(phi), st * sin(phi), cos(theta));
+    let d = from_z_up(vec3<f32>(st * cos(phi), st * sin(phi), cos(theta)), params.ground.w);
     let pdf = sky_probability(vec2<u32>(x, y)) * f32(w * h) / (2.0 * PI * PI * max(st, 1.0e-4));
     return vec4<f32>(d, pdf);
 }
@@ -404,7 +406,7 @@ fn surroundings(d: vec3<f32>, pdf: f32) -> vec3<f32> {
 }
 
 fn environment(d: vec3<f32>) -> vec3<f32> {
-    return select(params.ground.rgb, params.sky.rgb, d.z >= 0.0);
+    return select(params.ground.rgb, params.sky.rgb, to_z_up(d, params.ground.w).z >= 0.0);
 }
 
 fn direct(s: Surface, v: vec3<f32>, light: vec4<f32>, radiance: vec4<f32>, eps: f32, seed: ptr<function, u32>) -> vec3<f32> {

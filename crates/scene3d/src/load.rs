@@ -5,7 +5,7 @@ use super::rig::{
     Transform, solving_order,
 };
 use super::{
-    AlphaMode, Finish, IDENTITY, Image, Pbr, Placement, Surface, V3, cross, norm, sub, to_srgb,
+    AlphaMode, Finish, IDENTITY, Image, Pbr, Placement, Surface, Up, V3, cross, norm, sub, to_srgb,
 };
 use gltf::animation::util::ReadOutputs;
 use gltf::mesh::Mode;
@@ -27,12 +27,6 @@ use std::time::Instant;
 mod mixamo;
 mod spring;
 
-const Y_UP: Placement = [
-    1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-];
-const Y_UP_TURNED: Placement = [
-    -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-];
 const MATTE: f32 = 0.9;
 const SKIN_ROUGHNESS: f32 = 0.45;
 const EYE_ROUGHNESS: f32 = 0.4;
@@ -912,16 +906,22 @@ impl<'a> Loader<'a> {
     }
 }
 
-fn build(gltf: gltf::Gltf, base: Option<&Path>, options: LoadOptions) -> Result<Model, LoadError> {
+fn build(
+    gltf: gltf::Gltf,
+    base: Option<&Path>,
+    options: LoadOptions,
+    up: Up,
+) -> Result<Model, LoadError> {
     let gltf::Gltf { document, blob } = gltf;
     let buffers = gltf::import_buffers(&document, base, blob)?;
     readable(&document, &buffers)?;
     let mut loader = Loader::new(&document, &buffers, base, options);
-    loader.source.root = if loader.vrm0().is_some() && loader.vrm1().is_none() {
-        Y_UP_TURNED
-    } else {
-        Y_UP
-    };
+    loader.source.root = up.from_y_up();
+    if loader.vrm0().is_some() && loader.vrm1().is_none() {
+        for turned in [0, 1, 2, 8, 9, 10] {
+            loader.source.root[turned] *= -1.0;
+        }
+    }
     loader.nodes();
     if loader.vrm0().or(loader.vrm1()).is_none() && document.animations().len() == 0 {
         let nested = mixamo::nest(&mut loader.source.nodes);
@@ -945,7 +945,8 @@ fn build(gltf: gltf::Gltf, base: Option<&Path>, options: LoadOptions) -> Result<
         .iter()
         .map(|s| !s.tangents.is_empty())
         .collect();
-    let rig = Arc::new(Rig::new(loader.source)?.with_springs(springs)?);
+    let rig = Rig::new(loader.source)?.with_up(up);
+    let rig = Arc::new(rig.with_springs(springs)?);
     let rest = rig.solve(&rig.rest());
     let mut surfaces = loader.surfaces;
     for (i, surface) in surfaces.iter_mut().enumerate() {
@@ -968,13 +969,25 @@ fn build(gltf: gltf::Gltf, base: Option<&Path>, options: LoadOptions) -> Result<
 
 impl Model {
     pub fn load(bytes: &[u8], options: LoadOptions) -> Result<Model, LoadError> {
-        Model::load_beside(bytes, None, options)
+        Model::load_for(Up::default(), bytes, options)
+    }
+
+    pub fn load_for(up: Up, bytes: &[u8], options: LoadOptions) -> Result<Model, LoadError> {
+        Model::load_beside(bytes, None, options, up)
     }
 
     pub fn open(path: impl AsRef<Path>, options: LoadOptions) -> Result<Model, LoadError> {
+        Model::open_for(Up::default(), path, options)
+    }
+
+    pub fn open_for(
+        up: Up,
+        path: impl AsRef<Path>,
+        options: LoadOptions,
+    ) -> Result<Model, LoadError> {
         let path = path.as_ref();
         let bytes = std::fs::read(path).map_err(gltf::Error::Io)?;
-        Model::load_beside(&bytes, path.parent(), options)
+        Model::load_beside(&bytes, path.parent(), options, up)
     }
 
     pub fn bones_in(path: impl AsRef<Path>) -> Result<BTreeMap<String, usize>, LoadError> {
@@ -989,12 +1002,13 @@ impl Model {
         bytes: &[u8],
         base: Option<&Path>,
         options: LoadOptions,
+        up: Up,
     ) -> Result<Model, LoadError> {
         let began = Instant::now();
         log::debug!("scene3d: loading a model of {} bytes", bytes.len());
         let made = gltf::Gltf::from_slice(bytes)
             .map_err(LoadError::from)
-            .and_then(|gltf| build(gltf, base, options));
+            .and_then(|gltf| build(gltf, base, options, up));
         match &made {
             Ok(model) => log::info!(
                 "scene3d: loaded {} triangles, {} joints, {} morphs, {} clips in {:?}",

@@ -150,6 +150,14 @@ fn brdf(s: Surface, v: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
     return base * (1.0 - s.coat * coat_fresnel(bv)) + vec3<f32>(coat * select(0.0, 1.0, bl > 0.0));
 }
 
+fn to_z_up(d: vec3<f32>, y_up: f32) -> vec3<f32> {
+    return select(d, vec3<f32>(d.x, -d.z, d.y), y_up > 0.5);
+}
+
+fn from_z_up(d: vec3<f32>, y_up: f32) -> vec3<f32> {
+    return select(d, vec3<f32>(d.x, d.z, -d.y), y_up > 0.5);
+}
+
 fn equirect_texel(map: texture_2d<f32>, x: i32, y: i32, size: vec2<i32>) -> vec3<f32> {
     let wrapped = ((x % size.x) + size.x) % size.x;
     return textureLoad(map, vec2<i32>(wrapped, clamp(y, 0, size.y - 1)), 0).rgb;

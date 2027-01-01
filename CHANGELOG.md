@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 3D: a world can be Y up. Set `Scene::up` to `Up::Y` and load models with `Model::load_for` or `Model::open_for`: the orbit camera, lights, environment, area lights and path tracer follow it, and nothing has to be turned by hand. `Model::add_to` turns a model to the way up of its scene, and a rig with another way up than its scene is refused with the reason. `Rig::with_up` says it for a rig built by hand. Z up stays the default.
 - 3D: `Pose::look_at` turns a head toward a point within the yaw and pitch limits of a `LookAt`, `Pose::aim_at` points a bone at a point, and `Pose::weighted` applies any of them part of the way over what a `Mixer` left. `Pose::blend` mixes two poses.
 - 3D: `Pose::reach`, `turn` and `orient` are right under a scaled, stretched or mirrored parent or root. They missed by a wide margin under a model root with a scale. `Pose::aim` turns a bone to a direction straight behind it instead of leaving it.
 - `showcase_3d` has a seventh scene, Reach: a figure follows a moving ball with its head and hands while its feet stay planted.

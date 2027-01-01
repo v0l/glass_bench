@@ -1,5 +1,5 @@
 use super::shade::{Sight, clip, each_visible};
-use super::{V3, add, cross, dot, norm, rgb, scale, sub, to_linear};
+use super::{Up, V3, add, cross, dot, norm, rgb, scale, sub, to_linear};
 use glasswork_core::Color;
 use std::f32::consts::PI;
 
@@ -31,11 +31,15 @@ impl AreaLight {
     }
 
     pub fn axes(&self) -> [V3; 3] {
+        self.axes_in(Up::default())
+    }
+
+    pub fn axes_in(&self, up: Up) -> [V3; 3] {
         let toward = norm(sub(self.target, self.position));
-        let helper = if toward[2].abs() < 0.999 {
-            [0.0, 0.0, 1.0]
+        let helper = if dot(toward, up.axis()).abs() < 0.999 {
+            up.axis()
         } else {
-            [0.0, 1.0, 0.0]
+            up.from_z_up([0.0, 1.0, 0.0])
         };
         let across = norm(cross(toward, helper));
         [across, cross(across, toward), toward]
@@ -66,7 +70,7 @@ impl Cone {
         sight: &Sight,
         texels: u32,
     ) -> Option<Cone> {
-        let axes = light.axes();
+        let axes = light.axes_in(sight.up);
         let from = |p: V3| axes.map(|axis| dot(axis, sub(p, light.position)));
         let away = corners.iter().flatten().map(|p| from(*p)[2]);
         let (nearest, furthest) =
@@ -132,8 +136,12 @@ impl Cone {
     }
 }
 
-pub(super) fn packed(light: &AreaLight, shade: Option<(u32, &Cone)>) -> [[f32; 4]; 5] {
-    let [across, up, _] = light.axes();
+pub(super) fn packed(
+    light: &AreaLight,
+    world_up: Up,
+    shade: Option<(u32, &Cone)>,
+) -> [[f32; 4]; 5] {
+    let [across, up, _] = light.axes_in(world_up);
     let four = |v: V3, w: f32| [v[0], v[1], v[2], w];
     let (layer, near, far, window) = shade.map_or((0.0, 0.0, 0.0, [0.0; 4]), |(layer, c)| {
         let window = [c.low[0], c.low[1], c.span[0], c.span[1]];
@@ -217,6 +225,7 @@ mod tests {
             size: [64, 64],
             near: 0.01,
             far: 100.0,
+            up: Up::Z,
         };
         let ball: [V3; 8] = std::array::from_fn(|i| {
             std::array::from_fn(|k| if i >> k & 1 == 0 { -0.3 } else { 0.3 })

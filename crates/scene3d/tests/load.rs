@@ -1,6 +1,6 @@
 use glasswork_3d::{
     AlphaMode, Camera, Effects, Finish, LoadOptions, Material, Mixer, Model, Playback, Pose,
-    Renderer3d, SpringSim, Viewer,
+    Renderer3d, SpringSim, Up, Viewer,
 };
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -207,6 +207,48 @@ fn both_vrm_versions_give_the_same_names_and_face_the_camera() {
     let turned = |p: &[f32; 3]| [-p[0], -p[1], p[2]];
     let (a, b) = (&new.surfaces[0].positions, &old.surfaces[0].positions);
     assert!(a.iter().zip(b).all(|(a, b)| near(*a, turned(b))));
+}
+
+#[test]
+fn a_model_loaded_for_a_y_up_world_keeps_the_axes_of_its_file() {
+    let old = edited(CUBE, |d| {
+        d["extensionsUsed"] = json!(["VRM"]);
+        d["extensions"]["VRM"] = json!({"humanoid": {"humanBones": []}});
+    });
+    for bytes in [SKIN, CUBE, &old] {
+        let tall = Model::load_for(Up::Y, bytes, LoadOptions::default()).unwrap();
+        let plain = load(bytes);
+        let seconds = plain.clips[0].duration() * 0.4;
+        let wanted = shape(&plain, &at(&plain, seconds));
+        let got = shape(&tall, &at(&tall, seconds));
+        let turned = |p: &[f32; 3]| Up::Y.from_z_up(*p);
+        assert!(wanted.iter().zip(&got).all(|(a, b)| near(turned(a), *b)));
+        assert_eq!(tall.scene().up, Up::Y);
+        let mut scene = plain.scene();
+        scene.surfaces.clear();
+        tall.add_to(&mut scene, 0, |m| *m);
+        let (a, b) = (&scene.surfaces[0], &plain.surfaces[0]);
+        let alike = |a: &[[f32; 3]], b: &[[f32; 3]]| a.iter().zip(b).all(|(a, b)| near(*a, *b));
+        assert!(alike(&a.positions, &b.positions) && alike(&a.normals, &b.normals));
+    }
+    let tall = Model::load_for(Up::Y, SKIN, LoadOptions::default()).unwrap();
+    let (low, high) = tall.bounds();
+    assert!(near(low, [-0.5, 0.0, 0.0]) && near(high, [0.5, 2.0, 0.0]));
+}
+
+#[test]
+fn a_rig_that_lies_on_its_side_in_its_scene_is_refused() {
+    let [plain, tall] =
+        [Up::Z, Up::Y].map(|up| Model::load_for(up, SKIN, LoadOptions::default()).unwrap());
+    let shown = |scene: &Model, rig: &Model| {
+        Viewer::new(Arc::new(scene.scene()), Camera::default())
+            .rigs([rig.rig.solve(&rig.rig.rest())])
+            .unsupported()
+    };
+    assert_eq!(shown(&plain, &plain), None);
+    assert_eq!(shown(&tall, &tall), None);
+    assert!(shown(&tall, &plain).unwrap().contains("way up"));
+    assert!(shown(&plain, &tall).unwrap().contains("way up"));
 }
 
 #[test]

@@ -1454,7 +1454,7 @@ pub(super) fn gather<M: Material>(scene: &Scene<M>) -> Vec<Gathered<M>> {
             grow(&mut own, *p);
             g.vertices.push(Vertex {
                 position: *p,
-                normal: s.normals.get(i).copied().unwrap_or([0.0, 0.0, 1.0]),
+                normal: s.normals.get(i).copied().unwrap_or(scene.up.axis()),
                 colour: if painted {
                     linear(s.colours[i])
                 } else {
@@ -2575,7 +2575,7 @@ fn draw<M: Material>(
         } else {
             0
         };
-    let toward = lighting.direction(&lighting.key, &vw);
+    let toward = lighting.direction_in(&lighting.key, &vw, scene.up);
     let softness = lighting.key.spread.max(0.0) * scene.radius * PENUMBRA;
     let sight = Sight {
         view: &vw,
@@ -2583,6 +2583,7 @@ fn draw<M: Material>(
         size,
         near,
         far,
+        up: scene.up,
     };
     let key_shadow = shadow_size.filter(|_| key_lit);
     let lights = key_shadow.map_or(Vec::new(), |texels| {
@@ -2592,8 +2593,8 @@ fn draw<M: Material>(
     let fill_layer = key_shadow
         .filter(|_| effects.fill_shadows && filling)
         .and_then(|texels| {
-            let toward = lighting.direction(&lighting.fill, &vw);
-            whole_cascade(&corners, toward, texels)
+            let toward = lighting.direction_in(&lighting.fill, &vw, scene.up);
+            whole_cascade(&corners, toward, texels, scene.up)
         });
     let key_layers = lights.len();
     let lights: Vec<Cascade> = lights.into_iter().chain(fill_layer).collect();
@@ -2717,6 +2718,7 @@ fn draw<M: Material>(
             let own = cones.iter().position(|(panel, _)| *panel == i);
             area::packed(
                 light,
+                scene.up,
                 own.map(|at| ((sun_layers + at) as u32, &cones[at].1)),
             )
         })
@@ -2780,9 +2782,9 @@ fn draw<M: Material>(
             .map_or([[0.0; 4]; 9], |e| e.map.irradiance().map(|c| four(c, 0.0))),
         view_proj,
         eye: [vw.eye[0], vw.eye[1], vw.eye[2], 1.0],
-        key: four(lighting.direction(&lighting.key, &vw), lighting.exposure),
+        key: four(toward, lighting.exposure),
         fill: four(
-            lighting.direction(&lighting.fill, &vw),
+            lighting.direction_in(&lighting.fill, &vw, scene.up),
             if touching {
                 scene.radius * effects.contact_shadows
             } else {
@@ -2811,7 +2813,7 @@ fn draw<M: Material>(
             if clip.is_some() { 1.0 } else { 0.0 },
             each as f32,
         ],
-        forward: four(vw.forward, 0.0),
+        forward: four(vw.forward, scene.up.flag()),
         debug: [viewer.mode as u32 as f32, near, far, ppp.max(1.0)],
         right: four(vw.right, vw.focal),
         up: four(vw.up, if viewer.ortho() { vw.dist } else { 0.0 }),
@@ -2919,6 +2921,7 @@ fn draw<M: Material>(
             .and_then(|s| s.traced.as_ref());
         let shot = Shot {
             view: &vw,
+            up: scene.up,
             ortho: viewer.ortho(),
             clip_depths: viewer.vantage.map(|p| (p.near, p.far)),
             style: &style,

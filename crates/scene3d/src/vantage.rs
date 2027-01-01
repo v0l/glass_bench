@@ -1,4 +1,4 @@
-use super::{V3, View, cross, dot, norm, sub};
+use super::{Up, V3, View, cross, dot, norm, sub};
 use glasswork_core::input::Point;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -26,9 +26,13 @@ impl Vantage {
     }
 
     pub fn view(&self, size: Point) -> View {
+        self.view_in(size, Up::default())
+    }
+
+    pub fn view_in(&self, size: Point, world: Up) -> View {
         let ahead = sub(self.target, self.eye);
         let forward = norm(ahead);
-        let right = [self.up, [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]]
+        let right = [self.up, world.axis(), world.from_z_up([0.0, 1.0, 0.0])]
             .into_iter()
             .map(|up| cross(forward, norm(up)))
             .find(|side| dot(*side, *side) > 1.0e-8)
