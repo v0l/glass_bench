@@ -17,6 +17,7 @@ const STRAND_SHEEN: f32 = 0.2;
 @group(3) @binding(7) var screen_depth: texture_2d<f32>;
 
 var<private> fringing: bool = false;
+var<private> stranded: bool = false;
 
 fn quad_apart(here: bool, px: vec2<f32>) -> bool {
     let share = pooled(quad_spiral(px, 0.0), vec2<f32>(select(0.0, 1.0, here))).x;
@@ -398,6 +399,7 @@ fn coverage_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> Cove
     if quad_gone(gone, in.clip.xy) {
         discard;
     }
+    stranded = true;
     let shown = shade_fragment(in, front, p);
     if gone {
         discard;
@@ -431,6 +433,7 @@ fn cutout_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> @locat
     if quad_gone(gone, in.clip.xy) {
         discard;
     }
+    stranded = true;
     let shown = shade_fragment(in, front, p);
     if gone {
         discard;
@@ -473,6 +476,7 @@ fn fringe_of(in: SurfaceOut, front: bool, p: MaterialPoint, solid: f32) -> Fring
         discard;
     }
     fringing = true;
+    stranded = true;
     let shown = shade_fragment(in, front, p);
     if gone {
         discard;

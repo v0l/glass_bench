@@ -283,15 +283,10 @@ fn layered(p: MaterialPoint, in: SurfaceOut, v: vec3<f32>, ng: vec3<f32>, bend: 
 @fragment
 fn surface_fragment(in: SurfaceOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let p = material_at(in);
-    let gone = clipped(in.pos) || masked_out(p);
-    if quad_gone(gone, in.clip.xy) {
+    if clipped(in.pos) || masked_out(p) {
         discard;
     }
-    let shown = shade_fragment(in, front, p);
-    if gone {
-        discard;
-    }
-    return shown;
+    return shade_fragment(in, front, p);
 }
 
 fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32> {
@@ -347,17 +342,26 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
     let on_sheet = on_screen && alpha > 0.999;
     var sky = 1.0;
     var lamps = vec2<f32>(1.0);
-    if quad_apart(!(on_sheet && occlusion_drawn()), px) {
-        sky = sky_glimpsed(in.pos, ng, quad_spiral(px, 0.0));
-    }
-    if finish_kind() == HAIR_FINISH && quad_apart(!(on_sheet && screened()), px) {
-        lamps = quad_shadowed(in.pos, ng, px);
+    if stranded {
+        if quad_apart(!(on_sheet && occlusion_drawn()), px) {
+            sky = sky_glimpsed(in.pos, ng, quad_spiral(px, 0.0));
+        }
+        if quad_apart(!(on_sheet && screened()), px) {
+            lamps = quad_shadowed(in.pos, ng, px);
+        }
+    } else if !(on_sheet && occlusion_drawn()) {
+        sky = sky_glimpsed(in.pos, ng, own_spiral(gradient_noise(px)));
     }
     ao = select(sky, screen.r, occlusion_drawn() && on_sheet);
     if screened() && on_sheet {
         open = screen.gb;
-    } else if finish_kind() == HAIR_FINISH {
+    } else if stranded {
         open = lamps;
+    } else if finish_kind() == HAIR_FINISH {
+        open = vec2<f32>(
+            shadowed(in.pos, facing(ng, frame.key.xyz), px),
+            fill_shadowed(in.pos, facing(ng, frame.fill.xyz), px),
+        );
     } else {
         open = vec2<f32>(shadowed(in.pos, ng, px), fill_shadowed(in.pos, ng, px));
     }
