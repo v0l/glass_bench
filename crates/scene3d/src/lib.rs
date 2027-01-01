@@ -47,6 +47,9 @@ mod maps;
 mod mips;
 mod model;
 mod pass;
+#[cfg(test)]
+mod point_light_tests;
+mod point_light;
 mod post;
 #[cfg(test)]
 mod quality_tests;
@@ -73,6 +76,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use area::AreaLight;
+pub use point_light::{Kind, PointLight, Spot};
 pub use blocks::{MOST_COVERAGE_CHANGE, MOST_TEXTURE_ERROR, SceneTexture};
 pub use clip::{Channel, ChannelTarget, Clip, Interpolation, Mixer, Playback};
 pub use cull::{Culling, Drawn, When};
@@ -1300,6 +1304,7 @@ pub struct Viewer<M: Material = ()> {
     culling: Culling,
     live: live::LiveImages,
     area_lights: Arc<[AreaLight]>,
+    point_lights: Arc<[PointLight]>,
     fog: Option<Fog>,
 }
 
@@ -1429,6 +1434,7 @@ impl<M: Material> Viewer<M> {
             culling: Culling::default(),
             live: Default::default(),
             area_lights: Arc::new([]),
+            point_lights: Arc::new([]),
             fog: None,
         }
     }
@@ -1503,6 +1509,15 @@ impl<M: Material> Viewer<M> {
     pub fn area_lights(mut self, lights: impl Into<Arc<[AreaLight]>>) -> Viewer<M> {
         self.area_lights = lights.into();
         self
+    }
+
+    pub fn point_lights(mut self, lights: impl Into<Arc<[PointLight]>>) -> Viewer<M> {
+        self.point_lights = lights.into();
+        self
+    }
+
+    pub fn lights(&self) -> &[PointLight] {
+        &self.point_lights
     }
 
     pub fn environment(mut self, environment: Option<EnvironmentLight>) -> Viewer<M> {
