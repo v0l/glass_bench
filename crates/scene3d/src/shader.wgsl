@@ -347,10 +347,7 @@ fn shade_fragment(in: SurfaceOut, front: bool, given: MaterialPoint) -> vec4<f32
     if screened() && alpha > 0.999 && on_screen {
         open = screen.gb;
     } else if finish_kind() == HAIR_FINISH {
-        open = vec2<f32>(
-            shadowed(in.pos, facing(ng, frame.key.xyz), px),
-            fill_shadowed(in.pos, facing(ng, frame.fill.xyz), px),
-        );
+        open = quad_shadowed(in.pos, ng, px);
     } else {
         open = vec2<f32>(shadowed(in.pos, ng, px), fill_shadowed(in.pos, ng, px));
     }

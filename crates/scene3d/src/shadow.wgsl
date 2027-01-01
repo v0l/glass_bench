@@ -1,9 +1,62 @@
 const SHADOW_TAPS: u32 = 16u;
 const BLOCKER_TAPS: u32 = 12u;
-const NEAR_TAPS: u32 = 4u;
+const NEAR_SHARE: u32 = 4u;
 const THICKNESS_TAPS: u32 = 4u;
 const SKY_TAPS: u32 = 6u;
 const WIDEST_PENUMBRA: f32 = 2.0;
+const QUAD_BLOCKER_TAPS: u32 = 8u;
+const QUAD_SHADOW_TAPS: u32 = 8u;
+
+struct Spiral {
+    first: u32,
+    stride: u32,
+    turn: f32,
+    corner: vec2<f32>,
+}
+
+fn own_spiral(noise: f32) -> Spiral {
+    return Spiral(0u, 1u, noise * TAU, vec2<f32>(0.5));
+}
+
+fn quad_spiral(px: vec2<f32>, shift: f32) -> Spiral {
+    let at = vec2<u32>(px);
+    let corner = at % 2u;
+    let noise = gradient_noise(vec2<f32>(at / 2u) + shift);
+    return Spiral(corner.x + corner.y * 2u, 4u, noise * TAU, vec2<f32>(corner));
+}
+
+fn spiral_tap(s: Spiral, i: u32, taps: u32) -> vec2<f32> {
+    return vogel(i * s.stride + s.first, taps * s.stride, s.turn);
+}
+
+fn pooled(s: Spiral, mine: vec2<f32>) -> vec2<f32> {
+    if s.stride == 1u {
+        return mine;
+    }
+    let row = mine + dpdxFine(mine) * (0.5 - s.corner.x);
+    return max(row + dpdyFine(row) * (0.5 - s.corner.y), vec2<f32>(0.0));
+}
+
+fn quad_shadowed(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> vec2<f32> {
+    var open = vec2<f32>(1.0);
+    if frame.shadow.x > 0.5 {
+        let cascade = cascade_at(pos, floor(px * 0.5));
+        let towards = select(ng, -ng, dot(ng, frame.key.xyz) < 0.0);
+        let spiral = quad_spiral(px, 0.0);
+        if frame.shadow.y > 0.5 {
+            open.x = contact_hardened(pos, towards, cascade, spiral, QUAD_BLOCKER_TAPS, QUAD_SHADOW_TAPS);
+        } else {
+            open.x = evenly_softened(pos, towards, cascade, spiral, QUAD_SHADOW_TAPS);
+        }
+    }
+    let layer = u32(frame.fill_radiance.w);
+    if layer > 0u {
+        let towards = select(ng, -ng, dot(ng, frame.fill.xyz) < 0.0);
+        let spiral = quad_spiral(px, 17.0);
+        open.y = contact_hardened(pos, towards, layer - 1u, spiral, QUAD_BLOCKER_TAPS, QUAD_SHADOW_TAPS);
+    }
+    return min(open, vec2<f32>(1.0));
+}
 
 fn cascade_at(pos: vec3<f32>, px: vec2<f32>) -> u32 {
     let count = u32(frame.shadow.x);
@@ -23,19 +76,23 @@ fn shadowed(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
     let noise = gradient_noise(px);
     let cascade = cascade_at(pos, px);
     if frame.shadow.y > 0.5 {
-        return contact_hardened(pos, ng, cascade, noise * TAU);
+        return contact_hardened(pos, ng, cascade, own_spiral(noise), BLOCKER_TAPS, SHADOW_TAPS);
     }
+    return evenly_softened(pos, ng, cascade, own_spiral(noise), SHADOW_TAPS);
+}
+
+fn evenly_softened(pos: vec3<f32>, ng: vec3<f32>, cascade: u32, spiral: Spiral, taps: u32) -> f32 {
     let settings = frame.cascades[cascade];
     let c = dot(ng, frame.key.xyz);
     let moved = pos + ng * settings.y * (sqrt(max(1.0 - c * c, 0.0)) + 0.25);
     let at = frame.light_proj[cascade] * vec4<f32>(moved, 1.0);
     let uv = at.xy * vec2<f32>(0.5, -0.5) + 0.5;
     var sum = 0.0;
-    for (var i = 0u; i < SHADOW_TAPS; i++) {
-        let tap = uv + vogel(i, SHADOW_TAPS, noise * TAU) * settings.z;
+    for (var i = 0u; i < taps; i++) {
+        let tap = uv + spiral_tap(spiral, i, taps) * settings.z;
         sum += textureSampleCompareLevel(shadow_map, shadow_sampler, tap, cascade, at.z);
     }
-    return sum / f32(SHADOW_TAPS);
+    return pooled(spiral, vec2<f32>(sum)).x / f32(taps);
 }
 
 fn buried(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
@@ -59,7 +116,7 @@ fn fill_shadowed(pos: vec3<f32>, ng: vec3<f32>, px: vec2<f32>) -> f32 {
     if layer == 0u || dot(ng, frame.fill.xyz) <= 0.0 {
         return 1.0;
     }
-    return contact_hardened(pos, ng, layer - 1u, gradient_noise(px + 17.0) * TAU);
+    return contact_hardened(pos, ng, layer - 1u, own_spiral(gradient_noise(px + 17.0)), BLOCKER_TAPS, SHADOW_TAPS);
 }
 
 struct Shade {
@@ -186,36 +243,42 @@ fn map_depth(uv: vec2<f32>, cascade: u32) -> f32 {
     return textureLoad(shadow_depth, texel, cascade, 0).r;
 }
 
-fn contact_hardened(pos: vec3<f32>, ng: vec3<f32>, cascade: u32, turn: f32) -> f32 {
+fn contact_hardened(
+    pos: vec3<f32>,
+    ng: vec3<f32>,
+    cascade: u32,
+    spiral: Spiral,
+    blocker_taps: u32,
+    taps: u32,
+) -> f32 {
     let texel = 1.0 / f32(textureDimensions(shadow_map).x);
     let s = shade_at(pos, ng, cascade);
     let lifted = s.at.z - texel / s.per_world / s.range * 1.5;
     let reach = max(frame.cascades[cascade].z, texel * 3.0);
-    var blockers = 0.0;
-    var found = 0.0;
-    for (var i = 0u; i < BLOCKER_TAPS; i++) {
-        let offset = vogel(i, BLOCKER_TAPS, turn) * reach;
+    var mine = vec2<f32>(0.0);
+    for (var i = 0u; i < blocker_taps; i++) {
+        let offset = spiral_tap(spiral, i, blocker_taps) * reach;
         let depth = map_depth(s.at.xy + offset, cascade);
         if depth < lifted + dot(s.slope, offset) {
-            blockers += depth;
-            found += 1.0;
+            mine += vec2<f32>(s.at.z - depth, 1.0);
         }
     }
+    let blockers = pooled(spiral, mine);
     let nearest = texel * 1.5;
-    if found < 0.5 {
-        return shadow_share(s, lifted, NEAR_TAPS, turn, nearest);
+    if blockers.y * f32(spiral.stride) < 0.5 {
+        return shadow_share(s, lifted, taps / NEAR_SHARE, spiral, nearest);
     }
-    let gap = max(s.at.z - blockers / found, 0.0) * s.range;
+    let gap = max(blockers.x / blockers.y, 0.0) * s.range;
     let width = clamp(gap * frame.cascades[cascade].w * s.per_world, nearest, reach * WIDEST_PENUMBRA);
-    return shadow_share(s, lifted, SHADOW_TAPS, turn, width);
+    return shadow_share(s, lifted, taps, spiral, width);
 }
 
-fn shadow_share(s: Shade, lifted: f32, taps: u32, turn: f32, width: f32) -> f32 {
+fn shadow_share(s: Shade, lifted: f32, taps: u32, spiral: Spiral, width: f32) -> f32 {
     var sum = 0.0;
     for (var i = 0u; i < taps; i++) {
-        let offset = vogel(i, taps, turn) * width;
+        let offset = spiral_tap(spiral, i, taps) * width;
         let level = lifted + dot(s.slope, offset);
         sum += textureSampleCompareLevel(shadow_map, shadow_sampler, s.at.xy + offset, s.cascade, level);
     }
-    return sum / f32(taps);
+    return pooled(spiral, vec2<f32>(sum)).x / f32(taps);
 }
