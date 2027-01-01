@@ -1,7 +1,9 @@
+mod grown;
 mod look;
 mod reach;
 mod spring;
 
+pub use grown::{GrownHair, HairGrowth};
 pub use look::LookAt;
 pub use spring::{ColliderShape, SpringChain, SpringCollider, SpringLink, SpringSet, SpringSim};
 
@@ -189,6 +191,7 @@ pub(super) struct Delta {
     pad: u32,
 }
 
+#[derive(Clone)]
 pub(super) struct Part {
     pub corners: Vec<u32>,
     vertices: Range<usize>,
@@ -196,6 +199,12 @@ pub(super) struct Part {
     stretch: Vec<(usize, Aabb)>,
 }
 
+fn next_id() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+#[derive(Clone)]
 pub struct Rig {
     pub(super) id: u64,
     root: Mat4,
@@ -330,11 +339,10 @@ fn vertex_tangents(skin: &Skin) -> Vec<[f32; 4]> {
 
 impl Rig {
     pub fn new(source: RigSource) -> Result<Rig, &'static str> {
-        static NEXT: AtomicU64 = AtomicU64::new(1);
         check(&source)?;
         let order = solving_order(&source.nodes, &source.constraints)?;
         let mut rig = Rig {
-            id: NEXT.fetch_add(1, Ordering::Relaxed),
+            id: next_id(),
             root: Mat4::from_cols_array(&source.root),
             up: Up::default(),
             nodes: source.nodes,
