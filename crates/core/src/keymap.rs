@@ -206,6 +206,34 @@ impl<A: Copy> KeyMap<A> {
         self
     }
 
+    pub fn rebind(&mut self, trigger: impl Into<Trigger>, mode: Mode, action: A) {
+        let trigger = trigger.into();
+        let mut found = false;
+        self.bindings.retain_mut(|b| {
+            if b.trigger != trigger || b.mode != mode {
+                return true;
+            }
+            b.action = action;
+            !::core::mem::replace(&mut found, true)
+        });
+        if !found {
+            self.bindings.push(Binding {
+                trigger,
+                mode,
+                action,
+                repeat: false,
+            });
+        }
+    }
+
+    pub fn unbind(&mut self, trigger: impl Into<Trigger>, mode: Mode) -> bool {
+        let trigger = trigger.into();
+        let before = self.bindings.len();
+        self.bindings
+            .retain(|b| b.trigger != trigger || b.mode != mode);
+        before != self.bindings.len()
+    }
+
     pub fn declares_back(&self) -> bool {
         self.bindings.iter().any(|b| b.trigger.is_back())
     }
