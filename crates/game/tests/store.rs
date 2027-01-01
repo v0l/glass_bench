@@ -1,4 +1,5 @@
 use glasswork_game::store::{SCHEMA_VERSION, Store};
+use redb::TableDefinition;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -10,10 +11,28 @@ fn sandbox() -> PathBuf {
     std::env::temp_dir().join(format!("glasswork_game_test_{}_{}", std::process::id(), n))
 }
 
+const VALUES: TableDefinition<&str, &[u8]> = TableDefinition::new("values");
+const META: TableDefinition<&str, u64> = TableDefinition::new("meta");
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Record {
     seconds: f32,
     stars: [bool; 3],
+}
+
+fn raw_store(dir: &PathBuf, version: u64, entries: &[(&str, &str)]) {
+    std::fs::create_dir_all(dir).unwrap();
+    let db = redb::Database::create(dir.join("progress.redb")).unwrap();
+    let txn = db.begin_write().unwrap();
+    {
+        let mut meta = txn.open_table(META).unwrap();
+        meta.insert("version", version).unwrap();
+        let mut values = txn.open_table(VALUES).unwrap();
+        for (key, value) in entries {
+            values.insert(*key, value.as_bytes()).unwrap();
+        }
+    }
+    txn.commit().unwrap();
 }
 
 #[test]
@@ -21,29 +40,15 @@ fn set_and_get_round_trip_and_list() {
     let dir = sandbox();
     let mut store = Store::open(&dir).unwrap();
     assert_eq!(store.get::<Record>("best:First Steps").unwrap(), None);
-    store
-        .set(
-            "best:First Steps",
-            &Record {
-                seconds: 42.5,
-                stars: [true, false, true],
-            },
-        )
-        .unwrap();
+    store.set("best:First Steps", &Record { seconds: 42.5, stars: [true, false, true] }).unwrap();
     store.set("unlocked", &2u32).unwrap();
-    assert_eq!(
-        store.list(),
-        vec!["best:First Steps".to_string(), "unlocked".to_string()]
-    );
+    assert_eq!(store.list(), vec!["best:First Steps".to_string(), "unlocked".to_string()]);
     drop(store);
     let store = Store::open(&dir).unwrap();
-    assert_eq!(store.version(), SCHEMA_VERSION);
+    assert_eq!(store.version().unwrap(), SCHEMA_VERSION);
     assert_eq!(
         store.get::<Record>("best:First Steps").unwrap(),
-        Some(Record {
-            seconds: 42.5,
-            stars: [true, false, true]
-        })
+        Some(Record { seconds: 42.5, stars: [true, false, true] })
     );
     assert_eq!(store.get::<u32>("unlocked").unwrap(), Some(2));
     assert!(store.get::<u32>("best:First Steps").is_err());
@@ -51,35 +56,33 @@ fn set_and_get_round_trip_and_list() {
 }
 
 #[test]
-fn migrate_v1_drops_legacy_best_and_keeps_new_keys() {
+fn remove_deletes_a_key() {
     let dir = sandbox();
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("progress.json"), r#"{"version":1,"values":{"legacy_best":12.0,"best:A":{"seconds":9.0,"stars":[true,true,false]}}}"#).unwrap();
-    let store = Store::open(&dir).unwrap();
-    assert_eq!(store.version(), SCHEMA_VERSION);
-    assert_eq!(store.get::<u32>("legacy_best").unwrap(), None);
-    assert_eq!(
-        store.get::<Record>("best:A").unwrap().map(|r| r.seconds),
-        Some(9.0)
-    );
+    let mut store = Store::open(&dir).unwrap();
+    store.set("unlocked", &2u32).unwrap();
+    store.remove("unlocked").unwrap();
+    assert_eq!(store.get::<u32>("unlocked").unwrap(), None);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn migrate_bare_values_file_without_version() {
+fn migrate_v1_drops_legacy_best_and_keeps_new_keys() {
     let dir = sandbox();
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("progress.json"), r#"{"values":{"unlocked":3}}"#).unwrap();
+    raw_store(&dir, 1, &[
+        ("legacy_best", "12.0"),
+        ("best:A", r#"{"seconds":9.0,"stars":[true,true,false]}"#),
+    ]);
     let store = Store::open(&dir).unwrap();
-    assert_eq!(store.get::<u32>("unlocked").unwrap(), Some(3));
+    assert_eq!(store.version().unwrap(), SCHEMA_VERSION);
+    assert_eq!(store.get::<u32>("legacy_best").unwrap(), None);
+    assert_eq!(store.get::<Record>("best:A").unwrap().map(|r| r.seconds), Some(9.0));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn future_version_is_refused() {
     let dir = sandbox();
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("progress.json"), r#"{"version":99,"values":{}}"#).unwrap();
+    raw_store(&dir, 99, &[]);
     assert!(Store::open(&dir).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -88,9 +91,9 @@ fn future_version_is_refused() {
 fn corrupt_file_is_moved_aside_and_reported() {
     let dir = sandbox();
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("progress.json"), "{not json").unwrap();
+    std::fs::write(dir.join("progress.redb"), "{not a database").unwrap();
     assert!(Store::open(&dir).is_err());
-    assert!(dir.join("progress.json.corrupt").exists());
+    assert!(dir.join("progress.redb.corrupt").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

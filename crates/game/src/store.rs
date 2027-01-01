@@ -1,10 +1,12 @@
+use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 pub const SCHEMA_VERSION: u32 = 2;
-pub const SAVE_FILE: &str = "progress.json";
+pub const SAVE_FILE: &str = "progress.redb";
+const VALUES: TableDefinition<&str, &[u8]> = TableDefinition::new("values");
+const META: TableDefinition<&str, u64> = TableDefinition::new("meta");
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoreError(String);
@@ -29,76 +31,120 @@ impl From<serde_json::Error> for StoreError {
     }
 }
 
-pub type StoreResult<T> = Result<T, StoreError>;
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct StoreFile {
-    #[serde(default)]
-    pub version: u32,
-    #[serde(default)]
-    pub values: BTreeMap<String, serde_json::Value>,
-}
-
-impl StoreFile {
-    fn migrate(self) -> StoreResult<Self> {
-        if self.version > SCHEMA_VERSION {
-            return Err(StoreError(format!(
-                "unsupported store version {}",
-                self.version
-            )));
-        }
-        let mut file = self;
-        while file.version < SCHEMA_VERSION {
-            match file.version {
-                0 | 1 => file = migrate_v1(file)?,
-                _ => {
-                    return Err(StoreError(format!(
-                        "unsupported store version {}",
-                        file.version
-                    )));
-                }
-            }
-        }
-        Ok(file)
+impl From<redb::Error> for StoreError {
+    fn from(e: redb::Error) -> Self {
+        StoreError(e.to_string())
     }
 }
 
-fn migrate_v1(mut file: StoreFile) -> StoreResult<StoreFile> {
-    let _ = file.values.remove("legacy_best");
-    file.version = 2;
-    Ok(file)
+impl From<redb::StorageError> for StoreError {
+    fn from(e: redb::StorageError) -> Self {
+        StoreError(e.to_string())
+    }
 }
 
-#[derive(Clone, Debug)]
+impl From<redb::CommitError> for StoreError {
+    fn from(e: redb::CommitError) -> Self {
+        StoreError(e.to_string())
+    }
+}
+
+impl From<redb::DatabaseError> for StoreError {
+    fn from(e: redb::DatabaseError) -> Self {
+        StoreError(e.to_string())
+    }
+}
+
+impl From<redb::TableError> for StoreError {
+    fn from(e: redb::TableError) -> Self {
+        StoreError(e.to_string())
+    }
+}
+
+impl From<redb::TransactionError> for StoreError {
+    fn from(e: redb::TransactionError) -> Self {
+        StoreError(e.to_string())
+    }
+}
+
+pub type StoreResult<T> = Result<T, StoreError>;
+
+#[derive(Debug)]
 pub struct Store {
     dir: PathBuf,
-    file: StoreFile,
+    db: Database,
+}
+
+fn init(db: &Database) -> StoreResult<()> {
+    let txn = db.begin_write()?;
+    {
+        let _ = txn.open_table(VALUES)?;
+        let mut meta = txn.open_table(META)?;
+        meta.insert("version", SCHEMA_VERSION as u64)?;
+    }
+    txn.commit()?;
+    log::info!("progress store initialised at schema {SCHEMA_VERSION}");
+    Ok(())
+}
+
+fn migrate(db: &Database, version: u32) -> StoreResult<u32> {
+    if version > SCHEMA_VERSION {
+        return Err(StoreError(format!("unsupported store version {version}")));
+    }
+    let mut current = version;
+    while current < SCHEMA_VERSION {
+        let txn = db.begin_write()?;
+        {
+            let mut values = txn.open_table(VALUES)?;
+            let mut meta = txn.open_table(META)?;
+            match current {
+                1 => {
+                    values.remove("legacy_best")?;
+                }
+                _ => {
+                    return Err(StoreError(format!("unsupported store version {current}")));
+                }
+            }
+            current += 1;
+            meta.insert("version", current as u64)?;
+        }
+        txn.commit()?;
+        log::info!("progress store migrated from version {version} to {current}");
+    }
+    Ok(current)
 }
 
 impl Store {
     pub fn open(dir: impl Into<PathBuf>) -> StoreResult<Store> {
         let dir = dir.into();
+        std::fs::create_dir_all(&dir)?;
         let path = dir.join(SAVE_FILE);
-        let file = match std::fs::read_to_string(&path) {
-            Ok(text) => match serde_json::from_str::<StoreFile>(&text) {
-                Ok(file) if file.version == 0 && !file.values.is_empty() => StoreFile {
-                    version: 1,
-                    values: file.values,
-                }
-                .migrate()?,
-                Ok(file) => file.migrate()?,
+        let existed = path.exists();
+        let db = if existed {
+            match Database::open(path.clone()) {
+                Ok(db) => db,
                 Err(e) => {
-                    let backup = path.with_extension("json.corrupt");
-                    let _ = std::fs::rename(&path, backup);
-                    return Err(StoreError(format!(
-                        "saved progress unreadable, moved aside: {e}"
-                    )));
+                    let backup = path.with_extension("redb.corrupt");
+                    let _ = std::fs::rename(&path, &backup);
+                    log::warn!("progress store corrupt, moved aside to {}: {e}", backup.display());
+                    return Err(StoreError(format!("progress store unreadable, moved aside: {e}")));
                 }
-            },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => StoreFile::default(),
-            Err(e) => return Err(StoreError(e.to_string())),
+            }
+        } else {
+            Database::create(&path)?
         };
-        Ok(Store { dir, file })
+        let store = Store { dir, db };
+        let version = store.version()?;
+        if version == 0 {
+            init(&store.db)?;
+        } else if version < SCHEMA_VERSION {
+            migrate(&store.db, version)?;
+        } else if version > SCHEMA_VERSION {
+            return Err(StoreError(format!("unsupported store version {version}")));
+        } else if existed {
+            log::info!("progress store loaded from {} version {version}", path.display());
+        }
+        Ok(store)
     }
 
     pub fn open_in_sandbox() -> StoreResult<Store> {
@@ -121,40 +167,91 @@ impl Store {
         &self.dir
     }
 
-    pub fn version(&self) -> u32 {
-        self.file.version
+    pub fn version(&self) -> StoreResult<u32> {
+        let read = self.db.begin_read()?;
+        match read.open_table(META) {
+            Ok(meta) => Ok(meta.get("version")?.map(|v| v.value() as u32).unwrap_or(0)),
+            Err(redb::TableError::TableDoesNotExist(_)) => Ok(0),
+            Err(e) => Err(e.into()),
+        }
     }
 
-    pub fn get<T: serde::de::DeserializeOwned>(&self, key: &str) -> StoreResult<Option<T>> {
-        match self.file.values.get(key) {
+    pub fn get<T: for<'a> Deserialize<'a>>(&self, key: &str) -> StoreResult<Option<T>> {
+        let read = self.db.begin_read()?;
+        let values = match read.open_table(VALUES) {
+            Ok(values) => values,
+            Err(redb::TableError::TableDoesNotExist(_)) => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        match values.get(key)? {
             None => Ok(None),
-            Some(value) => serde_json::from_value(value.clone())
+            Some(bytes) => serde_json::from_slice::<T>(bytes.value())
                 .map(Some)
                 .map_err(|e| StoreError(format!("value for {key} unreadable: {e}"))),
         }
     }
 
     pub fn set<T: Serialize>(&mut self, key: &str, value: &T) -> StoreResult<()> {
-        let stored = serde_json::to_value(value)?;
-        self.file.values.insert(key.to_string(), stored);
-        self.save()
+        let bytes = serde_json::to_vec(value)?;
+        let result = (|| -> StoreResult<()> {
+            let txn = self.db.begin_write()?;
+            {
+                txn.open_table(META)?;
+                let mut values = txn.open_table(VALUES)?;
+                values.insert(key, bytes.as_slice())?;
+            }
+            txn.commit()?;
+            Ok(())
+        })();
+        match result {
+            Ok(()) => {
+                log::debug!("progress store saved {key}");
+                Ok(())
+            }
+            Err(e) => {
+                log::error!("progress store save failed for {key}: {e}");
+                Err(e)
+            }
+        }
     }
 
     pub fn remove(&mut self, key: &str) -> StoreResult<()> {
-        self.file.values.remove(key);
-        self.save()
+        let result = (|| -> StoreResult<()> {
+            let txn = self.db.begin_write()?;
+            {
+                let mut values = txn.open_table(VALUES)?;
+                values.remove(key)?;
+            }
+            txn.commit()?;
+            Ok(())
+        })();
+        match result {
+            Ok(()) => {
+                log::debug!("progress store removed {key}");
+                Ok(())
+            }
+            Err(e) => {
+                log::error!("progress store remove failed for {key}: {e}");
+                Err(e)
+            }
+        }
     }
 
     pub fn list(&self) -> Vec<String> {
-        self.file.values.keys().cloned().collect()
-    }
-
-    fn save(&self) -> StoreResult<()> {
-        std::fs::create_dir_all(&self.dir)?;
-        let text = serde_json::to_string_pretty(&self.file)?;
-        let tmp = self.path().with_extension("json.tmp");
-        std::fs::write(&tmp, text)?;
-        std::fs::rename(tmp, self.path())?;
-        Ok(())
+        let read = match self.db.begin_read() {
+            Ok(read) => read,
+            Err(_) => return Vec::new(),
+        };
+        let values = match read.open_table(VALUES) {
+            Ok(values) => values,
+            Err(_) => return Vec::new(),
+        };
+        values
+            .iter()
+            .ok()
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.ok().map(|(key, _)| key.value().to_string()))
+            .collect()
     }
 }

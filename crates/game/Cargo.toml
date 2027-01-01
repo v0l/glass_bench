@@ -13,7 +13,7 @@ categories = ["game-development"]
 workspace = true
 
 [features]
-store = ["dep:serde", "dep:serde_json", "dep:directories"]
+store = ["dep:serde", "dep:serde_json", "dep:directories", "dep:redb", "dep:log"]
 physics = ["dep:rapier3d"]
 level = ["dep:serde", "dep:toml"]
 gamepad = ["dep:gilrs"]
@@ -24,8 +24,13 @@ glasswork_core = { version = "0.4.0", path = "../core" }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 directories = { version = "6", optional = true }
+redb = { version = "5", optional = true }
+log = { version = "0.4", optional = true }
 toml = { version = "0.9", optional = true }
 rapier3d = { version = "0.36.1", features = ["enhanced-determinism"], optional = true }
+
+[dev-dependencies]
+redb = "5"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 gilrs = { version = "0.11.2", optional = true }
