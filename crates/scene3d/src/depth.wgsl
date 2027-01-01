@@ -14,8 +14,11 @@ fn pixels_per_unit(away: f32) -> f32 {
 }
 
 fn view_position(px: vec2<i32>) -> vec3<f32> {
-    let d = distance_at(px);
-    let from_centre = vec2<f32>(px) + 0.5 - frame.viewport.xy * 0.5;
+    return position_at(vec2<f32>(px) + 0.5, distance_at(px));
+}
+
+fn position_at(at: vec2<f32>, d: f32) -> vec3<f32> {
+    let from_centre = at - frame.viewport.xy * 0.5;
     let across = 1.0 / pixels_per_unit(d);
     return vec3<f32>(from_centre.x * across, -from_centre.y * across, d);
 }

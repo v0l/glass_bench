@@ -10,6 +10,21 @@ const CONTACT_STEPS: u32 = 14u;
 @group(1) @binding(4) var shadow_depth: texture_2d_array<f32>;
 @group(1) @binding(5) var area_lights: texture_2d<f32>;
 
+@group(1) @binding(6) var strand_veil: texture_2d<f32>;
+
+fn veiled() -> bool {
+    return frame.strands.z > 0.5;
+}
+
+fn solid_strand(px: vec2<i32>) -> bool {
+    return veiled() && textureLoad(strand_veil, px, 0).g > 0.0;
+}
+
+fn veil_distance(veil: vec4<f32>) -> f32 {
+    let deep = select(0.0, 1.0 / frame.strands.y, frame.strands.y > 0.0);
+    return frame.strands.x + veil.r / veil.a * deep;
+}
+
 fn nearer(a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {
     return select(b, a, abs(a.z) < abs(b.z));
 }
@@ -53,7 +68,8 @@ fn touching(p: vec3<f32>, n: vec3<f32>, noise: f32) -> f32 {
             return 1.0;
         }
         let deeper = q.z - distance_at(vec2<i32>(at));
-        if deeper > pixel && deeper < reach * 0.5 {
+        let mapped = frame.shadow.x > 0.5 && solid_strand(vec2<i32>(at));
+        if !mapped && deeper > pixel && deeper < reach * 0.5 {
             return smoothstep(0.5, 1.0, share);
         }
     }
@@ -80,6 +96,41 @@ fn occlusion_fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32
     return vec4<f32>(open, key, fill_shadowed(pos, ng, at.xy), thickness);
 }
 
+struct Slice {
+    p: vec3<f32>,
+    v: vec3<f32>,
+    centre: vec2<f32>,
+    toward: vec2<f32>,
+    sign: f32,
+    angle: f32,
+    cos_n: f32,
+}
+
+fn arc_to(s: Slice, pixels: f32, away: f32, lowest: f32) -> f32 {
+    let delta = position_at(s.centre + s.toward * pixels, away) - s.p;
+    let cosine = dot(delta / max(length(delta), 1.0e-9), s.v);
+    return arc(s.sign * acos(clamp(max(cosine, lowest), -1.0, 1.0)), s.angle, s.cos_n);
+}
+
+fn veil_blocks(s: Slice, q: vec2<i32>, span: vec2<f32>, lowest: f32) -> f32 {
+    let veil = textureLoad(strand_veil, q, 0);
+    if veil.a <= 0.0 {
+        return 0.0;
+    }
+    let away = veil_distance(veil);
+    let delta = position_at(vec2<f32>(q) + 0.5, away) - s.p;
+    if away >= s.p.z {
+        return 0.0;
+    }
+    let near = clamp(1.0 - dot(delta, delta) / (frame.shadow.w * frame.shadow.w), 0.0, 1.0);
+    return veil.a * near * max(arc_to(s, span.y, away, lowest) - arc_to(s, span.x, away, lowest), 0.0);
+}
+
+fn step_pixels(step: f32, offset: f32, reach: f32) -> f32 {
+    let t = (step + offset) / f32(STEPS);
+    return max(t * t * reach, step + 1.0);
+}
+
 fn visibility(px: vec2<i32>, p: vec3<f32>, v: vec3<f32>, n: vec3<f32>, noise: f32) -> f32 {
     let radius = frame.shadow.w;
     let per_unit = frame.right.w / select(p.z, frame.up.w, orthographic());
@@ -90,6 +141,7 @@ fn visibility(px: vec2<i32>, p: vec3<f32>, v: vec3<f32>, n: vec3<f32>, noise: f3
     let offset = fract(noise * 7.0 + 0.5);
     var visible = 0.0;
     let slices = shared_out(SLICES);
+    let under_veil = veiled() && !solid_strand(px);
     for (var slice = 0u; slice < slices; slice++) {
         let phi = PI * (f32(slice) + noise) / f32(slices);
         let screen = vec2<f32>(cos(phi), sin(phi));
@@ -101,14 +153,29 @@ fn visibility(px: vec2<i32>, p: vec3<f32>, v: vec3<f32>, n: vec3<f32>, noise: f3
         let cos_n = clamp(dot(projected, v) / len, -1.0, 1.0);
         let angle = select(-1.0, 1.0, dot(tangent, projected) >= 0.0) * acos(cos_n);
         var horizon = array<f32, 2>(cos(angle + PI * 0.5), cos(angle - PI * 0.5));
+        var blocked = array<f32, 2>(0.0, 0.0);
         for (var side = 0; side < 2; side++) {
             let lowest = horizon[side];
-            let toward = screen * select(1.0, -1.0, side == 1);
+            let sign = select(1.0, -1.0, side == 1);
+            let toward = screen * sign;
+            let s = Slice(p, v, vec2<f32>(px) + 0.5, toward, sign, angle, cos_n);
+            var from_pixel = 0.5;
+            if under_veil {
+                blocked[side] = veil_blocks(s, px, vec2<f32>(0.0, from_pixel), lowest);
+            }
             for (var step = 0u; step < STEPS; step++) {
-                let t = (f32(step) + offset) / f32(STEPS);
-                let q = px + vec2<i32>(round(toward * max(t * t * reach, f32(step) + 1.0)));
+                let pixels = step_pixels(f32(step), offset, reach);
+                let q = px + vec2<i32>(round(toward * pixels));
                 if any(q < vec2<i32>(0)) || any(q >= vec2<i32>(frame.viewport.xy)) {
                     break;
+                }
+                if under_veil {
+                    let to_pixel = 0.5 * (pixels + step_pixels(f32(step) + 1.0, offset, reach));
+                    blocked[side] += veil_blocks(s, q, vec2<f32>(from_pixel, to_pixel), horizon[side]);
+                    from_pixel = to_pixel;
+                    if solid_strand(q) {
+                        continue;
+                    }
                 }
                 let delta = view_position(q) - p;
                 let far = length(delta);
@@ -119,7 +186,8 @@ fn visibility(px: vec2<i32>, p: vec3<f32>, v: vec3<f32>, n: vec3<f32>, noise: f3
         }
         let right = acos(clamp(horizon[0], -1.0, 1.0));
         let left = -acos(clamp(horizon[1], -1.0, 1.0));
-        visible += len * (arc(right, angle, cos_n) + arc(left, angle, cos_n));
+        visible += len * max(arc(right, angle, cos_n) - blocked[0], 0.0);
+        visible += len * max(arc(left, angle, cos_n) - blocked[1], 0.0);
     }
     return clamp(visible / f32(slices), 0.0, 1.0);
 }

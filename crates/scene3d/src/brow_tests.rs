@@ -113,9 +113,88 @@ fn a_blended_brow_darkens_skin_as_much_as_traced_strands_up_close_and_at_phone_s
     }
 }
 
+fn brow_image() -> Image {
+    let mut image = hairs(TEXELS, [DARK; 3], 255);
+    for (i, p) in image.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let [x, y] = [i % TEXELS, i / TEXELS].map(|k| k as f32 * 2.0 / TEXELS as f32 - 1.0);
+        let inside = (1.0 - x.hypot(y / 0.3)) * 2.5;
+        p[3] = (p[3] as f32 * inside.clamp(0.0, 1.0)) as u8;
+    }
+    image
+}
+
+fn small(mut surface: Surface<ModelMaterial>, lift: f32) -> Surface<ModelMaterial> {
+    const HALF: f32 = 0.025;
+    for p in &mut surface.positions {
+        *p = [p[0] * HALF, p[1] * HALF, lift];
+    }
+    surface
+}
+
+#[test]
+fn a_brow_on_a_head_takes_as_much_sky_and_key_light_as_traced_strands() {
+    let mut renderer = renderer();
+    if !renderer.traces() {
+        return;
+    }
+    let trace = Trace {
+        samples: 256,
+        bounces: 4,
+        per_frame: 32,
+    };
+    let effects = Effects {
+        bloom: 0.0,
+        tone: Tone::Neutral,
+        ..Effects::HIGH
+    };
+    let image = brow_image();
+    let mut sky = Lighting::PORTRAIT;
+    sky.key.intensity = 0.0;
+    sky.fill.intensity = 0.0;
+    let mut key = Lighting::PORTRAIT;
+    key.fill.intensity = 0.0;
+    key.ambient = 0.0;
+    let mut wrong = Vec::new();
+    for (name, lighting) in [("sky", sky), ("key", key)] {
+        for size in [CLOSE, 96] {
+            for lift in [0.001, 0.002, 0.004] {
+                let mut darkened = |surface, trace: Option<Trace>| {
+                    let mut light = |surfaces| {
+                        let scene = Scene {
+                            surfaces,
+                            images: vec![image.clone()],
+                            radius: 0.9,
+                            ..Default::default()
+                        };
+                        let camera = Camera {
+                            pitch: 1.5699,
+                            yaw: 0.0,
+                            ..Camera::default()
+                        }
+                        .framed(&scene, [0.0; 3], 0.07);
+                        let style = Style {
+                            lighting,
+                            ..Style::default()
+                        };
+                        let seen = Viewer::new(std::sync::Arc::new(scene), camera).style(style);
+                        middle_light(&mut renderer, &seen.effects(effects).trace(trace), size)
+                    };
+                    1.0 - light(vec![skin(), surface]) / light(vec![skin()])
+                };
+                let truth = darkened(small(dotted(&image), lift), Some(trace));
+                let shown = darkened(small(brow(LIFT), lift), None);
+                println!("{name}, {size} px, lift {lift}: {shown:.3} against {truth:.3}");
+                if (shown / truth - 1.0).abs() >= 0.2 {
+                    wrong.push((name, size, lift, shown, truth));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:.3?}");
+}
+
 #[test]
 fn a_thin_brow_on_a_head_keeps_its_shadow_under_a_wide_light() {
-    const HALF: f32 = 0.025;
     let mut renderer = renderer();
     if !renderer.traces() {
         return;
@@ -130,18 +209,7 @@ fn a_thin_brow_on_a_head_keeps_its_shadow_under_a_wide_light() {
         tone: Tone::Neutral,
         ..Effects::HIGH
     };
-    let mut image = hairs(TEXELS, [DARK; 3], 255);
-    for (i, p) in image.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        let [x, y] = [i % TEXELS, i / TEXELS].map(|k| k as f32 * 2.0 / TEXELS as f32 - 1.0);
-        let inside = (1.0 - x.hypot(y / 0.3)) * 2.5;
-        p[3] = (p[3] as f32 * inside.clamp(0.0, 1.0)) as u8;
-    }
-    let small = |mut surface: Surface<ModelMaterial>, lift: f32| {
-        for p in &mut surface.positions {
-            *p = [p[0] * HALF, p[1] * HALF, lift];
-        }
-        surface
-    };
+    let image = brow_image();
     for size in [CLOSE, 96] {
         for lift in [0.001, 0.002] {
             let mut darkened = |surface, trace: Option<Trace>| {

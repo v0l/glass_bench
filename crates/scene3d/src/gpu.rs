@@ -7,7 +7,7 @@ use super::cull::{
 };
 use super::deform::{DeformRoute, Deformed, Deformer};
 use super::finish::{Finish, pores, strand_flow};
-use super::fringe::{Fringe, FringeTargets, gathering};
+use super::fringe::{Fringe, FringeTargets, LAID, gathering};
 use super::hidden::{Asked, Hidden};
 use super::ibl::{Ibl, SMOOTHEST_LEVEL};
 use super::levels::{self, Fit, Fitting, MemberFit, RigsAt};
@@ -315,6 +315,7 @@ struct Canvas {
     shadow: Option<ShadowMap>,
     surface: Option<SurfaceBuffers>,
     occlusion: Option<OcclusionTargets>,
+    veil: Option<wgpu::TextureView>,
     scatter: Option<ScatterTargets>,
     fringe: Option<FringeTargets>,
     areas: Option<AreaTable>,
@@ -382,6 +383,7 @@ struct ShaderSet {
     shadow_depth: [wgpu::RenderPipeline; 3],
     buffers: wgpu::RenderPipeline,
     scatter: wgpu::RenderPipeline,
+    veil: wgpu::RenderPipeline,
 }
 
 impl ShaderSet {
@@ -417,18 +419,28 @@ impl ShaderSet {
                     Cover::Solid | Cover::OneSided => (bare_layout, None),
                 };
                 let one_sided = cover == Cover::OneSided;
-                single_sample(device, layout, &module, (vertex, fragment), 0, one_sided)
+                single_sample(device, layout, &module, (vertex, fragment), &[], one_sided)
             })
         };
         let lit = |fragment, colours| {
             let entries = ("surface_vertex", Some(fragment));
-            single_sample(device, surface_layout, &module, entries, colours, false)
+            let targets = vec![HDR.into(); colours];
+            single_sample(device, surface_layout, &module, entries, &targets, false)
         };
+        let veil = wgpu::ColorTargetState {
+            blend: Some(wgpu::BlendState {
+                color: LAID,
+                alpha: LAID,
+            }),
+            ..HDR.into()
+        };
+        let veiling = ("surface_vertex", Some("veil_fragment"));
         ShaderSet {
             surface_depth: depth("surface_vertex", "depth_fragment"),
             shadow_depth: depth("shadow_vertex", "shadow_fragment"),
             buffers: lit("buffers_fragment", 3),
             scatter: lit("scatter_fragment", 1),
+            veil: single_sample(device, surface_layout, &module, veiling, &[veil], false),
             module,
         }
     }
@@ -1116,10 +1128,10 @@ fn single_sample(
     layout: &wgpu::PipelineLayout,
     module: &wgpu::ShaderModule,
     (vertex, fragment): (&str, Option<&str>),
-    colours: usize,
+    colours: &[wgpu::ColorTargetState],
     one_sided: bool,
 ) -> wgpu::RenderPipeline {
-    let targets = vec![Some(HDR.into()); colours];
+    let targets: Vec<_> = colours.iter().cloned().map(Some).collect();
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(vertex),
         layout: Some(layout),
@@ -1141,7 +1153,7 @@ fn single_sample(
         },
         depth_stencil: Some(wgpu::DepthStencilState {
             format: DEPTH,
-            depth_write_enabled: Some(true),
+            depth_write_enabled: Some(colours.iter().all(|c| c.blend.is_none())),
             depth_compare: Some(wgpu::CompareFunction::LessEqual),
             stencil: Default::default(),
             bias: Default::default(),
@@ -1793,6 +1805,7 @@ impl State {
             shadow: None,
             surface: None,
             occlusion: None,
+            veil: None,
             scatter: None,
             fringe: None,
             areas: None,
@@ -2625,6 +2638,15 @@ fn draw<M: Material>(
     let lights: Vec<Cascade> = lights.into_iter().chain(fill_layer).collect();
     let mapped = shadow_size.is_some() && effects.soft_shadows;
     let screening = matches!(mode, Mode::Raster) && (mapped || touching || !cones.is_empty());
+    let veils: Vec<(usize, usize)> = solid
+        .iter()
+        .filter(|_| matches!(mode, Mode::Raster) && (occluded || touching))
+        .filter(|i| items[**i].strands && items[**i].seen)
+        .filter_map(|i| match items[*i].kind {
+            Kind::Batch(b) => Some((*i, b)),
+            Kind::Stroke(_) => None,
+        })
+        .collect();
     let area_rows: Vec<_> = panels
         .iter()
         .enumerate()
@@ -2657,7 +2679,7 @@ fn draw<M: Material>(
             })
         }),
         globals: viewer.globals,
-        strands: strand_depths(&items, &vw),
+        strands: strand_depths(&items, &vw, !veils.is_empty()),
         areas: [
             panels.len() as f32,
             if screening && !cones.is_empty() {
@@ -3141,6 +3163,11 @@ fn draw<M: Material>(
     if wants_surface && canvas.surface.is_none() {
         canvas.surface = Some(SurfaceBuffers::new(&device, size));
     }
+    if !veils.is_empty() && canvas.veil.is_none() {
+        let veil = attachment(&device, "scene3d strand veil", Shape::flat(size, HDR));
+        canvas.veil = Some(veil.create_view(&Default::default()));
+    }
+    let veil = canvas.veil.as_ref().filter(|_| !veils.is_empty());
     let shadow = canvas.shadow.as_ref().filter(|_| layers > 0);
     let occlusion = canvas.occlusion.as_ref().filter(|_| screened);
     let surface_depth = canvas
@@ -3320,7 +3347,23 @@ fn draw<M: Material>(
         drop(pass);
         mark(&mut encoder, label);
     }
+    if let (Some(veil), Some(depth)) = (veil, surface_depth) {
+        {
+            let timing = timed("strand veil");
+            let mut pass = over_depth((&mut encoder, timing), "scene3d veil", &[veil], depth);
+            begin(&mut pass, &depth_group);
+            let mut to = Recorder::new(&mut pass, table, &calls);
+            for (i, b) in &veils {
+                let batch = &uploaded.batches[*b];
+                let pipeline = &state.pipelines.built.shaders[batch.shader].veil;
+                to.bind(bound(*i, pipeline, Some(batch.material())));
+                spread(&mut to, &items[*i]);
+            }
+        }
+        mark(&mut encoder, "strand veil");
+    }
     if let Some(targets) = occlusion {
+        let targets = (targets, veil.unwrap_or(&state.white));
         let map = shadow.map_or(&state.no_shadow, |map| &map.whole);
         let maps = (map, &state.shadow_sampler);
         let label = "screen shadows and occlusion";
@@ -3332,7 +3375,7 @@ fn draw<M: Material>(
             let timing = timed("area shadows");
             state
                 .occlusion
-                .shade_areas(&device, (&mut encoder, timing), (targets, screens), maps);
+                .shade_areas(&device, (&mut encoder, timing), (targets.0, screens), maps);
         }
         mark(&mut encoder, label);
     }
@@ -3628,7 +3671,7 @@ fn scene_pass<'a>(
     })
 }
 
-fn strand_depths(items: &[Item], view: &View) -> [f32; 4] {
+fn strand_depths(items: &[Item], view: &View, veiled: bool) -> [f32; 4] {
     let away = items
         .iter()
         .filter(|item| item.strands && item.seen)
@@ -3638,7 +3681,12 @@ fn strand_depths(items: &[Item], view: &View) -> [f32; 4] {
         (near.min(d), far.max(d))
     });
     let deep = far - near;
-    [near, if deep > 0.0 { 1.0 / deep } else { 0.0 }, 0.0, 0.0]
+    [
+        near,
+        if deep > 0.0 { 1.0 / deep } else { 0.0 },
+        if veiled { 1.0 } else { 0.0 },
+        0.0,
+    ]
 }
 
 fn over_depth<'a>(

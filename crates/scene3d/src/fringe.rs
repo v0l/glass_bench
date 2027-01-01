@@ -4,7 +4,7 @@ use wgpu::BindingResource::TextureView;
 
 const WEIGHT: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 
-const LAID: wgpu::BlendComponent = wgpu::BlendComponent {
+pub(super) const LAID: wgpu::BlendComponent = wgpu::BlendComponent {
     src_factor: wgpu::BlendFactor::One,
     dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
     operation: wgpu::BlendOperation::Add,

@@ -184,7 +184,7 @@ impl Occlusion {
         &self,
         device: &wgpu::Device,
         (encoder, timing): (&mut wgpu::CommandEncoder, PassTiming),
-        targets: &OcclusionTargets,
+        (targets, veil): (&OcclusionTargets, &wgpu::TextureView),
         (shadow, sampler): (&wgpu::TextureView, &wgpu::Sampler),
     ) {
         let maps = bind(
@@ -195,6 +195,7 @@ impl Occlusion {
                 (2, TextureView(shadow)),
                 (3, wgpu::BindingResource::Sampler(sampler)),
                 (4, TextureView(shadow)),
+                (6, TextureView(veil)),
             ],
         );
         run(

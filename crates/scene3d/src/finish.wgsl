@@ -277,6 +277,19 @@ fn strand_samples(p: MaterialPoint, less: f32) -> u32 {
     return u32(round(share * f32(SCENE_SAMPLES)));
 }
 
+@fragment
+fn veil_fragment(in: SurfaceOut) -> @location(0) vec4<f32> {
+    let p = material_at(in);
+    let solid = !masked_out(p);
+    let share = select(strand_share(p, 0.0), 1.0, solid);
+    if clipped(in.pos) || share <= 0.0 {
+        discard;
+    }
+    let away = dot(in.pos - frame.eye.xyz, frame.forward.xyz);
+    let deep = clamp((away - frame.strands.x) * frame.strands.y, 0.0, 1.0);
+    return vec4<f32>(deep * share, select(0.0, 1.0, solid), 0.0, share);
+}
+
 struct Covered {
     @location(0) colour: vec4<f32>,
     @builtin(sample_mask) samples: u32,
