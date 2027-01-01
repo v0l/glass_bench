@@ -60,7 +60,7 @@ Copy the ISO to a Ventoy USB drive, boot it in UEFI mode and pick it from the Ve
 cargo run -p glasswork --example gallery -- out
 ```
 
-renders every component in both themes to PNG without a window. `cargo run --release -p glasswork --example showcase_3d` opens a window with six 3D scenes and a switch for each effect of `glasswork_3d` (`--help` lists the keys, `--stills DIR` and `--check` need no window). `cargo run -p glasswork --example layout_rects -- chips 390 844 --json` prints the rects of a named flex or grid layout (`glasswork::core::flow`) as text or JSON. See [docs/consuming.md](docs/consuming.md) to depend on it and [docs/glasswork.md](docs/glasswork.md) for the design.
+renders every component in both themes to PNG without a window. `cargo run --release -p glasswork --example showcase_3d` opens a window with seven 3D scenes and a switch for each effect of `glasswork_3d` (`--help` lists the keys, `--stills DIR` and `--check` need no window). `cargo run -p glasswork --example layout_rects -- chips 390 844 --json` prints the rects of a named flex or grid layout (`glasswork::core::flow`) as text or JSON. See [docs/consuming.md](docs/consuming.md) to depend on it and [docs/glasswork.md](docs/glasswork.md) for the design.
 
 ## Agent skill
 

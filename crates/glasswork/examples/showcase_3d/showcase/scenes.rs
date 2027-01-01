@@ -1,3 +1,4 @@
+use super::reacher::{BALL_RADIUS, Reacher, ball_at};
 use glasswork::Color;
 use glasswork_3d::{
     AlphaMode, Camera, Image, Lines, Look, Material, Pbr, Scene, Shading, Surface, add, cross, dot,
@@ -28,7 +29,7 @@ pub enum Finish {
 }
 
 impl Finish {
-    fn solid(rough: f32, metal: f32, coat: f32) -> Finish {
+    pub fn solid(rough: f32, metal: f32, coat: f32) -> Finish {
         let [rough, metal, coat] = [rough, metal, coat].map(|v| (v * 255.0).round() as u8);
         Finish::Solid { rough, metal, coat }
     }
@@ -135,6 +136,7 @@ pub struct Exhibit {
     pub dial: Dial,
     pub dial_start: f32,
     pub motion: fn(f32) -> Vec<Look>,
+    pub character: Option<Reacher>,
 }
 
 fn still(_: f32) -> Vec<Look> {
@@ -201,6 +203,31 @@ fn ball(centre: V3, radius: f32, colour: V3, material: Finish) -> Surface<Finish
         (add(centre, scale(n, radius)), n)
     };
     sheet([40, 80], point, colour, material)
+}
+
+pub fn capsule(ends: [V3; 2], radius: f32, colour: V3, material: Finish) -> Surface<Finish> {
+    let [from, to] = ends;
+    let along = sub(to, from);
+    let up = if dot(along, along) > 0.0 {
+        norm(along)
+    } else {
+        [0.0, 0.0, 1.0]
+    };
+    let flattest = if up[2].abs() < 0.9 {
+        [0.0, 0.0, 1.0]
+    } else {
+        [1.0, 0.0, 0.0]
+    };
+    let side = norm(cross(up, flattest));
+    let front = cross(up, side);
+    let point = move |u: f32, v: f32| {
+        let (theta, phi) = (u * PI, v * TAU);
+        let round = add(scale(side, phi.cos()), scale(front, phi.sin()));
+        let n = add(scale(up, theta.cos()), scale(round, theta.sin()));
+        let end = if u <= 0.5 { to } else { from };
+        (add(end, scale(n, radius)), n)
+    };
+    sheet([24, 32], point, colour, material)
 }
 
 fn knot(centre: V3, size: f32, tube: f32, colour: V3, material: Finish) -> Surface<Finish> {
@@ -306,6 +333,7 @@ fn materials() -> Exhibit {
         dial: Dial::LightAngle,
         dial_start: 0.62,
         motion: still,
+        character: None,
     }
 }
 
@@ -382,6 +410,7 @@ fn spectrum() -> Exhibit {
         dial: Dial::LightAngle,
         dial_start: 0.55,
         motion: spectrum_motion,
+        character: None,
     }
 }
 
@@ -512,6 +541,7 @@ fn textures() -> Exhibit {
         dial: Dial::LightAngle,
         dial_start: 0.6,
         motion: still,
+        character: None,
     }
 }
 
@@ -569,6 +599,7 @@ fn city() -> Exhibit {
         dial: Dial::HourOfDay,
         dial_start: 0.86,
         motion: still,
+        character: None,
     }
 }
 
@@ -613,6 +644,7 @@ fn shaders() -> Exhibit {
         dial: Dial::LightAngle,
         dial_start: 0.6,
         motion: still,
+        character: None,
     }
 }
 
@@ -681,6 +713,36 @@ fn cutaway() -> Exhibit {
         dial: Dial::CutDepth,
         dial_start: 0.45,
         motion: cutaway_motion,
+        character: None,
+    }
+}
+
+fn reach_motion(time: f32) -> Vec<Look> {
+    vec![Look::default(), placed(ball_at(time), [1.0; 3])]
+}
+
+fn reach() -> Exhibit {
+    let (character, mut surfaces) = Reacher::new();
+    let glow = Finish::Glow([255, 150, 50]);
+    surfaces.push(floor(200.0, 0.0, STONE, Finish::solid(0.3, 0.0, 0.0), 1.0));
+    surfaces.push(grouped(
+        ball([0.0; 3], BALL_RADIUS, [1.0, 0.6, 0.2], glow),
+        1,
+    ));
+    Exhibit {
+        name: "Reach",
+        note: "A figure follows a ball with its head and hands, feet planted",
+        scene: Arc::new(scene(surfaces, [0.0, -0.1, 0.9], 1.25)),
+        camera: camera(0.4, 0.15, 1.1),
+        sky: Sky::Studio,
+        backdrop: false,
+        background: DARK,
+        bloom: 0.5,
+        fog: false,
+        dial: Dial::LightAngle,
+        dial_start: 0.62,
+        motion: reach_motion,
+        character: Some(character),
     }
 }
 
@@ -692,5 +754,6 @@ pub fn all() -> Vec<Exhibit> {
         city(),
         shaders(),
         cutaway(),
+        reach(),
     ]
 }

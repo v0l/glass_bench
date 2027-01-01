@@ -11,19 +11,20 @@ use std::sync::Arc;
 use std::time::Instant;
 
 const USAGE: &str =
-    "usage: showcase_3d [--stills DIR | --check | --memory] [--software] [--seconds N]
+    "usage: showcase_3d [--stills DIR [--scene NAME] | --check | --memory] [--software] [--seconds N]
 
-Opens a window with six 3D scenes and a panel that switches each effect.
+Opens a window with seven 3D scenes and a panel that switches each effect.
 Drag to turn, wheel or pinch to zoom, right drag to move.
-Keys: 1 to 6 scene, t path tracing, m motion, v view mode, r reset camera, h hide panel, Esc quit.
+Keys: 1 to 7 scene, t path tracing, m motion, v view mode, r reset camera, h hide panel, Esc quit.
 
   --stills DIR   write every scene to PNG without a window
+  --scene NAME   write the stills of this scene only
   --check        time every scene and effect without a window
   --memory       print the GPU memory each window size takes, without a window
   --software     use the CPU renderer
   --seconds N    close the window after N seconds";
 
-const SIZES: [(u32, u32); 2] = [(1280, 800), (390, 844)];
+const SIZES: [(u32, u32); 4] = [(1280, 720), (1920, 1080), (390, 844), (412, 900)];
 const TIMED: [u32; 2] = [1920, 1080];
 const TIMED_FRAMES: usize = 40;
 
@@ -78,13 +79,22 @@ impl WindowApp for App {
     }
 }
 
-fn stills(r: &mut Renderer, out: &PathBuf) -> Result<()> {
+fn stills(r: &mut Renderer, out: &PathBuf, only: Option<&str>) -> Result<()> {
+    let wanted = |name: &str| only.is_none_or(|only| only.eq_ignore_ascii_case(name));
+    let every = Showcase::new(scale_for(1280.0, 720.0, 1.0)).exhibits;
+    let names = Vec::from_iter(every.iter().map(|e| e.name));
+    if !names.iter().any(|name| wanted(name)) {
+        bail!("no such scene, pick one of {}", names.join(", "));
+    }
     std::fs::create_dir_all(out)?;
     for (w, h) in SIZES {
         let mut demo = Showcase::new(scale_for(w as f32, h as f32, 1.0));
         for i in 0..demo.exhibits.len() {
             demo.open(i);
             demo.time = 2.1;
+            if !wanted(demo.exhibit().name) {
+                continue;
+            }
             let name = demo.exhibit().name.to_lowercase();
             let mut write = |demo: &mut Showcase, kind: &str| -> Result<()> {
                 let path = out.join(format!("{name}{kind}-{w}x{h}.png"));
@@ -95,7 +105,7 @@ fn stills(r: &mut Renderer, out: &PathBuf) -> Result<()> {
             };
             write(&mut demo, "")?;
             demo.set(Switch::PathTracing, true);
-            if demo.viewer().unsupported().is_none() && w > h {
+            if demo.viewer().unsupported().is_none() && (w, h) == SIZES[0] {
                 write(&mut demo, "-traced")?;
             }
         }
@@ -205,6 +215,7 @@ fn main() -> Result<()> {
     env_logger::init();
     let (mut out, mut checking, mut software, mut seconds) = (None, false, false, None);
     let mut measuring = false;
+    let mut scene = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -214,6 +225,7 @@ fn main() -> Result<()> {
                 ))
             }
             "--check" => checking = true,
+            "--scene" => scene = Some(args.next().context("--scene needs a name")?),
             "--memory" => measuring = true,
             "--software" => software = true,
             "--seconds" => {
@@ -226,6 +238,9 @@ fn main() -> Result<()> {
             other => bail!("unknown argument {other}\n{USAGE}"),
         }
     }
+    if scene.is_some() && out.is_none() {
+        bail!("--scene goes with --stills");
+    }
     if out.is_some() || checking || measuring {
         let gpu = if software {
             Gpu::software()?
@@ -234,7 +249,7 @@ fn main() -> Result<()> {
         };
         let mut r = Renderer::new(Arc::new(gpu))?;
         return match out {
-            Some(out) => stills(&mut r, &out),
+            Some(out) => stills(&mut r, &out, scene.as_deref()),
             None if measuring => memory(&mut r),
             None => check(&mut r),
         };

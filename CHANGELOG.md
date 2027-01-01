@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 3D: `Pose::look_at` turns a head toward a point within the yaw and pitch limits of a `LookAt`, `Pose::aim_at` points a bone at a point, and `Pose::weighted` applies any of them part of the way over what a `Mixer` left. `Pose::blend` mixes two poses.
+- 3D: `Pose::reach`, `turn` and `orient` are right under a scaled, stretched or mirrored parent or root. They missed by a wide margin under a model root with a scale. `Pose::aim` turns a bone to a direction straight behind it instead of leaving it.
+- `showcase_3d` has a seventh scene, Reach: a figure follows a moving ball with its head and hands while its feet stay planted.
 - 3D: hair shows less grain in soft shadows. The four pixels of a quad share one set of shadow samples, so each takes fewer and the result is smoother, at a slightly lower cost.
 - 3D: a scene with no shining area light no longer pays for area light shading, and one with `Effects::sky_shadows` off no longer pays for sky shadows. On an Intel iGPU that code could take longer than the rest of the scene pass.
 - 3D: the sky and environment light is now blocked by geometry. `Effects::sky_shadows` (on in `HIGH` and `ULTRA`) draws a small shadow map for each lit part of the sky, so a neck under hair or a floor under a roof goes dark as it does in a path trace. It costs GPU time: turn it off with `sky_shadows: false`.

@@ -1,3 +1,4 @@
+pub mod reacher;
 mod scenes;
 
 use glasswork::core::input::{Button, Event, Point, TouchPhase};
@@ -356,6 +357,9 @@ impl Showcase {
             .effects(effects)
             .mode(RenderMode::ALL[self.mode])
             .looks((exhibit.motion)(self.time))
+            .rigs(Vec::from_iter(
+                exhibit.character.iter().map(|c| c.posed(self.time)),
+            ))
             .cut((exhibit.dial == Dial::CutDepth).then_some(cut))
             .globals([[self.time, night, 0.0, 0.0], [0.0; 4], [0.0; 4], [0.0; 4]])
             .line_scale((self.scale.factor / DP).max(1.0))

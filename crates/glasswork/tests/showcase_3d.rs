@@ -6,6 +6,8 @@ mod showcase;
 use common::{FullAbove, renderer};
 use glasswork::core::input::{Button, Event, Point, TouchPhase};
 use glasswork::{Rect, Renderer};
+use glasswork_3d::{V3, dot, norm, sub};
+use showcase::reacher::{BALL_RADIUS, Reacher, ball_at};
 use showcase::{Showcase, Switch, scale_for};
 
 const W: u32 = 1280;
@@ -71,6 +73,38 @@ fn every_scene_draws_and_no_two_look_alike() {
         }
         seen.push(image);
     }
+}
+
+#[test]
+fn the_figure_follows_the_ball_with_its_feet_planted() {
+    let (figure, _) = Reacher::new();
+    let rig = &figure.rig;
+    let apart = |a: V3, b: V3| dot(sub(a, b), sub(a, b)).sqrt();
+    let mut led = [0; 2];
+    for step in 0..600 {
+        let time = step as f32 / 20.0;
+        let (pose, ball) = (figure.pose(time), ball_at(time));
+        assert!(pose.nodes.iter().all(|n| {
+            let numbers = n.translation.iter().chain(&n.rotation);
+            numbers.chain(&n.scale).all(|v| v.is_finite())
+        }));
+        for leg in &figure.legs {
+            let off = apart(pose.place(rig, leg.foot), leg.stands);
+            assert!(off < 1.0e-3, "a foot slid {off} at {time}");
+        }
+        for (arm, led) in figure.arms.iter().zip(&mut led) {
+            if ball[0] * arm.side > 0.16 {
+                let gap = apart(pose.place(rig, arm.tip), ball) - BALL_RADIUS;
+                assert!((0.0..0.02).contains(&gap), "{gap} from the ball at {time}");
+                *led += 1;
+            }
+        }
+        let head = figure.rig.solve(&pose).node(figure.head).unwrap();
+        let nose = [-head[4], -head[5], -head[6]];
+        let toward = norm(sub(ball, pose.place(rig, figure.head)));
+        assert!(dot(nose, toward) > 0.999, "looks away at {time}");
+    }
+    assert!(led.iter().all(|led| *led > 100), "{led:?}");
 }
 
 #[test]
@@ -293,5 +327,5 @@ fn path_tracing_runs_where_it_can_and_says_why_where_it_cannot() {
             None => assert!(demo.painted.target > 0, "{}", demo.exhibit().name),
         }
     }
-    assert_eq!(refused, ["Textures", "City", "Shaders"]);
+    assert_eq!(refused, ["Textures", "City", "Shaders", "Reach"]);
 }
