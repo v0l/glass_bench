@@ -1,6 +1,8 @@
 #[cfg(feature = "gamepad")]
 pub mod android_pads;
 pub mod anim;
+#[cfg(feature = "assets")]
+pub mod assets;
 #[cfg(feature = "audio")]
 pub mod audio;
 pub mod camera;

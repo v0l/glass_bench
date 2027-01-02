@@ -1,5 +1,6 @@
 use crate::app::App;
 use crate::course::Course;
+use crate::kit::Assets;
 use crate::script::Script;
 use crate::view::HeroPlay;
 use anyhow::{Context, Result};
@@ -47,6 +48,7 @@ pub struct Run<'a> {
     pub every: u32,
     pub size: [u32; 2],
     pub out: Option<&'a Path>,
+    pub assets: Option<&'a Path>,
 }
 
 fn sample(app: &App, step: u32) -> Sample {
@@ -76,6 +78,7 @@ pub fn run(r: &mut Renderer, run: Run) -> Result<Report> {
     let (fw, fh) = (w as f32, h as f32);
     let dt = 1.0 / STEPS_PER_SECOND as f32;
     let mut app = App::new(run.courses)?;
+    app.use_assets(Assets::open(run.assets)?);
     if let Some(course) = run.open {
         app.open(course);
     }

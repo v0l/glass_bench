@@ -23,7 +23,7 @@ workspace = true
 [dependencies]
 glasswork = { path = "../glasswork", features = ["bundled-fonts", "kit", "scene3d", "winit"] }
 glasswork_3d = { path = "../scene3d", features = ["gltf"] }
-glasswork_game = { path = "../game", features = ["physics", "level", "gamepad", "store", "audio"] }
+glasswork_game = { path = "../game", features = ["physics", "level", "gamepad", "store", "audio", "assets"] }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12", "gles"] }
 winit = "0.30"
 anyhow = "1"
@@ -39,3 +39,6 @@ toml = "0.9"
 android-activity = { version = "0.6", features = ["native-activity"] }
 android_logger = "0.14"
 winit = { version = "0.30", features = ["android-native-activity"] }
+
+[dev-dependencies]
+tempfile = "3"

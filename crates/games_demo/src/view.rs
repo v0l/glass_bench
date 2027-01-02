@@ -1,12 +1,13 @@
 use crate::course::MoverKind;
 use crate::hero;
+use crate::kit::{Assets, MODELS};
 use crate::world::{Outcome, PLATFORM_HALF, SEA, SPARK_COLOURS, View as Eye, World};
 use anyhow::{Context, Result};
 use glasswork::Renderer;
 use glasswork::scene_view::SceneView;
 use glasswork_3d::{
-    Camera, Effects, Environment, EnvironmentLight, Light, Lighting, LoadOptions, Look, Mixer,
-    Model, ModelMaterial, Pbr, Playback, Posed, Scene, Style, Surface, Up, Vantage, Viewer,
+    Camera, Effects, Environment, EnvironmentLight, Light, Lighting, Look, Mixer, Model,
+    ModelMaterial, Pbr, Playback, Posed, Scene, Style, Surface, Up, Vantage, Viewer,
 };
 use glasswork_game::anim::{Animator, Graph};
 use glasswork_game::glam::{Mat3, Mat4, Quat, Vec3};
@@ -16,34 +17,6 @@ use std::collections::BTreeMap;
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
 
-macro_rules! kit {
-    ($($name:literal),* $(,)?) => {
-        &[$(($name, include_bytes!(concat!("../assets/", $name, ".glb")))),*]
-    };
-}
-
-const KIT: &[(&str, &[u8])] = kit![
-    "character_oobi",
-    "character_oozi",
-    "block_grass_large",
-    "block_snow_large",
-    "block_moving_blue",
-    "coin_gold",
-    "jewel",
-    "star",
-    "flag",
-    "spring",
-    "saw",
-    "trap_spikes",
-    "tree",
-    "tree_pine",
-    "tree_snow",
-    "tree_pine_snow",
-    "rocks",
-    "flowers",
-    "mushrooms",
-    "grass",
-];
 const SPARKS: usize = 24;
 const SHORE: f32 = 26.0;
 const FOE: [f32; 3] = [0.85, 0.12, 0.16];
@@ -652,16 +625,21 @@ pub struct HeroPlay {
 }
 
 impl View {
-    pub fn new(r: &Renderer) -> Result<View> {
-        let kit = KIT
+    fn kit(assets: &Assets) -> Result<BTreeMap<&'static str, Model>> {
+        MODELS
             .iter()
-            .map(|(name, bytes)| {
-                let model = Model::load_for(Up::Y, bytes, LoadOptions::default())
-                    .map_err(|e| anyhow::anyhow!("{e:?}"))
-                    .with_context(|| format!("model {name}"))?;
-                Ok((*name, model))
-            })
-            .collect::<Result<BTreeMap<_, _>>>()?;
+            .map(|name| Ok((*name, assets.model(name)?)))
+            .collect()
+    }
+
+    pub fn reload(&mut self, assets: &Assets) -> Result<()> {
+        self.kit = View::kit(assets)?;
+        self.built = None;
+        Ok(())
+    }
+
+    pub fn new(r: &Renderer, assets: &Assets) -> Result<View> {
+        let kit = View::kit(assets)?;
         let graph = hero::graph(|clip| {
             kit["character_oobi"]
                 .clip(clip)

@@ -12,6 +12,7 @@ use glasswork_game::store::Store;
 use glasswork_games_demo::app::{App, TITLE, time_text};
 use glasswork_games_demo::course::Course;
 use glasswork_games_demo::headless::{self, Report, Run, STEPS_PER_SECOND};
+use glasswork_games_demo::kit::Assets;
 use glasswork_games_demo::script::Script;
 use std::path::{Path, PathBuf};
 
@@ -36,6 +37,12 @@ struct Cli {
         help = "Folder for saved progress, defaults to the data folder"
     )]
     save_dir: Option<PathBuf>,
+    #[arg(
+        long,
+        global = true,
+        help = "Folder or zip to load models and textures from, instead of the built in ones"
+    )]
+    assets: Option<PathBuf>,
     #[arg(long, help = "Draw with the software adapter")]
     software: bool,
     #[arg(long, help = "Close the window after this long")]
@@ -72,6 +79,11 @@ enum Command {
         out: Option<PathBuf>,
         #[arg(long, help = "Course file to play instead of the built in ones")]
         file: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    #[command(about = "Load every model and texture and print where each came from")]
+    Assets {
         #[arg(long)]
         json: bool,
     },
@@ -349,8 +361,29 @@ fn print(report: &Report) {
     println!("music {}", report.music_started);
 }
 
+fn list_assets(from: Option<&Path>, json: bool) -> Result<()> {
+    let began = std::time::Instant::now();
+    let assets = Assets::open(from)?;
+    let loaded = assets.list()?;
+    if json {
+        println!("{}", serde_json::to_string(&loaded)?);
+    } else {
+        for a in &loaded {
+            println!("{} {}: {} (from {})", a.kind, a.id, a.detail, a.from);
+        }
+    }
+    log::info!(
+        "{} assets loaded from {} in {:?}",
+        loaded.len(),
+        assets.source(),
+        began.elapsed()
+    );
+    Ok(())
+}
+
 fn execute(cli: Cli, log: LoggerHandle) -> Result<()> {
     match cli.command {
+        Some(Command::Assets { json }) => list_assets(cli.assets.as_deref(), json),
         Some(Command::Info) => info(),
         Some(Command::Pads { seconds }) => pads_log(seconds),
         Some(Command::Check { file }) => check(&file),
@@ -388,6 +421,7 @@ fn execute(cli: Cli, log: LoggerHandle) -> Result<()> {
                     every,
                     size,
                     out: out.as_deref(),
+                    assets: cli.assets.as_deref(),
                 };
                 reports.push(headless::run(&mut r, run)?);
             }
@@ -407,6 +441,7 @@ fn execute(cli: Cli, log: LoggerHandle) -> Result<()> {
             let open = cli.course.map(|c| pick(c, courses.len())).transpose()?;
             let store = open_store(cli.save_dir.as_deref())?;
             let mut app = App::with_store(courses, Some(store))?;
+            app.use_assets(Assets::open(cli.assets.as_deref())?);
             if let Some(course) = open {
                 app.open(course);
             }

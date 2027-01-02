@@ -27,6 +27,7 @@ fn play(
             every: steps,
             size,
             out: None,
+            assets: None,
         },
     )
     .unwrap();

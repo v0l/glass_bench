@@ -1,10 +1,14 @@
-use glasswork_3d::{LoadOptions, Model, Up};
+use glasswork_3d::Model;
+use glasswork_game::assets::ModelAsset;
+use glasswork_game::assets::assets_manager::FileAsset;
 use glasswork_game::level::{EmbeddedModels, ModelLoaderError, ModelLoaders};
 
 pub fn glb_loaders() -> ModelLoaders<Model> {
     let mut loaders = ModelLoaders::new();
     loaders.register("glb", |bytes| {
-        Model::load_for(Up::Y, bytes, LoadOptions::default()).map_err(|e| format!("{e}"))
+        ModelAsset::from_bytes(bytes.into())
+            .map(|asset| asset.0)
+            .map_err(|e| format!("{e}"))
     });
     loaders
 }
