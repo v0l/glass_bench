@@ -367,6 +367,62 @@ fn a_far_mesh_is_drawn_coarser_and_a_near_one_in_full() {
 }
 
 #[test]
+fn authored_levels_draw_only_the_picked_mesh() {
+    let scene = Scene {
+        surfaces: vec![
+            painted(ball(32, 0.8, [0.0; 3]), 0),
+            painted(ball(8, 0.8, [0.0; 3]), 0),
+        ],
+        radius: 1.0,
+        levels: vec![vec![
+            crate::LevelCut {
+                surface: 0,
+                cut: 0.5,
+            },
+            crate::LevelCut {
+                surface: 1,
+                cut: 0.01,
+            },
+        ]],
+        ..Default::default()
+    };
+    let scene = Arc::new(scene);
+    let mut r = renderer();
+    let target = live_target(SIZE);
+    let near = Viewer::new(
+        scene.clone(),
+        Camera {
+            zoom: 1.0,
+            ..Camera::default()
+        },
+    );
+    let far = Viewer::new(
+        scene,
+        Camera {
+            zoom: 0.1,
+            ..Camera::default()
+        },
+    );
+    let began = std::time::Instant::now();
+    loop {
+        let near_drawn = r.render(&near, &target, [SIZE; 2]).expect("a frame").drawn;
+        let far_drawn = r.render(&far, &target, [SIZE; 2]).expect("a frame").drawn;
+        if near_drawn.triangles != far_drawn.triangles {
+            assert!(
+                near_drawn.triangles > far_drawn.triangles,
+                "near {near_drawn:?} far {far_drawn:?}"
+            );
+            break;
+        }
+        assert!(
+            began.elapsed().as_secs() < 60,
+            "levels never arrived: near {near_drawn:?} far {far_drawn:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+#[test]
 fn a_live_view_draws_full_detail_until_its_levels_are_ready() {
     let mut r = renderer();
     let target = live_target(SIZE);

@@ -5,7 +5,8 @@ use super::rig::{
     Transform, solving_order,
 };
 use super::{
-    AlphaMode, Finish, IDENTITY, Image, Pbr, Placement, Surface, Up, V3, cross, norm, sub, to_srgb,
+    AlphaMode, Finish, IDENTITY, Image, LevelCut, Pbr, Placement, Surface, Up, V3, cross, norm,
+    sub, to_srgb,
 };
 use gltf::animation::util::ReadOutputs;
 use gltf::mesh::Mode;
@@ -85,6 +86,8 @@ struct Loader<'a> {
     loaded: HashMap<(usize, bool), Option<usize>>,
     morphs: HashMap<usize, Range<usize>>,
     notes: Vec<String>,
+    firsts: HashMap<usize, usize>,
+    chains: Vec<Vec<LevelCut>>,
 }
 
 fn readable(document: &gltf::Document, buffers: &[gltf::buffer::Data]) -> Result<(), &'static str> {
@@ -499,6 +502,59 @@ impl<'a> Loader<'a> {
         }
     }
 
+    fn levels(&mut self, document: &gltf::Document) {
+        let mut seen: Vec<usize> = Vec::new();
+        for node in document.nodes() {
+            let Some(ids) = node
+                .extension_value("MSFT_lod")
+                .and_then(|value| value.get("ids"))
+                .and_then(Value::as_array)
+            else {
+                continue;
+            };
+            let mut members = vec![node.index()];
+            for id in ids.iter().filter_map(Value::as_u64) {
+                if let Ok(index) = usize::try_from(id) {
+                    members.push(index);
+                }
+            }
+            if members.len() < 2 || members.iter().any(|i| seen.contains(i)) {
+                continue;
+            }
+            seen.extend(members.iter().copied());
+            let mut cuts = node
+                .extras()
+                .as_deref()
+                .and_then(|raw| serde_json::from_str::<Value>(raw.get()).ok())
+                .and_then(|value| {
+                    value
+                        .get("MSFT_screencoverage")
+                        .and_then(Value::as_array)
+                        .map(|list| {
+                            list.iter()
+                                .filter_map(Value::as_f64)
+                                .map(|cut| cut as f32)
+                                .collect::<Vec<_>>()
+                        })
+                })
+                .unwrap_or_default();
+            cuts.resize_with(members.len(), || 0.0);
+            let chain = members
+                .into_iter()
+                .zip(cuts)
+                .filter_map(|(index, cut)| {
+                    self.firsts
+                        .get(&index)
+                        .copied()
+                        .map(|surface| LevelCut { surface, cut })
+                })
+                .collect::<Vec<_>>();
+            if chain.len() >= 2 {
+                self.chains.push(chain);
+            }
+        }
+    }
+
     fn joints(&mut self, node: &gltf::Node) -> usize {
         let first = self.source.joints.len();
         let Some(skin) = node.skin() else {
@@ -522,6 +578,7 @@ impl<'a> Loader<'a> {
     }
 
     fn mesh(&mut self, node: &gltf::Node, mesh: &gltf::Mesh) -> Result<(), LoadError> {
+        self.firsts.insert(node.index(), self.surfaces.len());
         let joint = self.joints(node);
         let targets = mesh
             .primitives()
@@ -902,6 +959,8 @@ impl<'a> Loader<'a> {
             loaded: HashMap::new(),
             morphs: HashMap::new(),
             notes: Vec::new(),
+            firsts: HashMap::new(),
+            chains: Vec::new(),
         }
     }
 }
@@ -934,6 +993,7 @@ fn build(
             loader.mesh(&node, &mesh)?;
         }
     }
+    loader.levels(&document);
     let clips = loader.clips()?;
     loader.constraints();
     let bones = loader.bones();
@@ -964,6 +1024,7 @@ fn build(
         expressions,
         bones,
         notes: loader.notes,
+        levels: loader.chains,
     })
 }
 

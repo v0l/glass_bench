@@ -507,6 +507,104 @@ fn authored_tangents_steer_the_normal_map_and_match_generated_ones_when_right() 
     }
 }
 
+fn two_level() -> Vec<u8> {
+    let quad = |positions: &[[f32; 3]]| {
+        let mut data: Vec<u8> = Vec::new();
+        let mut views = vec![];
+        let mut accessors = vec![];
+        let mut attributes = json!({});
+        let rows: Vec<Vec<f32>> = vec![
+            positions.iter().flat_map(|p| p.iter().copied()).collect(),
+            [[0.0, 0.0, 1.0]; 4].concat(),
+        ];
+        for (i, row) in rows.iter().enumerate() {
+            views.push(
+                json!({ "buffer": 0, "byteOffset": data.len(), "byteLength": row.len() * 4 }),
+            );
+            accessors.push(json!({ "bufferView": i, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-1.0, -1.0, 0.0], "max": [1.0, 1.0, 0.0] }));
+            attributes[if i == 0 { "POSITION" } else { "NORMAL" }] = i.into();
+            data.extend(row.iter().flat_map(|v| v.to_le_bytes()));
+        }
+        let order = [0u16, 1, 2, 0, 2, 3];
+        views.push(json!({ "buffer": 0, "byteOffset": data.len(), "byteLength": 12 }));
+        accessors.push(json!({ "bufferView": views.len() - 1, "componentType": 5123, "count": 6, "type": "SCALAR" }));
+        data.extend(order.iter().flat_map(|v| v.to_le_bytes()));
+        (data, views, accessors, attributes)
+    };
+    let (mut data, mut views, mut accessors, attributes) = quad(&[
+        [-1.0, -1.0, 0.0],
+        [1.0, -1.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [-1.0, 1.0, 0.0],
+    ]);
+    let base = data.len();
+    let (low, low_views, low_accessors, _) = quad(&[
+        [-0.5, -0.5, 0.0],
+        [0.5, -0.5, 0.0],
+        [0.5, 0.5, 0.0],
+        [-0.5, 0.5, 0.0],
+    ]);
+    data.extend(&low);
+    let shift = |views: Vec<Value>, off: usize| {
+        views
+            .into_iter()
+            .map(|mut v| {
+                v["byteOffset"] = (v["byteOffset"].as_u64().unwrap() + off as u64).into();
+                v
+            })
+            .collect::<Vec<_>>()
+    };
+    views.extend(shift(low_views, base));
+    accessors.extend(low_accessors);
+    let high = accessors.len() - 1;
+    let document = json!({
+        "asset": { "version": "2.0" },
+        "extensionsUsed": ["MSFT_lod"],
+        "buffers": [{ "byteLength": data.len() }],
+        "bufferViews": views,
+        "accessors": accessors,
+        "meshes": [
+            { "primitives": [{ "attributes": attributes, "indices": 2, "material": 0 }] },
+            { "primitives": [{ "attributes": { "POSITION": 3, "NORMAL": 4 }, "indices": high, "material": 0 }] },
+        ],
+        "materials": [{ "name": "level" }],
+        "nodes": [
+            { "name": "high", "mesh": 0, "extensions": { "MSFT_lod": { "ids": [1] } }, "extras": { "MSFT_screencoverage": [0.5, 0.01] } },
+            { "name": "low", "mesh": 1 },
+        ],
+        "scenes": [{ "nodes": [0, 1] }],
+    });
+    let mut text = serde_json::to_vec(&document).unwrap();
+    text.resize(text.len().next_multiple_of(4), b' ');
+    let mut out = b"glTF".to_vec();
+    let total = HEADER + 2 * CHUNK + text.len() + data.len();
+    out.extend(2u32.to_le_bytes());
+    out.extend((total as u32).to_le_bytes());
+    out.extend((text.len() as u32).to_le_bytes());
+    out.extend(b"JSON");
+    out.extend(text);
+    out.extend((data.len() as u32).to_le_bytes());
+    out.extend(b"BIN\0");
+    out.extend(data);
+    out
+}
+
+#[test]
+fn msft_lod_levels_load_as_one_chain_with_a_screen_coverage_cut() {
+    let model = load(&two_level());
+    assert_eq!(model.surfaces.len(), 2);
+    assert_eq!(model.levels.len(), 1);
+    let chain = &model.levels[0];
+    assert_eq!(chain.len(), 2);
+    assert_eq!(chain[0].surface, 0);
+    assert_eq!(chain[0].cut, 0.5);
+    assert_eq!(chain[1].surface, 1);
+    assert_eq!(chain[1].cut, 0.01);
+    let scene = model.scene();
+    assert_eq!(scene.levels.len(), 1);
+    assert_eq!(scene.levels[0].len(), 2);
+}
+
 fn gpu() -> (wgpu::Adapter, wgpu::Device, wgpu::Queue) {
     let instance =
         wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());

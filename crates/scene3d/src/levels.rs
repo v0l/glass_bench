@@ -1,7 +1,7 @@
 use super::gpu::{Gathered, Vertex, gather};
 use super::maps::uv_density;
 use super::rig::Rig;
-use super::{Material, Scene, V3, cross, dot, sub};
+use super::{LevelCut, Material, Scene, V3, cross, dot, sub};
 use bytemuck::{Pod, Zeroable};
 use meshopt::{SimplifyOptions, VertexDataAdapter};
 use std::mem::{offset_of, size_of};
@@ -32,6 +32,15 @@ struct Corner {
 pub(super) struct Level {
     pub range: Range<u32>,
     pub error: f32,
+}
+
+pub type LevelChain = Vec<LevelCut>;
+
+pub(super) fn authored(chain: &LevelChain, screen_fraction: f32) -> usize {
+    chain
+        .iter()
+        .position(|cut| cut.cut > 0.0 && screen_fraction >= cut.cut)
+        .unwrap_or(chain.len().saturating_sub(1))
 }
 
 pub(super) struct MemberFit {
@@ -346,6 +355,36 @@ pub(crate) mod tests {
             ..Default::default()
         };
         fit(&scene, &Vec::new())
+    }
+
+    #[test]
+    fn authored_levels_pick_the_highest_level_that_covers_the_screen() {
+        let chain = vec![
+            LevelCut {
+                surface: 0,
+                cut: 0.5,
+            },
+            LevelCut {
+                surface: 1,
+                cut: 0.01,
+            },
+        ];
+        assert_eq!(authored(&chain, 0.9), 0);
+        assert_eq!(authored(&chain, 0.5), 0);
+        assert_eq!(authored(&chain, 0.49), 1);
+        assert_eq!(authored(&chain, 0.01), 1);
+        assert_eq!(authored(&chain, 0.0), 1);
+        let bare = vec![
+            LevelCut {
+                surface: 0,
+                cut: 0.0,
+            },
+            LevelCut {
+                surface: 1,
+                cut: 0.0,
+            },
+        ];
+        assert_eq!(authored(&bare, 1.0), 1);
     }
 
     #[test]

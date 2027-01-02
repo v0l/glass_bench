@@ -2176,7 +2176,39 @@ impl<M: Material> Sieve<'_, M> {
             &look.placement,
         )));
         let mut spans = Vec::new();
+        let mut kept: Vec<usize> = Vec::new();
+        if levels {
+            for chain in &self.viewer.scene.levels {
+                let at = |surface: usize| {
+                    batch
+                        .members
+                        .iter()
+                        .position(|m| m.surface == surface)
+                        .map(|i| (i, members.get(i).copied()))
+                };
+                let Some((_, Some(own))) = chain.iter().find_map(|cut| at(cut.surface)) else {
+                    continue;
+                };
+                let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+                for p in own {
+                    for k in 0..3 {
+                        lo[k] = lo[k].min(p[k]);
+                        hi[k] = hi[k].max(p[k]);
+                    }
+                }
+                let extent = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]]
+                    .into_iter()
+                    .fold(0.0f32, f32::max);
+                let picked = levels::authored(chain, pixels_per_unit(&own) * scale * extent);
+                if let Some((i, _)) = chain.get(picked).and_then(|cut| at(cut.surface)) {
+                    kept.push(i);
+                }
+            }
+        }
         for (i, (member, own)) in batch.members.iter().zip(members).enumerate() {
+            if !kept.is_empty() && !kept.contains(&i) {
+                continue;
+            }
             if whole == Seen::Partly && seen(own, matrix, [0.0; 2]) == Seen::Outside {
                 continue;
             }

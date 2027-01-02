@@ -1,7 +1,8 @@
 use super::clip::Clip;
 use super::rig::{Expression, Rig};
 use super::{
-    AlphaMode, EMPTY, Finish, Image, Material, Pbr, Scene, Surface, V3, add, grow, scale, sub,
+    AlphaMode, EMPTY, Finish, Image, LevelChain, Material, Pbr, Scene, Surface, V3, add, grow,
+    scale, sub,
 };
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
@@ -124,6 +125,7 @@ pub struct Model {
     pub expressions: Vec<Expression>,
     pub bones: BTreeMap<String, usize>,
     pub notes: Vec<String>,
+    pub levels: Vec<LevelChain>,
 }
 
 impl Model {
@@ -173,6 +175,15 @@ impl Model {
             [x, y, z, *side]
         };
         scene.images.extend(self.images.iter().cloned());
+        scene.levels.extend(self.levels.iter().map(|chain| {
+            chain
+                .iter()
+                .map(|cut| super::LevelCut {
+                    surface: cut.surface + first,
+                    cut: cut.cut,
+                })
+                .collect()
+        }));
         scene.surfaces.extend(self.surfaces.iter().map(|s| Surface {
             positions: s.positions.iter().map(turned).collect(),
             normals: s.normals.iter().map(turned).collect(),
