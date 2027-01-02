@@ -920,7 +920,7 @@ fn assets_scene(skin: &Skin, w: f32, h: f32) -> Painter {
         Err(e) => ["coin_gold".to_string(), e.to_string()],
     };
     for (i, line) in lines.iter().enumerate() {
-        p.text(10.0, 52.0 + 24.0 * i as f32, line, label);
+        p.text(10.0, 52.0 + 34.0 * i as f32, line, label);
     }
     p
 }
