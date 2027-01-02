@@ -1,5 +1,6 @@
 use crate::bot::Bot;
 use crate::course::Course;
+use crate::kit::{Assets, ICONS};
 use crate::view::{HeroPlay, View};
 use crate::world::{HEARTS, Happened, Intent, Outcome, World};
 use anyhow::Result;
@@ -7,7 +8,6 @@ use glasswork::core::control::Control;
 use glasswork::core::input::{Button, Event, KeyName, Mods, Point, TouchPhase};
 use glasswork::core::keymap::{KeyMap, Mode, PadButton};
 use glasswork::core::nav::NavStack;
-use glasswork::render::image_out::decode_png;
 use glasswork::render::{TextAlign, TextureId};
 use glasswork::ui::components::touch_stick;
 use glasswork::ui::look::Surface;
@@ -40,12 +40,6 @@ const RESULT_AFTER: f32 = 1.3;
 const MOUSE: u64 = u64::MAX;
 const PAD: usize = 0;
 const TOUCH: usize = 1;
-const ICONS: [(&str, &[u8]); 4] = [
-    ("coin", include_bytes!("../assets/coin_gold.png")),
-    ("jewel", include_bytes!("../assets/jewel.png")),
-    ("heart", include_bytes!("../assets/heart.png")),
-    ("star", include_bytes!("../assets/star.png")),
-];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
@@ -196,10 +190,16 @@ fn look() -> Look {
 struct Icons(BTreeMap<&'static str, TextureId>);
 
 impl Icons {
-    fn load(&mut self, r: &mut Renderer) -> Result<()> {
-        for (name, bytes) in ICONS {
+    fn clear(&mut self, r: &mut Renderer) {
+        for texture in std::mem::take(&mut self.0).into_values() {
+            r.remove_texture(texture);
+        }
+    }
+
+    fn load(&mut self, r: &mut Renderer, assets: &Assets) -> Result<()> {
+        for &(name, file) in ICONS {
             if !self.0.contains_key(name) {
-                let (w, h, rgba) = decode_png(std::io::Cursor::new(bytes))?;
+                let (w, h, rgba) = assets.texture(file)?;
                 self.0.insert(name, r.create_texture(w, h, &rgba));
             }
         }
@@ -261,6 +261,7 @@ pub struct App {
     nav: NavStack<Screen>,
     view: Option<View>,
     view_failed: bool,
+    assets: Option<Assets>,
     icons: Icons,
     note: Option<(String, f32)>,
     fingers: Vec<Finger>,
@@ -314,6 +315,7 @@ impl App {
             nav: NavStack::new(Screen::Title),
             view: None,
             view_failed: false,
+            assets: None,
             icons: Icons::default(),
             note: None,
             fingers: Vec::new(),
@@ -792,14 +794,44 @@ impl App {
         self.problem = Some(what);
     }
 
+    pub fn use_assets(&mut self, assets: Assets) {
+        self.assets = Some(assets);
+    }
+
+    fn reload(&mut self, r: &mut Renderer) {
+        self.icons.clear(r);
+        self.view_failed = false;
+        let reloaded = match (&mut self.view, &self.assets) {
+            (Some(view), Some(assets)) => view.reload(assets),
+            _ => Ok(()),
+        };
+        if let Err(e) = reloaded {
+            self.fail(format!("assets not reloaded: {e:#}"));
+        }
+    }
+
     fn paint(&mut self, r: &mut Renderer, dt: f32) -> Painter {
         let [w, h] = self.size;
         let mut p = Painter::new(w, h);
-        if let Err(e) = self.icons.load(r) {
+        if self.assets.as_mut().is_some_and(Assets::changed) {
+            self.reload(r);
+        }
+        if self.assets.is_none() {
+            match Assets::open(None) {
+                Ok(assets) => self.assets = Some(assets),
+                Err(e) => self.fail(format!("assets not opened: {e:#}")),
+            }
+        }
+        if let Some(assets) = &self.assets
+            && let Err(e) = self.icons.load(r, assets)
+        {
             self.fail(format!("icons not loaded: {e:#}"));
         }
-        if self.view.is_none() && !self.view_failed {
-            match View::new(r) {
+        if self.view.is_none()
+            && !self.view_failed
+            && let Some(assets) = &self.assets
+        {
+            match View::new(r, assets) {
                 Ok(view) => self.view = Some(view),
                 Err(e) => {
                     self.view_failed = true;

@@ -18,6 +18,7 @@ physics = ["dep:rapier3d"]
 level = ["dep:serde", "dep:toml", "dep:log", "dep:base64"]
 gamepad = ["dep:gilrs"]
 audio = ["dep:rodio", "dep:log"]
+assets = ["dep:assets_manager", "dep:image", "dep:glasswork_3d", "dep:log"]
 
 [dependencies]
 glam = "0.33.2"
@@ -34,9 +35,17 @@ toml = { version = "0.9", optional = true }
 base64 = { version = "0.22", optional = true }
 rodio = { version = "0.23", default-features = false, features = ["playback"], optional = true }
 rapier3d = { version = "0.36.1", features = ["enhanced-determinism"], optional = true }
+assets_manager = { version = "0.13.11", features = ["embedded", "zip", "zip-deflate"], optional = true }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"], optional = true }
 
 [dev-dependencies]
 redb = "5"
+tempfile = "3"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+assets_manager = { version = "0.13.11", features = ["hot-reloading"], optional = true }
+glasswork_3d = { version = "0.4.0", path = "../scene3d", features = ["gltf"], optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 rodio = { version = "0.23", default-features = false, features = ["playback", "wasm-bindgen"], optional = true }
