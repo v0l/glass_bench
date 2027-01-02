@@ -20,6 +20,7 @@ These live in `glasswork_game`, plain logic over `glam` 0.33 types with no ECS d
 | `camera` | game | `Camera::step(rig, subject, dt, cast)` gives a `Shot` (eye, target, up, fov_y): frame rate independent `Smoothing`, `cut`, and collision through a caller cast `fn(from, to, radius) -> Option<f32>` (free distance) that pulls the eye in at once and releases it at `Smoothing::release` | gallery.rs camera_scene | tests/rigs.rs |
 | `physics` | game | `Physics` (feature `physics`): static boxes, falling boxes with continuous collision, capsule characters that `walk`, fixed `step` with `advance(dt)`, interpolated `pose`, and `cast` for `Camera::step` on the same world | gallery.rs physics_scene | tests/physics.rs |
 | `rigs` | game | `Orbit`, `Follow`, `FirstPerson`, `ThirdPerson`, `Side`, `TopDown`, each a `Rig` over a `Subject` (position, rotation, forward is -Z) | gallery.rs camera_scene | tests/rigs.rs |
+| `store` | game | `Store` (feature `store`): `get`, `set`, `list` and migration over redb 5.0.1 (MIT OR Apache-2.0, updated 2026-12-02; pure Rust, so desktop, Android and iOS), values as JSON, schema version in a meta table, with `open_in_sandbox` for tests | gallery.rs store_scene | tests/store.rs |
 
 ## Render parts
 
