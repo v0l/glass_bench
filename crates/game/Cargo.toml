@@ -32,11 +32,14 @@ tempfile = { version = "3", optional = true }
 log = { version = "0.4", optional = true }
 toml = { version = "0.9", optional = true }
 base64 = { version = "0.22", optional = true }
-rodio = { version = "0.23", optional = true }
+rodio = { version = "0.23", default-features = false, features = ["playback"], optional = true }
 rapier3d = { version = "0.36.1", features = ["enhanced-determinism"], optional = true }
 
 [dev-dependencies]
 redb = "5"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+rodio = { version = "0.23", default-features = false, features = ["playback", "wasm-bindgen"], optional = true }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 gilrs = { version = "0.11.2", optional = true }

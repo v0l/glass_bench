@@ -233,3 +233,25 @@ fn headless_run_lists_triggered_sounds_and_music() {
     let jump = play(r, Some(0), 30, "10:press=space", false, [640, 480]);
     assert!(jump.sounds.iter().any(|s| s == "Jump"), "{:?}", jump.sounds);
 }
+
+#[test]
+fn headless_run_triggers_every_named_sound() {
+    let r = &mut renderer().unwrap();
+    let mut seen = std::collections::BTreeSet::new();
+    for (open, steps, script, bot) in [
+        (Some(0), 40, "1:down=up", false),
+        (Some(0), 30, "10:press=space", false),
+        (Some(0), 60, "1:down=up", false),
+        (Some(2), 240, "", true),
+        (Some(0), 3600, "", true),
+    ] {
+        let report = play(r, open, steps, script, bot, [640, 480]);
+        seen.extend(report.sounds.into_iter().map(|s| s.to_string()));
+        if seen.contains("Finish") {
+            break;
+        }
+    }
+    for want in ["Rolling", "Jump", "Pickup", "Bumper", "Finish"] {
+        assert!(seen.contains(want), "missing {want}, seen {seen:?}");
+    }
+}

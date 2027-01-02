@@ -8,7 +8,6 @@ pub const CHANNELS: u16 = 1;
 const MUSIC_SECONDS: f32 = 8.0;
 const STEP_SECONDS: f32 = 0.25;
 const NOTES: [f32; 8] = [262.0, 294.0, 330.0, 392.0, 440.0, 392.0, 330.0, 294.0];
-const TEMPO: f32 = 1.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
 pub enum Sound {
@@ -109,7 +108,7 @@ fn music_samples() -> Vec<f32> {
     for step in 0..steps {
         let note = NOTES[step % NOTES.len()];
         let harmony = note * 0.5;
-        let mut segment = chord(&[note, harmony], STEP_SECONDS * TEMPO, 0.35);
+        let mut segment = chord(&[note, harmony], STEP_SECONDS, 0.35);
         out.append(&mut segment);
     }
     out
@@ -163,7 +162,7 @@ impl Source for VecSource {
 }
 
 pub struct Audio {
-    sink: Option<(Mixer, MixerSink)>,
+    sink: Option<(Mixer, rodio::MixerDeviceSink)>,
     music: Option<Player>,
     pub effect_volume: f32,
     pub music_volume: f32,
@@ -171,14 +170,6 @@ pub struct Audio {
     pub tracks_started: Vec<TriggeredTrack>,
     pub live: bool,
     pub at: f32,
-}
-
-struct MixerSink(rodio::MixerDeviceSink);
-
-impl Drop for MixerSink {
-    fn drop(&mut self) {
-        let _ = self.0.mixer();
-    }
 }
 
 impl Audio {
@@ -202,7 +193,7 @@ impl Audio {
             Ok(mut handle) => {
                 handle.log_on_drop(false);
                 let mixer = handle.mixer().clone();
-                self.sink = Some((mixer, MixerSink(handle)));
+                self.sink = Some((mixer, handle));
                 self.live = true;
             }
             Err(e) => log::warn!("no audio device, playing silent: {e}"),
@@ -275,23 +266,6 @@ impl Default for Audio {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct SilentSource {
-    pub samples: Vec<f32>,
-    pub rate: u32,
-    pub channels: u16,
-}
-
-impl SilentSource {
-    pub fn from_samples(samples: Vec<f32>) -> SilentSource {
-        SilentSource {
-            samples,
-            rate: SAMPLE_RATE,
-            channels: CHANNELS,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -347,12 +321,5 @@ mod tests {
         audio.set_music_volume(-0.5);
         assert_eq!(audio.effect_volume, 1.0);
         assert_eq!(audio.music_volume, 0.0);
-    }
-
-    #[test]
-    fn silent_source_reports_rate_and_channels() {
-        let source = SilentSource::from_samples(vec![0.0, 0.5]);
-        assert_eq!(source.rate, SAMPLE_RATE);
-        assert_eq!(source.channels, CHANNELS);
     }
 }
