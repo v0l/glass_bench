@@ -1,19 +1,30 @@
-use super::mips::{Level, Shrink, filtered_coverage};
+#[cfg(not(target_arch = "wasm32"))]
+use super::mips::filtered_coverage;
+use super::mips::{Level, Shrink};
+#[cfg(not(target_arch = "wasm32"))]
 use ctt_astcenc::{Context, Flags, Preset, Profile, Swizzle};
-use wgpu::{AstcBlock, AstcChannel, Features, TextureFormat};
+#[cfg(not(target_arch = "wasm32"))]
+use wgpu::{AstcBlock, AstcChannel};
+use wgpu::{Features, TextureFormat};
 
+#[cfg(not(target_arch = "wasm32"))]
 const SIDE: u32 = 4;
 const PLAIN: TextureFormat = TextureFormat::Rgba8Unorm;
+#[cfg(not(target_arch = "wasm32"))]
 const BC7: TextureFormat = TextureFormat::Bc7RgbaUnorm;
+#[cfg(not(target_arch = "wasm32"))]
 const ASTC: TextureFormat = TextureFormat::Astc {
     block: AstcBlock::B4x4,
     channel: AstcChannel::Unorm,
 };
+#[cfg(not(target_arch = "wasm32"))]
 const ETC2: TextureFormat = TextureFormat::Etc2Rgb8Unorm;
+#[cfg(not(target_arch = "wasm32"))]
 const ETC2_ALPHA: TextureFormat = TextureFormat::Etc2Rgba8Unorm;
 
 pub const MOST_TEXTURE_ERROR: f32 = 4.0;
 pub const MOST_COVERAGE_CHANGE: f64 = 0.02;
+#[cfg(not(target_arch = "wasm32"))]
 const BLOCK_ROWS_A_WORKER: usize = 16;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -86,18 +97,21 @@ pub(super) struct Packed {
     pub(super) levels: Vec<Vec<u8>>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Copy, Default)]
 struct Off {
     squared: f64,
     weight: f64,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 struct Blocks {
     levels: Vec<Vec<u8>>,
     alphas: Vec<Vec<f32>>,
     off: Off,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Blocks {
     fn empty(levels: usize) -> Blocks {
         Blocks {
@@ -147,6 +161,7 @@ impl Blocks {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Off {
     fn add(&mut self, was: [u8; 4], is: [u8; 4], by_alpha: bool) {
         let weight = if by_alpha { was[3] as f64 / 255.0 } else { 1.0 };
@@ -167,6 +182,7 @@ impl Off {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn refusal(format: TextureFormat, features: Features, [w, h]: [u32; 2]) -> Option<String> {
     let missing = format.required_features() - features;
     if !missing.is_empty() {
@@ -183,9 +199,16 @@ fn refusal(format: TextureFormat, features: Features, [w, h]: [u32; 2]) -> Optio
 
 pub(super) fn packed(levels: &[Level], features: Features, shrink: Shrink) -> Packed {
     let (width, height, base) = &levels[0];
+    #[cfg(not(target_arch = "wasm32"))]
     let opaque = base.as_chunks::<4>().0.iter().all(|p| p[3] == 255);
+    #[cfg(target_arch = "wasm32")]
+    let _ = (features, shrink, base);
+    #[cfg(not(target_arch = "wasm32"))]
     let etc2 = if opaque { ETC2 } else { ETC2_ALPHA };
+    #[cfg(not(target_arch = "wasm32"))]
     let mut rejected = Vec::new();
+    #[cfg(target_arch = "wasm32")]
+    let rejected: Vec<(TextureFormat, String)> = Vec::new();
     let about = |format, error, bytes: u64, rejected| SceneTexture {
         format,
         width: *width,
@@ -196,6 +219,7 @@ pub(super) fn packed(levels: &[Level], features: Features, shrink: Shrink) -> Pa
         rejected,
     };
     let size = |levels: &[Vec<u8>]| levels.iter().map(|l| l.len() as u64).sum();
+    #[cfg(not(target_arch = "wasm32"))]
     for format in [BC7, ASTC, etc2] {
         if let Some(reason) = refusal(format, features, [*width, *height]) {
             rejected.push((format, reason));
@@ -225,6 +249,7 @@ pub(super) fn packed(levels: &[Level], features: Features, shrink: Shrink) -> Pa
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn compressed(levels: &[Level], format: TextureFormat, shrink: Shrink) -> Result<Blocks, String> {
     let by_alpha = shrink != Shrink::Plain;
     let rows = levels[0].1.div_ceil(SIDE) as usize;
@@ -279,12 +304,14 @@ fn compressed(levels: &[Level], format: TextureFormat, shrink: Shrink) -> Result
     Ok(whole)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 struct Strip {
     width: u32,
     height: u32,
     rgba: Vec<u8>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Strip {
     fn cut((w, h, data): &Level, block_rows: std::ops::Range<usize>) -> Strip {
         let (w, h) = (*w as usize, *h as usize);
@@ -328,6 +355,7 @@ impl Strip {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 enum Coder {
     Bc7,
     Astc { quick: Context, careful: Context },
@@ -335,12 +363,14 @@ enum Coder {
     Etc2Alpha,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn astc_context(preset: Preset) -> Result<Context, String> {
     ctt_astcenc::config_init(Profile::Ldr, SIDE, SIDE, 1, preset, Flags::empty())
         .and_then(|config| Context::new(&config))
         .map_err(|e| e.to_string())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Coder {
     fn new(format: TextureFormat) -> Result<Coder, String> {
         match format {
@@ -395,6 +425,7 @@ impl Coder {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn decoded(format: TextureFormat, blocks: &[u8], strip: &Strip) -> Result<Vec<u32>, String> {
     let (w, h) = (strip.width as usize, strip.height as usize);
     let mut out = vec![0u32; w * h];

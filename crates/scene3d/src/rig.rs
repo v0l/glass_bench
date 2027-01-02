@@ -476,6 +476,7 @@ impl Rig {
         self.corners() / 3
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn morphed(&self, vertex: u32) -> bool {
         self.vertices[vertex as usize].delta_count > 0
     }
