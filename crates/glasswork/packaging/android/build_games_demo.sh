@@ -4,9 +4,9 @@ cd "$(dirname "$0")/../../../.."
 command -v java >/dev/null || { echo "java not on PATH, set JAVA_HOME" >&2; exit 1; }
 SDK=${ANDROID_HOME:-$HOME/Android/Sdk}
 export ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-$(ls -d "$SDK"/ndk/* | sort -V | tail -1)}
-BT=$(find "$SDK" -maxdepth 2 -type d -name 'android-*' -path '*build-tools*' 2>/dev/null | sort -V | tail -1)
+BT=$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)
 [ -n "$BT" ] || { echo "no build-tools under $SDK" >&2; exit 1; }
-JAR=$(find "$SDK"/platforms -maxdepth 2 -name android.jar -path '*android-34*' 2>/dev/null | head -1)
+JAR="$SDK"/platforms/android-34/android.jar
 [ -f "$JAR" ] || { echo "no android.jar under $SDK" >&2; exit 1; }
 ABI=${ABI:-x86_64}
 OUT=${OUT:-$TMPDIR/android-out}
