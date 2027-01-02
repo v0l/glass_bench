@@ -17,5 +17,3 @@ impl MobilePads {
         Vec::new()
     }
 }
-
-

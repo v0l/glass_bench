@@ -48,7 +48,11 @@ impl glasswork::winit_run::WindowApp for Window {
 
     fn pad_key(&mut self, event: &winit::event::WindowEvent) {
         if let Some(pads) = &mut self.mobile_pads {
-            pads.feed_key(event, std::slice::from_mut(&mut self.app.controls), App::pad_slot());
+            pads.feed_key(
+                event,
+                std::slice::from_mut(&mut self.app.controls),
+                App::pad_slot(),
+            );
         }
     }
 

@@ -1,3 +1,5 @@
+#![allow(unsafe_code)]
+
 use glasswork_game::android_pads::AndroidPads;
 use glasswork_game::controls::Controls;
 use winit::event::{ElementState, WindowEvent};
@@ -20,8 +22,16 @@ impl AndroidPadInput {
         })
     }
 
-    pub fn feed_key<A: Copy + PartialEq>(&mut self, event: &WindowEvent, players: &mut [Controls<A>], slot: usize) {
-        let WindowEvent::KeyboardInput { device_id, event, .. } = event else {
+    pub fn feed_key<A: Copy + PartialEq>(
+        &mut self,
+        event: &WindowEvent,
+        players: &mut [Controls<A>],
+        slot: usize,
+    ) {
+        let WindowEvent::KeyboardInput {
+            device_id, event, ..
+        } = event
+        else {
             return;
         };
         let Some(keycode) = android_keycode(event) else {
@@ -96,7 +106,7 @@ mod tests {
             ElementState::Released
         };
         WindowEvent::KeyboardInput {
-            device_id: device.clone(),
+            device_id: *device,
             event,
             is_synthetic: false,
         }
@@ -109,9 +119,11 @@ mod tests {
             seen: Vec::new(),
         };
         let device = winit::event::DeviceId::dummy();
-        let mut players = vec![Controls::new(
-            KeyMap::new().bind(PadButton::South, Mode::Any, Act::Fire),
-        )];
+        let mut players = vec![Controls::new(KeyMap::new().bind(
+            PadButton::South,
+            Mode::Any,
+            Act::Fire,
+        ))];
         input.feed_key(&key_event(&device, 96, true), &mut players, 0);
         assert!(players[0].held(Act::Fire));
         input.feed_key(&key_event(&device, 96, false), &mut players, 0);
