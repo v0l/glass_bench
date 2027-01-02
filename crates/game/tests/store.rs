@@ -1,3 +1,5 @@
+#![cfg(feature = "store")]
+
 use glasswork_game::store::{SCHEMA_VERSION, Store};
 use redb::TableDefinition;
 use serde::{Deserialize, Serialize};
