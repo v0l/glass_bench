@@ -10,6 +10,7 @@ use glasswork_3d::{
 };
 use glasswork_game::anim::{Animator, Graph};
 use glasswork_game::glam::{Mat3, Mat4, Quat, Vec3};
+use glasswork_game::level::PlacedModel;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::f32::consts::{PI, TAU};
@@ -220,6 +221,7 @@ struct Built {
     flags: Vec<usize>,
     springs: Vec<usize>,
     goal: usize,
+    embedded: Vec<(usize, PlacedModel)>,
     blob: usize,
     sparks: Vec<Vec<usize>>,
 }
@@ -389,7 +391,11 @@ fn scenery(stage: &mut Stage, world: &World, kit: &BTreeMap<&'static str, Model>
     }
 }
 
-fn build(world: &World, kit: &BTreeMap<&'static str, Model>) -> Built {
+fn build(
+    world: &World,
+    kit: &BTreeMap<&'static str, Model>,
+    embedded: &BTreeMap<String, Model>,
+) -> Built {
     let (width, depth) = world.course.ground.size();
     let mut stage = Stage {
         scene: Scene {
@@ -417,6 +423,14 @@ fn build(world: &World, kit: &BTreeMap<&'static str, Model>) -> Built {
         .iter()
         .map(|_| actor(&mut stage, "character_oozi", Some(FOE)))
         .collect();
+    let mut embedded_groups: Vec<(usize, PlacedModel)> = Vec::new();
+    for placement in &world.course.models.placements {
+        if let Some(model) = embedded.get(&placement.model) {
+            let group = stage.group();
+            stage.add(model, group, |p| p, Mat3::IDENTITY);
+            embedded_groups.push((group, placement.clone()));
+        }
+    }
     let mut each = |name: &str, count: usize| -> Vec<usize> {
         (0..count).map(|_| stage.moving(&kit[name])).collect()
     };
@@ -425,6 +439,7 @@ fn build(world: &World, kit: &BTreeMap<&'static str, Model>) -> Built {
     let flags = each("flag", world.flags.len());
     let springs = each("spring", world.springs.len());
     let goal = each("star", 1)[0];
+    let embedded = embedded_groups;
     let movers = world
         .movers
         .iter()
@@ -472,6 +487,7 @@ fn build(world: &World, kit: &BTreeMap<&'static str, Model>) -> Built {
         flags,
         springs,
         goal,
+        embedded,
         blob,
         sparks,
     }
@@ -565,6 +581,10 @@ impl Built {
             0.4
         };
         looks[self.goal] = look(world.goal + Vec3::Y * lift, turned, Vec3::splat(beat));
+        for (group, placement) in &self.embedded {
+            let turned = Quat::from_rotation_y(placement.yaw);
+            looks[*group] = look(placement.at_vec(), turned, Vec3::splat(placement.scale));
+        }
         let mut next = 0usize;
         for spark in world.emitter.particles() {
             if let Some(group) = self.sparks.iter().flatten().nth(next) {
@@ -615,6 +635,7 @@ fn sky(snow: bool) -> Environment {
 pub struct View {
     scene: SceneView,
     kit: BTreeMap<&'static str, Model>,
+    embedded: BTreeMap<String, Model>,
     skies: [EnvironmentLight; 2],
     built: Option<(u64, Built)>,
     graph: Graph,
@@ -654,6 +675,7 @@ impl View {
             landings: 0,
             scene: SceneView::new(r),
             kit,
+            embedded: Default::default(),
             skies: [false, true].map(|snow| EnvironmentLight {
                 strength: 0.9,
                 ..EnvironmentLight::new(Arc::new(sky(snow)))
@@ -679,7 +701,19 @@ impl View {
         size: [u32; 2],
     ) -> Result<(), &'static str> {
         if self.built.as_ref().is_none_or(|(of, _)| *of != round) {
-            self.built = Some((round, build(world, &self.kit)));
+            let mut embedded = BTreeMap::new();
+            if !world.course.models.is_empty() {
+                embedded = crate::loaders::load_course_models(
+                    &world.course.models,
+                    &crate::loaders::glb_loaders(),
+                )
+                .map_err(|error| {
+                    log::error!("embedded model: {error}");
+                    "embedded model"
+                })?;
+            }
+            self.embedded = embedded;
+            self.built = Some((round, build(world, &self.kit, &self.embedded)));
             self.animator = Animator::new(self.graph.clone());
             self.footsteps = 0;
             self.landings = 0;

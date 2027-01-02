@@ -1,5 +1,5 @@
 use glasswork_game::glam::Vec3;
-use glasswork_game::level::{Level, Tile};
+use glasswork_game::level::{EmbeddedModel, EmbeddedModels, Level, PlacedModel, Tile};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -53,6 +53,10 @@ struct Plan {
     things: Vec<String>,
     #[serde(default)]
     movers: BTreeMap<char, MoverPlan>,
+    #[serde(default)]
+    models: Vec<EmbeddedModel>,
+    #[serde(default)]
+    placements: Vec<PlacedModel>,
 }
 
 #[derive(Clone, Debug)]
@@ -62,6 +66,7 @@ pub struct Course {
     pub snow: bool,
     pub ground: Level,
     pub movers: Vec<(Vec3, MoverPlan)>,
+    pub models: EmbeddedModels,
     things: Level,
 }
 
@@ -115,11 +120,14 @@ impl Course {
             cell: CELL,
             rows: plan.ground,
             tiles,
+            models: EmbeddedModels::empty(),
         };
+        let models = EmbeddedModels::new(plan.models, plan.placements, None)?;
         let things = Level {
             cell: CELL,
             rows: plan.things,
             tiles: marks,
+            models: models.clone(),
         };
         let mut movers = Vec::new();
         for (c, mover) in plan.movers {
@@ -136,6 +144,7 @@ impl Course {
             snow: plan.snow,
             ground,
             movers,
+            models,
             things,
         };
         for (mark, wanted) in [("start", 1), ("goal", 1)] {
