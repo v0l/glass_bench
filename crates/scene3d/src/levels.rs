@@ -37,6 +37,9 @@ pub(super) struct Level {
 pub type LevelChain = Vec<LevelCut>;
 
 pub(super) fn authored(chain: &LevelChain, screen_fraction: f32) -> usize {
+    if !chain.iter().any(|cut| cut.cut > 0.0) {
+        return 0;
+    }
     chain
         .iter()
         .position(|cut| cut.cut > 0.0 && screen_fraction >= cut.cut)
@@ -384,7 +387,7 @@ pub(crate) mod tests {
                 cut: 0.0,
             },
         ];
-        assert_eq!(authored(&bare, 1.0), 1);
+        assert_eq!(authored(&bare, 1.0), 0);
     }
 
     #[test]

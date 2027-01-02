@@ -2176,6 +2176,7 @@ impl<M: Material> Sieve<'_, M> {
             &look.placement,
         )));
         let mut spans = Vec::new();
+        let mut chained: Vec<usize> = Vec::new();
         let mut kept: Vec<usize> = Vec::new();
         if levels {
             for chain in &self.viewer.scene.levels {
@@ -2186,6 +2187,11 @@ impl<M: Material> Sieve<'_, M> {
                         .position(|m| m.surface == surface)
                         .map(|i| (i, members.get(i).copied()))
                 };
+                chained.extend(
+                    chain
+                        .iter()
+                        .filter_map(|cut| at(cut.surface).map(|(i, _)| i)),
+                );
                 let Some((_, Some(own))) = chain.iter().find_map(|cut| at(cut.surface)) else {
                     continue;
                 };
@@ -2206,7 +2212,7 @@ impl<M: Material> Sieve<'_, M> {
             }
         }
         for (i, (member, own)) in batch.members.iter().zip(members).enumerate() {
-            if !kept.is_empty() && !kept.contains(&i) {
+            if chained.contains(&i) && !kept.contains(&i) {
                 continue;
             }
             if whole == Seen::Partly && seen(own, matrix, [0.0; 2]) == Seen::Outside {
