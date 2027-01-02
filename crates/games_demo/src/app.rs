@@ -670,7 +670,10 @@ impl App {
                     && let Some(record) = self.best[self.shown]
                 {
                     if let Err(e) = store.set(&best_key(&self.courses[self.shown].name), &record) {
-                        log::error!("could not save best for {}: {e}", self.courses[self.shown].name);
+                        log::error!(
+                            "could not save best for {}: {e}",
+                            self.courses[self.shown].name
+                        );
                     }
                     let unlocked = self
                         .best

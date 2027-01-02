@@ -137,9 +137,14 @@ impl Store {
                 Err(e) if is_corrupt(&e) => {
                     let backup = path.with_extension("redb.corrupt");
                     std::fs::rename(&path, &backup).map_err(|rename| {
-                        StoreError(format!("progress store corrupt but could not move aside: {rename}"))
+                        StoreError(format!(
+                            "progress store corrupt but could not move aside: {rename}"
+                        ))
                     })?;
-                    log::warn!("progress store corrupt, moved aside to {}: {e}", backup.display());
+                    log::warn!(
+                        "progress store corrupt, moved aside to {}: {e}",
+                        backup.display()
+                    );
                     Database::create(&path)?
                 }
                 Err(e) => return Err(StoreError(e.to_string())),
@@ -147,7 +152,11 @@ impl Store {
         } else {
             Database::create(&path)?
         };
-        let store = Store { dir, db, _sandbox: None };
+        let store = Store {
+            dir,
+            db,
+            _sandbox: None,
+        };
         let version = store.version()?;
         if version == 0 {
             init(&store.db)?;
@@ -156,7 +165,10 @@ impl Store {
         } else if version > SCHEMA_VERSION {
             return Err(StoreError(format!("unsupported store version {version}")));
         } else if existed {
-            log::info!("progress store loaded from {} version {version}", path.display());
+            log::info!(
+                "progress store loaded from {} version {version}",
+                path.display()
+            );
         }
         Ok(store)
     }
