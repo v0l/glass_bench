@@ -638,6 +638,7 @@ mod tests {
             expressions: Vec::new(),
             bones: BTreeMap::from([(HEAD.to_string(), HEAD_BONE)]),
             notes: Vec::new(),
+            levels: Vec::new(),
             rig: Arc::new(
                 Rig::new(RigSource {
                     nodes,

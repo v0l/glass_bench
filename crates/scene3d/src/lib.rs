@@ -94,6 +94,7 @@ pub use gpu::{
     SAMPLES as SCENE_SAMPLES, guarded,
 };
 pub use humanoid::{HandRest, HumanArm, SkinPatch};
+pub use levels::LevelChain;
 #[cfg(feature = "gltf")]
 pub use load::{LoadError, LoadOptions};
 pub use model::{Model, ModelMaterial};
@@ -621,12 +622,19 @@ pub struct Image {
     pub rgba: Vec<u8>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct LevelCut {
+    pub surfaces: Vec<usize>,
+    pub cut: f32,
+}
+
 pub struct Scene<M = ()> {
     pub id: u64,
     pub surfaces: Vec<Surface<M>>,
     pub lines: Vec<Lines<M>>,
     pub images: Vec<Image>,
     pub explicit_images: std::collections::BTreeMap<usize, ExplicitImage>,
+    pub levels: Vec<Vec<LevelCut>>,
     pub centre: V3,
     pub radius: f32,
     pub up: Up,
@@ -641,6 +649,7 @@ impl<M> Default for Scene<M> {
             lines: Vec::new(),
             images: Vec::new(),
             explicit_images: Default::default(),
+            levels: Vec::new(),
             up: Up::default(),
             centre: [0.0; 3],
             radius: 1.0,
