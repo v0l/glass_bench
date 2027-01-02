@@ -6,8 +6,8 @@ use anyhow::{Context, Result};
 use glasswork::Renderer;
 use glasswork::scene_view::SceneView;
 use glasswork_3d::{
-    Camera, Effects, Environment, EnvironmentLight, Light, Lighting, Look, Mixer,
-    Model, ModelMaterial, Pbr, Playback, Posed, Scene, Style, Surface, Up, Vantage, Viewer,
+    Camera, Effects, Environment, EnvironmentLight, Light, Lighting, Look, Mixer, Model,
+    ModelMaterial, Pbr, Playback, Posed, Scene, Style, Surface, Up, Vantage, Viewer,
 };
 use glasswork_game::anim::{Animator, Graph};
 use glasswork_game::glam::{Mat3, Mat4, Quat, Vec3};

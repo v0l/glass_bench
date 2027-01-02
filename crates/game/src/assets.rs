@@ -15,7 +15,10 @@ impl FileAsset for TextureAsset {
     fn from_bytes(bytes: Cow<[u8]>) -> Result<Self, BoxedError> {
         let picture = image::load_from_memory(&bytes)?.into_rgba8();
         let (width, height) = picture.dimensions();
-        log::debug!("texture decoded, {width}x{height} from {} bytes", bytes.len());
+        log::debug!(
+            "texture decoded, {width}x{height} from {} bytes",
+            bytes.len()
+        );
         Ok(TextureAsset {
             width,
             height,

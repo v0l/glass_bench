@@ -909,14 +909,19 @@ fn assets_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let label = TextStyle::new(th.type_scale.hint, th.type_scale.bold, skin.paper(0.7));
     p.text(10.0, 10.0, "Assets", title);
     let cache = AssetCache::with_source(Embedded::from(embed!("crates/game/tests/assets")));
-    let line = match cache.load::<TextureAsset>("coin_gold") {
+    let lines = match cache.load::<TextureAsset>("coin_gold") {
         Ok(handle) => {
             let texture = handle.read();
-            format!("coin_gold {}x{} embedded", texture.width, texture.height)
+            [
+                "coin_gold, embedded".to_string(),
+                format!("{}x{}", texture.width, texture.height),
+            ]
         }
-        Err(e) => e.to_string(),
+        Err(e) => ["coin_gold".to_string(), e.to_string()],
     };
-    p.text(10.0, 44.0, &line, label);
+    for (i, line) in lines.iter().enumerate() {
+        p.text(10.0, 52.0 + 24.0 * i as f32, line, label);
+    }
     p
 }
 
