@@ -13,11 +13,13 @@ use super::hidden::{Asked, Hidden};
 use super::ibl::{Ibl, SMOOTHEST_LEVEL};
 use super::levels::{self, Fit, Fitting, MemberFit, RigsAt};
 use super::live::LiveImages;
+use super::local;
 use super::maps::{tangents, uv_density};
 use super::mips::{Shrink, mip_levels, treatment};
 use super::pass::{
     COMMON, HDR, PassTiming, Shape, attachment, bind, drawn_window, module, texture, uniform_buffer,
 };
+use super::point_light::PointLight;
 use super::post::{Composite, Post, Targets, scene_colour};
 use super::recorder::{Bound, DrawTable, Paging, Recorder};
 use super::rig::widest;
@@ -88,7 +90,7 @@ const AHEAD_BIAS: i32 = 256;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-struct FrameUniform {
+pub(super) struct FrameUniform {
     view_proj: [[f32; 4]; 4],
     light_proj: [[[f32; 4]; 4]; MOST_SHADOWS],
     cascades: [[f32; 4]; MOST_SHADOWS],
@@ -141,6 +143,7 @@ struct DrawUniform {
     custom: [f32; 4],
     finish: [f32; 4],
     detail: [f32; 4],
+    lamps: [u32; 4],
 }
 
 #[repr(C)]
@@ -415,6 +418,7 @@ impl ShaderSet {
             area::SHARED,
             include_str!("area_shadow.wgsl"),
             include_str!("area.wgsl"),
+            local::SHARED,
             include_str!("backdrop.wgsl"),
             material,
         ];
@@ -2314,6 +2318,13 @@ fn draw<M: Material>(
         .filter(|light| light.shines())
         .copied()
         .collect();
+    let lamps: Vec<PointLight> = viewer
+        .point_lights
+        .iter()
+        .filter(|light| light.shines())
+        .take(local::most(&state.device, panels.len()))
+        .copied()
+        .collect();
     let merges = state.scenes[&viewer.scene.id].merges;
     let sky = matches!(mode, Mode::Raster) && viewer.effects.sky_shadows;
     state.pipelines.choose(merges, !panels.is_empty(), sky);
@@ -2371,6 +2382,7 @@ fn draw<M: Material>(
             custom: batch.shader_params,
             finish,
             detail,
+            lamps: [0; 4],
             uv_transform: p.uv_transform,
             model: columns(&look.placement),
             normal: normal_matrix(&look.placement),
@@ -2466,9 +2478,10 @@ fn draw<M: Material>(
             uv_transform: [1., 1., 0., 0.],
             custom: [0.0; 4],
             finish: [0.0; 4],
-            detail: [0.0; 4],
             coat: [0.0; 4],
             alpha: [0.0; 4],
+            detail: [0.0; 4],
+            lamps: [0; 4],
         });
         let box_ = placed(&stroke.aabb, &look);
         items.push(Item {
@@ -2596,7 +2609,7 @@ fn draw<M: Material>(
         .collect();
     let realtime = !untouched && !(solid.is_empty() && stages.scene.is_empty());
     let key_lit = lighting.key.radiance().iter().any(|v| *v > 0.0);
-    let shaded = key_lit || !panels.is_empty();
+    let shaded = key_lit || !panels.is_empty() || lamps.iter().any(|l| l.spot.is_some());
     let shadow_size = (realtime && effects.shadows && shaded).then(|| {
         effects
             .shadow_size
@@ -2657,10 +2670,18 @@ fn draw<M: Material>(
             })
         })
         .unzip();
+    let casters: Vec<AreaLight> = panels
+        .iter()
+        .copied()
+        .chain(lamps.iter().map(|l| l.caster(scene.up)))
+        .collect();
     let free_layers = state.device.limits().max_texture_array_layers as usize - sun_layers;
     let cones: Vec<(usize, Cone)> = shadow_size.map_or(Vec::new(), |texels| {
         let cone = |light| Cone::around(light, &corners, &sight, texels);
-        let made = panels.iter().enumerate();
+        let made = casters
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i < panels.len() || lamps[*i - panels.len()].spot.is_some());
         made.filter_map(|(i, light)| Some((i, cone(light)?)))
             .take(free_layers)
             .collect()
@@ -2672,7 +2693,7 @@ fn draw<M: Material>(
     };
     let suns = lights.iter().map(|light| flat(light, shadow_size));
     let coned = cones.iter().map(|(i, cone)| {
-        let (light, texels) = (&panels[*i], shadow_size.unwrap_or(1) as f32);
+        let (light, texels) = (&casters[*i], shadow_size.unwrap_or(1) as f32);
         let sharpness: Sharpness = Box::new(move |own| cone.texels_per_unit(light, own, texels));
         (cone.matrix, sharpness)
     });
@@ -2726,6 +2747,9 @@ fn draw<M: Material>(
         };
         spots[*i] = place as u64;
     }
+    for (item, draw) in items.iter().zip(&mut draws) {
+        draw.lamps = local::reaching(&lamps, &item.corners);
+    }
     let page_of = |i: usize| (spots[i] / paging.draws) as u32;
     let at = |i: usize| page_of(i) as u64 * paging.bytes + spots[i] % paging.draws * DRAW_BYTES;
     drawn.uniforms = placed.len() as u32;
@@ -2746,7 +2770,8 @@ fn draw<M: Material>(
         .collect();
     let mapped = shadow_size.is_some() && effects.soft_shadows;
     let casting: Vec<Cascade> = lights.iter().chain(&skies).copied().collect();
-    let screening = matches!(mode, Mode::Raster) && (mapped || touching || !cones.is_empty());
+    let screening = matches!(mode, Mode::Raster)
+        && (mapped || touching || cones.iter().any(|(i, _)| *i < panels.len()));
     let veils: Vec<(usize, usize)> = solid
         .iter()
         .filter(|_| matches!(mode, Mode::Raster) && (occluded || touching))
@@ -2756,7 +2781,7 @@ fn draw<M: Material>(
             Kind::Stroke(_) => None,
         })
         .collect();
-    let area_rows: Vec<_> = panels
+    let mut area_rows: Vec<_> = panels
         .iter()
         .enumerate()
         .map(|(i, light)| {
@@ -2768,6 +2793,14 @@ fn draw<M: Material>(
             )
         })
         .collect();
+    area_rows.extend(lamps.iter().enumerate().map(|(i, light)| {
+        let own = cones.iter().position(|(at, _)| *at == panels.len() + i);
+        local::packed(
+            light,
+            scene.up,
+            own.map(|at| ((sun_layers + at) as u32, &cones[at].1)),
+        )
+    }));
     let haze = Fog::packed(viewer.fog.filter(|_| !untouched));
     let frame = FrameUniform {
         fog_colour: haze.colour,
@@ -2804,12 +2837,12 @@ fn draw<M: Material>(
         strands: strand_depths(&items, &vw, !veils.is_empty()),
         areas: [
             panels.len() as f32,
-            if screening && !cones.is_empty() {
+            if screening && cones.iter().any(|(i, _)| *i < panels.len()) {
                 1.0
             } else {
                 0.0
             },
-            0.0,
+            lamps.len() as f32,
             0.0,
         ],
         shadow: [
@@ -2915,10 +2948,10 @@ fn draw<M: Material>(
         hardware: state.tracer.as_ref().is_some_and(|t| t.hardware),
         ..Painted::default()
     };
-    if panels.is_empty() {
+    if area_rows.is_empty() {
         canvas.areas = None;
     } else {
-        let wanted = panels.len() as u32;
+        let wanted = area_rows.len() as u32;
         if canvas.areas.as_ref().map(|t| t.texture.height()) != Some(wanted) {
             canvas.areas = Some(AreaTable::new(&device, wanted));
         }
@@ -3288,7 +3321,8 @@ fn draw<M: Material>(
     if (screened || wants_depth) && canvas.occlusion.is_none() {
         canvas.occlusion = Some(state.occlusion.targets(&device, size, DEPTH, &canvas.frame));
     }
-    let wanted = (raster && !cones.is_empty()).then_some(panels.len() as u32);
+    let coning = cones.iter().any(|(i, _)| *i < panels.len());
+    let wanted = (raster && coning).then_some(panels.len() as u32);
     if canvas.area_screens.as_ref().map(|s| s.lights) != wanted {
         canvas.area_screens = wanted.zip(canvas.occlusion.as_ref()).map(|(lights, to)| {
             let shape = (size, lights, state.resolved);

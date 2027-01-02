@@ -43,10 +43,14 @@ mod live;
 mod live_tests;
 #[cfg(feature = "gltf")]
 mod load;
+mod local;
 mod maps;
 mod mips;
 mod model;
 mod pass;
+#[cfg(test)]
+mod point_gpu_tests;
+mod point_light;
 mod post;
 #[cfg(test)]
 mod quality_tests;
@@ -94,6 +98,7 @@ pub use humanoid::{HandRest, HumanArm, SkinPatch};
 pub use load::{LoadError, LoadOptions};
 pub use model::{Model, ModelMaterial};
 pub use pass::{HDR as SCENE_FORMAT, PassTiming};
+pub use point_light::{PointLight, Spot};
 pub use post::{Bloom, NeutralToneMap};
 pub use reflect::Reflections;
 pub use rig::{ColliderShape, SpringChain, SpringCollider, SpringLink, SpringSet, SpringSim};
@@ -1302,6 +1307,7 @@ pub struct Viewer<M: Material = ()> {
     culling: Culling,
     live: live::LiveImages,
     area_lights: Arc<[AreaLight]>,
+    point_lights: Arc<[PointLight]>,
     fog: Option<Fog>,
     region: Option<Rect>,
 }
@@ -1432,6 +1438,7 @@ impl<M: Material> Viewer<M> {
             culling: Culling::default(),
             live: Default::default(),
             area_lights: Arc::new([]),
+            point_lights: Arc::new([]),
             fog: None,
             region: None,
         }
@@ -1511,6 +1518,11 @@ impl<M: Material> Viewer<M> {
 
     pub fn area_lights(mut self, lights: impl Into<Arc<[AreaLight]>>) -> Viewer<M> {
         self.area_lights = lights.into();
+        self
+    }
+
+    pub fn point_lights(mut self, lights: impl Into<Arc<[PointLight]>>) -> Viewer<M> {
+        self.point_lights = lights.into();
         self
     }
 
@@ -1662,6 +1674,10 @@ impl<M: Material> Viewer<M> {
                     .iter()
                     .any(|s| s.material.shader().is_some()),
                 "material shaders do not support tracing preview",
+            ),
+            (
+                self.point_lights.iter().any(PointLight::shines),
+                "point and spot lights do not support tracing preview",
             ),
             (!self.rigs.is_empty(), "rigs do not support tracing preview"),
             (

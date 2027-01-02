@@ -13,6 +13,7 @@ struct Draw {
     custom: vec4<f32>,
     finish: vec4<f32>,
     detail: vec4<f32>,
+    lamps: vec4<u32>,
 }
 
 struct MaterialPoint {
@@ -194,6 +195,7 @@ fn lit(s: Surface, v: vec3<f32>, ao: f32, open: vec2<f32>) -> vec3<f32> {
         light += brdf(s, v, frame.fill.xyz) * frame.fill_radiance.rgb * PI * fill * open.y;
     }
     light += area_lit(s, v);
+    light += local_lit(s, v);
     return light * frame.key.w;
 }
 

@@ -4,7 +4,7 @@ use glasswork_core::Color;
 use std::f32::consts::PI;
 
 pub(super) const SHARED: &str = include_str!("area_light.wgsl");
-pub(super) const TEXELS: u32 = 5;
+pub(super) const TEXELS: u32 = 7;
 pub(super) const LANES: u32 = 4;
 const STEEPEST: f32 = 3.0;
 const NEAREST_SHARE: f32 = 1.0e-3;
@@ -59,8 +59,8 @@ pub(super) struct Cone {
     pub matrix: [[f32; 4]; 4],
     low: [f32; 2],
     span: [f32; 2],
-    near: f32,
-    far: f32,
+    pub near: f32,
+    pub far: f32,
 }
 
 impl Cone {
@@ -125,6 +125,10 @@ impl Cone {
         })
     }
 
+    pub(super) fn window(&self) -> [f32; 4] {
+        [self.low[0], self.low[1], self.span[0], self.span[1]]
+    }
+
     pub(super) fn texels_per_unit(&self, light: &AreaLight, corners: &[V3; 8], texels: f32) -> f32 {
         let toward = light.axes()[2];
         let away = corners
@@ -140,12 +144,11 @@ pub(super) fn packed(
     light: &AreaLight,
     world_up: Up,
     shade: Option<(u32, &Cone)>,
-) -> [[f32; 4]; 5] {
+) -> [[f32; 4]; TEXELS as usize] {
     let [across, up, _] = light.axes_in(world_up);
     let four = |v: V3, w: f32| [v[0], v[1], v[2], w];
     let (layer, near, far, window) = shade.map_or((0.0, 0.0, 0.0, [0.0; 4]), |(layer, c)| {
-        let window = [c.low[0], c.low[1], c.span[0], c.span[1]];
-        (layer as f32 + 1.0, c.near, c.far, window)
+        (layer as f32 + 1.0, c.near, c.far, c.window())
     });
     [
         four(light.position, near),
@@ -153,6 +156,8 @@ pub(super) fn packed(
         four(scale(up, light.size[1] * 0.5), layer),
         four(light.radiance(), 0.0),
         window,
+        [0.0; 4],
+        [0.0; 4],
     ]
 }
 
