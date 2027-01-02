@@ -46,7 +46,9 @@ impl EmbeddedModel {
         } else if let Some(bytes) = &self.bytes {
             use base64::Engine;
             let compact: String = bytes.chars().filter(|c| !c.is_whitespace()).collect();
-            base64::engine::general_purpose::STANDARD.decode(compact).ok()
+            base64::engine::general_purpose::STANDARD
+                .decode(compact)
+                .ok()
         } else {
             None
         }
@@ -211,7 +213,9 @@ impl Level {
         }
         for (name, model) in &self.models {
             if name.trim().is_empty() || name != &model.name {
-                return refuse(format!("model entry named {name:?} does not match its name"));
+                return refuse(format!(
+                    "model entry named {name:?} does not match its name"
+                ));
             }
             if model.format.trim().is_empty() {
                 return refuse(format!("model {name:?} has no format"));
@@ -220,11 +224,9 @@ impl Level {
                 (Some(_), Some(_)) => {
                     return refuse(format!(
                         "model {name:?} has both source and bytes, pick one"
-                    ))
+                    ));
                 }
-                (None, None) => {
-                    return refuse(format!("model {name:?} has no source or bytes"))
-                }
+                (None, None) => return refuse(format!("model {name:?} has no source or bytes")),
                 (Some(source), None) => {
                     if source.len() > MAX_MODEL_BYTES {
                         return refuse(format!(
@@ -236,8 +238,7 @@ impl Level {
                 }
                 (None, Some(bytes)) => {
                     use base64::Engine;
-                    let compact: String =
-                        bytes.chars().filter(|c| !c.is_whitespace()).collect();
+                    let compact: String = bytes.chars().filter(|c| !c.is_whitespace()).collect();
                     match base64::engine::general_purpose::STANDARD.decode(compact) {
                         Ok(decoded) => {
                             if decoded.len() > MAX_MODEL_BYTES {
@@ -249,7 +250,7 @@ impl Level {
                             }
                         }
                         Err(e) => {
-                            return refuse(format!("model {name:?} bytes are not base64: {e}"))
+                            return refuse(format!("model {name:?} bytes are not base64: {e}"));
                         }
                     }
                 }
@@ -262,10 +263,7 @@ impl Level {
                     model = placement.model
                 ));
             }
-            if placement
-                .at
-                .iter()
-                .any(|v| !v.is_finite())
+            if placement.at.iter().any(|v| !v.is_finite())
                 || !placement.yaw.is_finite()
                 || !(placement.scale > 0.0 && placement.scale.is_finite())
             {
@@ -278,23 +276,21 @@ impl Level {
         Ok(())
     }
 
-    pub fn load_models<M>(&self, loaders: &ModelLoaders<M>) -> Result<BTreeMap<String, M>, ModelLoaderError> {
+    pub fn load_models<M>(
+        &self,
+        loaders: &ModelLoaders<M>,
+    ) -> Result<BTreeMap<String, M>, ModelLoaderError> {
         let mut loaded = BTreeMap::new();
         for (name, model) in &self.models {
             let started = Instant::now();
             let Some(loader) = loaders.loaders.get(&model.format) else {
-                log::error!(
-                    "model {name:?} has no loader for format {:?}",
-                    model.format
-                );
+                log::error!("model {name:?} has no loader for format {:?}", model.format);
                 return Err(ModelLoaderError::UnknownFormat {
                     model: name.clone(),
                     format: model.format.clone(),
                 });
             };
-            let payload = model
-                .payload()
-                .expect("checked model payload");
+            let payload = model.payload().expect("checked model payload");
             match loader(&payload) {
                 Ok(value) => {
                     log::info!(

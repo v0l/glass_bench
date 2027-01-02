@@ -9,8 +9,8 @@ use glasswork_3d::{
     Model, ModelMaterial, Pbr, Playback, Posed, Scene, Style, Surface, Up, Vantage, Viewer,
 };
 use glasswork_game::anim::{Animator, Graph};
-use glasswork_game::level::PlacedModel;
 use glasswork_game::glam::{Mat3, Mat4, Quat, Vec3};
+use glasswork_game::level::PlacedModel;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::f32::consts::{PI, TAU};
@@ -391,7 +391,11 @@ fn scenery(stage: &mut Stage, world: &World, kit: &BTreeMap<&'static str, Model>
     }
 }
 
-fn build(world: &World, kit: &BTreeMap<&'static str, Model>, embedded: &BTreeMap<String, Model>) -> Built {
+fn build(
+    world: &World,
+    kit: &BTreeMap<&'static str, Model>,
+    embedded: &BTreeMap<String, Model>,
+) -> Built {
     let (width, depth) = world.course.ground.size();
     let mut stage = Stage {
         scene: Scene {
@@ -579,11 +583,7 @@ impl Built {
         looks[self.goal] = look(world.goal + Vec3::Y * lift, turned, Vec3::splat(beat));
         for (group, placement) in &self.embedded {
             let turned = Quat::from_rotation_y(placement.yaw);
-            looks[*group] = look(
-                placement.at_vec(),
-                turned,
-                Vec3::splat(placement.scale),
-            );
+            looks[*group] = look(placement.at_vec(), turned, Vec3::splat(placement.scale));
         }
         let mut next = 0usize;
         for spark in world.emitter.particles() {
@@ -710,8 +710,9 @@ impl View {
                     models: world.course.models.clone(),
                     placements: world.course.placements.clone(),
                 };
-                embedded = crate::loaders::load_course_models(&level, &crate::loaders::glb_loaders())
-                    .map_err(|_| "embedded model")?;
+                embedded =
+                    crate::loaders::load_course_models(&level, &crate::loaders::glb_loaders())
+                        .map_err(|_| "embedded model")?;
             }
             self.embedded = embedded;
             self.built = Some((round, build(world, &self.kit, &self.embedded)));

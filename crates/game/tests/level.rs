@@ -77,11 +77,12 @@ fn embedded_models_parse_with_defaults_and_placements() {
 
 #[test]
 fn embedded_model_bytes_decode_base64() {
-    let level = Level::parse(
-        &EMBEDDED.replace(r#"source = "hello""#, r#"bytes = "aGVsbG8=""#),
-    )
-    .unwrap();
-    assert_eq!(level.models["star"].payload().as_deref(), Some(b"hello".as_slice()));
+    let level =
+        Level::parse(&EMBEDDED.replace(r#"source = "hello""#, r#"bytes = "aGVsbG8=""#)).unwrap();
+    assert_eq!(
+        level.models["star"].payload().as_deref(),
+        Some(b"hello".as_slice())
+    );
     assert_eq!(level.models["star"].bytes.as_deref(), Some("aGVsbG8="));
 }
 
@@ -148,8 +149,8 @@ fn bad_placement_numbers_are_refused() {
 
 #[test]
 fn each_model_loads_once_however_often_it_is_placed() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     let calls = Arc::new(AtomicUsize::new(0));
     let mut loaders = ModelLoaders::new();
     let counted = calls.clone();
@@ -158,9 +159,7 @@ fn each_model_loads_once_however_often_it_is_placed() {
         Ok(String::from("loaded"))
     });
     let level = Level::parse(EMBEDDED).unwrap();
-    let loaded = level
-        .load_models(&loaders)
-        .expect("known format loads");
+    let loaded = level.load_models(&loaders).expect("known format loads");
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(loaded.len(), 1);
     assert_eq!(loaded["star"], "loaded");
@@ -174,9 +173,7 @@ fn unknown_format_and_failed_load_name_the_model() {
     assert!(matches!(error, ModelLoaderError::UnknownFormat { .. }));
     assert!(error.to_string().contains("star"), "{error}");
 
-    loaders.register("test", |_bytes| {
-        Err("boom".to_string())
-    });
+    loaders.register("test", |_bytes| Err("boom".to_string()));
     let error = level.load_models(&loaders).unwrap_err();
     assert!(matches!(error, ModelLoaderError::Failed { .. }));
     assert!(error.to_string().contains("star"), "{error}");
@@ -187,8 +184,8 @@ fn unknown_format_and_failed_load_name_the_model() {
 fn loader_receives_decoded_bytes() {
     let mut loaders = ModelLoaders::new();
     loaders.register("test", |bytes| Ok(bytes.to_vec()));
-    let level = Level::parse(&EMBEDDED.replace(r#"source = "hello""#, r#"bytes = "aGVsbG8=""#))
-        .unwrap();
+    let level =
+        Level::parse(&EMBEDDED.replace(r#"source = "hello""#, r#"bytes = "aGVsbG8=""#)).unwrap();
     let loaded = level.load_models(&loaders).unwrap();
     assert_eq!(loaded["star"], b"hello".to_vec());
 }
