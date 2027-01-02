@@ -569,10 +569,10 @@ fn two_level() -> Vec<u8> {
         ],
         "materials": [{ "name": "level" }],
         "nodes": [
-            { "name": "high", "mesh": 0, "extensions": { "MSFT_lod": { "ids": [1] } }, "extras": { "MSFT_screencoverage": [0.5, 0.01] } },
+            { "name": "high", "mesh": 0, "translation": [3.0, 0.0, 0.0], "extensions": { "MSFT_lod": { "ids": [1] } }, "extras": { "MSFT_screencoverage": [0.5, 0.01] } },
             { "name": "low", "mesh": 1 },
         ],
-        "scenes": [{ "nodes": [0, 1] }],
+        "scenes": [{ "nodes": [0] }],
     });
     let mut text = serde_json::to_vec(&document).unwrap();
     text.resize(text.len().next_multiple_of(4), b' ');
@@ -596,13 +596,169 @@ fn msft_lod_levels_load_as_one_chain_with_a_screen_coverage_cut() {
     assert_eq!(model.levels.len(), 1);
     let chain = &model.levels[0];
     assert_eq!(chain.len(), 2);
-    assert_eq!(chain[0].surface, 0);
+    assert_eq!(chain[0].surfaces, vec![0]);
     assert_eq!(chain[0].cut, 0.5);
-    assert_eq!(chain[1].surface, 1);
+    assert_eq!(chain[1].surfaces, vec![1]);
     assert_eq!(chain[1].cut, 0.01);
     let scene = model.scene();
     assert_eq!(scene.levels.len(), 1);
     assert_eq!(scene.levels[0].len(), 2);
+    let (low, high) = model.bounds();
+    assert!(low[0] > 1.0 && high[0] > 3.0, "low bounds {low:?} {high:?}");
+}
+
+#[test]
+fn msft_lod_on_an_animated_node_is_not_used_and_is_noted() {
+    let bytes = edited(&two_level(), |document| {
+        let (view, accessor) = (
+            document["bufferViews"].as_array().unwrap().len(),
+            document["accessors"].as_array().unwrap().len(),
+        );
+        document["bufferViews"].as_array_mut().unwrap().extend([
+            json!({ "buffer": 0, "byteOffset": 0, "byteLength": 8 }),
+            json!({ "buffer": 0, "byteOffset": 8, "byteLength": 24 }),
+        ]);
+        document["accessors"].as_array_mut().unwrap().extend([
+            json!({ "bufferView": view, "componentType": 5126, "count": 2, "type": "SCALAR" }),
+            json!({ "bufferView": view + 1, "componentType": 5126, "count": 2, "type": "VEC3" }),
+        ]);
+        document["animations"] = json!([{
+            "channels": [{
+                "sampler": 0,
+                "target": { "node": 0, "path": "translation" },
+            }],
+            "samplers": [{
+                "input": accessor,
+                "interpolation": "LINEAR",
+                "output": accessor + 1,
+            }],
+        }]);
+    });
+    let model = load(&bytes);
+    assert_eq!(model.surfaces.len(), 1);
+    assert!(model.levels.is_empty(), "{:?}", model.levels);
+    assert!(
+        model.notes.iter().any(|n| n.contains("MSFT_lod")),
+        "{:?}",
+        model.notes
+    );
+}
+
+fn two_primitive_level() -> Vec<u8> {
+    let mut data: Vec<u8> = Vec::new();
+    let mut views = vec![];
+    let mut accessors = vec![];
+    let mut mesh_prims: Vec<Vec<Value>> = vec![vec![], vec![]];
+    let mut make = |positions: &[[f32; 3]], level: usize, material: usize| {
+        let rows: Vec<Vec<f32>> = vec![
+            positions.iter().flat_map(|p| p.iter().copied()).collect(),
+            [[0.0, 0.0, 1.0]; 4].concat(),
+        ];
+        let mut attrs = json!({});
+        for (i, row) in rows.iter().enumerate() {
+            views.push(
+                json!({ "buffer": 0, "byteOffset": data.len(), "byteLength": row.len() * 4 }),
+            );
+            accessors.push(json!({ "bufferView": views.len() - 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-1.0, -1.0, 0.0], "max": [1.0, 1.0, 0.0] }));
+            attrs[if i == 0 { "POSITION" } else { "NORMAL" }] = (accessors.len() - 1).into();
+            data.extend(row.iter().flat_map(|v| v.to_le_bytes()));
+        }
+        let order = [0u16, 1, 2, 0, 2, 3];
+        views.push(json!({ "buffer": 0, "byteOffset": data.len(), "byteLength": 12 }));
+        accessors.push(json!({ "bufferView": views.len() - 1, "componentType": 5123, "count": 6, "type": "SCALAR" }));
+        data.extend(order.iter().flat_map(|v| v.to_le_bytes()));
+        mesh_prims[level].push(
+            json!({ "attributes": attrs, "indices": accessors.len() - 1, "material": material }),
+        );
+    };
+    make(
+        &[
+            [-1.0, -1.0, 0.0],
+            [1.0, -1.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [-1.0, 1.0, 0.0],
+        ],
+        0,
+        0,
+    );
+    make(
+        &[
+            [-1.0, -1.0, 1.0],
+            [1.0, -1.0, 1.0],
+            [1.0, 1.0, 1.0],
+            [-1.0, 1.0, 1.0],
+        ],
+        0,
+        1,
+    );
+    make(
+        &[
+            [-0.5, -0.5, 0.0],
+            [0.5, -0.5, 0.0],
+            [0.5, 0.5, 0.0],
+            [-0.5, 0.5, 0.0],
+        ],
+        1,
+        0,
+    );
+    make(
+        &[
+            [-0.5, -0.5, 1.0],
+            [0.5, -0.5, 1.0],
+            [0.5, 0.5, 1.0],
+            [-0.5, 0.5, 1.0],
+        ],
+        1,
+        1,
+    );
+    let document = json!({
+        "asset": { "version": "2.0" },
+        "extensionsUsed": ["MSFT_lod"],
+        "buffers": [{ "byteLength": data.len() }],
+        "bufferViews": views,
+        "accessors": accessors,
+        "meshes": [
+            { "primitives": mesh_prims[0] },
+            { "primitives": mesh_prims[1] },
+        ],
+        "materials": [{ "name": "a" }, { "name": "b" }],
+        "nodes": [
+            { "name": "high", "mesh": 0, "extensions": { "MSFT_lod": { "ids": [1] } }, "extras": { "MSFT_screencoverage": [0.5, 0.01] } },
+            { "name": "low", "mesh": 1 },
+        ],
+        "scenes": [{ "nodes": [0] }],
+    });
+    let mut text = serde_json::to_vec(&document).unwrap();
+    text.resize(text.len().next_multiple_of(4), b' ');
+    let mut out = b"glTF".to_vec();
+    let total = HEADER + 2 * CHUNK + text.len() + data.len();
+    out.extend(2u32.to_le_bytes());
+    out.extend((total as u32).to_le_bytes());
+    out.extend((text.len() as u32).to_le_bytes());
+    out.extend(b"JSON");
+    out.extend(text);
+    out.extend((data.len() as u32).to_le_bytes());
+    out.extend(b"BIN\0");
+    out.extend(data);
+    out
+}
+
+#[test]
+fn msft_lod_level_is_a_set_of_surfaces_one_per_primitive() {
+    let model = load(&two_primitive_level());
+    assert_eq!(model.surfaces.len(), 4, "{:?}", model.materials);
+    assert_eq!(model.levels.len(), 1);
+    let chain = &model.levels[0];
+    assert_eq!(chain.len(), 2);
+    assert_eq!(chain[0].surfaces, vec![0, 1]);
+    assert_eq!(chain[0].cut, 0.5);
+    assert_eq!(chain[1].surfaces, vec![2, 3]);
+    assert_eq!(chain[1].cut, 0.01);
+    let scene = model.scene();
+    assert_eq!(scene.levels.len(), 1);
+    assert_eq!(scene.levels[0].len(), 2);
+    assert_eq!(scene.levels[0][0].surfaces, vec![0, 1]);
+    assert_eq!(scene.levels[0][1].surfaces, vec![2, 3]);
 }
 
 fn gpu() -> (wgpu::Adapter, wgpu::Device, wgpu::Queue) {

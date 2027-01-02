@@ -2190,9 +2190,14 @@ impl<M: Material> Sieve<'_, M> {
                 chained.extend(
                     chain
                         .iter()
-                        .filter_map(|cut| at(cut.surface).map(|(i, _)| i)),
+                        .flat_map(|cut| cut.surfaces.iter().copied())
+                        .filter_map(|surface| at(surface).map(|(i, _)| i)),
                 );
-                let Some((_, Some(own))) = chain.iter().find_map(|cut| at(cut.surface)) else {
+                let Some((_, Some(own))) = chain
+                    .iter()
+                    .flat_map(|cut| cut.surfaces.iter().copied())
+                    .find_map(at)
+                else {
                     continue;
                 };
                 let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
@@ -2206,8 +2211,13 @@ impl<M: Material> Sieve<'_, M> {
                     .into_iter()
                     .fold(0.0f32, f32::max);
                 let picked = levels::authored(chain, pixels_per_unit(&own) * scale * extent);
-                if let Some((i, _)) = chain.get(picked).and_then(|cut| at(cut.surface)) {
-                    kept.push(i);
+                if let Some(cut) = chain.get(picked) {
+                    kept.extend(
+                        cut.surfaces
+                            .iter()
+                            .copied()
+                            .filter_map(|surface| at(surface).map(|(i, _)| i)),
+                    );
                 }
             }
         }

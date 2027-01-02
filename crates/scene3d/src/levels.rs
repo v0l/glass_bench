@@ -364,11 +364,11 @@ pub(crate) mod tests {
     fn authored_levels_pick_the_highest_level_that_covers_the_screen() {
         let chain = vec![
             LevelCut {
-                surface: 0,
+                surfaces: vec![0],
                 cut: 0.5,
             },
             LevelCut {
-                surface: 1,
+                surfaces: vec![1],
                 cut: 0.01,
             },
         ];
@@ -379,11 +379,11 @@ pub(crate) mod tests {
         assert_eq!(authored(&chain, 0.0), 1);
         let bare = vec![
             LevelCut {
-                surface: 0,
+                surfaces: vec![0],
                 cut: 0.0,
             },
             LevelCut {
-                surface: 1,
+                surfaces: vec![1],
                 cut: 0.0,
             },
         ];

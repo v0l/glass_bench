@@ -376,11 +376,11 @@ fn authored_levels_draw_only_the_picked_mesh() {
         radius: 1.0,
         levels: vec![vec![
             crate::LevelCut {
-                surface: 0,
+                surfaces: vec![0],
                 cut: 0.5,
             },
             crate::LevelCut {
-                surface: 1,
+                surfaces: vec![1],
                 cut: 0.01,
             },
         ]],

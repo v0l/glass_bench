@@ -179,7 +179,7 @@ impl Model {
             chain
                 .iter()
                 .map(|cut| super::LevelCut {
-                    surface: cut.surface + first,
+                    surfaces: cut.surfaces.iter().map(|s| s + first).collect(),
                     cut: cut.cut,
                 })
                 .collect()

@@ -622,9 +622,9 @@ pub struct Image {
     pub rgba: Vec<u8>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct LevelCut {
-    pub surface: usize,
+    pub surfaces: Vec<usize>,
     pub cut: f32,
 }
 
