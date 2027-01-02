@@ -1,7 +1,7 @@
 #![cfg(feature = "physics")]
 
 use glasswork_game::glam::{Quat, Vec3};
-use glasswork_game::physics::{Body, Physics};
+use glasswork_game::physics::{Body, ContactEvent, Physics, TickHook, TriggerEvent};
 use glasswork_game::{Camera, Orbit, Smoothing, Subject};
 
 const HALF: Vec3 = Vec3::splat(0.5);
@@ -268,4 +268,143 @@ fn the_camera_stays_in_front_of_solids_in_the_same_world() {
         world.cast(a, b, r, Some(hero))
     });
     assert!((shot.eye.z - (2.9 - radius)).abs() < 0.01, "{}", shot.eye);
+}
+
+#[test]
+fn a_platform_follows_its_path_and_carries_a_cube() {
+    let mut world = Physics::default();
+    let half = Vec3::new(3.0, 0.25, 3.0);
+    let platform = world.add_platform(Vec3::new(0.0, 0.0, 0.0), half, |t| {
+        Vec3::new(
+            3.0 * (0.5 - 0.5 * (t / 4.0 * std::f32::consts::TAU).cos()),
+            0.0,
+            0.0,
+        )
+    });
+    let cube = world.add_box(Vec3::new(0.0, 0.75, 0.0), Quat::IDENTITY, HALF);
+    run(&mut world, 1.0);
+    let (top, crate_pos) = (
+        world.platform_position(platform).expect("platform"),
+        at(&world, cube),
+    );
+    assert!((top.x - 1.5).abs() < 0.05, "{top}");
+    assert!((crate_pos.x - top.x).abs() < 0.05, "{crate_pos} {top}");
+    assert!(
+        (crate_pos.y - (top.y + 0.25 + 0.5)).abs() < 0.05,
+        "{crate_pos} {top}"
+    );
+    assert!(
+        world.velocity(cube).is_some_and(|v| v.x.abs() > 0.1),
+        "{:?}",
+        world.velocity(cube)
+    );
+    assert!(!world.take_contact_events().is_empty());
+}
+
+#[test]
+fn a_trigger_reports_enter_and_exit() {
+    let mut world = floored();
+    let trigger = world.add_trigger(
+        Vec3::new(2.0, 0.5, 0.0),
+        Quat::IDENTITY,
+        Vec3::new(1.0, 1.0, 1.0),
+    );
+    let cube = world.add_box(Vec3::new(-3.0, 0.5, 0.0), Quat::IDENTITY, HALF);
+    world.set_velocity(cube, Vec3::new(6.0, 0.0, 0.0));
+    run(&mut world, 1.0);
+    let events = world.take_trigger_events();
+    assert!(
+        events.contains(&TriggerEvent::Entered(trigger, cube)),
+        "{events:?}"
+    );
+    assert!(
+        !events.contains(&TriggerEvent::Exited(trigger, cube)),
+        "{events:?}"
+    );
+    world.set_velocity(cube, Vec3::new(-6.0, 0.0, 0.0));
+    run(&mut world, 1.0);
+    let events = world.take_trigger_events();
+    assert!(
+        events.contains(&TriggerEvent::Exited(trigger, cube)),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn a_contact_reports_begin_once() {
+    let mut world = floored();
+    let _cube = world.add_box(Vec3::new(0.0, 3.0, 0.0), Quat::IDENTITY, HALF);
+    run(&mut world, 1.0);
+    assert!(
+        world
+            .take_contact_events()
+            .iter()
+            .any(|e| matches!(e, ContactEvent::Began(_, _))),
+        "none"
+    );
+    run(&mut world, 0.5);
+    assert!(world.take_contact_events().is_empty());
+}
+
+struct CountTicks(u32);
+
+impl TickHook for CountTicks {
+    fn tick(&mut self, _physics: &mut Physics, dt: f32) {
+        assert!((dt - 1.0 / 60.0).abs() < 1e-6);
+        self.0 += 1;
+    }
+}
+
+#[test]
+fn the_tick_hook_runs_once_per_fixed_step_at_any_frame_rate() {
+    for rate in [30, 60, 144] {
+        let mut world = floored();
+        world.set_tick_hook(Box::new(CountTicks(0)));
+        let dt = 1.0 / rate as f32;
+        for _ in 0..rate * 2 {
+            world.advance(dt);
+        }
+        assert_eq!(world.steps(), 120, "{rate} Hz");
+    }
+}
+
+#[test]
+fn a_platform_path_is_frame_rate_independent() {
+    let positions: Vec<Vec3> = [30u32, 60, 144]
+        .iter()
+        .map(|&rate| {
+            let mut world = Physics::default();
+            let platform =
+                world.add_platform(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 0.25, 2.0), |t| {
+                    Vec3::new(
+                        3.0 * (0.5 - 0.5 * (t * std::f32::consts::TAU).cos()),
+                        0.0,
+                        0.0,
+                    )
+                });
+            let dt = 1.0 / rate as f32;
+            for _ in 0..rate * 2 {
+                world.advance(dt);
+            }
+            world.platform_position(platform).expect("platform")
+        })
+        .collect();
+    assert_eq!(positions[0], positions[1]);
+    assert_eq!(positions[1], positions[2]);
+}
+
+#[test]
+fn velocity_reads_dynamic_and_kinematic_bodies() {
+    let mut world = floored();
+    let cube = world.add_box(Vec3::new(0.0, 0.5, 0.0), Quat::IDENTITY, HALF);
+    world.set_velocity(cube, Vec3::new(2.0, 0.0, 0.0));
+    assert!((world.velocity(cube).expect("v").x - 2.0).abs() < 0.01);
+    let hero = world.add_character(Vec3::new(0.0, 2.0, 0.0), 0.5, 0.4);
+    world.walk(hero, Vec3::new(3.0, 0.0, 0.0));
+    run(&mut world, 0.2);
+    assert!(
+        (world.velocity(hero).expect("v").x - 3.0).abs() < 0.01,
+        "{:?}",
+        world.velocity(hero)
+    );
 }

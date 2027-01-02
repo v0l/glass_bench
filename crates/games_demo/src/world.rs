@@ -1,8 +1,7 @@
 use crate::course::{Course, MoverKind};
 use glasswork_game::glam::{Quat, Vec2, Vec3};
 use glasswork_game::particles::{Burst, Emitter};
-use glasswork_game::physics::rapier3d::prelude::{ColliderBuilder, RigidBodyBuilder};
-use glasswork_game::physics::{Body, Physics};
+use glasswork_game::physics::{Body, Physics, Platform, Trigger, TriggerEvent};
 use glasswork_game::{Camera, FirstPerson, Orbit, Rig, Shot, Subject, ThirdPerson, TopDown};
 use std::f32::consts::TAU;
 
@@ -93,7 +92,7 @@ pub struct Mover {
     home: Vec3,
     to: Vec3,
     seconds: f32,
-    body: Option<Body>,
+    platform: Option<Platform>,
 }
 
 impl Mover {
@@ -117,6 +116,7 @@ pub struct Foe {
 pub struct Pickup {
     pub at: Vec3,
     pub taken: bool,
+    pub trigger: Option<Trigger>,
 }
 
 pub const SPARK_COLOURS: [[f32; 3]; 5] = [
@@ -196,13 +196,6 @@ fn near(a: Vec3, b: Vec3, reach: f32, tall: f32) -> bool {
     flat(a - b).length() < reach && (a.y - b.y).abs() < tall
 }
 
-fn pickups(places: Vec<Vec3>) -> Vec<Pickup> {
-    places
-        .into_iter()
-        .map(|at| Pickup { at, taken: false })
-        .collect()
-}
-
 impl World {
     pub fn new(course: Course) -> World {
         let mut physics = Physics::default();
@@ -216,20 +209,29 @@ impl World {
         let movers = course
             .movers
             .iter()
-            .map(|(home, plan)| Mover {
-                kind: plan.kind,
-                at: *home,
-                before: *home,
-                home: *home,
-                to: Vec3::from(plan.to),
-                seconds: plan.seconds,
-                body: (plan.kind == MoverKind::Platform).then(|| {
-                    physics.add(
-                        RigidBodyBuilder::kinematic_velocity_based()
-                            .translation(*home - Vec3::Y * PLATFORM_HALF.y),
-                        ColliderBuilder::cuboid(PLATFORM_HALF.x, PLATFORM_HALF.y, PLATFORM_HALF.z),
+            .map(|(home, plan)| {
+                let platform = (plan.kind == MoverKind::Platform).then(|| {
+                    let home = *home;
+                    let to = Vec3::from(plan.to);
+                    let seconds = plan.seconds;
+                    physics.add_platform(
+                        home - Vec3::Y * PLATFORM_HALF.y,
+                        PLATFORM_HALF,
+                        move |t| {
+                            home - Vec3::Y * PLATFORM_HALF.y
+                                + to * (0.5 - 0.5 * (t / seconds * TAU).cos())
+                        },
                     )
-                }),
+                });
+                Mover {
+                    kind: plan.kind,
+                    at: *home,
+                    before: *home,
+                    home: *home,
+                    to: Vec3::from(plan.to),
+                    seconds: plan.seconds,
+                    platform,
+                }
             })
             .collect();
         let foes = course
@@ -244,12 +246,47 @@ impl World {
             .collect();
         let start = course.places("start")[0];
         let hero = physics.add_character(start + Vec3::Y * FEET, HALF_HEIGHT, RADIUS);
+        let coins = course
+            .places("coin")
+            .into_iter()
+            .map(|at| Pickup {
+                at,
+                taken: false,
+                trigger: Some(physics.add_trigger(
+                    at + Vec3::Y * FEET,
+                    Quat::IDENTITY,
+                    Vec3::new(0.75, 0.9, 0.75),
+                )),
+            })
+            .collect();
+        let jewels = course
+            .places("jewel")
+            .into_iter()
+            .map(|at| Pickup {
+                at,
+                taken: false,
+                trigger: Some(physics.add_trigger(
+                    at + Vec3::Y * FEET,
+                    Quat::IDENTITY,
+                    Vec3::new(0.8, 1.0, 0.8),
+                )),
+            })
+            .collect();
+        let flags = course
+            .places("flag")
+            .into_iter()
+            .map(|at| Pickup {
+                at,
+                taken: false,
+                trigger: Some(physics.add_trigger(at, Quat::IDENTITY, Vec3::new(1.2, 1.5, 1.2))),
+            })
+            .collect();
         let mut world = World {
             movers,
             foes,
-            coins: pickups(course.places("coin")),
-            jewels: pickups(course.places("jewel")),
-            flags: pickups(course.places("flag")),
+            coins,
+            jewels,
+            flags,
             springs: course
                 .places("spring")
                 .into_iter()
@@ -430,16 +467,13 @@ impl World {
         }
         for mover in &mut self.movers {
             mover.before = mover.at;
-            let next = mover.path(self.time);
-            if let Some(body) = mover.body {
-                let centre = self
+            mover.at = match mover.platform {
+                Some(platform) => self
                     .physics
-                    .current(body)
-                    .map_or(mover.at - Vec3::Y * PLATFORM_HALF.y, |p| p.translation);
-                let velocity = (next - Vec3::Y * PLATFORM_HALF.y - centre) / TICK;
-                self.physics.set_velocity(body, velocity);
-            }
-            mover.at = next;
+                    .platform_position(platform)
+                    .map_or(mover.at, |p| p + Vec3::Y * PLATFORM_HALF.y),
+                None => mover.path(self.time),
+            };
         }
         self.walk_foes();
         let playing = self.playing();
@@ -534,27 +568,42 @@ impl World {
     fn meet(&mut self) {
         let feet = self.feet;
         let middle = feet + Vec3::Y * FEET;
-        for i in 0..self.coins.len() {
-            let at = self.coins[i].at + Vec3::Y * FEET;
-            if !self.coins[i].taken && near(at, middle, 0.75, 0.9) {
-                self.coins[i].taken = true;
-                self.burst(at, 0, 8);
+        for event in self.physics.take_trigger_events() {
+            let TriggerEvent::Entered(trigger, body) = event else {
+                continue;
+            };
+            if body != self.hero {
+                continue;
+            }
+            let coin = self
+                .coins
+                .iter_mut()
+                .find(|c| c.trigger == Some(trigger) && !c.taken);
+            if let Some(coin) = coin {
+                let at = coin.at;
+                coin.taken = true;
+                self.burst(at + Vec3::Y * FEET, 0, 8);
                 self.happened.push(Happened::Coin);
             }
-        }
-        for i in 0..self.jewels.len() {
-            let at = self.jewels[i].at + Vec3::Y * FEET;
-            if !self.jewels[i].taken && near(at, middle, 0.8, 1.0) {
-                self.jewels[i].taken = true;
-                self.burst(at, 1, 16);
+            let jewel = self
+                .jewels
+                .iter_mut()
+                .find(|j| j.trigger == Some(trigger) && !j.taken);
+            if let Some(jewel) = jewel {
+                let at = jewel.at;
+                jewel.taken = true;
+                self.burst(at + Vec3::Y * FEET, 1, 16);
                 self.happened.push(Happened::Jewel);
             }
-        }
-        for i in 0..self.flags.len() {
-            if !self.flags[i].taken && near(self.flags[i].at, feet, 1.2, 1.5) {
-                self.flags[i].taken = true;
-                self.home = self.flags[i].at;
-                self.burst(self.home + Vec3::Y, 2, 12);
+            let flag = self
+                .flags
+                .iter_mut()
+                .find(|f| f.trigger == Some(trigger) && !f.taken);
+            if let Some(flag) = flag {
+                let at = flag.at;
+                flag.taken = true;
+                self.home = at;
+                self.burst(at + Vec3::Y, 2, 12);
                 self.happened.push(Happened::Checkpoint);
             }
         }
