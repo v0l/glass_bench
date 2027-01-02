@@ -976,11 +976,11 @@ fn particles_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let mut emitter = Emitter::new(42);
     let burst = Burst {
         count: 24,
-        speed_min: 40.0,
-        speed_max: 120.0,
-        spread: std::f32::consts::FRAC_PI_3,
         direction: Vec3::Y,
         gravity: Vec3::new(0.0, -180.0, 0.0),
+        spread: std::f32::consts::FRAC_PI_3,
+        speed_min: 40.0,
+        speed_max: 120.0,
         life_min: 0.4,
         life_max: 0.7,
         size_start: 14.0,
