@@ -2357,7 +2357,12 @@ fn draw<M: Material>(
         let tint = if look.selected && batch.shading.tinted {
             [selected[0], selected[1], selected[2], style.selected_tint]
         } else if let Some(colour) = look.tint {
-            [to_linear(colour[0]), to_linear(colour[1]), to_linear(colour[2]), 1.0]
+            [
+                to_linear(colour[0]),
+                to_linear(colour[1]),
+                to_linear(colour[2]),
+                1.0,
+            ]
         } else {
             [0.0; 4]
         };

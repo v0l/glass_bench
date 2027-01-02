@@ -18,6 +18,7 @@ use glasswork_game::anim::{Animator, Graph, Motion, Play, State};
 use glasswork_game::controls::TouchStick;
 use glasswork_game::glam::{Quat, Vec2 as GamePoint, Vec3};
 use glasswork_game::level::Level;
+use glasswork_game::particles::{Burst, Emitter};
 use glasswork_game::physics::Physics;
 use glasswork_game::{
     Camera, FirstPerson, Follow, Orbit, Rig, Shot, Side, Subject, ThirdPerson, TopDown,
@@ -935,6 +936,59 @@ fn anim_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+fn particles_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    let title = TextStyle::new(th.type_scale.title, th.type_scale.bold, skin.paper(0.9));
+    let label = TextStyle::new(th.type_scale.hint, th.type_scale.bold, skin.paper(0.7));
+    p.text(16.0, 10.0, "Particles", title);
+    let mut emitter = Emitter::new(42);
+    let mut burst = Burst::default();
+    burst.count = 24;
+    burst.speed_min = 40.0;
+    burst.speed_max = 120.0;
+    burst.spread = std::f32::consts::FRAC_PI_3;
+    burst.direction = Vec3::Y;
+    burst.gravity = Vec3::new(0.0, -180.0, 0.0);
+    burst.life_min = 0.4;
+    burst.life_max = 0.7;
+    burst.size_start = 14.0;
+    burst.size_end = 3.0;
+    burst.colour_start = [1.0, 0.72, 0.12];
+    burst.colour_end = [1.0, 0.95, 0.8];
+    emitter.burst(Vec3::new(0.0, 0.0, 0.0), burst);
+    for _ in 0..20 {
+        emitter.step(1.0 / 60.0);
+    }
+    let row = (h - 60.0) / 6.0;
+    for (i, particle) in emitter.particles().iter().take(24).enumerate() {
+        let x = 16.0 + (i % 6) as f32 * ((w - 32.0) / 6.0);
+        let y = 60.0 + (i / 6) as f32 * row;
+        let c = particle.colour();
+        let colour = Color::from_rgba8(
+            (c[0].clamp(0.0, 1.0) * 255.0) as u8,
+            (c[1].clamp(0.0, 1.0) * 255.0) as u8,
+            (c[2].clamp(0.0, 1.0) * 255.0) as u8,
+            255,
+        );
+        p.fill(
+            Rect::new(x, y, particle.size(), particle.size()),
+            particle.size() * 0.5,
+            colour,
+        );
+        if i % 6 == 0 {
+            p.text(
+                x,
+                y + particle.size() + 6.0,
+                &format!("t {:.2}", particle.fraction()),
+                label,
+            );
+        }
+    }
+    p
+}
+
 fn time_passes(frames: usize) {
     request_gpu_timestamps(true);
     let mut r = Renderer::new(Arc::new(Gpu::headless().unwrap())).unwrap();
@@ -1377,6 +1431,7 @@ fn main() {
             ("controls", stick_scene(&skin, w, h)),
             ("level", level_scene(&skin, w, h)),
             ("anim", anim_scene(&skin, w, h)),
+            ("particles", particles_scene(&skin, w, h)),
         ] {
             r.render(&p).unwrap();
             let (pw, ph, rgba) = r.read_rgba().unwrap();

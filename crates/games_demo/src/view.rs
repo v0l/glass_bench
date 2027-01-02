@@ -442,22 +442,25 @@ fn build(world: &World, kit: &BTreeMap<&'static str, Model>) -> Built {
     );
     shadow.group = blob;
     stage.shape(shadow);
-    let sparks = SPARK_COLOURS.iter().map(|colour| {
-        (0..SPARKS)
-            .map(|_| {
-                let group = stage.group();
-                let mut cube = Surface::cuboid(
-                    [0.0; 3],
-                    [[0.5, 0.0, 0.0], [0.0, 0.5, 0.0], [0.0, 0.0, 0.5]],
-                    [1.0; 3],
-                    paint(0.6, colour.map(|c| c * 0.5)),
-                );
-                cube.group = group;
-                stage.shape(cube);
-                group
-            })
-            .collect()
-    }).collect();
+    let sparks = SPARK_COLOURS
+        .iter()
+        .map(|colour| {
+            (0..SPARKS)
+                .map(|_| {
+                    let group = stage.group();
+                    let mut cube = Surface::cuboid(
+                        [0.0; 3],
+                        [[0.5, 0.0, 0.0], [0.0, 0.5, 0.0], [0.0, 0.0, 0.5]],
+                        [1.0; 3],
+                        paint(0.6, colour.map(|c| c * 0.5)),
+                    );
+                    cube.group = group;
+                    stage.shape(cube);
+                    group
+                })
+                .collect()
+        })
+        .collect();
     Built {
         scene: Arc::new(stage.scene),
         groups: stage.groups,
