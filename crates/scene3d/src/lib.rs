@@ -345,6 +345,264 @@ impl<M: Default> Surface<M> {
         }
         made
     }
+
+    pub fn flat_shade(mut self) -> Self {
+        if self.normals.len() != self.positions.len() {
+            self.normals.resize(self.positions.len(), [0.0; 3]);
+        }
+        let mut index = 0;
+        while index + 2 < self.positions.len() {
+            let (a, b, c) = (
+                self.positions[index],
+                self.positions[index + 1],
+                self.positions[index + 2],
+            );
+            let face = cross(sub(b, a), sub(c, a));
+            let length = dot(face, face).sqrt();
+            if length > 1.0e-12 {
+                let normal = scale(face, 1.0 / length);
+                for offset in 0..3 {
+                    self.normals[index + offset] = normal;
+                }
+            }
+            index += 3;
+        }
+        self
+    }
+
+    pub fn wedge(centre: V3, half_axes: [V3; 3], colour: V3, material: M) -> Surface<M> {
+        let at = |x: f32, y: f32, z: f32| {
+            add(
+                centre,
+                add(
+                    add(scale(half_axes[0], x), scale(half_axes[1], y)),
+                    scale(half_axes[2], z),
+                ),
+            )
+        };
+        let (a, b, c, d, e, f) = (
+            at(-1.0, -1.0, -1.0),
+            at(1.0, -1.0, -1.0),
+            at(1.0, 1.0, -1.0),
+            at(-1.0, 1.0, -1.0),
+            at(1.0, 1.0, 1.0),
+            at(-1.0, 1.0, 1.0),
+        );
+        let mut made = Surface {
+            colour,
+            material,
+            ..Default::default()
+        };
+        push_flat(&mut made, [a, d, c]);
+        push_flat(&mut made, [a, c, b]);
+        push_flat(&mut made, [d, f, e]);
+        push_flat(&mut made, [d, e, c]);
+        push_flat(&mut made, [d, a, f]);
+        push_flat(&mut made, [b, c, e]);
+        push_flat(&mut made, [a, b, e]);
+        push_flat(&mut made, [a, e, f]);
+        made
+    }
+
+    pub fn prism(
+        centre: V3,
+        half_axes: [V3; 3],
+        sides: usize,
+        colour: V3,
+        material: M,
+    ) -> Surface<M> {
+        let mut made = Surface {
+            colour,
+            material,
+            ..Default::default()
+        };
+        let (bottom, top) = ring_pair(centre, half_axes, sides);
+        caps(&mut made, &bottom, &top);
+        sides_of(&mut made, &bottom, &top);
+        made
+    }
+
+    pub fn cone(
+        centre: V3,
+        half_axes: [V3; 3],
+        sides: usize,
+        colour: V3,
+        material: M,
+    ) -> Surface<M> {
+        let sides = sides.max(3);
+        let mut made = Surface {
+            colour,
+            material,
+            ..Default::default()
+        };
+        let apex = add(centre, half_axes[2]);
+        let base_origin = add(centre, scale(half_axes[2], -1.0));
+        let base: Vec<V3> = (0..sides)
+            .map(|i| {
+                let turn = i as f32 / sides as f32 * std::f32::consts::TAU;
+                add(
+                    base_origin,
+                    add(
+                        scale(half_axes[0], turn.cos()),
+                        scale(half_axes[1], turn.sin()),
+                    ),
+                )
+            })
+            .collect();
+        let base_centre = base_origin;
+        for i in 0..sides {
+            push_flat(&mut made, [base[i], base[(i + 1) % sides], apex]);
+            push_flat(&mut made, [base_centre, base[(i + 1) % sides], base[i]]);
+        }
+        made
+    }
+
+    pub fn cylinder(
+        centre: V3,
+        half_axes: [V3; 3],
+        sides: usize,
+        colour: V3,
+        material: M,
+    ) -> Surface<M> {
+        Self::prism(centre, half_axes, sides, colour, material)
+    }
+
+    pub fn icosphere(
+        centre: V3,
+        half_axes: [V3; 3],
+        detail: u32,
+        colour: V3,
+        material: M,
+    ) -> Surface<M> {
+        let t = (1.0 + 5.0_f32.sqrt()) / 2.0;
+        let raw: [[f32; 3]; 12] = [
+            [-1.0, t, 0.0],
+            [1.0, t, 0.0],
+            [-1.0, -t, 0.0],
+            [1.0, -t, 0.0],
+            [0.0, -1.0, t],
+            [0.0, 1.0, t],
+            [0.0, -1.0, -t],
+            [0.0, 1.0, -t],
+            [t, 0.0, -1.0],
+            [t, 0.0, 1.0],
+            [-t, 0.0, -1.0],
+            [-t, 0.0, 1.0],
+        ];
+        let mut faces: Vec<[usize; 3]> = vec![
+            [0, 11, 5],
+            [0, 5, 1],
+            [0, 1, 7],
+            [0, 7, 10],
+            [0, 10, 11],
+            [1, 5, 9],
+            [5, 11, 4],
+            [11, 10, 2],
+            [10, 7, 6],
+            [7, 1, 8],
+            [3, 9, 4],
+            [3, 4, 2],
+            [3, 2, 6],
+            [3, 6, 8],
+            [3, 8, 9],
+            [4, 9, 5],
+            [2, 4, 11],
+            [6, 2, 10],
+            [8, 6, 7],
+            [9, 8, 1],
+        ];
+        let mut verts: Vec<[f32; 3]> = raw.into_iter().map(norm).collect();
+        for _ in 0..detail {
+            let mut next = Vec::with_capacity(faces.len() * 4);
+            for [a, b, c] in faces {
+                let mut mid = |p: usize, q: usize| {
+                    let m = norm(scale(add(verts[p], verts[q]), 0.5));
+                    verts.push(m);
+                    verts.len() - 1
+                };
+                let (ab, bc, ca) = (mid(a, b), mid(b, c), mid(c, a));
+                next.extend([[a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]]);
+            }
+            faces = next;
+        }
+        let mut made = Surface {
+            colour,
+            material,
+            ..Default::default()
+        };
+        let point = |v: [f32; 3]| {
+            add(
+                centre,
+                add(
+                    add(scale(half_axes[0], v[0]), scale(half_axes[1], v[1])),
+                    scale(half_axes[2], v[2]),
+                ),
+            )
+        };
+        for [a, b, c] in faces {
+            push_flat(
+                &mut made,
+                [point(verts[a]), point(verts[b]), point(verts[c])],
+            );
+        }
+        made
+    }
+}
+
+fn push_flat<M>(made: &mut Surface<M>, corners: [V3; 3]) {
+    let [a, b, c] = corners;
+    let normal = norm(cross(sub(b, a), sub(c, a)));
+    for (at, uv) in corners
+        .into_iter()
+        .zip([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
+    {
+        made.positions.push(at);
+        made.normals.push(normal);
+        made.uvs.push(uv);
+    }
+}
+
+fn ring_pair(centre: V3, half_axes: [V3; 3], sides: usize) -> (Vec<V3>, Vec<V3>) {
+    let sides = sides.max(3);
+    let ring = |z: f32| -> Vec<V3> {
+        (0..sides)
+            .map(|i| {
+                let turn = i as f32 / sides as f32 * std::f32::consts::TAU;
+                add(
+                    add(centre, scale(half_axes[2], z)),
+                    add(
+                        scale(half_axes[0], turn.cos()),
+                        scale(half_axes[1], turn.sin()),
+                    ),
+                )
+            })
+            .collect()
+    };
+    (ring(-1.0), ring(1.0))
+}
+
+fn caps<M>(made: &mut Surface<M>, bottom: &[V3], top: &[V3]) {
+    let centre_of = |ring: &[V3]| {
+        scale(
+            ring.iter().fold([0.0; 3], |sum, v| add(sum, *v)),
+            1.0 / ring.len() as f32,
+        )
+    };
+    let top_centre = centre_of(top);
+    let bottom_centre = centre_of(bottom);
+    for i in 0..bottom.len() {
+        let next = (i + 1) % bottom.len();
+        push_flat(made, [top_centre, top[i], top[next]]);
+        push_flat(made, [bottom_centre, bottom[next], bottom[i]]);
+    }
+}
+
+fn sides_of<M>(made: &mut Surface<M>, bottom: &[V3], top: &[V3]) {
+    for i in 0..bottom.len() {
+        let next = (i + 1) % bottom.len();
+        push_flat(made, [bottom[i], bottom[next], top[next]]);
+        push_flat(made, [bottom[i], top[next], top[i]]);
+    }
 }
 
 #[derive(Clone, Default)]
