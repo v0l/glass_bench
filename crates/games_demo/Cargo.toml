@@ -18,7 +18,7 @@ workspace = true
 [dependencies]
 glasswork = { path = "../glasswork", features = ["bundled-fonts", "kit", "scene3d", "winit"] }
 glasswork_3d = { path = "../scene3d", features = ["gltf"] }
-glasswork_game = { path = "../game", features = ["physics", "level", "gamepad"] }
+glasswork_game = { path = "../game", features = ["physics", "level", "gamepad", "store"] }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12", "gles"] }
 winit = "0.30"
 anyhow = "1"

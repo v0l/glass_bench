@@ -20,6 +20,7 @@ use glasswork_game::glam::{Quat, Vec2 as GamePoint, Vec3};
 use glasswork_game::level::Level;
 use glasswork_game::particles::{Burst, Emitter};
 use glasswork_game::physics::Physics;
+use glasswork_game::store::{SCHEMA_VERSION, Store};
 use glasswork_game::{
     Camera, FirstPerson, Follow, Orbit, Rig, Shot, Side, Subject, ThirdPerson, TopDown,
     no_collision,
@@ -893,6 +894,35 @@ fn level_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+fn store_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    let title = TextStyle::new(th.type_scale.title, th.type_scale.bold, skin.paper(0.9));
+    let label = TextStyle::new(th.type_scale.hint, th.type_scale.bold, skin.paper(0.7));
+    let mut store = Store::open_in_sandbox().unwrap();
+    let _ = store.set("unlocked", &3u32);
+    let _ = store.set("best:First Steps", &"42.5".to_string());
+    p.text(10.0, 10.0, "Saved progress", title);
+    for (i, key) in store.list().iter().enumerate() {
+        let y = 44.0 + i as f32 * 22.0;
+        let value = store
+            .get::<serde_json::Value>(key)
+            .ok()
+            .flatten()
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        p.text(10.0, y, &format!("{key} = {value}"), label);
+    }
+    p.text(
+        10.0,
+        44.0 + store.list().len() as f32 * 22.0,
+        &format!("schema {SCHEMA_VERSION}"),
+        label,
+    );
+    p
+}
+
 fn anim_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let th = skin.theme;
     let mut p = Painter::new(w, h);
@@ -1434,6 +1464,7 @@ fn main() {
             ("level", level_scene(&skin, w, h)),
             ("anim", anim_scene(&skin, w, h)),
             ("particles", particles_scene(&skin, w, h)),
+            ("store", store_scene(&skin, w, h)),
         ] {
             r.render(&p).unwrap();
             let (pw, ph, rgba) = r.read_rgba().unwrap();
