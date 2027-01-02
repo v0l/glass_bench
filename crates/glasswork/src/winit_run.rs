@@ -534,6 +534,8 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        #[cfg(target_os = "android")]
+        self.app.pad_key(&event);
         let Some(l) = self.live.as_mut() else { return };
         if self.app.event(&event) == Flow::Exit {
             el.exit();

@@ -18,13 +18,4 @@ impl MobilePads {
     }
 }
 
-#[cfg(target_os = "android")]
-impl MobilePads {
-    pub fn poll<A: Copy + PartialEq>(
-        &mut self,
-        players: &mut [glasswork_game::controls::Controls<A>],
-        slot: usize,
-    ) -> Vec<String> {
-        self.receive(players, slot)
-    }
-}
+

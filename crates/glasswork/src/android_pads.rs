@@ -1,120 +1,127 @@
-#![allow(unsafe_code)]
-
-#[cfg(target_os = "android")]
-use android_activity::InputStatus;
-#[cfg(target_os = "android")]
-use android_activity::input::{Axis, InputEvent, KeyAction, Source};
-#[cfg(any(target_os = "android", test))]
 use glasswork_game::android_pads::AndroidPads;
-#[cfg(target_os = "android")]
 use glasswork_game::controls::Controls;
+use winit::event::{ElementState, WindowEvent};
+use winit::keyboard::{NativeKeyCode, PhysicalKey};
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 pub struct AndroidPadInput {
-    app: android_activity::AndroidApp,
     pads: AndroidPads,
     seen: Vec<String>,
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 impl AndroidPadInput {
-    pub fn attach(app: &android_activity::AndroidApp) -> Option<AndroidPadInput> {
+    #[cfg(target_os = "android")]
+    pub fn attach(_app: &winit::platform::android::activity::AndroidApp) -> Option<Self> {
+        log::info!("android pads attached, waiting for gamepad keys through winit");
         Some(AndroidPadInput {
-            app: app.clone(),
             pads: AndroidPads::new(),
             seen: Vec::new(),
         })
     }
 
-    pub fn receive<A: Copy + PartialEq>(
-        &mut self,
-        players: &mut [Controls<A>],
-        slot: usize,
-    ) -> Vec<String> {
-        let mut out = Vec::new();
-        let mut events = match self.app.input_events_iter() {
-            Ok(events) => events,
-            Err(e) => {
-                log::error!("reading gamepad events failed: {e}");
-                return out;
-            }
+    pub fn feed_key<A: Copy + PartialEq>(&mut self, event: &WindowEvent, players: &mut [Controls<A>], slot: usize) {
+        let WindowEvent::KeyboardInput { device_id, event, .. } = event else {
+            return;
         };
-        while events.next(|event| {
-            apply_event(&mut self.pads, event);
-            InputStatus::Handled
-        }) {}
-        out.extend(self.pads.drain_players(players, slot));
+        let Some(keycode) = android_keycode(event) else {
+            return;
+        };
+        log::debug!(
+            "pad key device {:?} keycode {keycode} state {:?}",
+            device_id,
+            event.state
+        );
+        self.pads.key(
+            device_id_to_i32(device_id),
+            keycode,
+            event.state == ElementState::Pressed,
+        );
+        let lines = self.pads.drain_players(players, slot);
+        for line in lines {
+            log::info!("{line}");
+        }
         let names = self.pads.names();
         if names != self.seen {
             self.seen = names.clone();
-            out.push(format!("gamepads: {names:?}"));
+            log::info!("gamepads: {names:?}");
         }
-        out
     }
 }
 
-#[cfg(target_os = "android")]
-fn apply_event(pads: &mut AndroidPads, event: &InputEvent<'_>) {
-    match event {
-        InputEvent::KeyEvent(event) => {
-            if !is_gamepad(event.source()) {
-                return;
-            }
-            let keycode: i32 = u32::from(event.key_code()) as i32;
-            pads.key(
-                event.device_id(),
-                keycode,
-                event.action() == KeyAction::Down,
-            );
-        }
-        InputEvent::MotionEvent(event) => {
-            if !is_gamepad(event.source()) {
-                return;
-            }
-            if event.pointer_count() == 0 {
-                return;
-            }
-            let pointer = event.pointer_at_index(0);
-            let device = event.device_id();
-            for (axis, code) in AXES {
-                let value = pointer.axis_value(*axis);
-                if value != 0.0 || matches!(axis, Axis::HatX | Axis::HatY) {
-                    pads.motion(device, *code, value);
-                }
-            }
-        }
-        _ => {}
+#[cfg(any(target_os = "android", test))]
+fn device_id_to_i32(device_id: &winit::event::DeviceId) -> i32 {
+    let text = format!("{device_id:?}");
+    let start = text.find('(');
+    let end = text.rfind(')');
+    let id = start
+        .zip(end)
+        .and_then(|(start, end)| text.get(start + 1..end))
+        .and_then(|digits| digits.parse::<i32>().ok())
+        .unwrap_or(0);
+    log::debug!("pad device id debug {text:?} parsed {id}");
+    id
+}
+
+#[cfg(any(target_os = "android", test))]
+fn android_keycode(event: &winit::event::KeyEvent) -> Option<i32> {
+    match &event.physical_key {
+        PhysicalKey::Unidentified(NativeKeyCode::Android(code)) => Some(*code as i32),
+        PhysicalKey::Code(winit::keyboard::KeyCode::ArrowUp) => Some(19),
+        PhysicalKey::Code(winit::keyboard::KeyCode::ArrowDown) => Some(20),
+        PhysicalKey::Code(winit::keyboard::KeyCode::ArrowLeft) => Some(21),
+        PhysicalKey::Code(winit::keyboard::KeyCode::ArrowRight) => Some(22),
+        _ => None,
     }
 }
-
-#[cfg(target_os = "android")]
-fn is_gamepad(source: Source) -> bool {
-    matches!(source, Source::Gamepad | Source::Joystick | Source::Dpad)
-}
-
-#[cfg(target_os = "android")]
-const AXES: &[(Axis, i32)] = &[
-    (Axis::X, 0),
-    (Axis::Y, 1),
-    (Axis::Z, 11),
-    (Axis::Rx, 12),
-    (Axis::Ry, 13),
-    (Axis::Rz, 14),
-    (Axis::HatX, 15),
-    (Axis::HatY, 16),
-    (Axis::Ltrigger, 17),
-    (Axis::Rtrigger, 18),
-];
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use glasswork_core::keymap::{KeyMap, Mode, PadButton};
+    use winit::keyboard::Key;
+
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Act {
+        Fire,
+    }
+
+    fn key_event(device: &winit::event::DeviceId, code: u32, down: bool) -> WindowEvent {
+        let mut event: winit::event::KeyEvent = unsafe { std::mem::zeroed() };
+        event.physical_key = PhysicalKey::Unidentified(NativeKeyCode::Android(code));
+        event.logical_key = Key::Unidentified(winit::keyboard::NativeKey::Android(code));
+        event.state = if down {
+            ElementState::Pressed
+        } else {
+            ElementState::Released
+        };
+        WindowEvent::KeyboardInput {
+            device_id: device.clone(),
+            event,
+            is_synthetic: false,
+        }
+    }
 
     #[test]
-    fn apply_parses_bridge_lines() {
-        let mut pads = AndroidPads::new();
-        pads.key(3, 96, true);
-        pads.motion(3, 0, 0.5);
-        assert!(pads.connected());
+    fn android_key_event_drives_controls_through_feed_key() {
+        let mut input = AndroidPadInput {
+            pads: AndroidPads::new(),
+            seen: Vec::new(),
+        };
+        let device = winit::event::DeviceId::dummy();
+        let mut players = vec![Controls::new(
+            KeyMap::new().bind(PadButton::South, Mode::Any, Act::Fire),
+        )];
+        input.feed_key(&key_event(&device, 96, true), &mut players, 0);
+        assert!(players[0].held(Act::Fire));
+        input.feed_key(&key_event(&device, 96, false), &mut players, 0);
+        assert!(!players[0].held(Act::Fire));
+    }
+
+    #[test]
+    fn arrow_physical_keys_map_to_dpad() {
+        let mut event: winit::event::KeyEvent = unsafe { std::mem::zeroed() };
+        event.physical_key = PhysicalKey::Code(winit::keyboard::KeyCode::ArrowLeft);
+        assert_eq!(android_keycode(&event), Some(21));
     }
 }
