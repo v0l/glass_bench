@@ -49,7 +49,7 @@ impl AndroidPadInput {
         &mut self,
         players: &mut [Controls<A>],
         slot: usize,
-    ) -> Option<Vec<String>> {
+    ) -> Vec<String> {
         let raw = self.vm.attach_current_thread(|env| {
             let mut lines = Vec::new();
             while let Some(line) = poll(env, &self.bridge)? {
@@ -57,24 +57,22 @@ impl AndroidPadInput {
             }
             Ok::<_, jni::errors::Error>(lines)
         });
-        let mut names_changed = None;
+        let mut out = Vec::new();
         match raw {
             Ok(lines) => {
                 for line in lines {
                     apply(&mut self.pads, &line);
                 }
-                self.pads.drain_players(players, slot);
-                if !self.seen.is_empty() || !self.pads.names().is_empty() {
-                    let names = self.pads.names();
-                    if names != self.seen {
-                        self.seen = names.clone();
-                        names_changed = Some(names);
-                    }
+                out.extend(self.pads.drain_players(players, slot));
+                let names = self.pads.names();
+                if names != self.seen {
+                    self.seen = names.clone();
+                    out.push(format!("gamepads: {names:?}"));
                 }
             }
             Err(e) => log::error!("reading gamepad events failed: {e}"),
         }
-        names_changed
+        out
     }
 
     #[allow(dead_code)]

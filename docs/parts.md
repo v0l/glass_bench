@@ -18,6 +18,7 @@ These live in `glasswork_game`, plain logic over `glam` 0.33 types with no ECS d
 | `gamepad` | game | `Pads` (feature `gamepad`, gilrs 0.11, desktop only) feeds a `PadHub` from connected gamepads | gallery.rs stick_scene | tests/gamepad.rs |
 | `mobile_pads` | game | `android_key_event`, `android_motion_event` and `ios_snapshot_diff` map Android AOSP key and axis codes and iOS GameController snapshots onto `PadEvent`s | gallery.rs stick_scene | self |
 | `pads_log` | game | `log_line` formats a pad event with its device id and player for headless logs | gallery.rs stick_scene | self |
+| `pads_feed` | game | `feed_pending` drains queued `PadEvent`s into a `PadHub` and returns one log line per event | gallery.rs stick_scene | self |
 | `android_pads` | game | `AndroidPads` queues key, motion and disconnect events from the Android bridge and drains them into a `PadHub` (feature `gamepad`) | gallery.rs stick_scene | self |
 | `ios_pads` | game | `IosPads` diffs iOS GameController snapshots into `PadEvent`s and polls them into a `PadHub` (feature `gamepad`) | gallery.rs stick_scene | self |
 | `level` | game | `Level` (feature `level`): a TOML tile grid into solid `Block`s and named marks, unknown tiles and keys refused | gallery.rs level_scene | tests/level.rs |

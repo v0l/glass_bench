@@ -24,6 +24,8 @@ pub mod android_input;
 pub mod android_pads;
 #[cfg(all(feature = "winit", target_os = "ios"))]
 pub mod ios_pads;
+#[cfg(all(feature = "winit", any(target_os = "android", target_os = "ios")))]
+pub mod mobile_pads;
 #[cfg(all(feature = "winit", target_os = "android"))]
 mod android_screen;
 #[cfg(all(feature = "winit", any(target_os = "android", test)))]

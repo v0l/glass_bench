@@ -36,8 +36,11 @@ impl IosPadInput {
                 self.pads.snapshot(id, read(&gamepad));
             }
         }
-        self.pads.poll_players(players, slot);
-        seen
+        let mut lines = self.pads.poll_players(players, slot);
+        if lines.is_empty() && !seen.is_empty() {
+            lines.push(format!("gamepads: {seen:?}"));
+        }
+        lines
     }
 
     fn id_for(&self, controller: &GCController) -> u64 {

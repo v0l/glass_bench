@@ -1,11 +1,13 @@
 use crate::controls::Controls;
 use crate::mobile_pads::{android_key_event, android_motion_event};
 use crate::pads::{PadEvent, PadHub};
+use crate::pads_feed::feed_pending;
 use glam::Vec2;
 
 pub struct AndroidPads {
     hub: PadHub,
     pending: Vec<(u64, PadEvent)>,
+    devices: Vec<u64>,
 }
 
 impl AndroidPads {
@@ -13,6 +15,7 @@ impl AndroidPads {
         AndroidPads {
             hub: PadHub::default(),
             pending: Vec::new(),
+            devices: Vec::new(),
         }
     }
 
@@ -38,19 +41,38 @@ impl AndroidPads {
         players.first().map(Controls::look).unwrap_or_default()
     }
 
-    pub fn drain_players<A: Copy + PartialEq>(&mut self, players: &mut [Controls<A>], slot: usize) {
-        for (id, event) in self.pending.drain(..) {
-            self.hub.feed(id, event, players);
+    pub fn drain_players<A: Copy + PartialEq>(
+        &mut self,
+        players: &mut [Controls<A>],
+        slot: usize,
+    ) -> Vec<String> {
+        let seen = self.pending.iter().map(|(id, _)| *id).collect::<Vec<_>>();
+        let gone = self
+            .pending
+            .iter()
+            .filter(|(_, event)| matches!(event, PadEvent::Disconnected))
+            .map(|(id, _)| *id)
+            .collect::<Vec<_>>();
+        let lines = feed_pending(&mut self.hub, &mut self.pending, players);
+        for id in seen {
+            if !gone.contains(&id) && !self.devices.contains(&id) {
+                self.devices.push(id);
+            }
         }
+        self.devices.retain(|id| !gone.contains(id));
         self.hub.write(players, slot);
+        lines
     }
 
     pub fn names(&self) -> Vec<String> {
-        Vec::new()
+        self.devices
+            .iter()
+            .map(|id| format!("Android gamepad {id}"))
+            .collect()
     }
 
     pub fn connected(&self) -> bool {
-        !self.pending.is_empty()
+        !self.devices.is_empty() || !self.pending.is_empty()
     }
 }
 

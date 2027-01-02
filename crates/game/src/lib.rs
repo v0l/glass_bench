@@ -15,6 +15,7 @@ pub mod android_pads;
 #[cfg(feature = "gamepad")]
 pub mod ios_pads;
 pub mod mobile_pads;
+pub mod pads_feed;
 pub mod pads_log;
 pub mod pads;
 pub mod particles;

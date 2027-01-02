@@ -1,6 +1,7 @@
 use crate::controls::Controls;
 use crate::mobile_pads::{IosPadSnapshot, ios_snapshot_diff};
 use crate::pads::{PadEvent, PadHub};
+use crate::pads_feed::feed_pending;
 use glam::Vec2;
 
 pub struct IosPads {
@@ -45,11 +46,14 @@ impl IosPads {
         controls.look()
     }
 
-    pub fn poll_players<A: Copy + PartialEq>(&mut self, players: &mut [Controls<A>], slot: usize) {
-        for (id, event) in self.pending.drain(..) {
-            self.hub.feed(id, event, players);
-        }
+    pub fn poll_players<A: Copy + PartialEq>(
+        &mut self,
+        players: &mut [Controls<A>],
+        slot: usize,
+    ) -> Vec<String> {
+        let lines = feed_pending(&mut self.hub, &mut self.pending, players);
         self.hub.write(players, slot);
+        lines
     }
 
     pub fn names(&self) -> Vec<String> {

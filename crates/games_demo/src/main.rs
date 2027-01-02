@@ -77,6 +77,11 @@ enum Command {
     },
     #[command(about = "Print the courses and gamepads")]
     Info,
+    #[command(about = "Log gamepad devices and events for a few seconds")]
+    Pads {
+        #[arg(long, default_value_t = 5)]
+        seconds: u32,
+    },
     #[command(about = "List a level's embedded models, formats and placements")]
     Check {
         #[arg(help = "Level TOML file to check")]
@@ -135,6 +140,8 @@ struct Window {
     pads: Option<Pads>,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     seen: Vec<String>,
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    mobile_pads: Option<Box<glasswork::mobile_pads::MobilePads>>,
     log: LoggerHandle,
     verbose: bool,
 }
@@ -150,6 +157,11 @@ impl WindowApp for Window {
             self.app.let_go();
         }
         winit_run::Flow::Continue
+    }
+
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    fn set_pads(&mut self, pads: Option<Box<glasswork::mobile_pads::MobilePads>>) {
+        self.mobile_pads = pads;
     }
 
     fn input(&mut self, event: Event) {
@@ -180,6 +192,17 @@ impl WindowApp for Window {
                 log::info!("gamepads: {names:?}");
                 self.seen = names;
             }
+        }
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let Some(pads) = &mut self.mobile_pads {
+            let lines = pads.poll(
+                std::slice::from_mut(&mut self.app.controls),
+                App::pad_slot(),
+            );
+            for line in lines {
+                log::info!("{line}");
+            }
+            self.app.look_stick(self.app.controls.look(), dt);
         }
         let events = std::mem::take(&mut self.events);
         self.app.frame(r, &events, dt, width, height)
@@ -268,6 +291,38 @@ fn info() -> Result<()> {
     Ok(())
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn pads_log(seconds: u32) -> Result<()> {
+    let mut pads = match Pads::open() {
+        Ok(pads) => pads,
+        Err(e) => {
+            println!("gamepads: unavailable, {e}");
+            return Ok(());
+        }
+    };
+    println!("gamepads: {:?}", pads.names());
+    let mut players = vec![glasswork_game::controls::Controls::new(
+        glasswork_games_demo::app::key_map(),
+    )];
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(seconds as u64);
+    while std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(PAD_WAIT_MS));
+        for line in pads.poll_players(&mut players, App::pad_slot()) {
+            println!("{line}");
+        }
+    }
+    println!("gamepads: {:?}", pads.names());
+    Ok(())
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn pads_log(seconds: u32) -> Result<()> {
+    println!(
+        "gamepads: mobile pads need the window, play with the app and watch the log for {seconds} seconds"
+    );
+    Ok(())
+}
+
 fn print(report: &Report) {
     for s in &report.samples {
         let [x, y, z] = s.hero;
@@ -297,6 +352,7 @@ fn print(report: &Report) {
 fn execute(cli: Cli, log: LoggerHandle) -> Result<()> {
     match cli.command {
         Some(Command::Info) => info(),
+        Some(Command::Pads { seconds }) => pads_log(seconds),
         Some(Command::Check { file }) => check(&file),
         Some(Command::Run {
             course,
@@ -364,6 +420,8 @@ fn execute(cli: Cli, log: LoggerHandle) -> Result<()> {
                 pads: open_pads(),
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 seen: Vec::new(),
+                #[cfg(any(target_os = "android", target_os = "ios"))]
+                mobile_pads: None,
                 log,
                 verbose: false,
             };
