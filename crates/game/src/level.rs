@@ -3,6 +3,75 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
+use std::time::Instant;
+
+pub const MAX_MODEL_BYTES: usize = 1024 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EmbeddedModel {
+    pub name: String,
+    pub format: String,
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub bytes: Option<String>,
+}
+
+fn models_map<'de, D>(deserializer: D) -> Result<BTreeMap<String, EmbeddedModel>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let list: Vec<EmbeddedModel> = Vec::deserialize(deserializer)?;
+    let mut map = BTreeMap::new();
+    for model in list {
+        if model.name.trim().is_empty() {
+            return Err(serde::de::Error::custom("model has no name"));
+        }
+        if map.contains_key(&model.name) {
+            return Err(serde::de::Error::custom(format!(
+                "duplicate model {}",
+                model.name
+            )));
+        }
+        map.insert(model.name.clone(), model);
+    }
+    Ok(map)
+}
+
+impl EmbeddedModel {
+    pub fn payload(&self) -> Option<Vec<u8>> {
+        if let Some(source) = &self.source {
+            Some(source.as_bytes().to_vec())
+        } else if let Some(bytes) = &self.bytes {
+            use base64::Engine;
+            base64::engine::general_purpose::STANDARD.decode(bytes).ok()
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlacedModel {
+    pub model: String,
+    pub at: [f32; 3],
+    #[serde(default)]
+    pub yaw: f32,
+    #[serde(default = "default_scale")]
+    pub scale: f32,
+}
+
+fn default_scale() -> f32 {
+    1.0
+}
+
+impl PlacedModel {
+    pub fn at_vec(&self) -> Vec3 {
+        Vec3::from_array(self.at)
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -21,7 +90,68 @@ pub struct Level {
     pub cell: f32,
     pub rows: Vec<String>,
     pub tiles: BTreeMap<char, Tile>,
+    #[serde(default, deserialize_with = "models_map")]
+    pub models: BTreeMap<String, EmbeddedModel>,
+    #[serde(default)]
+    pub placements: Vec<PlacedModel>,
 }
+
+pub type ModelLoader<M> = Box<dyn Fn(&[u8]) -> Result<M, String> + Send + Sync>;
+
+pub struct ModelLoaders<M> {
+    loaders: BTreeMap<String, ModelLoader<M>>,
+}
+
+impl<M> ModelLoaders<M> {
+    pub fn new() -> Self {
+        Self {
+            loaders: BTreeMap::new(),
+        }
+    }
+
+    pub fn register<F: Fn(&[u8]) -> Result<M, String> + Send + Sync + 'static>(
+        &mut self,
+        format: &str,
+        loader: F,
+    ) {
+        self.loaders.insert(format.to_string(), Box::new(loader));
+    }
+
+    pub fn has(&self, format: &str) -> bool {
+        self.loaders.contains_key(format)
+    }
+
+    pub fn formats(&self) -> Vec<&str> {
+        self.loaders.keys().map(String::as_str).collect()
+    }
+}
+
+impl<M> Default for ModelLoaders<M> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[derive(Debug)]
+pub enum ModelLoaderError {
+    UnknownFormat { model: String, format: String },
+    Failed { model: String, reason: String },
+}
+
+impl fmt::Display for ModelLoaderError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ModelLoaderError::UnknownFormat { model, format } => {
+                write!(f, "model {model:?} has no loader for format {format:?}")
+            }
+            ModelLoaderError::Failed { model, reason } => {
+                write!(f, "model {model:?} failed to load: {reason}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ModelLoaderError {}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Block {
@@ -78,7 +208,113 @@ impl Level {
                 return refuse(format!("row {z} uses {c:?}, which is not in tiles"));
             }
         }
+        for (name, model) in &self.models {
+            if name.trim().is_empty() || name != &model.name {
+                return refuse(format!("model entry named {name:?} does not match its name"));
+            }
+            if model.format.trim().is_empty() {
+                return refuse(format!("model {name:?} has no format"));
+            }
+            match (&model.source, &model.bytes) {
+                (Some(_), Some(_)) => {
+                    return refuse(format!(
+                        "model {name:?} has both source and bytes, pick one"
+                    ))
+                }
+                (None, None) => {
+                    return refuse(format!("model {name:?} has no source or bytes"))
+                }
+                (Some(source), None) => {
+                    if source.len() > MAX_MODEL_BYTES {
+                        return refuse(format!(
+                            "model {name:?} source is {} bytes, over the {} byte limit",
+                            source.len(),
+                            MAX_MODEL_BYTES
+                        ));
+                    }
+                }
+                (None, Some(bytes)) => {
+                    use base64::Engine;
+                    match base64::engine::general_purpose::STANDARD.decode(bytes) {
+                        Ok(decoded) => {
+                            if decoded.len() > MAX_MODEL_BYTES {
+                                return refuse(format!(
+                                    "model {name:?} bytes decode to {} bytes, over the {} byte limit",
+                                    decoded.len(),
+                                    MAX_MODEL_BYTES
+                                ));
+                            }
+                        }
+                        Err(e) => {
+                            return refuse(format!("model {name:?} bytes are not base64: {e}"))
+                        }
+                    }
+                }
+            }
+        }
+        for placement in &self.placements {
+            if !self.models.contains_key(&placement.model) {
+                return refuse(format!(
+                    "placement uses {model:?}, which is not in models",
+                    model = placement.model
+                ));
+            }
+            if placement
+                .at
+                .iter()
+                .any(|v| !v.is_finite())
+                || !placement.yaw.is_finite()
+                || !(placement.scale > 0.0 && placement.scale.is_finite())
+            {
+                return refuse(format!(
+                    "placement of {:?} has bad position, yaw or scale",
+                    placement.model
+                ));
+            }
+        }
         Ok(())
+    }
+
+    pub fn load_models<M>(&self, loaders: &ModelLoaders<M>) -> Result<BTreeMap<String, M>, ModelLoaderError> {
+        let mut loaded = BTreeMap::new();
+        for (name, model) in &self.models {
+            let started = Instant::now();
+            let Some(loader) = loaders.loaders.get(&model.format) else {
+                log::error!(
+                    "model {name:?} has no loader for format {:?}",
+                    model.format
+                );
+                return Err(ModelLoaderError::UnknownFormat {
+                    model: name.clone(),
+                    format: model.format.clone(),
+                });
+            };
+            let payload = model
+                .payload()
+                .expect("checked model payload");
+            match loader(&payload) {
+                Ok(value) => {
+                    log::info!(
+                        "model {name:?} ({} bytes, format {:?}) loaded in {:?}",
+                        payload.len(),
+                        model.format,
+                        started.elapsed()
+                    );
+                    loaded.insert(name.clone(), value);
+                }
+                Err(reason) => {
+                    log::error!(
+                        "model {name:?} failed to load in {:?}: {reason}",
+                        started.elapsed()
+                    );
+                    return Err(ModelLoaderError::Failed {
+                        model: name.clone(),
+                        reason,
+                    });
+                }
+            }
+        }
+        Ok(loaded)
     }
 
     pub fn size(&self) -> (f32, f32) {
@@ -87,6 +323,13 @@ impl Level {
             wide.unwrap_or(0) as f32 * self.cell,
             self.rows.len() as f32 * self.cell,
         )
+    }
+
+    pub fn placements_of(&self, model: &str) -> Vec<&PlacedModel> {
+        self.placements
+            .iter()
+            .filter(|placement| placement.model == model)
+            .collect()
     }
 
     fn cells(&self) -> impl Iterator<Item = (char, &Tile, Vec3)> {
@@ -121,4 +364,27 @@ impl Level {
             .map(|(_, _, at)| at)
             .collect()
     }
+}
+
+pub fn describe(level: &Level) -> String {
+    let mut text = String::new();
+    for (name, model) in &level.models {
+        text.push_str(&format!(
+            "model {name} format {} placements {}\n",
+            model.format,
+            level.placements_of(name).len()
+        ));
+    }
+    for (i, placement) in level.placements.iter().enumerate() {
+        text.push_str(&format!(
+            "placement {i} model {} at [{}, {}, {}] yaw {} scale {}\n",
+            placement.model,
+            placement.at[0],
+            placement.at[1],
+            placement.at[2],
+            placement.yaw,
+            placement.scale
+        ));
+    }
+    text
 }
