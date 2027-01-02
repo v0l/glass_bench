@@ -394,6 +394,38 @@ fn a_platform_path_is_frame_rate_independent() {
 }
 
 #[test]
+fn a_character_at_the_far_end_of_a_long_platform_is_carried() {
+    let mut world = Physics::default();
+    let platform = world.add_platform(Vec3::new(0.0, 0.0, 0.0), Vec3::new(5.0, 0.25, 1.0), |t| {
+        Vec3::new(3.0 * (0.5 - 0.5 * (t / 4.0 * std::f32::consts::TAU).cos()), 0.0, 0.0)
+    });
+    let hero = world.add_character(Vec3::new(4.7, 0.75, 0.0), 0.15, 0.3);
+    world.walk(hero, Vec3::new(0.0, -1.0, 0.0));
+    run(&mut world, 1.0);
+    let feet = world.current(hero).expect("hero").translation - Vec3::Y * 0.45;
+    let top = world.platform_position(platform).expect("platform");
+    assert!(world.grounded(hero), "{feet} {top}");
+    assert!((feet.y - (top.y + 0.25)).abs() < 0.05, "{feet} {top}");
+    assert!((feet.x - (top.x + 4.7)).abs() < 0.3, "{feet} {top}");
+}
+
+#[test]
+fn a_character_beside_a_small_platform_is_not_carried() {
+    let mut world = Physics::default();
+    let platform = world.add_platform(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.25, 1.0), |t| {
+        Vec3::new(3.0 * (0.5 - 0.5 * (t / 4.0 * std::f32::consts::TAU).cos()), 0.0, 0.0)
+    });
+    let hero = world.add_character(Vec3::new(2.5, 0.75, 0.0), 0.15, 0.3);
+    world.walk(hero, Vec3::new(0.0, -1.0, 0.0));
+    run(&mut world, 1.0);
+    let feet = world.current(hero).expect("hero").translation - Vec3::Y * 0.45;
+    let top = world.platform_position(platform).expect("platform");
+    assert!((top.x - 1.5).abs() < 0.05, "{top}");
+    assert!((feet.x - 2.5).abs() < 0.05, "{feet} {top}");
+    assert!((feet.x - top.x).abs() > 1.0, "{feet} {top}");
+}
+
+#[test]
 fn velocity_reads_dynamic_and_kinematic_bodies() {
     let mut world = floored();
     let cube = world.add_box(Vec3::new(0.0, 0.5, 0.0), Quat::IDENTITY, HALF);

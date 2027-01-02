@@ -107,8 +107,14 @@ impl EventHandler for Collector {
 
 struct PlatformState {
     body: Platform,
+    collider: ColliderHandle,
     path: Box<dyn FnMut(f32) -> Vec3>,
     elapsed: f32,
+}
+
+struct TriggerState {
+    body: RigidBodyHandle,
+    collider: ColliderHandle,
 }
 
 pub struct Physics {
@@ -117,15 +123,13 @@ pub struct Physics {
     world: PhysicsWorld,
     entries: BTreeMap<(u32, u32), Entry>,
     platforms: Vec<PlatformState>,
-    triggers: Vec<(RigidBodyHandle, ColliderHandle, Vec3, Quat, Vec3)>,
+    triggers: Vec<Option<TriggerState>>,
     inside: BTreeMap<(u32, (u32, u32)), Trigger>,
-    trigger_bodies: std::collections::HashMap<ColliderHandle, (u32, (u32, u32))>,
-    contacts: std::collections::HashSet<ContactKey>,
-    contact_pairs: BTreeMap<ContactKey, (Body, Body)>,
+    trigger_bodies: std::collections::HashMap<ColliderHandle, u32>,
+    contacts: BTreeMap<ContactKey, (Body, Body)>,
     triggers_out: Vec<TriggerEvent>,
     contacts_out: Vec<ContactEvent>,
     hook: Option<Box<dyn TickHook>>,
-    pending_events: Vec<rapier3d::geometry::CollisionEvent>,
     owed: f64,
     steps: u64,
 }
@@ -150,12 +154,10 @@ impl Physics {
             triggers: Vec::new(),
             inside: BTreeMap::new(),
             trigger_bodies: std::collections::HashMap::new(),
-            contacts: std::collections::HashSet::new(),
-            contact_pairs: BTreeMap::new(),
+            contacts: BTreeMap::new(),
             triggers_out: Vec::new(),
             contacts_out: Vec::new(),
             hook: None,
-            pending_events: Vec::new(),
             owed: 0.0,
             steps: 0,
         }
@@ -233,7 +235,9 @@ impl Physics {
     }
 
     pub fn remove(&mut self, body: Body) {
-        if self.entries.remove(&body.key()).is_some() {
+        let key = body.key();
+        self.contacts.retain(|(a, b), _| *a != key && *b != key);
+        if self.entries.remove(&key).is_some() {
             self.world.remove_body(body.0);
         }
     }
@@ -275,11 +279,19 @@ impl Physics {
     ) -> Platform {
         let body = self.add(
             RigidBodyBuilder::kinematic_position_based().translation(home),
-            ColliderBuilder::cuboid(half.x, half.y, half.z),
+            ColliderBuilder::cuboid(half.x, half.y, half.z)
+                .active_events(rapier3d::prelude::ActiveEvents::COLLISION_EVENTS),
         );
         let platform = Platform(body.0);
+        let handle = self
+            .world
+            .bodies
+            .get(body.0)
+            .and_then(|b| b.colliders().first().copied())
+            .expect("platform collider");
         self.platforms.push(PlatformState {
             body: platform,
+            collider: handle,
             path: Box::new(path),
             elapsed: 0.0,
         });
@@ -306,19 +318,21 @@ impl Physics {
                         | rapier3d::prelude::ActiveCollisionTypes::KINEMATIC_FIXED,
                 ),
         );
-        self.trigger_bodies.insert(
-            collider,
-            (self.triggers.len() as u32, body.into_raw_parts()),
-        );
-        self.triggers.push((body, collider, center, rotation, half));
-        Trigger(self.triggers.len() as u32 - 1)
+        let id = self.triggers.len() as u32;
+        self.trigger_bodies.insert(collider, id);
+        self.triggers.push(Some(TriggerState { body, collider }));
+        Trigger(id)
     }
 
     pub fn remove_trigger(&mut self, trigger: Trigger) {
         self.inside.retain(|key, _| key.0 != trigger.0);
-        if let Some((body, collider, _, _, _)) = self.triggers.get(trigger.0 as usize) {
-            self.world.remove_body(*body);
-            let _ = collider;
+        let Some(Some(state)) = self.triggers.get_mut(trigger.0 as usize) else {
+            return;
+        };
+        self.trigger_bodies.remove(&state.collider);
+        self.world.remove_body(state.body);
+        if let Some(slot) = self.triggers.get_mut(trigger.0 as usize) {
+            *slot = None;
         }
     }
 
@@ -423,12 +437,13 @@ impl Physics {
             pending: std::sync::Mutex::new(Vec::new()),
         };
         self.world.step_with_events(&(), &collector);
-
-        if let Ok(events) = collector.pending.lock() {
-            self.pending_events = events.clone();
-        }
+        let pending = collector
+            .pending
+            .lock()
+            .map(|events| events.clone())
+            .unwrap_or_default();
         self.steps += 1;
-        self.collect_events();
+        self.collect_events(pending);
     }
 
     fn move_platforms(&mut self) {
@@ -449,8 +464,7 @@ impl Physics {
         rigid.next_position().translation - rigid.position().translation
     }
 
-    fn collect_events(&mut self) {
-        let events = std::mem::take(&mut self.pending_events);
+    fn collect_events(&mut self, events: Vec<rapier3d::geometry::CollisionEvent>) {
         for event in events {
             let (first, second, started, sensor) = match event {
                 rapier3d::geometry::CollisionEvent::Started(a, b, flags) => (
@@ -475,7 +489,7 @@ impl Physics {
                     None
                 };
                 if let Some(collider) = trigger_collider {
-                    let (id, _) = self.trigger_bodies[&collider];
+                    let id = self.trigger_bodies[&collider];
                     let other = if collider == first { second } else { first };
                     let Some(parent) = self.world.colliders.get(other).and_then(|c| c.parent())
                     else {
@@ -509,34 +523,45 @@ impl Physics {
             }
             let (lo, hi) = if ka < kb { (ka, kb) } else { (kb, ka) };
             if started {
-                if self.contacts.insert((lo, hi)) {
-                    self.contact_pairs.insert((lo, hi), (Body(pa), Body(pb)));
+                if !self.contacts.contains_key(&(lo, hi)) {
+                    self.contacts.insert((lo, hi), (Body(pa), Body(pb)));
                     self.contacts_out
                         .push(ContactEvent::Began(Body(pa), Body(pb)));
                 }
-            } else if self.contacts.remove(&(lo, hi)) {
-                self.contact_pairs.remove(&(lo, hi));
+            } else if self.contacts.remove(&(lo, hi)).is_some() {
                 self.contacts_out
                     .push(ContactEvent::Ended(Body(pa), Body(pb)));
             }
         }
     }
 
+    fn underfoot(
+        queries: &rapier3d::pipeline::QueryPipelineMut,
+        step: f32,
+        position: &Pose,
+        shape: &dyn rapier3d::geometry::Shape,
+        collider: ColliderHandle,
+    ) -> bool {
+        let ground = queries.as_ref().cast_shape(
+            position,
+            Vec3::NEG_Y * step,
+            shape,
+            ShapeCastOptions {
+                max_time_of_impact: 1.0,
+                target_distance: 0.05,
+                stop_at_penetration: false,
+                compute_impact_geometry_on_penetration: true,
+            },
+        );
+        ground.is_some_and(|(hit, _)| hit == collider)
+    }
+
     fn move_characters(&mut self) {
         let dt = self.step();
-        let platform_steps: Vec<(Vec3, Vec3)> = self
+        let platform_steps: Vec<(ColliderHandle, Vec3)> = self
             .platforms
             .iter()
-            .map(|p| {
-                (
-                    self.world
-                        .bodies
-                        .get(p.body.0)
-                        .map(|b| b.position().translation)
-                        .unwrap_or(Vec3::ZERO),
-                    self.platform_step(p.body.0),
-                )
-            })
+            .map(|p| (p.collider, self.platform_step(p.body.0)))
             .collect();
         let world = &mut self.world;
         for entry in self.entries.values_mut() {
@@ -561,25 +586,19 @@ impl Physics {
             );
             let mut hits = Vec::new();
             let mut desired = walk.velocity * dt;
-            let mut platform_step = Vec3::ZERO;
-            for (top, step) in &platform_steps {
+            for (collider, step) in &platform_steps {
                 if step.length_squared() == 0.0 {
                     continue;
                 }
-                let below = position.translation.y - top.y < 1.0
-                    && (position.translation.x - top.x).abs() < 2.5
-                    && (position.translation.z - top.z).abs() < 2.5;
-                if below {
-                    platform_step = *step;
+                if !Self::underfoot(&queries, dt, &position, &*shape, *collider) {
+                    continue;
                 }
-            }
-            if platform_step.length_squared() > 0.0 {
                 let moved = self.controller.move_shape(
                     dt,
                     &queries.as_ref(),
                     &*shape,
                     &position,
-                    platform_step,
+                    *step,
                     |_| {},
                 );
                 if moved.grounded {
