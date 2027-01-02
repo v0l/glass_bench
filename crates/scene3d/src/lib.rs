@@ -431,11 +431,12 @@ impl<M: Default> Surface<M> {
             ..Default::default()
         };
         let apex = add(centre, half_axes[2]);
+        let base_origin = add(centre, scale(half_axes[2], -1.0));
         let base: Vec<V3> = (0..sides)
             .map(|i| {
                 let turn = i as f32 / sides as f32 * std::f32::consts::TAU;
                 add(
-                    centre,
+                    base_origin,
                     add(
                         scale(half_axes[0], turn.cos()),
                         scale(half_axes[1], turn.sin()),
@@ -443,7 +444,7 @@ impl<M: Default> Surface<M> {
                 )
             })
             .collect();
-        let base_centre = add(centre, scale(half_axes[2], -1.0));
+        let base_centre = base_origin;
         for i in 0..sides {
             push_flat(&mut made, [base[i], base[(i + 1) % sides], apex]);
             push_flat(&mut made, [base_centre, base[(i + 1) % sides], base[i]]);
