@@ -45,7 +45,8 @@ impl EmbeddedModel {
             Some(source.as_bytes().to_vec())
         } else if let Some(bytes) = &self.bytes {
             use base64::Engine;
-            base64::engine::general_purpose::STANDARD.decode(bytes).ok()
+            let compact: String = bytes.chars().filter(|c| !c.is_whitespace()).collect();
+            base64::engine::general_purpose::STANDARD.decode(compact).ok()
         } else {
             None
         }
@@ -235,7 +236,9 @@ impl Level {
                 }
                 (None, Some(bytes)) => {
                     use base64::Engine;
-                    match base64::engine::general_purpose::STANDARD.decode(bytes) {
+                    let compact: String =
+                        bytes.chars().filter(|c| !c.is_whitespace()).collect();
+                    match base64::engine::general_purpose::STANDARD.decode(compact) {
                         Ok(decoded) => {
                             if decoded.len() > MAX_MODEL_BYTES {
                                 return refuse(format!(

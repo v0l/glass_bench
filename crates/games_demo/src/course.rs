@@ -1,5 +1,5 @@
 use glasswork_game::glam::Vec3;
-use glasswork_game::level::{Level, Tile};
+use glasswork_game::level::{EmbeddedModel, Level, PlacedModel, Tile};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -53,6 +53,10 @@ struct Plan {
     things: Vec<String>,
     #[serde(default)]
     movers: BTreeMap<char, MoverPlan>,
+    #[serde(default)]
+    models: Vec<EmbeddedModel>,
+    #[serde(default)]
+    placements: Vec<PlacedModel>,
 }
 
 #[derive(Clone, Debug)]
@@ -62,6 +66,8 @@ pub struct Course {
     pub snow: bool,
     pub ground: Level,
     pub movers: Vec<(Vec3, MoverPlan)>,
+    pub models: BTreeMap<String, EmbeddedModel>,
+    pub placements: Vec<PlacedModel>,
     things: Level,
 }
 
@@ -115,11 +121,30 @@ impl Course {
             cell: CELL,
             rows: plan.ground,
             tiles,
+            models: Default::default(),
+            placements: Default::default(),
         };
+        let mut models: BTreeMap<String, EmbeddedModel> = BTreeMap::new();
+        for model in plan.models {
+            if model.name.trim().is_empty() {
+                return Err("model has no name".into());
+            }
+            if models.contains_key(&model.name) {
+                return Err(format!("duplicate model {}", model.name));
+            }
+            models.insert(model.name.clone(), model);
+        }
+        for placement in &plan.placements {
+            if !models.contains_key(&placement.model) {
+                return Err(format!("placement uses unknown model {}", placement.model));
+            }
+        }
         let things = Level {
             cell: CELL,
             rows: plan.things,
             tiles: marks,
+            models,
+            placements: plan.placements,
         };
         let mut movers = Vec::new();
         for (c, mover) in plan.movers {
@@ -136,6 +161,8 @@ impl Course {
             snow: plan.snow,
             ground,
             movers,
+            models: things.models.clone(),
+            placements: things.placements.clone(),
             things,
         };
         for (mark, wanted) in [("start", 1), ("goal", 1)] {

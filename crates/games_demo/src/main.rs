@@ -75,6 +75,11 @@ enum Command {
     },
     #[command(about = "Print the courses and gamepads")]
     Info,
+    #[command(about = "List a level's embedded models, formats and placements")]
+    Check {
+        #[arg(help = "Level TOML file to check")]
+        file: PathBuf,
+    },
 }
 
 fn size(text: &str) -> Result<[u32; 2], String> {
@@ -214,6 +219,24 @@ fn pick(course: usize, of: usize) -> Result<usize> {
     }
 }
 
+fn check(file: &Path) -> Result<()> {
+    use glasswork_game::level::Level;
+    if let Ok(course) = Course::load(file) {
+        let level = Level {
+            cell: course.ground.cell,
+            rows: Vec::new(),
+            tiles: Default::default(),
+            models: course.models.clone(),
+            placements: course.placements.clone(),
+        };
+        print!("{}", glasswork_game::level::describe(&level));
+        return Ok(());
+    }
+    let level = Level::load(file).map_err(|e| anyhow!(e))?;
+    print!("{}", glasswork_game::level::describe(&level));
+    Ok(())
+}
+
 fn info() -> Result<()> {
     for (i, course) in courses()?.iter().enumerate() {
         let (width, depth) = course.ground.size();
@@ -260,6 +283,7 @@ fn print(report: &Report) {
 fn execute(cli: Cli, log: LoggerHandle) -> Result<()> {
     match cli.command {
         Some(Command::Info) => info(),
+        Some(Command::Check { file }) => check(&file),
         Some(Command::Run {
             course,
             steps,
