@@ -55,6 +55,16 @@ fn look(at: Vec3, turned: Quat, size: Vec3) -> Look {
     }
 }
 
+fn spark_look(at: Vec3, turned: Quat, size: f32, colour: [f32; 3], fraction: f32) -> Look {
+    Look {
+        placement: Mat4::from_scale_rotation_translation(Vec3::splat(size), turned, at)
+            .to_cols_array(),
+        opacity: (1.0 - fraction).clamp(0.0, 1.0),
+        tint: Some(colour),
+        ..Look::default()
+    }
+}
+
 fn paint(roughness: f32, glow: [f32; 3]) -> ModelMaterial {
     ModelMaterial {
         pbr: Pbr {
@@ -432,25 +442,22 @@ fn build(world: &World, kit: &BTreeMap<&'static str, Model>) -> Built {
     );
     shadow.group = blob;
     stage.shape(shadow);
-    let sparks = SPARK_COLOURS
-        .iter()
-        .map(|colour| {
-            (0..SPARKS)
-                .map(|_| {
-                    let group = stage.group();
-                    let mut cube = Surface::cuboid(
-                        [0.0; 3],
-                        [[0.5, 0.0, 0.0], [0.0, 0.5, 0.0], [0.0, 0.0, 0.5]],
-                        *colour,
-                        paint(0.6, colour.map(|c| c * 0.5)),
-                    );
-                    cube.group = group;
-                    stage.shape(cube);
-                    group
-                })
-                .collect()
-        })
-        .collect();
+    let sparks = SPARK_COLOURS.iter().map(|colour| {
+        (0..SPARKS)
+            .map(|_| {
+                let group = stage.group();
+                let mut cube = Surface::cuboid(
+                    [0.0; 3],
+                    [[0.5, 0.0, 0.0], [0.0, 0.5, 0.0], [0.0, 0.0, 0.5]],
+                    [1.0; 3],
+                    paint(0.6, colour.map(|c| c * 0.5)),
+                );
+                cube.group = group;
+                stage.shape(cube);
+                group
+            })
+            .collect()
+    }).collect();
     Built {
         scene: Arc::new(stage.scene),
         groups: stage.groups,
@@ -555,13 +562,18 @@ impl Built {
             0.4
         };
         looks[self.goal] = look(world.goal + Vec3::Y * lift, turned, Vec3::splat(beat));
-        let mut used = [0; SPARK_COLOURS.len()];
+        let mut next = 0usize;
         for spark in world.emitter.particles() {
-            let colour = spark.kind.min(used.len() - 1);
-            if let Some(group) = self.sparks[colour].get(used[colour]) {
-                used[colour] += 1;
+            if let Some(group) = self.sparks.iter().flatten().nth(next) {
+                next += 1;
                 let turned = Quat::from_rotation_y(spark.age * 9.0);
-                looks[*group] = look(spark.at, turned, Vec3::splat(spark.size()));
+                looks[*group] = spark_look(
+                    spark.at,
+                    turned,
+                    spark.size(),
+                    spark.colour(),
+                    spark.fraction(),
+                );
             }
         }
         looks

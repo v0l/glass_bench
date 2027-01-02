@@ -492,6 +492,7 @@ pub struct Look {
     pub placement: Placement,
     pub opacity: f32,
     pub selected: bool,
+    pub tint: Option<V3>,
 }
 
 impl Default for Look {
@@ -500,6 +501,7 @@ impl Default for Look {
             placement: IDENTITY,
             opacity: 1.0,
             selected: false,
+            tint: None,
         }
     }
 }
@@ -509,6 +511,7 @@ impl Look {
         placement: IDENTITY,
         opacity: 0.0,
         selected: false,
+        tint: None,
     };
 
     pub fn visible(&self) -> bool {
