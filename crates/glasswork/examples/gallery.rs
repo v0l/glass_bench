@@ -894,6 +894,37 @@ fn level_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+fn assets_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    use glasswork_game::assets::{
+        TextureAsset,
+        assets_manager::{
+            self, AssetCache,
+            source::{Embedded, embed},
+        },
+    };
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    let title = TextStyle::new(th.type_scale.title, th.type_scale.bold, skin.paper(0.9));
+    let label = TextStyle::new(th.type_scale.hint, th.type_scale.bold, skin.paper(0.7));
+    p.text(10.0, 10.0, "Assets", title);
+    let cache = AssetCache::with_source(Embedded::from(embed!("crates/game/tests/assets")));
+    let lines = match cache.load::<TextureAsset>("coin_gold") {
+        Ok(handle) => {
+            let texture = handle.read();
+            [
+                "coin_gold, embedded".to_string(),
+                format!("{}x{}", texture.width, texture.height),
+            ]
+        }
+        Err(e) => ["coin_gold".to_string(), e.to_string()],
+    };
+    for (i, line) in lines.iter().enumerate() {
+        p.text(10.0, 52.0 + 34.0 * i as f32, line, label);
+    }
+    p
+}
+
 fn audio_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let th = skin.theme;
     let mut p = Painter::new(w, h);
@@ -1495,6 +1526,7 @@ fn main() {
         for (part, p) in [
             ("controls", stick_scene(&skin, w, h)),
             ("level", level_scene(&skin, w, h)),
+            ("assets", assets_scene(&skin, w, h)),
             ("anim", anim_scene(&skin, w, h)),
             ("particles", particles_scene(&skin, w, h)),
             ("store", store_scene(&skin, w, h)),
