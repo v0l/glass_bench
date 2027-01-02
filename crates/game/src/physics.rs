@@ -523,8 +523,9 @@ impl Physics {
             }
             let (lo, hi) = if ka < kb { (ka, kb) } else { (kb, ka) };
             if started {
-                if !self.contacts.contains_key(&(lo, hi)) {
-                    self.contacts.insert((lo, hi), (Body(pa), Body(pb)));
+                let existed = self.contacts.contains_key(&(lo, hi));
+                self.contacts.insert((lo, hi), (Body(pa), Body(pb)));
+                if !existed {
                     self.contacts_out
                         .push(ContactEvent::Began(Body(pa), Body(pb)));
                 }

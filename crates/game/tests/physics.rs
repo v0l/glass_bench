@@ -397,7 +397,11 @@ fn a_platform_path_is_frame_rate_independent() {
 fn a_character_at_the_far_end_of_a_long_platform_is_carried() {
     let mut world = Physics::default();
     let platform = world.add_platform(Vec3::new(0.0, 0.0, 0.0), Vec3::new(5.0, 0.25, 1.0), |t| {
-        Vec3::new(3.0 * (0.5 - 0.5 * (t / 4.0 * std::f32::consts::TAU).cos()), 0.0, 0.0)
+        Vec3::new(
+            3.0 * (0.5 - 0.5 * (t / 4.0 * std::f32::consts::TAU).cos()),
+            0.0,
+            0.0,
+        )
     });
     let hero = world.add_character(Vec3::new(4.7, 0.75, 0.0), 0.15, 0.3);
     world.walk(hero, Vec3::new(0.0, -1.0, 0.0));
@@ -413,7 +417,11 @@ fn a_character_at_the_far_end_of_a_long_platform_is_carried() {
 fn a_character_beside_a_small_platform_is_not_carried() {
     let mut world = Physics::default();
     let platform = world.add_platform(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.25, 1.0), |t| {
-        Vec3::new(3.0 * (0.5 - 0.5 * (t / 4.0 * std::f32::consts::TAU).cos()), 0.0, 0.0)
+        Vec3::new(
+            3.0 * (0.5 - 0.5 * (t / 4.0 * std::f32::consts::TAU).cos()),
+            0.0,
+            0.0,
+        )
     });
     let hero = world.add_character(Vec3::new(2.5, 0.75, 0.0), 0.15, 0.3);
     world.walk(hero, Vec3::new(0.0, -1.0, 0.0));
