@@ -32,6 +32,8 @@ pub struct Report {
     pub course: String,
     pub size: [u32; 2],
     pub samples: Vec<Sample>,
+    pub sounds: Vec<String>,
+    pub music_started: bool,
     pub still: Option<PathBuf>,
     pub problem: Option<String>,
 }
@@ -112,6 +114,8 @@ pub fn run(r: &mut Renderer, run: Run) -> Result<Report> {
         course: name,
         size: run.size,
         samples,
+        sounds: app.sounds.iter().map(|s| format!("{s:?}")).collect(),
+        music_started: app.music_started,
         still,
         problem: app.problem,
     })

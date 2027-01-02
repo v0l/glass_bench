@@ -16,6 +16,7 @@ use glasswork::widgets::{
     Align, Id, Look, Media, Query, Responses, Role, Space, Tree, Ui, replay_ops_with,
 };
 use glasswork::{Color, Painter, Rect, Renderer, Scale, Skin, TextStyle};
+use glasswork_game::audio::{Audio, Sound};
 use glasswork_game::controls::{Controls, TouchStick};
 use glasswork_game::glam::Vec2;
 use glasswork_game::store::Store;
@@ -244,6 +245,9 @@ struct Asked {
 pub struct App {
     pub controls: Controls<Action>,
     pub world: World,
+    pub audio: Audio,
+    pub sounds: Vec<Sound>,
+    pub music_started: bool,
     pub problem: Option<String>,
     pub best: Vec<Option<Best>>,
     store: Option<Store>,
@@ -294,6 +298,9 @@ impl App {
         Ok(App {
             controls: Controls::new(key_map()),
             world,
+            audio: Audio::new(),
+            sounds: Vec::new(),
+            music_started: false,
             problem: None,
             best,
             store,
@@ -355,6 +362,10 @@ impl App {
         self.nav.reset_to_root();
         self.nav.push(Screen::Course(course));
         self.enter(course, false);
+        if !self.music_started {
+            self.audio.start_music();
+            self.music_started = true;
+        }
     }
 
     pub fn play_by_itself(&mut self) {
@@ -631,9 +642,18 @@ impl App {
         ) * TURN_PER_SECOND
             * dt;
         self.world.step(intent, dt, w / h);
+        self.audio.tick(dt);
+        if self.playing() && self.world.grounded() && self.world.pace() > 1.5 {
+            self.sound(Sound::Rolling);
+        }
         for event in std::mem::take(&mut self.world.happened) {
             self.happened(event);
         }
+    }
+
+    fn sound(&mut self, sound: Sound) {
+        self.sounds.push(sound);
+        self.audio.play(sound);
     }
 
     fn happened(&mut self, event: Happened) {
@@ -649,18 +669,32 @@ impl App {
             );
         }
         match event {
-            Happened::Checkpoint => self.tell("Checkpoint!".into()),
+            Happened::Jumped => self.sound(Sound::Jump),
+            Happened::Coin => self.sound(Sound::Pickup),
             Happened::Jewel => {
                 let left = w.jewels.len() - w.jewels_taken();
+                self.sound(Sound::Pickup);
                 self.tell(match left {
                     0 => "Every jewel found!".into(),
                     left => format!("Jewel! {left} to go"),
                 });
             }
-            Happened::Fell if w.playing() => self.tell("Splash!".into()),
+            Happened::Fell if w.playing() => {
+                self.sound(Sound::Hurt);
+                self.tell("Splash!".into())
+            }
+            Happened::Checkpoint => {
+                self.sound(Sound::Checkpoint);
+                self.tell("Checkpoint!".into())
+            }
+            Happened::Bounced => self.sound(Sound::Bumper),
+            Happened::Stomped => self.sound(Sound::Stomp),
+            Happened::Hurt => self.sound(Sound::Hurt),
+            Happened::Fell => self.sound(Sound::Hurt),
             Happened::Won => {
-                self.controls.clear();
                 let (seconds, stars) = (w.clock, w.stars());
+                self.sound(Sound::Finish);
+                self.controls.clear();
                 let old = self.best[self.shown];
                 self.best[self.shown] = Some(Best {
                     seconds: old.map_or(seconds, |b| b.seconds.min(seconds)),

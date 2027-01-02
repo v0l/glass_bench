@@ -21,6 +21,7 @@ These live in `glasswork_game`, plain logic over `glam` 0.33 types with no ECS d
 | `physics` | game | `Physics` (feature `physics`): static boxes, falling boxes with continuous collision, capsule characters that `walk`, fixed `step` with `advance(dt)`, interpolated `pose`, and `cast` for `Camera::step` on the same world | gallery.rs physics_scene | tests/physics.rs |
 | `rigs` | game | `Orbit`, `Follow`, `FirstPerson`, `ThirdPerson`, `Side`, `TopDown`, each a `Rig` over a `Subject` (position, rotation, forward is -Z) | gallery.rs camera_scene | tests/rigs.rs |
 | `particles` | game | `Emitter` with a seeded `Burst` of particles: gravity, cone spread, size and colour over life, deterministic per seed | gallery.rs particles_scene | tests/particles.rs |
+| `audio` | game | `Audio` (feature `audio`, rodio 0.23, MIT OR Apache-2.0, maintained 2026-12-02; cpal backend so desktop, Android, iOS and wasm; kira 0.12 was rejected as less maintained than rodio at the time): generated tones for rolling, jump, pickup, bumper, finish, hurt, checkpoint and stomp, a looping music track, separate effect and music volumes, and a silent fallback that records triggers when no audio device opens | gallery.rs audio_scene | self |
 | `store` | game | `Store` (feature `store`): `get`, `set`, `list` and migration over redb 5.0.1 (MIT OR Apache-2.0, updated 2026-12-02; pure Rust, so desktop, Android and iOS), values as JSON, schema version in a meta table, with `open_in_sandbox` for tests | gallery.rs store_scene | tests/store.rs |
 
 ## Render parts

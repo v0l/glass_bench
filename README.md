@@ -21,7 +21,7 @@ A themeable wgpu UI toolkit for TV, tablet and kiosk apps: an instanced renderer
 | `glasswork_game` (`crates/game/`) | game mechanics as plain logic: smoothed camera rigs with collision, animation states with speed blending, optional rigid body physics (feature `physics`), over `glam` 0.33 |
 | `glasswork_svg` (`crates/svg/`) | SVG icons through resvg, cached as textures, std only |
 | `glasswork` (`crates/glasswork/`) | facade and examples |
-| `games_demo` (`crates/games_demo/`) | Island Hop, a small low poly platform game that exercises the crates above: `cargo run -p glasswork_games_demo`, or `-- run 1 --bot --out stills` to play a course without a window (`--help` lists the rest). Models are from the Kenney Platformer Kit (CC0). Gamepads need `libudev-dev` on Linux |
+| `games_demo` (`crates/games_demo/`) | Island Hop, a small low poly platform game that exercises the crates above: `cargo run -p glasswork_games_demo`, or `-- run 1 --bot --out stills` to play a course without a window (`--help` lists the rest). Models are from the Kenney Platformer Kit (CC0). Gamepads need `libudev-dev` on Linux, audio needs `libasound2-dev` on Linux |
 
 ## Checking screens in tests
 

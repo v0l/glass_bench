@@ -277,6 +277,8 @@ fn print(report: &Report) {
     if let Some(still) = &report.still {
         println!("still {}", still.display());
     }
+    println!("sounds {}", report.sounds.join(", "));
+    println!("music {}", report.music_started);
 }
 
 fn execute(cli: Cli, log: LoggerHandle) -> Result<()> {
