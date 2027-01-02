@@ -29,23 +29,16 @@ impl AndroidPads {
     }
 
     pub fn disconnected(&mut self, device_id: i32) {
-        self.pending.push((device_id as u64, PadEvent::Disconnected));
+        self.pending
+            .push((device_id as u64, PadEvent::Disconnected));
     }
 
-    pub fn drain<A: Copy + PartialEq>(
-        &mut self,
-        players: &mut [Controls<A>],
-        slot: usize,
-    ) -> Vec2 {
+    pub fn drain<A: Copy + PartialEq>(&mut self, players: &mut [Controls<A>], slot: usize) -> Vec2 {
         self.drain_players(players, slot);
         players.first().map(Controls::look).unwrap_or_default()
     }
 
-    pub fn drain_players<A: Copy + PartialEq>(
-        &mut self,
-        players: &mut [Controls<A>],
-        slot: usize,
-    ) {
+    pub fn drain_players<A: Copy + PartialEq>(&mut self, players: &mut [Controls<A>], slot: usize) {
         for (id, event) in self.pending.drain(..) {
             self.hub.feed(id, event, players);
         }
@@ -64,5 +57,34 @@ impl AndroidPads {
 impl Default for AndroidPads {
     fn default() -> AndroidPads {
         AndroidPads::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::controls::Controls;
+    use glasswork_core::keymap::{KeyMap, Mode, PadButton};
+
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Act {
+        Fire,
+    }
+
+    #[test]
+    fn android_events_drive_controls() {
+        let mut pads = AndroidPads::new();
+        let mut players = vec![Controls::new(KeyMap::new().bind(
+            PadButton::South,
+            Mode::Any,
+            Act::Fire,
+        ))];
+        pads.key(3, 96, true);
+        pads.motion(3, 0, 0.8);
+        pads.drain_players(&mut players, 0);
+        assert!(players[0].held(Act::Fire));
+        pads.key(3, 96, false);
+        pads.drain_players(&mut players, 0);
+        assert!(!players[0].held(Act::Fire));
     }
 }

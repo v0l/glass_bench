@@ -64,9 +64,8 @@ unsafe fn read_inner(gamepad: &GCExtendedGamepad) -> IosPadSnapshot {
     };
     let (left_x, left_y) = stick(gamepad.leftThumbstick());
     let (right_x, right_y) = stick(gamepad.rightThumbstick());
-    let button = |input: Retained<GCControllerButtonInput>| -> f32 {
-        unsafe { msg_send![&*input, value] }
-    };
+    let button =
+        |input: Retained<GCControllerButtonInput>| -> f32 { unsafe { msg_send![&*input, value] } };
     let optional = |input: Option<Retained<GCControllerButtonInput>>| {
         input.map(|input| button(input)).unwrap_or(0.0)
     };

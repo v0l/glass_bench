@@ -85,16 +85,7 @@ impl AndroidPadInput {
 
 #[cfg(target_os = "android")]
 fn poll(env: &mut Env, bridge: &JObject) -> jni::errors::Result<Option<String>> {
-    let next = env
-        .call_method(bridge, jni_str!("poll"), jni_sig!("()Ljava/lang/String;"), &[])?
-        .l()?;
-    if next.is_null() {
-        return Ok(None);
-    }
-    let next = env.cast_local::<JString>(next)?;
-    let text = next.try_to_string(env)?;
-    env.delete_local_ref(next);
-    Ok(Some(text))
+    crate::android_input::poll_string(env, bridge)
 }
 
 fn apply(pads: &mut AndroidPads, line: &str) {
@@ -128,7 +119,11 @@ fn apply(pads: &mut AndroidPads, line: &str) {
     }
 }
 
-pub fn describe_line(id: u64, player: Option<usize>, event: &glasswork_game::pads::PadEvent) -> String {
+pub fn describe_line(
+    id: u64,
+    player: Option<usize>,
+    event: &glasswork_game::pads::PadEvent,
+) -> String {
     log_line(id, player, event)
 }
 

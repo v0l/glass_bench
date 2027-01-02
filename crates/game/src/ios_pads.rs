@@ -45,11 +45,7 @@ impl IosPads {
         controls.look()
     }
 
-    pub fn poll_players<A: Copy + PartialEq>(
-        &mut self,
-        players: &mut [Controls<A>],
-        slot: usize,
-    ) {
+    pub fn poll_players<A: Copy + PartialEq>(&mut self, players: &mut [Controls<A>], slot: usize) {
         for (id, event) in self.pending.drain(..) {
             self.hub.feed(id, event, players);
         }
@@ -57,7 +53,10 @@ impl IosPads {
     }
 
     pub fn names(&self) -> Vec<String> {
-        self.prev.iter().map(|(id, _)| format!("GameController {id}")).collect()
+        self.prev
+            .iter()
+            .map(|(id, _)| format!("GameController {id}"))
+            .collect()
     }
 
     pub fn connected(&self) -> bool {
@@ -68,5 +67,39 @@ impl IosPads {
 impl Default for IosPads {
     fn default() -> IosPads {
         IosPads::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::controls::Controls;
+    use glasswork_core::keymap::{KeyMap, Mode, PadButton};
+
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Act {
+        Fire,
+    }
+
+    #[test]
+    fn ios_snapshot_drives_controls() {
+        let mut pads = IosPads::new();
+        let mut players = vec![Controls::new(KeyMap::new().bind(
+            PadButton::South,
+            Mode::Any,
+            Act::Fire,
+        ))];
+        let mut snap = IosPadSnapshot {
+            button_a: 1.0,
+            left_x: 0.7,
+            ..Default::default()
+        };
+        pads.snapshot(1, snap);
+        pads.poll_players(&mut players, 0);
+        assert!(players[0].held(Act::Fire));
+        snap.button_a = 0.0;
+        pads.snapshot(1, snap);
+        pads.poll_players(&mut players, 0);
+        assert!(!players[0].held(Act::Fire));
     }
 }

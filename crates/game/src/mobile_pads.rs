@@ -96,7 +96,11 @@ pub fn android_motion_event(axis: i32, value: f32) -> Vec<PadEvent> {
 }
 
 fn clamp01(value: f32) -> f32 {
-    if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 }
+    if value.is_finite() {
+        value.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,28 +217,79 @@ pub fn ios_snapshot_diff(prev: &IosPadSnapshot, cur: &IosPadSnapshot) -> Vec<Pad
         out.extend(ios_axis(IosAxisKind::RightY, cur.right_y));
     }
     if prev.left_trigger != cur.left_trigger {
-        out.extend(ios_button_value(IosButtonKind::TriggerLeft, cur.left_trigger));
+        out.extend(ios_button_value(
+            IosButtonKind::TriggerLeft,
+            cur.left_trigger,
+        ));
     }
     if prev.right_trigger != cur.right_trigger {
-        out.extend(ios_button_value(IosButtonKind::TriggerRight, cur.right_trigger));
+        out.extend(ios_button_value(
+            IosButtonKind::TriggerRight,
+            cur.right_trigger,
+        ));
     }
     let button = |prev: f32, cur: f32, kind: IosButtonKind, out: &mut Vec<PadEvent>| {
         if (prev > 0.5) != (cur > 0.5) {
             out.extend(ios_button(kind, cur > 0.5));
         }
     };
-    button(prev.button_a, cur.button_a, IosButtonKind::ButtonA, &mut out);
-    button(prev.button_b, cur.button_b, IosButtonKind::ButtonB, &mut out);
-    button(prev.button_x, cur.button_x, IosButtonKind::ButtonX, &mut out);
-    button(prev.button_y, cur.button_y, IosButtonKind::ButtonY, &mut out);
+    button(
+        prev.button_a,
+        cur.button_a,
+        IosButtonKind::ButtonA,
+        &mut out,
+    );
+    button(
+        prev.button_b,
+        cur.button_b,
+        IosButtonKind::ButtonB,
+        &mut out,
+    );
+    button(
+        prev.button_x,
+        cur.button_x,
+        IosButtonKind::ButtonX,
+        &mut out,
+    );
+    button(
+        prev.button_y,
+        cur.button_y,
+        IosButtonKind::ButtonY,
+        &mut out,
+    );
     button(prev.menu, cur.menu, IosButtonKind::Menu, &mut out);
     button(prev.home, cur.home, IosButtonKind::Home, &mut out);
     button(prev.dpad_up, cur.dpad_up, IosButtonKind::DpadUp, &mut out);
-    button(prev.dpad_down, cur.dpad_down, IosButtonKind::DpadDown, &mut out);
-    button(prev.dpad_left, cur.dpad_left, IosButtonKind::DpadLeft, &mut out);
-    button(prev.dpad_right, cur.dpad_right, IosButtonKind::DpadRight, &mut out);
-    button(prev.shoulder_left, cur.shoulder_left, IosButtonKind::ShoulderLeft, &mut out);
-    button(prev.shoulder_right, cur.shoulder_right, IosButtonKind::ShoulderRight, &mut out);
+    button(
+        prev.dpad_down,
+        cur.dpad_down,
+        IosButtonKind::DpadDown,
+        &mut out,
+    );
+    button(
+        prev.dpad_left,
+        cur.dpad_left,
+        IosButtonKind::DpadLeft,
+        &mut out,
+    );
+    button(
+        prev.dpad_right,
+        cur.dpad_right,
+        IosButtonKind::DpadRight,
+        &mut out,
+    );
+    button(
+        prev.shoulder_left,
+        cur.shoulder_left,
+        IosButtonKind::ShoulderLeft,
+        &mut out,
+    );
+    button(
+        prev.shoulder_right,
+        cur.shoulder_right,
+        IosButtonKind::ShoulderRight,
+        &mut out,
+    );
     out
 }
 

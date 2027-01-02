@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 const APP: &str = "glasswork-games-demo";
 const LOG_BYTES: u64 = 1 << 20;
 const LOG_FILES: usize = 3;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const PAD_WAIT_MS: u64 = 250;
 
 #[derive(Parser)]
@@ -132,6 +133,7 @@ struct Window {
     events: Vec<Event>,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pads: Option<Pads>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     seen: Vec<String>,
     log: LoggerHandle,
     verbose: bool,
@@ -189,7 +191,9 @@ impl WindowApp for Window {
 
     fn wait_ms(&self) -> u64 {
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        if self.pads.is_some() { return PAD_WAIT_MS; }
+        if self.pads.is_some() {
+            return PAD_WAIT_MS;
+        }
         0
     }
 }
@@ -358,6 +362,7 @@ fn execute(cli: Cli, log: LoggerHandle) -> Result<()> {
                 events: Vec::new(),
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 pads: open_pads(),
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 seen: Vec::new(),
                 log,
                 verbose: false,
