@@ -20,6 +20,15 @@ fn burst() -> Burst {
 }
 
 #[test]
+fn default_burst_is_neutral() {
+    let d = Burst::default();
+    assert_eq!(d.colour_start, [1.0; 3]);
+    assert_eq!(d.colour_end, [1.0; 3]);
+    assert_eq!(d.size_start, 1.0);
+    assert_eq!(d.size_end, 0.5);
+}
+
+#[test]
 fn same_seed_repeats() {
     let mut a = Emitter::new(42);
     let mut b = Emitter::new(42);

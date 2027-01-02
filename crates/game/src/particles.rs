@@ -1,4 +1,6 @@
 use glam::Vec3;
+use rand_chacha::ChaCha8Rng;
+use rand_core::{RngCore, SeedableRng};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Burst {
@@ -28,10 +30,10 @@ impl Default for Burst {
             gravity: Vec3::new(0.0, -11.0, 0.0),
             life_min: 0.4,
             life_max: 0.7,
-            size_start: 0.28,
-            size_end: 0.05,
-            colour_start: [1.0, 0.72, 0.12],
-            colour_end: [1.0, 0.95, 0.8],
+            size_start: 1.0,
+            size_end: 0.5,
+            colour_start: [1.0, 1.0, 1.0],
+            colour_end: [1.0, 1.0, 1.0],
             kind: 0,
         }
     }
@@ -76,14 +78,14 @@ impl Particle {
 }
 
 pub struct Emitter {
-    state: u64,
+    rng: ChaCha8Rng,
     particles: Vec<Particle>,
 }
 
 impl Emitter {
     pub fn new(seed: u64) -> Self {
         Self {
-            state: seed,
+            rng: ChaCha8Rng::seed_from_u64(seed),
             particles: Vec::new(),
         }
     }
@@ -96,16 +98,8 @@ impl Emitter {
         self.particles.clear();
     }
 
-    fn next_u64(&mut self) -> u64 {
-        self.state = self.state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
     fn next_f32(&mut self) -> f32 {
-        (self.next_u64() >> 40) as f32 / (1u64 << 24) as f32
+        (self.rng.next_u32() >> 8) as f32 / (1u32 << 24) as f32
     }
 
     fn between(&mut self, min: f32, max: f32) -> f32 {
