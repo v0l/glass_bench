@@ -944,19 +944,21 @@ fn particles_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let label = TextStyle::new(th.type_scale.hint, th.type_scale.bold, skin.paper(0.7));
     p.text(16.0, 10.0, "Particles", title);
     let mut emitter = Emitter::new(42);
-    let mut burst = Burst::default();
-    burst.count = 24;
-    burst.speed_min = 40.0;
-    burst.speed_max = 120.0;
-    burst.spread = std::f32::consts::FRAC_PI_3;
-    burst.direction = Vec3::Y;
-    burst.gravity = Vec3::new(0.0, -180.0, 0.0);
-    burst.life_min = 0.4;
-    burst.life_max = 0.7;
-    burst.size_start = 14.0;
-    burst.size_end = 3.0;
-    burst.colour_start = [1.0, 0.72, 0.12];
-    burst.colour_end = [1.0, 0.95, 0.8];
+    let burst = Burst {
+        count: 24,
+        speed_min: 40.0,
+        speed_max: 120.0,
+        spread: std::f32::consts::FRAC_PI_3,
+        direction: Vec3::Y,
+        gravity: Vec3::new(0.0, -180.0, 0.0),
+        life_min: 0.4,
+        life_max: 0.7,
+        size_start: 14.0,
+        size_end: 3.0,
+        colour_start: [1.0, 0.72, 0.12],
+        colour_end: [1.0, 0.95, 0.8],
+        ..Burst::default()
+    };
     emitter.burst(Vec3::new(0.0, 0.0, 0.0), burst);
     for _ in 0..20 {
         emitter.step(1.0 / 60.0);
