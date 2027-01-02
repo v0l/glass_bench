@@ -241,6 +241,29 @@ fn landscape() -> Scene<Finish> {
     }
 }
 
+fn lowpoly() -> Scene<Finish> {
+    let unit = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let surfaces = vec![
+        Surface::wedge([-4.0, -3.0, 1.0], unit, [0.9, 0.45, 0.3], Finish::Plastic),
+        Surface::prism([-2.0, 3.0, 1.0], unit, 6, [0.3, 0.8, 0.4], Finish::Plastic),
+        Surface::cone(
+            [0.0, -3.0, 1.0],
+            unit,
+            8,
+            [0.95, 0.8, 0.25],
+            Finish::Plastic,
+        ),
+        Surface::cylinder([2.0, 3.0, 1.0], unit, 10, [0.35, 0.5, 0.95], Finish::Metal),
+        Surface::icosphere([4.0, -3.0, 1.0], unit, 1, [0.8, 0.4, 0.8], Finish::Plastic),
+        Surface::ellipsoid([0.0, 3.0, 1.0], unit, [0.7, 0.9, 0.9], Finish::Plastic).flat_shade(),
+    ];
+    Scene {
+        surfaces,
+        radius: 9.0,
+        ..Default::default()
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = match parsed() {
         Ok(Some(args)) => args,
@@ -256,6 +279,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let scene = match args.scene.as_str() {
         "landscape" => landscape(),
         "skin" => skin(),
+        "lowpoly" => lowpoly(),
         other => return Err(format!("no scene {other:?}").into()),
     };
     let instance =
