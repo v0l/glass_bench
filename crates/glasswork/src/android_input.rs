@@ -36,7 +36,7 @@ impl AndroidInput {
         let bridge = &self.bridge;
         let updates = self.vm.attach_current_thread(|env| {
             let mut updates = Vec::new();
-            while let Some(update) = poll(env, bridge)? {
+            while let Some(update) = poll_string(env, bridge)? {
                 updates.push(update);
             }
             Ok::<_, jni::errors::Error>(updates)
@@ -67,7 +67,8 @@ impl AndroidInput {
     }
 }
 
-fn poll(env: &mut Env, bridge: &JObject) -> jni::errors::Result<Option<String>> {
+#[cfg(target_os = "android")]
+pub(crate) fn poll_string(env: &mut Env, bridge: &JObject) -> jni::errors::Result<Option<String>> {
     let next = env
         .call_method(
             bridge,

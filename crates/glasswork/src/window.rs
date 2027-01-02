@@ -33,6 +33,10 @@ pub struct FrameTimes {
 pub trait WindowApp {
     #[cfg(feature = "winit")]
     fn ready(&mut self, _ready: &crate::winit_run::Ready) {}
+    #[cfg(all(feature = "winit", any(target_os = "android", target_os = "ios")))]
+    fn set_pads(&mut self, _pads: Option<Box<crate::mobile_pads::MobilePads>>) {}
+    #[cfg(all(feature = "winit", target_os = "android"))]
+    fn pad_key(&mut self, _event: &winit::event::WindowEvent) {}
     fn resized(&mut self, _width: u32, _height: u32, _scale_factor: f64) {}
     fn safe_area(&mut self, _insets_dp: [f32; 4]) {}
     #[cfg(feature = "winit")]

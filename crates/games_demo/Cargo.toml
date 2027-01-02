@@ -12,6 +12,11 @@ publish = false
 name = "games_demo"
 path = "src/main.rs"
 
+[[example]]
+name = "games_demo_android"
+path = "src/android.rs"
+crate-type = ["cdylib"]
+
 [lints]
 workspace = true
 
@@ -29,6 +34,11 @@ directories = "6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.9"
+
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = { version = "0.6", features = ["native-activity"] }
+android_logger = "0.14"
+winit = { version = "0.30", features = ["android-native-activity"] }
 
 [dev-dependencies]
 tempfile = "3"

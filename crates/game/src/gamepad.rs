@@ -77,12 +77,25 @@ impl Pads {
         controls.look()
     }
 
-    pub fn poll_players<A: Copy + PartialEq>(&mut self, players: &mut [Controls<A>], slot: usize) {
+    pub fn poll_players<A: Copy + PartialEq>(
+        &mut self,
+        players: &mut [Controls<A>],
+        slot: usize,
+    ) -> Vec<String> {
+        let mut lines = Vec::new();
         while let Some(event) = self.gilrs.next_event() {
             if let Some(input) = pad_event(event.event) {
-                self.hub.feed(usize::from(event.id) as u64, input, players);
+                let id = usize::from(event.id) as u64;
+                let player = self.hub.player_of(id);
+                self.hub.feed(id, input, players);
+                lines.push(crate::pads_log::log_line(
+                    id,
+                    player.or_else(|| self.hub.player_of(id)),
+                    &input,
+                ));
             }
         }
         self.hub.write(players, slot);
+        lines
     }
 }

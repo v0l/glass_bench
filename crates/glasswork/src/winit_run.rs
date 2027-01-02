@@ -452,6 +452,16 @@ impl<A: WindowApp> Runner<A> {
                 window.scale_factor(),
             ),
         });
+        #[cfg(target_os = "android")]
+        {
+            use winit::platform::android::ActiveEventLoopExtAndroid;
+            self.app.set_pads(
+                crate::android_pads::AndroidPadInput::attach(el.android_app()).map(Box::new),
+            );
+        }
+        #[cfg(target_os = "ios")]
+        self.app
+            .set_pads(Some(Box::new(crate::ios_pads::IosPadInput::new())));
         let info = gpu.adapter.get_info();
         log::info!(
             "window ready: adapter {} ({:?}), {}x{} at scale {}, format {:?}",
@@ -524,6 +534,8 @@ impl<A: WindowApp> ApplicationHandler for Runner<A> {
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        #[cfg(target_os = "android")]
+        self.app.pad_key(&event);
         let Some(l) = self.live.as_mut() else { return };
         if self.app.event(&event) == Flow::Exit {
             el.exit();
