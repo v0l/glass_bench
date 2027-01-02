@@ -27,6 +27,7 @@ jobs:
       - run: bash scripts/tests/check-skill.sh
       - run: bash scripts/check-duplicates.sh
       - run: cargo check -p glasswork_3d --features gltf --target wasm32-unknown-unknown
+      - run: cargo check -p glasswork_game --features assets --target wasm32-unknown-unknown
       - run: cargo run --release -p glasswork --example frame_bench -- --noop --check --no-gpu
       - run: cargo hack check --workspace --each-feature --keep-going
       - run: cargo hack check --workspace --all-targets --each-feature --keep-going

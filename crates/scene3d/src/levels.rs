@@ -208,21 +208,9 @@ fn batch_levels<M>(batch: &Gathered<M>, base: u32, rigs: &RigsAt) -> Vec<(Simpli
 
 type Simplified = Vec<(Vec<u32>, f32)>;
 
-#[cfg(target_arch = "wasm32")]
-fn remap(values: &[u8]) -> (usize, Vec<u32>) {
-    let mut unique: Vec<&[u8]> = Vec::new();
-    let mut ids = Vec::with_capacity(values.len());
-    for value in values.chunks(1) {
-        let id = unique.iter().position(|seen| **seen == *value).map_or_else(
-            || {
-                unique.push(value);
-                (unique.len() - 1) as u32
-            },
-            |i| i as u32,
-        );
-        ids.push(id);
-    }
-    (unique.len(), ids)
+#[cfg(any(target_arch = "wasm32", test))]
+fn identity(len: usize) -> (usize, Vec<u32>) {
+    (len, (0..len as u32).collect())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -294,13 +282,8 @@ fn root(parents: &mut [u32], mut at: u32) -> u32 {
 
 #[cfg(target_arch = "wasm32")]
 fn simplified(corners: &[Corner], _rig: Option<&Rig>) -> Simplified {
-    let (count, whole) = remap(bytemuck::cast_slice(corners));
-    let mut first = vec![u32::MAX; count];
-    for (corner, unique) in whole.iter().enumerate() {
-        let held = &mut first[*unique as usize];
-        *held = (*held).min(corner as u32);
-    }
-    vec![(whole.iter().map(|i| first[*i as usize]).collect(), 0.0)]
+    let (_, whole) = identity(corners.len());
+    vec![(whole, 0.0)]
 }
 
 fn closed(corners: &[Corner], rig: Option<&Rig>) -> bool {
@@ -309,7 +292,7 @@ fn closed(corners: &[Corner], rig: Option<&Rig>) -> bool {
         .map(|c| c.vertex.position.map(|v| v + 0.0))
         .collect();
     #[cfg(target_arch = "wasm32")]
-    let (count, ids) = remap(bytemuck::cast_slice(&places));
+    let (count, ids) = identity(places.len());
     #[cfg(not(target_arch = "wasm32"))]
     let (count, ids) = meshopt::generate_vertex_remap(&places, None);
     if let Some(rig) = rig {
@@ -428,6 +411,13 @@ pub(crate) mod tests {
             },
         ];
         assert_eq!(authored(&bare, 1.0), 0);
+    }
+
+    #[test]
+    fn wasm_identity_keeps_every_triangle() {
+        let (count, ids) = identity(9);
+        assert_eq!(count, 9);
+        assert_eq!(ids, (0..9).collect::<Vec<_>>());
     }
 
     #[test]

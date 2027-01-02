@@ -27,7 +27,6 @@ impl FileAsset for TextureAsset {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 mod model {
     use std::borrow::Cow;
 
@@ -61,5 +60,4 @@ mod model {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub use model::ModelAsset;
