@@ -162,6 +162,36 @@ fn a_spring_throws_the_hero_up_three_blocks() {
 }
 
 #[test]
+fn typed_objects_and_slopes_drive_movers_and_heights_without_mark_parsing() {
+    let text = r####"
+name = "Typed"
+par = 30.0
+target_times = [25.0, 35.0]
+ground = ["r.1", "r.1", "..."]
+things = ["s..", ".c.", "..g"]
+[slopes.r]
+dir = "south"
+rise = 1.0
+[[objects]]
+at = [1, 1]
+kind = "platform"
+axis = "x"
+distance = 4.0
+period = 5.0
+top = 2.0
+"####;
+    let course = Course::parse(text).unwrap();
+    assert_eq!(course.ground.metadata.name, "Typed");
+    assert_eq!(course.ground.metadata.target_times, [25.0, 35.0]);
+    assert_eq!(course.movers.len(), 1);
+    assert_eq!(course.movers[0].1.seconds, 5.0);
+    assert_eq!(course.movers[0].1.to, [4.0, 0.0, 0.0]);
+    assert_eq!(course.movers[0].0, Vec3::new(0.0, 2.0, 0.0));
+    assert!((course.height(Vec3::new(-2.9, 0.0, -2.9)) - 0.0).abs() < 0.2);
+    assert!((course.height(Vec3::new(-2.9, 0.0, 0.9)) - 1.0).abs() < 0.2);
+}
+
+#[test]
 fn running_reaches_full_speed_and_a_broken_course_is_refused_with_the_reason() {
     let mut w = world(0);
     let from = w.feet();

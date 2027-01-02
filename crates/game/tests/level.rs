@@ -358,6 +358,87 @@ fn embedded_model_type_is_public_and_cloneable() {
     assert_eq!(model.clone().source.as_deref(), Some("x"));
 }
 
+const SLOPED: &str = r####"
+cell = 2.0
+rows = ["r#", "#s"]
+[metadata]
+name = "Ramp"
+par = 12.0
+target_times = [10.0, 15.0]
+[tiles.r]
+height = 2.0
+[tiles.r.slope]
+dir = "east"
+rise = 2.0
+[tiles."#"]
+height = 3.0
+[tiles.s]
+height = 1.0
+mark = "start"
+[[objects]]
+at = [1, 1]
+kind = "platform"
+axis = "x"
+distance = 4.0
+period = 5.0
+top = 2.0
+[objects.properties]
+label = "lift"
+"####;
+
+#[test]
+fn slope_marks_objects_and_metadata_parse_and_height_rises_along_the_slope() {
+    let level = Level::parse(SLOPED).unwrap();
+    assert_eq!(level.metadata.name, "Ramp");
+    assert_eq!(level.metadata.target_times, [10.0, 15.0]);
+    assert_eq!(level.metadata.par, 12.0);
+    assert_eq!(level.marks("start"), [Vec3::new(1.0, 1.0, 1.0)]);
+    let ramp = level.tiles[&'r'].slope.unwrap();
+    assert_eq!(ramp.rise, 2.0);
+    assert!((level.surface_height(Vec3::new(-1.9, 0.0, -1.0)) - 0.0).abs() < 0.3);
+    assert!((level.surface_height(Vec3::new(-0.1, 0.0, -1.0)) - 2.0).abs() < 0.3);
+    assert_eq!(level.surface_height(Vec3::new(1.0, 0.0, 1.0)), 1.0);
+    let found = level.objects("platform");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].0, Vec3::new(1.0, 0.0, 1.0));
+    assert_eq!(found[0].1.offset(), Vec3::new(4.0, 0.0, 0.0));
+    assert_eq!(found[0].1.period, 5.0);
+    assert_eq!(found[0].1.properties["label"], "lift");
+}
+
+#[test]
+fn tile_objects_carry_properties_without_string_parsing() {
+    let text = r####"
+cell = 2.0
+rows = ["p."]
+[tiles.p]
+height = 1.0
+[tiles.p.object]
+kind = "platform"
+axis = "z"
+distance = 3.0
+period = 4.0
+[tiles."."]
+"####;
+    let level = Level::parse(text).unwrap();
+    let found = level.tile_objects("platform");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].0, Vec3::new(-1.0, 1.0, 0.0));
+    assert_eq!(found[0].1.offset(), Vec3::new(0.0, 0.0, 3.0));
+}
+
+#[test]
+fn binary_round_trips_metadata_and_grid_and_refuses_truncation() {
+    let level = Level::parse(SLOPED).unwrap();
+    let bytes = level.to_binary();
+    assert_eq!(&bytes[..4], b"GLVL");
+    let back = Level::from_binary(&bytes).unwrap();
+    assert_eq!(back.metadata, level.metadata);
+    assert_eq!(back.rows, level.rows);
+    assert_eq!(back.cell, level.cell);
+    assert!(Level::from_binary(&bytes[..6]).is_err());
+}
+
 #[test]
 fn a_bad_level_is_refused_with_the_reason() {
     for (text, why) in [

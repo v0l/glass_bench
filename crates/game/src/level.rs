@@ -233,6 +233,118 @@ impl PlacedModel {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SlopeDir {
+    East,
+    West,
+    South,
+    North,
+}
+
+impl SlopeDir {
+    pub fn step(self) -> (i32, i32) {
+        match self {
+            Self::East => (1, 0),
+            Self::West => (-1, 0),
+            Self::South => (0, 1),
+            Self::North => (0, -1),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Slope {
+    pub dir: SlopeDir,
+    pub rise: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Axis {
+    X,
+    Y,
+    Z,
+}
+
+impl Axis {
+    pub fn vec(self, amount: f32) -> Vec3 {
+        match self {
+            Self::X => Vec3::X * amount,
+            Self::Y => Vec3::Y * amount,
+            Self::Z => Vec3::Z * amount,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObjectDef {
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub axis: Option<Axis>,
+    #[serde(default)]
+    pub distance: f32,
+    #[serde(default)]
+    pub period: f32,
+    #[serde(default)]
+    pub top: f32,
+    #[serde(default)]
+    pub properties: BTreeMap<String, String>,
+}
+
+impl ObjectDef {
+    pub fn offset(&self) -> Vec3 {
+        self.axis.map_or(Vec3::ZERO, |axis| axis.vec(self.distance))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LevelObject {
+    pub at: [usize; 2],
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub axis: Option<Axis>,
+    #[serde(default)]
+    pub distance: f32,
+    #[serde(default)]
+    pub period: f32,
+    #[serde(default)]
+    pub top: f32,
+    #[serde(default)]
+    pub properties: BTreeMap<String, String>,
+}
+
+impl LevelObject {
+    pub fn offset(&self) -> Vec3 {
+        self.axis.map_or(Vec3::ZERO, |axis| axis.vec(self.distance))
+    }
+    pub fn position(&self, cell: f32, size: (f32, f32)) -> Vec3 {
+        Vec3::new(
+            (self.at[0] as f32 + 0.5) * cell - size.0 * 0.5,
+            0.0,
+            (self.at[1] as f32 + 0.5) * cell - size.1 * 0.5,
+        )
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LevelMetadata {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub target_times: Vec<f32>,
+    #[serde(default)]
+    pub par: f32,
+    #[serde(default)]
+    pub snow: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tile {
@@ -242,6 +354,10 @@ pub struct Tile {
     pub colour: Option<[f32; 3]>,
     #[serde(default)]
     pub mark: Option<String>,
+    #[serde(default)]
+    pub slope: Option<Slope>,
+    #[serde(default)]
+    pub object: Option<ObjectDef>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -250,6 +366,10 @@ pub struct Level {
     pub cell: f32,
     pub rows: Vec<String>,
     pub tiles: BTreeMap<char, Tile>,
+    #[serde(default)]
+    pub objects: Vec<LevelObject>,
+    #[serde(default)]
+    pub metadata: LevelMetadata,
     #[serde(default, flatten)]
     pub models: EmbeddedModels,
 }
@@ -360,10 +480,41 @@ impl Level {
             if !(t.height >= 0.0 && t.height.is_finite()) {
                 return refuse(format!("tile {tile:?} has height {}", t.height));
             }
+            if let Some(slope) = t.slope {
+                if !(slope.rise >= 0.0 && slope.rise.is_finite()) {
+                    return refuse(format!("tile {tile:?} slope rise {}", slope.rise));
+                }
+                if slope.rise > t.height && t.height > 0.0 {
+                    return refuse(format!(
+                        "tile {tile:?} slope rise {} above height {}",
+                        slope.rise, t.height
+                    ));
+                }
+            }
+            if let Some(obj) = &t.object {
+                if !obj.kind.trim().is_empty() && !(obj.distance.is_finite() && obj.distance >= 0.0)
+                {
+                    return refuse(format!("tile {tile:?} object distance {}", obj.distance));
+                }
+                if !(obj.period.is_finite() && obj.period >= 0.0) {
+                    return refuse(format!("tile {tile:?} object period {}", obj.period));
+                }
+            }
         }
         for (z, row) in self.rows.iter().enumerate() {
             if let Some(c) = row.chars().find(|c| !self.tiles.contains_key(c)) {
                 return refuse(format!("row {z} uses {c:?}, which is not in tiles"));
+            }
+        }
+        for (i, obj) in self.objects.iter().enumerate() {
+            if obj.at[1] >= self.rows.len() || obj.at[0] >= self.rows[obj.at[1]].chars().count() {
+                return refuse(format!("object {i} at {:?} is outside the grid", obj.at));
+            }
+            if !(obj.distance.is_finite() && obj.distance >= 0.0) {
+                return refuse(format!("object {i} distance {}", obj.distance));
+            }
+            if !(obj.period.is_finite() && obj.period >= 0.0) {
+                return refuse(format!("object {i} period {}", obj.period));
             }
         }
         self.models.check(None).map_err(LevelError::Invalid)?;
@@ -424,8 +575,138 @@ impl Level {
     pub fn marks(&self, mark: &str) -> Vec<Vec3> {
         self.cells()
             .filter(|(_, t, _)| t.mark.as_deref() == Some(mark))
-            .map(|(_, _, at)| at)
+            .map(|(_, t, at)| at + Vec3::Y * t.height)
             .collect()
+    }
+
+    pub fn surface_height(&self, at: Vec3) -> f32 {
+        let (width, depth) = self.size();
+        let x = ((at.x + width * 0.5) / self.cell).floor() as i32;
+        let z = ((at.z + depth * 0.5) / self.cell).floor() as i32;
+        if x < 0 || z < 0 {
+            return 0.0;
+        }
+        self.rows
+            .get(z as usize)
+            .and_then(|row| row.chars().nth(x as usize))
+            .and_then(|c| self.tiles.get(&c))
+            .map_or(0.0, |t| match t.slope {
+                Some(slope) => {
+                    let along = match slope.dir {
+                        SlopeDir::East | SlopeDir::West => {
+                            (at.x + width * 0.5) / self.cell - x as f32
+                        }
+                        SlopeDir::South | SlopeDir::North => {
+                            (at.z + depth * 0.5) / self.cell - z as f32
+                        }
+                    };
+                    let frac = match slope.dir {
+                        SlopeDir::East | SlopeDir::South => along,
+                        SlopeDir::West | SlopeDir::North => 1.0 - along,
+                    };
+                    t.height - slope.rise * (1.0 - frac).clamp(0.0, 1.0)
+                }
+                None => t.height,
+            })
+    }
+
+    pub fn objects(&self, kind: &str) -> Vec<(Vec3, &LevelObject)> {
+        let size = self.size();
+        self.objects
+            .iter()
+            .filter(|o| o.kind == kind)
+            .map(|o| (o.position(self.cell, size), o))
+            .collect()
+    }
+
+    pub fn tile_objects(&self, kind: &str) -> Vec<(Vec3, &ObjectDef)> {
+        self.cells()
+            .filter(|(_, t, _)| t.object.as_ref().is_some_and(|o| o.kind == kind))
+            .map(|(_, t, at)| (at + Vec3::Y * t.height, t.object.as_ref().unwrap()))
+            .collect()
+    }
+
+    pub const BINARY_MAGIC: &[u8; 4] = b"GLVL";
+    pub const BINARY_VERSION: u32 = 1;
+
+    pub fn to_binary(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(Self::BINARY_MAGIC);
+        out.extend_from_slice(&Self::BINARY_VERSION.to_le_bytes());
+        out.extend_from_slice(&self.cell.to_le_bytes());
+        let write_len =
+            |out: &mut Vec<u8>, len: usize| out.extend_from_slice(&(len as u32).to_le_bytes());
+        write_len(&mut out, self.metadata.name.len());
+        out.extend_from_slice(self.metadata.name.as_bytes());
+        write_len(&mut out, self.metadata.target_times.len());
+        for t in &self.metadata.target_times {
+            out.extend_from_slice(&t.to_le_bytes());
+        }
+        out.extend_from_slice(&self.metadata.par.to_le_bytes());
+        out.push(self.metadata.snow as u8);
+        write_len(&mut out, self.rows.len());
+        for row in &self.rows {
+            write_len(&mut out, row.len());
+            out.extend_from_slice(row.as_bytes());
+        }
+        out
+    }
+
+    pub fn from_binary(data: &[u8]) -> Result<Level, LevelError> {
+        let mut pos = 0usize;
+        let take = |pos: &mut usize, n: usize| -> Result<&[u8], LevelError> {
+            if *pos + n > data.len() {
+                return Err(LevelError::Invalid("binary level is truncated".into()));
+            }
+            let slice = &data[*pos..*pos + n];
+            *pos += n;
+            Ok(slice)
+        };
+        let _magic = take(&mut pos, 4)?;
+        let _version = u32::from_le_bytes(take(&mut pos, 4)?.try_into().unwrap());
+        let cell = f32::from_le_bytes(take(&mut pos, 4)?.try_into().unwrap());
+        let name_len = u32::from_le_bytes(take(&mut pos, 4)?.try_into().unwrap()) as usize;
+        let name = String::from_utf8_lossy(take(&mut pos, name_len)?).into_owned();
+        let count = u32::from_le_bytes(take(&mut pos, 4)?.try_into().unwrap()) as usize;
+        let mut target_times = Vec::with_capacity(count);
+        for _ in 0..count {
+            target_times.push(f32::from_le_bytes(take(&mut pos, 4)?.try_into().unwrap()));
+        }
+        let par = f32::from_le_bytes(take(&mut pos, 4)?.try_into().unwrap());
+        let snow = take(&mut pos, 1)?[0] != 0;
+        let row_count = u32::from_le_bytes(take(&mut pos, 4)?.try_into().unwrap()) as usize;
+        let mut rows = Vec::with_capacity(row_count);
+        for _ in 0..row_count {
+            let len = u32::from_le_bytes(take(&mut pos, 4)?.try_into().unwrap()) as usize;
+            rows.push(String::from_utf8_lossy(take(&mut pos, len)?).into_owned());
+        }
+        let mut tiles = BTreeMap::new();
+        for row in &rows {
+            for c in row.chars() {
+                tiles.entry(c).or_insert_with(|| Tile {
+                    height: 0.0,
+                    colour: None,
+                    mark: None,
+                    slope: None,
+                    object: None,
+                });
+            }
+        }
+        let level = Level {
+            cell,
+            rows,
+            tiles,
+            objects: Vec::new(),
+            metadata: LevelMetadata {
+                name,
+                target_times,
+                par,
+                snow,
+            },
+            models: EmbeddedModels::empty(),
+        };
+        level.check()?;
+        Ok(level)
     }
 }
 

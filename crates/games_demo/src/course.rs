@@ -1,5 +1,5 @@
 use glasswork_game::glam::Vec3;
-use glasswork_game::level::{EmbeddedModel, EmbeddedModels, Level, PlacedModel, Tile};
+use glasswork_game::level::{EmbeddedModel, EmbeddedModels, Level, LevelObject, PlacedModel, Tile};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -42,6 +42,25 @@ pub struct MoverPlan {
     pub seconds: f32,
 }
 
+impl MoverPlan {
+    pub fn from_object(object: &LevelObject) -> Result<Self, String> {
+        let kind = match object.kind.as_str() {
+            "platform" => MoverKind::Platform,
+            "saw" => MoverKind::Saw,
+            other => return Err(format!("object kind {other:?} is not a mover")),
+        };
+        if !(object.period.is_finite() && object.period > 0.0) {
+            return Err(format!("mover takes {} seconds", object.period));
+        }
+        Ok(Self {
+            kind,
+            top: object.top,
+            to: object.offset().to_array(),
+            seconds: object.period,
+        })
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Plan {
@@ -49,10 +68,16 @@ struct Plan {
     par: f32,
     #[serde(default)]
     snow: bool,
+    #[serde(default)]
+    target_times: Vec<f32>,
     ground: Vec<String>,
     things: Vec<String>,
     #[serde(default)]
     movers: BTreeMap<char, MoverPlan>,
+    #[serde(default)]
+    objects: Vec<LevelObject>,
+    #[serde(default)]
+    slopes: BTreeMap<String, glasswork_game::level::Slope>,
     #[serde(default)]
     models: Vec<EmbeddedModel>,
     #[serde(default)]
@@ -75,6 +100,8 @@ fn tile(height: f32, mark: &str) -> Tile {
         height,
         colour: None,
         mark: (!mark.is_empty()).then(|| mark.to_string()),
+        slope: None,
+        object: None,
     }
 }
 
@@ -104,6 +131,21 @@ impl Course {
         for height in 1..=9u8 {
             tiles.insert(char::from(b'0' + height), tile(f32::from(height), ""));
         }
+        for key in plan.slopes.keys() {
+            if let Some(c) = key.chars().next() {
+                tiles.entry(c).or_insert_with(|| tile(1.0, ""));
+            }
+        }
+        for (key, slope) in &plan.slopes {
+            let c = key
+                .chars()
+                .next()
+                .ok_or_else(|| format!("slope key {key:?} is empty"))?;
+            let t = tiles
+                .get_mut(&c)
+                .ok_or_else(|| format!("slope key {key:?} is not a ground tile"))?;
+            t.slope = Some(*slope);
+        }
         check(&plan.ground, &tiles, "ground")?;
         let mut marks: BTreeMap<char, Tile> =
             THINGS.iter().map(|(c, m)| (*c, tile(0.0, m))).collect();
@@ -120,6 +162,13 @@ impl Course {
             cell: CELL,
             rows: plan.ground,
             tiles,
+            objects: Vec::new(),
+            metadata: glasswork_game::level::LevelMetadata {
+                name: plan.name.clone(),
+                target_times: plan.target_times.clone(),
+                par: plan.par,
+                snow: plan.snow,
+            },
             models: EmbeddedModels::empty(),
         };
         let models = EmbeddedModels::new(plan.models, plan.placements, None)?;
@@ -127,6 +176,13 @@ impl Course {
             cell: CELL,
             rows: plan.things,
             tiles: marks,
+            objects: Vec::new(),
+            metadata: glasswork_game::level::LevelMetadata {
+                name: plan.name.clone(),
+                target_times: plan.target_times.clone(),
+                par: plan.par,
+                snow: plan.snow,
+            },
             models: models.clone(),
         };
         let mut movers = Vec::new();
@@ -137,6 +193,11 @@ impl Course {
             for at in things.marks(&c.to_string()) {
                 movers.push((at + Vec3::Y * mover.top, mover.clone()));
             }
+        }
+        for object in &plan.objects {
+            let plan = MoverPlan::from_object(object)?;
+            let home = object.position(CELL, things.size()) + Vec3::Y * plan.top;
+            movers.push((home, plan));
         }
         let course = Course {
             name: plan.name,
@@ -157,18 +218,7 @@ impl Course {
     }
 
     pub fn height(&self, at: Vec3) -> f32 {
-        let (width, depth) = self.ground.size();
-        let x = ((at.x + width * 0.5) / CELL).floor();
-        let z = ((at.z + depth * 0.5) / CELL).floor();
-        if x < 0.0 || z < 0.0 {
-            return 0.0;
-        }
-        self.ground
-            .rows
-            .get(z as usize)
-            .and_then(|row| row.chars().nth(x as usize))
-            .and_then(|c| self.ground.tiles.get(&c))
-            .map_or(0.0, |t| t.height)
+        self.ground.surface_height(at)
     }
 
     pub fn places(&self, mark: &str) -> Vec<Vec3> {
