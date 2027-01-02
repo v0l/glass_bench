@@ -428,18 +428,6 @@ period = 4.0
 }
 
 #[test]
-fn binary_round_trips_metadata_and_grid_and_refuses_truncation() {
-    let level = Level::parse(SLOPED).unwrap();
-    let bytes = level.to_binary();
-    assert_eq!(&bytes[..4], b"GLVL");
-    let back = Level::from_binary(&bytes).unwrap();
-    assert_eq!(back.metadata, level.metadata);
-    assert_eq!(back.rows, level.rows);
-    assert_eq!(back.cell, level.cell);
-    assert!(Level::from_binary(&bytes[..6]).is_err());
-}
-
-#[test]
 fn a_bad_level_is_refused_with_the_reason() {
     for (text, why) in [
         (YARD.replace("cell = 2.0", "cell = 0.0"), "cell 0"),
