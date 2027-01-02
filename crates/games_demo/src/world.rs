@@ -127,7 +127,8 @@ pub const SPARK_COLOURS: [[f32; 3]; 5] = [
     [0.6, 0.85, 1.0],
 ];
 
-fn spark_burst(colour: usize, count: usize) -> Burst {
+pub fn spark_burst(colour: usize, count: usize) -> Burst {
+    let start = SPARK_COLOURS[colour.min(SPARK_COLOURS.len() - 1)];
     Burst {
         count,
         speed_min: 1.6,
@@ -139,8 +140,8 @@ fn spark_burst(colour: usize, count: usize) -> Burst {
         life_max: 0.7,
         size_start: 0.28,
         size_end: 0.05,
-        colour_start: SPARK_COLOURS[colour.min(SPARK_COLOURS.len() - 1)],
-        colour_end: SPARK_COLOURS[colour.min(SPARK_COLOURS.len() - 1)],
+        colour_start: start,
+        colour_end: start.map(|c| c * 0.35),
         kind: colour,
     }
 }
@@ -376,11 +377,7 @@ impl World {
         self.wants_jump = 0.0;
     }
 
-    pub fn burst_for_test(&mut self, at: Vec3, colour: usize, count: usize) {
-        self.burst(at, colour, count);
-    }
-
-    fn burst(&mut self, at: Vec3, colour: usize, count: usize) {
+    pub fn burst(&mut self, at: Vec3, colour: usize, count: usize) {
         self.emitter.burst(at, spark_burst(colour, count));
     }
 
