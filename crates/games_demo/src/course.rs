@@ -1,5 +1,5 @@
 use glasswork_game::glam::Vec3;
-use glasswork_game::level::{EmbeddedModel, Level, PlacedModel, Tile};
+use glasswork_game::level::{EmbeddedModel, EmbeddedModels, Level, PlacedModel, Tile};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -66,8 +66,7 @@ pub struct Course {
     pub snow: bool,
     pub ground: Level,
     pub movers: Vec<(Vec3, MoverPlan)>,
-    pub models: BTreeMap<String, EmbeddedModel>,
-    pub placements: Vec<PlacedModel>,
+    pub models: EmbeddedModels,
     things: Level,
 }
 
@@ -121,30 +120,14 @@ impl Course {
             cell: CELL,
             rows: plan.ground,
             tiles,
-            models: Default::default(),
-            placements: Default::default(),
+            models: EmbeddedModels::empty(),
         };
-        let mut models: BTreeMap<String, EmbeddedModel> = BTreeMap::new();
-        for model in plan.models {
-            if model.name.trim().is_empty() {
-                return Err("model has no name".into());
-            }
-            if models.contains_key(&model.name) {
-                return Err(format!("duplicate model {}", model.name));
-            }
-            models.insert(model.name.clone(), model);
-        }
-        for placement in &plan.placements {
-            if !models.contains_key(&placement.model) {
-                return Err(format!("placement uses unknown model {}", placement.model));
-            }
-        }
+        let models = EmbeddedModels::new(plan.models, plan.placements, None)?;
         let things = Level {
             cell: CELL,
             rows: plan.things,
             tiles: marks,
-            models,
-            placements: plan.placements,
+            models: models.clone(),
         };
         let mut movers = Vec::new();
         for (c, mover) in plan.movers {
@@ -161,8 +144,7 @@ impl Course {
             snow: plan.snow,
             ground,
             movers,
-            models: things.models.clone(),
-            placements: things.placements.clone(),
+            models,
             things,
         };
         for (mark, wanted) in [("start", 1), ("goal", 1)] {

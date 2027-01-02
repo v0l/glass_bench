@@ -1,5 +1,5 @@
 use glasswork_3d::{LoadOptions, Model, Up};
-use glasswork_game::level::{Level, ModelLoaderError, ModelLoaders};
+use glasswork_game::level::{EmbeddedModels, ModelLoaderError, ModelLoaders};
 
 pub fn glb_loaders() -> ModelLoaders<Model> {
     let mut loaders = ModelLoaders::new();
@@ -10,8 +10,8 @@ pub fn glb_loaders() -> ModelLoaders<Model> {
 }
 
 pub fn load_course_models(
-    level: &Level,
+    models: &EmbeddedModels,
     loaders: &ModelLoaders<Model>,
 ) -> Result<std::collections::BTreeMap<String, Model>, ModelLoaderError> {
-    level.load_models(loaders)
+    models.load(loaders)
 }

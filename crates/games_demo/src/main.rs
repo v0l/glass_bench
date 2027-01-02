@@ -221,19 +221,18 @@ fn pick(course: usize, of: usize) -> Result<usize> {
 
 fn check(file: &Path) -> Result<()> {
     use glasswork_game::level::Level;
-    if let Ok(course) = Course::load(file) {
-        let level = Level {
-            cell: course.ground.cell,
-            rows: Vec::new(),
-            tiles: Default::default(),
-            models: course.models.clone(),
-            placements: course.placements.clone(),
-        };
-        print!("{}", glasswork_game::level::describe(&level));
-        return Ok(());
+    match Course::load(file) {
+        Ok(course) => {
+            print!("{}", glasswork_game::level::describe(&course.models));
+            return Ok(());
+        }
+        Err(course_error) => {
+            let level = Level::load(file).map_err(|level_error| {
+                anyhow!("not a course ({course_error}); not a level ({level_error})")
+            })?;
+            print!("{}", glasswork_game::level::describe(&level.models));
+        }
     }
-    let level = Level::load(file).map_err(|e| anyhow!(e))?;
-    print!("{}", glasswork_game::level::describe(&level));
     Ok(())
 }
 

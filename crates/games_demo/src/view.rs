@@ -424,7 +424,7 @@ fn build(
         .map(|_| actor(&mut stage, "character_oozi", Some(FOE)))
         .collect();
     let mut embedded_groups: Vec<(usize, PlacedModel)> = Vec::new();
-    for placement in &world.course.placements {
+    for placement in &world.course.models.placements {
         if let Some(model) = embedded.get(&placement.model) {
             let group = stage.group();
             stage.add(model, group, |p| p, Mat3::IDENTITY);
@@ -703,16 +703,14 @@ impl View {
         if self.built.as_ref().is_none_or(|(of, _)| *of != round) {
             let mut embedded = BTreeMap::new();
             if !world.course.models.is_empty() {
-                let level = glasswork_game::level::Level {
-                    cell: world.course.ground.cell,
-                    rows: Vec::new(),
-                    tiles: Default::default(),
-                    models: world.course.models.clone(),
-                    placements: world.course.placements.clone(),
-                };
-                embedded =
-                    crate::loaders::load_course_models(&level, &crate::loaders::glb_loaders())
-                        .map_err(|_| "embedded model")?;
+                embedded = crate::loaders::load_course_models(
+                    &world.course.models,
+                    &crate::loaders::glb_loaders(),
+                )
+                .map_err(|error| {
+                    log::error!("embedded model: {error}");
+                    "embedded model"
+                })?;
             }
             self.embedded = embedded;
             self.built = Some((round, build(world, &self.kit, &self.embedded)));
