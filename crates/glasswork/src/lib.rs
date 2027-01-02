@@ -22,10 +22,6 @@ mod android_bridge;
 pub mod android_input;
 #[cfg(all(feature = "winit", any(target_os = "android", test)))]
 pub mod android_pads;
-#[cfg(all(feature = "winit", target_os = "ios"))]
-pub mod ios_pads;
-#[cfg(all(feature = "winit", any(target_os = "android", target_os = "ios")))]
-pub mod mobile_pads;
 #[cfg(all(feature = "winit", target_os = "android"))]
 mod android_screen;
 #[cfg(all(feature = "winit", any(target_os = "android", test)))]
@@ -38,6 +34,8 @@ mod android_text;
     )
 ))]
 pub mod clipboard;
+#[cfg(all(feature = "winit", target_os = "ios"))]
+pub mod ios_pads;
 #[cfg(all(
     feature = "layer-shell",
     any(target_os = "linux", target_os = "freebsd")
@@ -58,6 +56,8 @@ pub mod layer_run;
     any(target_os = "linux", target_os = "freebsd")
 ))]
 pub mod lock_run;
+#[cfg(all(feature = "winit", any(target_os = "android", target_os = "ios")))]
+pub mod mobile_pads;
 #[cfg(all(
     feature = "layer-shell",
     any(target_os = "linux", target_os = "freebsd")

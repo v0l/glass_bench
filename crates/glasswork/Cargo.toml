@@ -69,6 +69,7 @@ glasswork_game = { path = "../game", features = ["gamepad"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22"
+android-activity = { version = "0.6", features = ["native-activity"] }
 glasswork_game = { path = "../game", features = ["gamepad"] }
 
 [target.'cfg(target_os = "android")'.dev-dependencies]

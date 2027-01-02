@@ -438,7 +438,13 @@ fn execute(cli: Cli, log: LoggerHandle) -> Result<()> {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn main() -> Result<()> {
+    run_cli()
+}
+
+#[cfg(not(target_os = "android"))]
+fn run_cli() -> Result<()> {
     let cli = Cli::parse();
     let log = start_log(cli.log_dir.as_deref())?;
     execute(cli, log).inspect_err(|e| log::error!("{e:?}"))

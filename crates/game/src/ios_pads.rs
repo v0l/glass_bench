@@ -2,7 +2,6 @@ use crate::controls::Controls;
 use crate::mobile_pads::{IosPadSnapshot, ios_snapshot_diff};
 use crate::pads::{PadEvent, PadHub};
 use crate::pads_feed::feed_pending;
-use glam::Vec2;
 
 pub struct IosPads {
     hub: PadHub,
@@ -39,11 +38,6 @@ impl IosPads {
     pub fn disconnected(&mut self, id: u64) {
         self.prev.retain(|(seen, _)| *seen != id);
         self.pending.push((id, PadEvent::Disconnected));
-    }
-
-    pub fn poll<A: Copy + PartialEq>(&mut self, controls: &mut Controls<A>, slot: usize) -> Vec2 {
-        self.poll_players(std::slice::from_mut(controls), slot);
-        controls.look()
     }
 
     pub fn poll_players<A: Copy + PartialEq>(

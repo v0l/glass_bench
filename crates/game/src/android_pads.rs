@@ -2,7 +2,6 @@ use crate::controls::Controls;
 use crate::mobile_pads::{android_key_event, android_motion_event};
 use crate::pads::{PadEvent, PadHub};
 use crate::pads_feed::feed_pending;
-use glam::Vec2;
 
 pub struct AndroidPads {
     hub: PadHub,
@@ -34,11 +33,6 @@ impl AndroidPads {
     pub fn disconnected(&mut self, device_id: i32) {
         self.pending
             .push((device_id as u64, PadEvent::Disconnected));
-    }
-
-    pub fn drain<A: Copy + PartialEq>(&mut self, players: &mut [Controls<A>], slot: usize) -> Vec2 {
-        self.drain_players(players, slot);
-        players.first().map(Controls::look).unwrap_or_default()
     }
 
     pub fn drain_players<A: Copy + PartialEq>(

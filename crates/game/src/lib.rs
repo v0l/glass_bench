@@ -1,3 +1,5 @@
+#[cfg(feature = "gamepad")]
+pub mod android_pads;
 pub mod anim;
 #[cfg(feature = "audio")]
 pub mod audio;
@@ -8,16 +10,14 @@ pub mod controls;
     not(any(target_os = "android", target_os = "ios"))
 ))]
 pub mod gamepad;
-#[cfg(feature = "level")]
-pub mod level;
-#[cfg(feature = "gamepad")]
-pub mod android_pads;
 #[cfg(feature = "gamepad")]
 pub mod ios_pads;
+#[cfg(feature = "level")]
+pub mod level;
 pub mod mobile_pads;
+pub mod pads;
 pub mod pads_feed;
 pub mod pads_log;
-pub mod pads;
 pub mod particles;
 #[cfg(feature = "physics")]
 pub mod physics;

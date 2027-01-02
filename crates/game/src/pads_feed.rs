@@ -30,9 +30,11 @@ mod tests {
     #[test]
     fn feed_pending_logs_and_drives() {
         let mut hub = PadHub::default();
-        let mut players = vec![Controls::new(
-            KeyMap::new().bind(PadButton::South, Mode::Any, Act::Fire),
-        )];
+        let mut players = vec![Controls::new(KeyMap::new().bind(
+            PadButton::South,
+            Mode::Any,
+            Act::Fire,
+        ))];
         let mut pending = vec![
             (7u64, PadEvent::Button(PadButton::South, true)),
             (7, PadEvent::Axis(crate::pads::PadAxis::LeftX, 0.5)),
