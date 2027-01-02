@@ -1,0 +1,68 @@
+use crate::controls::Controls;
+use crate::mobile_pads::{android_key_event, android_motion_event};
+use crate::pads::{PadEvent, PadHub};
+use glam::Vec2;
+
+pub struct AndroidPads {
+    hub: PadHub,
+    pending: Vec<(u64, PadEvent)>,
+}
+
+impl AndroidPads {
+    pub fn new() -> AndroidPads {
+        AndroidPads {
+            hub: PadHub::default(),
+            pending: Vec::new(),
+        }
+    }
+
+    pub fn key(&mut self, device_id: i32, keycode: i32, down: bool) {
+        if let Some(event) = android_key_event(keycode, down) {
+            self.pending.push((device_id as u64, event));
+        }
+    }
+
+    pub fn motion(&mut self, device_id: i32, axis: i32, value: f32) {
+        for event in android_motion_event(axis, value) {
+            self.pending.push((device_id as u64, event));
+        }
+    }
+
+    pub fn disconnected(&mut self, device_id: i32) {
+        self.pending.push((device_id as u64, PadEvent::Disconnected));
+    }
+
+    pub fn drain<A: Copy + PartialEq>(
+        &mut self,
+        players: &mut [Controls<A>],
+        slot: usize,
+    ) -> Vec2 {
+        self.drain_players(players, slot);
+        players.first().map(Controls::look).unwrap_or_default()
+    }
+
+    pub fn drain_players<A: Copy + PartialEq>(
+        &mut self,
+        players: &mut [Controls<A>],
+        slot: usize,
+    ) {
+        for (id, event) in self.pending.drain(..) {
+            self.hub.feed(id, event, players);
+        }
+        self.hub.write(players, slot);
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    pub fn connected(&self) -> bool {
+        !self.pending.is_empty()
+    }
+}
+
+impl Default for AndroidPads {
+    fn default() -> AndroidPads {
+        AndroidPads::new()
+    }
+}

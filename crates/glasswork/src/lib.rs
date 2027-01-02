@@ -20,6 +20,10 @@ pub use glasswork_ui::{FocusAnim, Skin, Theme};
 mod android_bridge;
 #[cfg(all(feature = "winit", target_os = "android"))]
 pub mod android_input;
+#[cfg(all(feature = "winit", any(target_os = "android", test)))]
+pub mod android_pads;
+#[cfg(all(feature = "winit", target_os = "ios"))]
+pub mod ios_pads;
 #[cfg(all(feature = "winit", target_os = "android"))]
 mod android_screen;
 #[cfg(all(feature = "winit", any(target_os = "android", test)))]

@@ -6,6 +6,7 @@ use flexi_logger::{
 use glasswork::core::input::{Event, KeyName};
 use glasswork::winit_run::{self, Options, WindowApp};
 use glasswork::{Painter, Renderer};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use glasswork_game::gamepad::Pads;
 use glasswork_game::store::Store;
 use glasswork_games_demo::app::{App, TITLE, time_text};
@@ -129,6 +130,7 @@ fn start_log(dir: Option<&Path>) -> Result<LoggerHandle> {
 struct Window {
     app: App,
     events: Vec<Event>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pads: Option<Pads>,
     seen: Vec<String>,
     log: LoggerHandle,
@@ -167,6 +169,7 @@ impl WindowApp for Window {
     }
 
     fn frame(&mut self, r: &mut Renderer, dt: f32, width: f32, height: f32) -> Painter {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if let Some(pads) = &mut self.pads {
             let look = pads.poll(&mut self.app.controls, App::pad_slot());
             self.app.look_stick(look, dt);
@@ -185,7 +188,9 @@ impl WindowApp for Window {
     }
 
     fn wait_ms(&self) -> u64 {
-        if self.pads.is_some() { PAD_WAIT_MS } else { 0 }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if self.pads.is_some() { return PAD_WAIT_MS; }
+        0
     }
 }
 
@@ -197,6 +202,7 @@ fn open_store(dir: Option<&Path>) -> Result<Store> {
     Store::open(dir).map_err(|e| anyhow!("{e}"))
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn open_pads() -> Option<Pads> {
     match Pads::open() {
         Ok(pads) => Some(pads),
@@ -248,10 +254,13 @@ fn info() -> Result<()> {
             time_text(course.par)
         );
     }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     match Pads::open() {
         Ok(pads) => println!("gamepads: {:?}", pads.names()),
         Err(e) => println!("gamepads: unavailable, {e}"),
     }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    println!("gamepads: mobile pads are read by the window, use --log to see them");
     Ok(())
 }
 
@@ -347,6 +356,7 @@ fn execute(cli: Cli, log: LoggerHandle) -> Result<()> {
             let window = Window {
                 app,
                 events: Vec::new(),
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 pads: open_pads(),
                 seen: Vec::new(),
                 log,
