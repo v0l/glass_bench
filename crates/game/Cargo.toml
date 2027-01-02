@@ -17,6 +17,7 @@ store = ["dep:serde", "dep:serde_json", "dep:directories", "dep:redb", "dep:log"
 physics = ["dep:rapier3d"]
 level = ["dep:serde", "dep:toml", "dep:log", "dep:base64"]
 gamepad = ["dep:gilrs"]
+audio = ["dep:rodio", "dep:log"]
 
 [dependencies]
 glam = "0.33.2"
@@ -31,6 +32,7 @@ tempfile = { version = "3", optional = true }
 log = { version = "0.4", optional = true }
 toml = { version = "0.9", optional = true }
 base64 = { version = "0.22", optional = true }
+rodio = { version = "0.23", optional = true }
 rapier3d = { version = "0.36.1", features = ["enhanced-determinism"], optional = true }
 
 [dev-dependencies]

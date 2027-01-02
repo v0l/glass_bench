@@ -219,3 +219,17 @@ fn a_bad_script_is_refused() {
     assert!(Script::parse("0:down=nokey").is_err());
     assert!(Script::parse("x:down=w").is_err());
 }
+
+#[test]
+fn headless_run_lists_triggered_sounds_and_music() {
+    let r = &mut renderer().unwrap();
+    let report = play(r, Some(0), 40, "1:down=up", false, [640, 480]);
+    assert!(
+        report.sounds.iter().any(|s| s == "Rolling"),
+        "{:?}",
+        report.sounds
+    );
+    assert!(report.music_started);
+    let jump = play(r, Some(0), 30, "10:press=space", false, [640, 480]);
+    assert!(jump.sounds.iter().any(|s| s == "Jump"), "{:?}", jump.sounds);
+}

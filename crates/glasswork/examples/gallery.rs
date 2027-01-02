@@ -894,6 +894,39 @@ fn level_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     p
 }
 
+fn audio_scene(skin: &Skin, w: f32, h: f32) -> Painter {
+    let th = skin.theme;
+    let mut p = Painter::new(w, h);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, th.ink);
+    let title = TextStyle::new(th.type_scale.title, th.type_scale.bold, skin.paper(0.9));
+    let label = TextStyle::new(th.type_scale.hint, th.type_scale.bold, skin.paper(0.7));
+    let mut audio = glasswork_game::audio::Audio::new();
+    audio.live = false;
+    audio.play(glasswork_game::audio::Sound::Jump);
+    audio.play(glasswork_game::audio::Sound::Pickup);
+    audio.start_music();
+    p.text(10.0, 10.0, "Sound effects and music", title);
+    let mut y = 44.0;
+    for trigger in &audio.triggered {
+        p.text(10.0, y, &format!("effect {:?}", trigger.sound), label);
+        y += 22.0;
+    }
+    for trigger in &audio.tracks_started {
+        p.text(10.0, y, &format!("track {:?}", trigger.track), label);
+        y += 22.0;
+    }
+    p.text(
+        10.0,
+        y,
+        &format!(
+            "live {} effect volume {} music volume {}",
+            audio.live, audio.effect_volume, audio.music_volume
+        ),
+        label,
+    );
+    p
+}
+
 fn store_scene(skin: &Skin, w: f32, h: f32) -> Painter {
     let th = skin.theme;
     let mut p = Painter::new(w, h);
@@ -1465,6 +1498,7 @@ fn main() {
             ("anim", anim_scene(&skin, w, h)),
             ("particles", particles_scene(&skin, w, h)),
             ("store", store_scene(&skin, w, h)),
+            ("audio", audio_scene(&skin, w, h)),
         ] {
             r.render(&p).unwrap();
             let (pw, ph, rgba) = r.read_rgba().unwrap();

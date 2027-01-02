@@ -1,4 +1,6 @@
 pub mod anim;
+#[cfg(feature = "audio")]
+pub mod audio;
 pub mod camera;
 pub mod controls;
 #[cfg(all(
