@@ -1,5 +1,6 @@
 use crate::course::{Course, MoverKind};
 use glasswork_game::glam::{Quat, Vec2, Vec3};
+use glasswork_game::particles::{Burst, Emitter};
 use glasswork_game::physics::rapier3d::prelude::{ColliderBuilder, RigidBodyBuilder};
 use glasswork_game::physics::{Body, Physics};
 use glasswork_game::{Camera, FirstPerson, Orbit, Rig, Shot, Subject, ThirdPerson, TopDown};
@@ -118,11 +119,30 @@ pub struct Pickup {
     pub taken: bool,
 }
 
-pub struct Spark {
-    pub at: Vec3,
-    pub velocity: Vec3,
-    pub life: f32,
-    pub colour: usize,
+pub const SPARK_COLOURS: [[f32; 3]; 5] = [
+    [1.0, 0.72, 0.12],
+    [0.2, 0.75, 1.0],
+    [0.95, 0.3, 0.3],
+    [0.9, 0.95, 0.9],
+    [0.6, 0.85, 1.0],
+];
+
+fn spark_burst(colour: usize, count: usize) -> Burst {
+    Burst {
+        count,
+        speed_min: 1.6,
+        speed_max: 2.6,
+        spread: std::f32::consts::FRAC_PI_3,
+        direction: Vec3::Y,
+        gravity: Vec3::new(0.0, -11.4, 0.0),
+        life_min: 0.45,
+        life_max: 0.7,
+        size_start: 0.28,
+        size_end: 0.05,
+        colour_start: SPARK_COLOURS[colour.min(SPARK_COLOURS.len() - 1)],
+        colour_end: SPARK_COLOURS[colour.min(SPARK_COLOURS.len() - 1)],
+        kind: colour,
+    }
 }
 
 pub struct World {
@@ -137,7 +157,7 @@ pub struct World {
     pub spikes: Vec<Vec3>,
     pub trees: Vec<Vec3>,
     pub goal: Vec3,
-    pub sparks: Vec<Spark>,
+    pub emitter: Emitter,
     pub happened: Vec<Happened>,
     pub outcome: Outcome,
     pub hearts: u32,
@@ -237,7 +257,7 @@ impl World {
             spikes: course.places("spikes"),
             goal: course.places("goal")[0],
             trees,
-            sparks: Vec::new(),
+            emitter: Emitter::new(0x4408),
             happened: Vec::new(),
             outcome: Outcome::Playing,
             hearts: HEARTS,
@@ -356,21 +376,12 @@ impl World {
         self.wants_jump = 0.0;
     }
 
+    pub fn burst_for_test(&mut self, at: Vec3, colour: usize, count: usize) {
+        self.burst(at, colour, count);
+    }
+
     fn burst(&mut self, at: Vec3, colour: usize, count: usize) {
-        for i in 0..count {
-            let turn = (i as f32 + 0.5 * (i % 2) as f32) / count as f32 * TAU;
-            let out = 1.6 + (i % 3) as f32 * 0.5;
-            self.sparks.push(Spark {
-                at,
-                velocity: Vec3::new(
-                    turn.cos() * out,
-                    2.5 + (i % 4) as f32 * 0.6,
-                    turn.sin() * out,
-                ),
-                life: 0.6,
-                colour,
-            });
-        }
+        self.emitter.burst(at, spark_burst(colour, count));
     }
 
     fn hurt(&mut self, fell: bool) {
@@ -416,12 +427,7 @@ impl World {
     fn tick(&mut self, intent: Intent) {
         self.time += TICK;
         self.safe = (self.safe - TICK).max(0.0);
-        for spark in &mut self.sparks {
-            spark.velocity.y -= PULL * 0.6 * TICK;
-            spark.at += spark.velocity * TICK;
-            spark.life -= TICK;
-        }
-        self.sparks.retain(|s| s.life > 0.0);
+        self.emitter.step(TICK);
         for (_, squash) in &mut self.springs {
             *squash += (1.0 - *squash) * 0.12;
         }
